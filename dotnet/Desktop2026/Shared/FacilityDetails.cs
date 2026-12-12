@@ -303,47 +303,6 @@ internal sealed class FacilityDetails : TableLayoutPanel
         editor.Focus();
     }
 
-    internal static AnalysisSheet ReportChanges(Control form, AnalysisSheet sheet)
-    {
-        var changes = new List<IReadOnlyList<SheetCell>>();
-        foreach (var section in DesktopTheme.Descendants(form).OfType<FacilityDetails>())
-        {
-            var values = section.fields.Select(field => field.Value()).ToArray();
-            changes.AddRange(section.ChangedIndices(values).Select(index =>
-                (IReadOnlyList<SheetCell>)[$"{section.fields[index].Label} *", Shown(values[index]), Shown(section.defaults![index])]));
-        }
-        if (changes.Count == 0) return sheet;
-        const string title = "세부 조건 변경";
-        const string footnote = "* 기본값에서 변경";
-        var sections = new SheetBlock[] { new SheetHeading(title, 1) { KeepSectionTogether = true },
-            new SheetTable([["항목", "값", "기본값"], .. changes], 1), new SheetNote(footnote) };
-        var updated = sheet with { Blocks = [.. sheet.Blocks, .. sections] };
-        if (!sheet.FieldWorksheet || sheet.Worksheet is not { } worksheet) return updated;
-
-        // The authored workbook grid drives both exports and therefore also needs the
-        // supplemental rows. Project-only exports without modified defaults stay unchanged.
-        var columns = sheet.Columns;
-        var valueSpan = Math.Max(1, columns / 4);
-        var labelSpan = Math.Max(1, columns - 2 * valueSpan);
-        SheetCell Heading(string value, int span) => new(value, span, Header: true) { FieldStyle = FieldSheetStyle.TableHeader };
-        List<IReadOnlyList<SheetCell>> printRows =
-        [
-            [],
-            [new(title, columns, Header: true) { FieldStyle = FieldSheetStyle.Band }],
-            [Heading("항목", labelSpan), Heading("값", valueSpan), Heading("기본값", valueSpan)],
-        ];
-        printRows.AddRange(changes.Select(row => (IReadOnlyList<SheetCell>)
-        [
-            row[0] with { ColumnSpan = labelSpan, FieldStyle = FieldSheetStyle.TableRowTitle },
-            row[1] with { ColumnSpan = valueSpan, FieldStyle = FieldSheetStyle.TableText },
-            row[2] with { ColumnSpan = valueSpan, FieldStyle = FieldSheetStyle.TableText },
-        ]));
-        printRows.Add([new(footnote, columns) { FieldStyle = FieldSheetStyle.Note }]);
-        return updated with { Worksheet = new SheetTable([.. worksheet.Rows, .. printRows], worksheet.HeaderRows) };
-
-        static string Shown(string value) => value.Length == 0 ? "—" : value;
-    }
-
     internal static FacilityDetails Fields(string tool, string section, TableLayoutPanel source, params Control[] editors)
     {
         var advanced = FacilityInputLayout.FormRows();

@@ -29,7 +29,7 @@ internal static class BicycleUrbanSheet
             }));
         form.Table([Span("부분 구간"), "길이 (km)", "평균 통행속도 (km/h)", Span("주행시간 (초)")],
             traversed.Select((segment, index) => (IReadOnlyList<SheetCell>)[Span($"L{index + 1}"),
-                Number(segment.Item1, SurveyFormat(segment.Item1)), Number(segment.Speed, SurveyFormat(segment.Speed)), Number(segment.Time, "0.0", 2)]));
+                Number(segment.Item1, "0.00"), Number(segment.Speed, SurveyFormat(segment.Speed)), Number(segment.Time, "0.0", 2)]));
 
         form.Heading("각 신호교차로 용량 산정");
         form.Table([Span("신호교차로"), "fw", "g/C", Span("용량 cbike (대/h)")], signals.Select((signal, index) =>
@@ -51,9 +51,9 @@ internal static class BicycleUrbanSheet
         var delays = signals.Select((signal, index) =>
             (IReadOnlyList<SheetCell>)[Span(Intersection(index)), new SheetCell(signal.Capacity, Format: "0").AsResult(ResultMeasure.Supply),
                 signal.Capacity > 0 ? Number(signal.Demand / signal.Capacity, "0.000") : "—",
-                new SheetCell(signal.Delay, ColumnSpan: 2, Format: "0.0").AsResult(ResultMeasure.LowerExclusive)]);
+                new SheetCell(signal.Delay, ColumnSpan: 2, Format: "0.00").AsResult(ResultMeasure.LowerExclusive)]);
         form.Table([Span("신호교차로"), "용량 (대/h)", "Q/cbike", Span("제어지체 d (초)")],
-            [.. delays, [Span("합계"), "", "", Number(delay, "0.0", 2)]]);
+            [.. delays, [Span("합계"), "", "", Number(delay, "0.00", 2)]]);
         form.Equation("식 14-26 · d = 0.5 × C × (1 − g/C)² ÷ (1 − (g/C) × min(Q/cbike, 1))", FieldSheetStyle.Note);
 
         form.Heading("평균 통행속도 산정");

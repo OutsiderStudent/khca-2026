@@ -32,7 +32,6 @@ internal static class RoundaboutAnalysisSheet
 
         List<IReadOnlyList<SheetCell>> rows = [[new(title)], [new(subtitle)], []];
         var pageStarts = new List<int>();
-        var notes = new HashSet<int>();
         var indices = Enumerable.Range(0, count).ToArray();
         var movements = roads.Select(road => road.Movements.ToDictionary(move => (move.Destination, move.Bypass))).ToArray();
         var appliedMovements = roads.Select(road => road.AnalysisMovements().ToDictionary(move => (move.Destination, move.Bypass))).ToArray();
@@ -46,11 +45,6 @@ internal static class RoundaboutAnalysisSheet
         void NextPage() => pageStarts.Add(rows.Count + 1);
         void Section(string label) => rows.Add([new(label, columns, Header: true)]);
         void Gap() => rows.Add([]);
-        void Note(string label)
-        {
-            notes.Add(rows.Count + 1);
-            rows.Add([new(label) { FitText = true }]);
-        }
         SheetCell Cell(object? value, string format, ResultMeasure? measure) =>
             measure is { } rule ? new SheetCell(value, Format: format).AsResult(rule) : new SheetCell(value, Format: format);
         SheetCell[] Across(Func<int, object?> value, string format = "0", ResultMeasure? measure = null) =>
@@ -120,7 +114,6 @@ internal static class RoundaboutAnalysisSheet
             if (twoLanes) GroupResults(label, measure, EntryRows("", value, format));
             else Row(label, i => Entry(i, 0, value), format, measure);
         }
-        double LaneFactor(RoundaboutLaneResult lane) => lane.Demand > 0 ? lane.Vehicles / lane.Demand : 1;
 
         Section("1. 일반사항");
         Field("교차로명", name);
@@ -167,10 +160,7 @@ internal static class RoundaboutAnalysisSheet
         Numbers();
         Row("진입상충교통류율(승용차/시), 〈식 11-18〉 참조", i => Approach(i, road => road.InitialConflict));
         Row("우회상충교통류율(승용차/시), 〈식 11-19〉 참조", i => approaches[i].InitialBypassConflict);
-        Note("용량에 적용한 상충량(승용차/시)  " + string.Join("   ", indices.Where(i => approaches[i].CapacityConflict.HasValue)
-            .Select(i => FormattableString.Invariant($"AP{i + 1} {approaches[i].CapacityConflict:0.00}") +
-                (approaches[i].BypassCapacityConflict is { } bypass
-                    ? FormattableString.Invariant($" · 우회 {bypass:0.00}") : ""))));
+        Gap();
         NextPage();
         Section("6. 보행상충계수 산정");
         Numbers();
@@ -206,54 +196,7 @@ internal static class RoundaboutAnalysisSheet
         Group("서비스수준,\n〈표 11-4〉 참조", [.. EntryRows("진입로", lane => lane.Los, "0"),
             ("우회로", i => Bypass(i, lane => lane.Los), "0"), ("접근로", i => Approach(i, road => road.Los), "0")]);
         Field("교차로 서비스수준", RoundaboutAnalysis.LosText(result));
-        // Only for an iteration that did not converge, so a converged sheet keeps the KHCS layout.
-        if (!result.Converged)
-            Field("상충교통류율 반복", $"{RoundaboutAnalysis.MaximumPasses}회 미수렴 · 최대 진입량 잔차 " +
-                $"{result.EntryResidual.ToString("N3", CultureInfo.InvariantCulture)} 승용차/시 · 서비스수준은 참고값");
-        Note(IterationPassNotice(result));
-        Section("[참고] 적용 회귀식 · 계수 · 차로별 중차량환산계수");
-        Numbers();
-        Entries("적용 회귀식 (〈식 11-xx〉)", lane => lane.CapacityEquation);
-        Entries("회귀계수 A", lane => lane.CapacityCoefficientA, "#,##0");
-        Entries("회귀계수 B", lane => lane.CapacityCoefficientB, "0.0000");
-        Entries(twoLanes ? "차로 중차량환산계수\nfHV" : "중차량환산계수 fHV", lane => LaneFactor(lane), "0.000");
-        Row("우회 적용 회귀식 (〈식 11-xx〉)", i => Bypass(i, lane => lane.CapacityEquation));
-        if (twoLanes) NextPage();
-        Row("우회 회귀계수 A", i => Bypass(i, lane => lane.CapacityCoefficientA), "#,##0");
-        Row("우회 회귀계수 B", i => Bypass(i, lane => roads[i].Bypass == RoundaboutBypass.Free ? "(없음)" : lane.CapacityCoefficientB), "0.0000");
-        Row("우회 중차량환산계수 fHV", i => Bypass(i, lane => LaneFactor(lane)), "0.000");
         Gap();
-        Section("[산출 원칙]");
-        Note("1. 계산 중 변수와 계수는 반올림하지 않고 표시 자릿수에서만 반올림합니다.");
-        Note("2. 승용차/시를 대/시로 바꿀 때 차로별 중차량환산계수를 적용합니다 (〈식 11-38〉·〈식 11-39〉·〈식 11-40〉).");
-        Note("3. 접근로와 교차로 평균제어지체는 대/시 교통류율로 가중합니다 (〈식 11-44〉·〈식 11-49〉·〈식 11-50〉).");
-        Note("4. 편람 원고의 예제 분석 결과와 다를 수 있습니다.");
-        if (result.Volume == 0)
-            Note("⚠ 분석에 적용된 교통량이 0대/시입니다. 교차로 전체 평균제어지체는 0초/대입니다.");
-        foreach (var i in indices)
-        {
-            var destination = BypassDestination(i);
-            if (roads[i].Bypass == RoundaboutBypass.None || !HasMovement(i, destination) ||
-                !movements[i].TryGetValue((destination, true), out var bypass) ||
-                !movements[i].TryGetValue((destination, false), out var circulating))
-                continue;
-            var bypassVolume = bypass.Passenger + bypass.Heavy;
-            var circulatingVolume = circulating.Passenger + circulating.Heavy;
-            if (bypassVolume > 0 && circulatingVolume > 0)
-                Note(FormattableString.Invariant(
-                    $"⚠ 접근로 {i + 1}({ApproachName(i)})에서 {KoreanParticle.Direction($"AP{destination + 1}")} 진출하는 교통량은 우회로 {bypassVolume:0.##}대/시, 회전부 {circulatingVolume:0.##}대/시입니다. 두 경로를 각각 분석합니다."));
-        }
-        if (roads.Any(road => road.Operation != RoundaboutApproachOperation.Both))
-            Note(KhcsOperationNotice);
-        else
-            Gap();
-        if (RoundaboutFiles.KhcsDisabledBypassNotice(input, "베타 비교를") is { } betaNotice)
-        {
-            // This input has no equivalent KHCS workbook. Explain its changed movements without shifting the KHCS layout for exchangeable inputs.
-            foreach (var notice in result.CalculationNotices)
-                Note(notice.Detail);
-            Note(betaNotice);
-        }
         Section("결과");
         rows.Add([new(summary, columns, Header: true)]);
 
@@ -273,12 +216,7 @@ internal static class RoundaboutAnalysisSheet
                 blocks.Add(new SheetPageBreak());
             }
             if (rows[i].Count == 0) continue;
-            if (notes.Contains(i + 1))
-            {
-                Flush();
-                blocks.Add(new SheetNote(rows[i][0].Text));
-            }
-            else if (rows[i] is [{ Header: true } heading])
+            if (rows[i] is [{ Header: true } heading])
             {
                 Flush();
                 blocks.Add(new SheetHeading(heading.Text, 1));

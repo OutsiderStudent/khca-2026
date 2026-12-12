@@ -159,6 +159,8 @@ jobs:
             install -y -q --no-install-recommends libreoffice-calc poppler-utils fonts-noto-cjk python3-openpyxl python3-pil
       - name: Verify numbers appear in the native PDFs
         run: /usr/bin/python3 scripts/compare-analysis-reports.py sheets sheets --native-number-display --output number-display.json
+      - name: Check for program branding and KHCA-only report elements
+        run: /usr/bin/python3 scripts/compare-analysis-reports.py sheets sheets --check-output-content --output report-content.json
       - name: Render each page at 150 DPI
         if: success() || failure()
         run: python3 .github/scripts/render-tool-review.py sheets rendered
@@ -170,3 +172,4 @@ jobs:
             rendered/**/*.png
             rendered/**/documents.tsv
             number-display.json
+            report-content.json

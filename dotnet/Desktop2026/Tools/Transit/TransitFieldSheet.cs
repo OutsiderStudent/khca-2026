@@ -12,10 +12,10 @@ internal static class TransitFieldSheet
         const string title = "대중교통시설 용량 및 서비스수준 분석";
         const string subtitle = "2026 도로용량편람 제15장";
         var load = result.Load;
-        var occupancy = Band(load.PersonsPerSeat, TransitAnalysis.OccupancyLimits, ResultMeasure.LowerInclusive);
+        var occupancy = Band(load.PersonsPerSeat, TransitAnalysis.OccupancyLimits, ResultMeasure.LowerInclusive, 2);
         var space = Band(load.AreaPerPerson, TransitAnalysis.SpaceLimits(input.Bus), ResultMeasure.HigherExclusive);
-        var headway = Outcome(result.EffectiveHeadway, 1, ResultMeasure.LowerInclusive);
-        var hours = Outcome(result.Hours, 1, ResultMeasure.HigherExclusive);
+        var headway = Outcome(result.EffectiveHeadway, 2, ResultMeasure.LowerInclusive);
+        var hours = Outcome(result.Hours, 2, ResultMeasure.HigherExclusive);
         List<IReadOnlyList<SheetCell>> grid = [[Cell(title, FieldSheetStyle.Title)], [Cell(subtitle, FieldSheetStyle.Subtitle)]];
         var blocks = new List<SheetBlock>();
         var fields = new List<IReadOnlyList<SheetCell>>();
@@ -30,7 +30,7 @@ internal static class TransitFieldSheet
         Field("좌석당 탑승인원 (인/좌석)", occupancy, "1인당 점유면적 (㎡/인)", space);
         Field("입석승객", input.Seats > 0 ? load.Persons > input.Seats ? "있음" : "없음" : "해당 없음",
             "서비스수준", result.Load.Los ?? "—");
-        Line("정류장별 승하차와 차내 서비스수준은 결과 화면의 정류장별 결과에서 확인할 수 있습니다.");
+        Line(string.Empty);
 
         Heading("3. 운행간격 및 운행시간   〈표 15-5〉 · 〈표 15-6〉");
         Field("노선별 배차간격 (분)", Number(input.Headway, "0"), "중복 운행 노선수 (개)", Number(input.RouteCount, "0"));
@@ -42,7 +42,7 @@ internal static class TransitFieldSheet
         {
             Field("승차 요율 (초/인)", Number(dwell.BoardingRate, "0.00"), "입석승객", dwell.Standing ? "있음" : "없음");
             Field("승차시간 (초)", Number(dwell.BoardingTime, "0.00"), "하차시간 (초)", Number(dwell.AlightingTime, "0.00"));
-            Field("출입문 개폐시간 (초)", Number(input.DoorTime, "0.00"), "정차시간 tD (초)", Outcome(result.Dwell, 1, ResultMeasure.Supply));
+            Field("출입문 개폐시간 (초)", Number(input.DoorTime, "0.00"), "정차시간 tD (초)", Outcome(result.Dwell, 2, ResultMeasure.Supply));
             Line(input.DwellMode == TransitDwell.PeakAverage ? "※ 첨두시 평균 승하차 인원을 별도로 적용했습니다(편람 예제4 방식)." : "대상 정류장의 승하차 인원을 사용했습니다.");
             Line($"tD = 개폐시간 + max(승차시간, 하차시간) ≈ {Value(input.DoorTime)} + max({Value(dwell.BoardingTime)}, {Value(dwell.AlightingTime)}) 초 (부록 A)");
         }
@@ -71,7 +71,7 @@ internal static class TransitFieldSheet
         Line("입석이 있으면 표 15-7과 부록 A에 따라 요금별 가중 승차요율에 1초/인을 더합니다.");
         Line("정차시간에는 출입문 개폐시간을 포함합니다.");
         Line("중간 계산에는 전체 정밀도를 사용합니다.");
-        Line("정류장별 세부 수치는 결과 화면에서 확인할 수 있습니다.");
+        Line(string.Empty);
 
         Heading("결과");
         Summary($"차내용량 {space.DisplayText(grouped: true)} ㎡/인   ·   서비스수준 (LOS) {load.Los ?? "—"}");
@@ -117,10 +117,10 @@ internal static class TransitFieldSheet
     internal static string TargetStopLabel(TransitInput input, TransitResult result) =>
         result.TargetStop is int stop && stop != input.TargetStop ? "최대부하 정류장" : "대상 정류장";
 
-    private static SheetCell Band(double? value, IReadOnlyList<double> limits, ResultMeasure rule)
+    private static SheetCell Band(double? value, IReadOnlyList<double> limits, ResultMeasure rule, int digits = 1)
     {
         if (value is not { } number) return "—";
-        var band = ResultNumber.PreserveBand(number, 1, limits, rule);
+        var band = ResultNumber.PreserveBand(number, digits, limits, rule);
         return Number(band.Value, "0." + new string('0', band.Digits));
     }
 

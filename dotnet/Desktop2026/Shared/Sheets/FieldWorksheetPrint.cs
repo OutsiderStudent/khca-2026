@@ -9,7 +9,6 @@ internal static class FieldWorksheetPrint
         var result = new List<SheetBlock>();
         var pending = new List<IReadOnlyList<SheetCell>>();
         var headerRows = 0;
-        var printedNotes = new HashSet<string>(StringComparer.Ordinal);
         var pageStarts = supplemental.OfType<SheetHeading>().Where(heading => heading.StartsPdfPage)
             .Select(heading => heading.Text).ToHashSet(StringComparer.Ordinal);
         var keepSections = supplemental.OfType<SheetHeading>().Where(heading => heading.KeepSectionTogether)
@@ -28,7 +27,6 @@ internal static class FieldWorksheetPrint
                 FieldSheetStyle.Subheading or FieldSheetStyle.Note or FieldSheetStyle.IndentedNote or FieldSheetStyle.Equation)
             {
                 Flush();
-                printedNotes.Add(single.Text);
                 result.Add(single.FieldStyle switch
                 {
                     FieldSheetStyle.Band => new SheetHeading(single.Text, 0)
@@ -53,7 +51,6 @@ internal static class FieldWorksheetPrint
             pending.Add(row);
         }
         Flush();
-        result.AddRange(supplemental.OfType<SheetNote>().Where(note => !printedNotes.Contains(note.Text)));
         return result;
 
         void Flush()

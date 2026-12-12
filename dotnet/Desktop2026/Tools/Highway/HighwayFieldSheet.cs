@@ -97,7 +97,7 @@ internal static class HighwayFieldSheet
             Fields("전체 차로수", $"{input.Lanes} 차로", "개방 차로수 Nopen", $"{input.OpenLanes} 차로");
             Single("공사구간 연장", $"{Value((double)input.WorkLengthKm, "0.##")} km");
             var adjustedPerLane = result.BaseCapacity * result.WidthFactor * result.HeavyVehicleFactor;
-            Line($"공사구간 기본 용량 c0 = {Value(result.BaseCapacity, "0")} 대/시/차로 (표 2-13)");
+            Line($"c0 = {Value(result.BaseCapacity, "0")} 대/시/차로");
             Line($"차로당 보정 용량 cWZ0 = c0 × fW × fHV ≈ {Value(result.BaseCapacity, "0")} × {Value(result.WidthFactor, "0.000")} × {Value(result.HeavyVehicleFactor, "0.000")} ≈ {Quantity(adjustedPerLane, "대/시/차로", digits: 2)}");
             Line($"차로폐쇄 보정 fLC = {Value(result.ClosureFactor, "0.000")} · 공사 연장 보정 fLW = {Value(result.WorkLengthFactor, "0.000")} (표 2-14·2-15)");
             Line($"공사구간 용량 cWZ ≈ {Value(adjustedPerLane, "0.00")} × {input.OpenLanes} × {Value(result.ClosureFactor, "0.000")} × {Value(result.WorkLengthFactor, "0.000")}{(input.Tunnel ? $" × {Value(result.TunnelFactor, "0.000")}" : "")}{EnvironmentValues()} → {capacity}");

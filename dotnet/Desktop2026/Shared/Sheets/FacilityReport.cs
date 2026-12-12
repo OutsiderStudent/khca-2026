@@ -30,8 +30,6 @@ internal sealed class FacilityReport(string title, string name)
         blocks.Add(new SheetTable(rows, 1));
     }
 
-    internal void Note(string text) => blocks.Add(new SheetNote(text));
-
     internal void Step(string label, string basis, string substitution, string value) =>
         steps.Add(new(label, basis, substitution, value));
 
@@ -44,18 +42,12 @@ internal sealed class FacilityReport(string title, string name)
     internal AnalysisSheet Sheet()
     {
         if (SheetLayout is not null) return SheetLayout();
-        var content = new List<SheetBlock>();
-        if (result is not null) content.Add(new SheetResult($"결과 요약 · {result}"));
-        content.AddRange(blocks);
-        content.AddRange([
-            new SheetHeading("계산 근거", 0),
-            new SheetTable([
-                new SheetCell[] { "단계", "식·표 번호", "대입", "결과·단위" },
-                ..steps.Select(step => (IReadOnlyList<SheetCell>)[step.Quantity, step.Basis,
-                    new SheetCell(step.Substitution) { FitText = true }, step.Result]),
-            ], 1),
-        ]);
-        if (!string.IsNullOrWhiteSpace(notice)) content.Add(new SheetNote(notice));
+        var content = new List<SheetBlock>(blocks);
+        if (result is not null)
+        {
+            content.Add(new SheetHeading("결과", 0));
+            content.Add(new SheetResult(result));
+        }
         return new AnalysisSheet(title, name, content) { FitNotes = true, GroupNumbers = true, FacilityLandscape = landscape, KhcsExcelPrint = true };
     }
 

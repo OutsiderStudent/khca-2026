@@ -102,7 +102,7 @@ internal static class XlsxSheetWriter
                     _ => StyleFor(cell),
                 };
                 grid.Span(row, placed.Column, placed.Column + placed.ColumnSpan - 1, style,
-                    cell.IsNumber ? cell.Value : cell.Text, placed.RowSpan);
+                    row == 2 && placed.Column == 0 ? null : cell.IsNumber ? cell.Value : cell.Text, placed.RowSpan);
                 if (cell.Header && placed.ColumnSpan == grid.Columns)
                     grid.Height(row, row == worksheet.RowCount || cell.FieldStyle == FieldSheetStyle.Result ? 27 : 19);
             }
@@ -113,13 +113,13 @@ internal static class XlsxSheetWriter
             if (sheet.SignalReport)
             {
                 grid.Set(grid.Row++, 0, Title, sheet.Title);
-                grid.Set(grid.Row++, 0, Subtitle, sheet.Subtitle);
+                grid.Set(grid.Row++, 0, Subtitle);
             }
             else
             {
                 grid.Span(grid.Row, 0, last, Title, sheet.Title);
                 grid.Height(grid.Row++, 24);
-                grid.Span(grid.Row++, 0, last, Subtitle, sheet.Subtitle);
+                grid.Span(grid.Row++, 0, last, Subtitle, null);
             }
             grid.Row++;
             var followingHeading = false;
@@ -332,7 +332,7 @@ internal static class XlsxSheetWriter
             xml.Append($"""<pageSetup paperSize="9" orientation="{orientation}" fitToWidth="1" fitToHeight="0"{order}/>""");
         }
         if (!sheet.SignalReport && sheet.Worksheet is null && !sheet.KhcsExcelPrint)
-            xml.Append($"""<headerFooter><oddFooter>&amp;L&amp;8{Escape(sheet.Title)} · {Escape(Program.ProductName)}&amp;R&amp;8&amp;P / &amp;N</oddFooter></headerFooter>""");
+            xml.Append("""<headerFooter><oddFooter>&amp;R&amp;8&amp;P / &amp;N</oddFooter></headerFooter>""");
         xml.Append("</worksheet>");
         return xml.ToString();
 

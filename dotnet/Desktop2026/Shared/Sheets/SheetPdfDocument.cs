@@ -6,12 +6,12 @@ using System.Text;
 
 namespace Khcm.Desktop;
 
-internal sealed class SheetPdfDocument(float pageWidth, float pageHeight, float minimumSize = 0)
+internal sealed class SheetPdfDocument(float pageWidth, float pageHeight, float minimumSize = 0, ReportPdfTypeface? typeface = null)
 {
     internal static bool ValidateGlyphsForChecks { get; set; }
 
-    private readonly PdfFont regular = new("KHCASquare-Regular");
-    private readonly PdfFont bold = new("KHCASquare-Bold");
+    private readonly PdfFont regular = typeface is null ? new("KHCASquare-Regular") : new("MalgunGothic", typeface.Regular);
+    private readonly PdfFont bold = typeface is null ? new("KHCASquare-Bold") : new("MalgunGothic-Bold", typeface.Bold);
     private readonly List<StringBuilder> pages = [];
 
     internal SheetCanvas AddPage()
@@ -167,14 +167,21 @@ internal sealed class SheetPdfDocument(float pageWidth, float pageHeight, float 
         private readonly List<(Rune Unicode, ushort Glyph, int Width)> chars = [];
         private readonly int cmap, hmtx, units, metrics;
 
-        internal PdfFont(string name)
+        internal PdfFont(string name) : this(name, ReadBundledFace(name)) { }
+
+        private static byte[] ReadBundledFace(string name)
         {
-            Name = name;
             using var source = typeof(SheetPdfDocument).Assembly.GetManifestResourceStream(name + ".ttf")
                 ?? throw new InvalidOperationException($"Missing PDF font {name}.");
             using var buffer = new MemoryStream();
             source.CopyTo(buffer);
-            Data = buffer.ToArray();
+            return buffer.ToArray();
+        }
+
+        internal PdfFont(string name, byte[] data)
+        {
+            Name = name;
+            Data = data;
             var head = Table("head");
             var hhea = Table("hhea");
             units = U16(head + 18);

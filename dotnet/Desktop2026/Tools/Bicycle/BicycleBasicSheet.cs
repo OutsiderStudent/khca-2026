@@ -98,7 +98,9 @@ internal static class BicycleBasicSheet
                     ? new SheetCell(value(interaction), Format: format)
                     : flow.Volume.GetValueOrDefault() > 0 ? new SheetCell(0d, Format: format) : new SheetCell("-"));
                 SheetCell[] data = [ActorLabel(actor.Mode), .. items,
-                    total ? new SheetCell(actor.Interactions.Sum(value), Format: format) : new SheetCell((object?)null)];
+                    total ? new SheetCell(actor.Interactions.Sum(value), Format: format)
+                    { FieldStyle = format == "0.0" ? FieldSheetStyle.TableDecimal : FieldSheetStyle.Default }
+                    : new SheetCell((object?)null)];
                 return (IReadOnlyList<SheetCell>)(index == 0 ? [new SheetCell(title, RowSpan: forward.Length), .. data] : data);
             });
     }

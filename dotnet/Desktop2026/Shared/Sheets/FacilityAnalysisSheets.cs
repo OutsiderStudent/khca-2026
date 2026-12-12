@@ -62,7 +62,6 @@ internal static class FacilityAnalysisSheets
 
         return new("연결로 접속부 분석지", input.Name,
         [
-            new SheetResult($"결과 요약 · 밀도 {FacilityReport.Measure(value.Density, 1, ResultMeasure.LowerInclusive)} 승용차/km/차로 · 서비스수준 {value.Los}"),
             new SheetFields([("가로명", input.Route), ("접속 형태", input.Type == ConnectorType.Merge ? "합류" : "분류"),
                 ("분석 유형", input.Mode switch { HighwayMode.Operation => "운영분석", HighwayMode.Planning => "계획분석", _ => "설계" })]),
             new SheetHeading("시설 및 분석 조건", 0),
@@ -73,7 +72,8 @@ internal static class FacilityAnalysisSheets
             new SheetTable(checks, 1),
             new SheetHeading("밀도 및 설계 길이", 0),
             new SheetTable(outcome, 1),
-            CalculationSteps(HighwayReports.Explain(value)),
+            new SheetHeading("결과", 0),
+            new SheetResult($"밀도 {FacilityReport.Measure(value.Density, 1, ResultMeasure.LowerInclusive)} 승용차/km/차로 · 서비스수준 {value.Los}"),
         ]) { GroupNumbers = true, KhcsExcelPrint = true };
 
         static SheetCell[] Flow(string label, ConnectorFlow flow) =>
@@ -81,12 +81,6 @@ internal static class FacilityAnalysisSheets
     }
 
     internal static AnalysisSheet Weaving(WeavingResult value) => WeavingFieldSheet.Build(value);
-
-    private static SheetTable CalculationSteps(CalculationDialog.Explanation explanation) => new(
-    [
-        new SheetCell[] { "계산 항목", "근거", "대입", "결과" },
-        .. explanation.Steps.Select(step => (IReadOnlyList<SheetCell>)[step.Quantity, step.Basis, step.Substitution, step.Result]),
-    ], 1);
 
     internal static AnalysisSheet Pedestrian(PedestrianInput input, PedestrianResult value) =>
         OtherFacilityReports.Pedestrian(input, value).Sheet();

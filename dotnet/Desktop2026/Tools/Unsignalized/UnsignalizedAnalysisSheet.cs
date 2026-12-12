@@ -42,7 +42,6 @@ internal static class UnsignalizedAnalysisSheet
         blocks.Add(Band("2. 자료입력 과정"));
         blocks.Add(new SheetFields([("승용차 환산계수", "중차량(대형차량) 1.8 일괄 적용 〈편람 §10-2〉")]));
         blocks.Add(Table(["접근로", "좌회전 Vl", "직진 Vt", "우회전 Vr", "합계 (pcph)", "차로 구성"], approachRows));
-        if (input.Missing.HasValue) blocks.Add(new SheetNote("빈칸은 진출로가 없어 산정하지 않는 이동류입니다. 실제 0은 숫자로 표시합니다."));
         var adjusted = Quantity(result.Adjusted, "pcph");
         blocks.Add(new SheetFields([("교차로 총교통량", adjusted)]));
 

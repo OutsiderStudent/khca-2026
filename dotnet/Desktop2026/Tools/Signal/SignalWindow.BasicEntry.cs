@@ -123,6 +123,7 @@ internal sealed partial class SignalWindow
         extension.Text = F(input.Extension);
         period.Text = F(input.AnalysisPeriod);
         hour.Text = SurveyTimeEditor.Display(new TimeOnly(input.Hour, input.HourMinute));
+        hour.SelectionLength = 0;
         var speedIndex = Array.FindIndex(WalkingSpeeds, item => Math.Abs(item.Speed - (input.PedestrianWalkingSpeed ?? 1.0)) < 1e-9);
         walkingSpeed.SelectedIndex = speedIndex >= 0 ? speedIndex : 0;
         surveyStart.Text = input.SurveyWindow?.Start ?? "";

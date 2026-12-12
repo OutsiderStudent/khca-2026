@@ -71,6 +71,7 @@ def cell_settings(cell):
         "border": xml_value(cell.border),
         "alignment": xml_value(cell.alignment),
         "number_format": cell.number_format,
+        "comment_present": cell.comment is not None,
     }
 
 
@@ -98,6 +99,12 @@ def xlsx_differences(reference, candidate, include_values=False):
                                     item["generated_timestamp"] = True
                             if a.coordinate == "A2" and reference_branding(a.value, b.value, after):
                                 item["reference_branding"] = True
+                            if isinstance(a.value, str) and _PROGRAM_BRAND.search(a.value) and b.value in (None, ""):
+                                item["blank_program_position"] = True
+                            if a.value in (None, "") and b.value not in (None, ""):
+                                item["candidate_only_content"] = True
+                            if isinstance(b.value, str) and _PROGRAM_BRAND.search(b.value):
+                                item["candidate_program_brand"] = True
                         if row in unused_routes and column in (2, 3, 4) and item["property"] in ("value", "cell_type"):
                             item["unused_diamond_route"] = True
                         yield item
@@ -132,6 +139,7 @@ def unused_diamond_route_rows(before, after):
 _SMALL_CELL_DELTA = Decimal(".001")
 _TENTH_CELL_DELTA = Decimal(".1")
 _RULE_CELL_KEYS = ("sheet", "page", "at", "property")
+_PROGRAM_BRAND = re.compile(r"(?:2026\s*)?KHCS(?:\s*v[\d.]+)?|KHCA\s*2026", re.IGNORECASE)
 _KHCS_SUBTITLE = re.compile(
     r"한국도로용량편람 2026 · 2026KHCS v1\.1\s+·\s+(?P<name>.+?)\s+·\s+"
     r"분석 일시 (?P<stamp>\d{4}-\d\d-\d\d \d\d:\d\d)"
@@ -217,6 +225,43 @@ def numeric_display(value, fmt):
 
 
 _PRINTED_NUMBER = re.compile(r"(?<![0-9.,])[+-]?(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.[0-9]+)?(?![0-9.,])")
+
+
+_KHCA_ONLY_MARKERS = (
+    "세부 조건 변경", "* 기본값에서 변경", "결과 요약 ·", "[산출 원칙]",
+    "미산정: 해당 단위의 결과 없음",
+)
+
+
+def output_content_issues(workbook_path, pdf_path):
+    issues = Counter()
+
+    def scan(text, source):
+        text = str(text or "")
+        if _PROGRAM_BRAND.search(text):
+            issues[f"{source}_program_brand"] += 1
+        if any(marker in text for marker in _KHCA_ONLY_MARKERS):
+            issues[f"{source}_khca_only_content"] += 1
+
+    workbook = load_workbook(workbook_path)
+    try:
+        for sheet in workbook.worksheets:
+            if sheet["A2"].value not in (None, ""):
+                issues["xlsx_program_cell_not_blank"] += 1
+            scan(xml_value(sheet.HeaderFooter), "xlsx")
+            for row in sheet.iter_rows():
+                for cell in row:
+                    scan(cell.value, "xlsx")
+                    if cell.comment is not None:
+                        issues["xlsx_comment"] += 1
+    finally:
+        workbook.close()
+    text = subprocess.check_output(
+        ["pdftotext", "-layout", str(pdf_path), "-"], text=True, encoding="utf-8", timeout=30)
+    for page in text.split("\f"):
+        for line in page.splitlines():
+            scan(line, "pdf")
+    return issues
 
 
 def check_native_number_display(workbook_path, pdf_path, include_values=False):
@@ -333,11 +378,22 @@ def property_fingerprint(row, ignore_generated_time=False):
     return sha256(pair.encode("utf-8")).hexdigest()
 
 
-def classify(row, rules, case=None):
+def classify(row, rules, case=None, strict=False):
     if row.get("value_comparison") == "equivalent_blank":
         return "equivalent", "An empty string and a missing value display the same blank cell."
     if row.get("same_display"):
         return "equivalent", "Both numeric cells display the same text with their number formats."
+    if strict:
+        if row.get("blank_program_position"):
+            return "program_blank", "The reference program mark occupies the same blank styled cell."
+        if row.get("candidate_only_content") or row.get("candidate_program_brand") or row["property"] == "comment_present":
+            return "candidate_only", None
+        rule = rules.get((case, *(row.get(key) for key in _RULE_CELL_KEYS)))
+        if (row["property"] == "value" and isinstance(rule, dict) and
+                rule.get("value_exception") in ("los_display", "manual_value") and
+                rule.get("fingerprint") == property_fingerprint(row)):
+            return rule["value_exception"], rule["reason"]
+        return "review", None
     if row.get("generated_timestamp"):
         return "intentional", "The reports were generated at different times."
     if row.get("reference_branding"):
@@ -352,7 +408,7 @@ def classify(row, rules, case=None):
     return "review", None
 
 
-def audit_workbook_set(reference, candidate, audit_log, rules, review_index=None):
+def audit_workbook_set(reference, candidate, audit_log, rules, review_index=None, strict=False):
     sources = sorted(reference.glob("*.khcs"), key=os.fsencode)
     rows = audit_log.read_text(encoding="utf-8").splitlines()
     header = "case\ttool\tnative-roundtrip-input\tnative-roundtrip-result\treport"
@@ -377,9 +433,9 @@ def audit_workbook_set(reference, candidate, audit_log, rules, review_index=None
         if baseline.is_file() and workbook.is_file():
             for item in xlsx_differences(baseline, workbook, include_values=True):
                 properties[item["property"]] += 1
-                classification, _ = classify(item, rules, case)
+                classification, _ = classify(item, rules, case, strict)
                 classifications[classification] += 1
-                if classification == "review" and review_index is not None:
+                if classification in ("review", "candidate_only") and review_index is not None:
                     review_index.writerow((case, tool, item.get("sheet", ""), item.get("at", ""),
                                            item["property"], item.get("value_comparison", "")))
                 if "value_comparison" in item:
@@ -415,6 +471,10 @@ def main():
     parser.add_argument("--output", type=Path, required=True, help="new local JSON diff file")
     parser.add_argument("--intentional", type=Path, help="JSON list of exact sheet/at/property matches with a reason and case for a set")
     parser.add_argument("--include-cell-values", action="store_true", help="include raw values in the local diff")
+    parser.add_argument("--check-output-content", action="store_true",
+                        help="check exported workbooks and PDFs for program labels and KHCA-only elements")
+    parser.add_argument("--strict-khcs", action="store_true",
+                        help="only allow explicit LOS/handbook value exceptions and blank program cells")
     parser.add_argument("--dpi", type=int, default=144)
     parser.add_argument("--audit-log", type=Path, help="compare numbered Excel outputs using ReportAudit2026's TSV")
     parser.add_argument("--review-index", type=Path, help="new TSV of review locations, without original cell contents")
@@ -422,6 +482,26 @@ def main():
                         help="check fixed-format numeric cells of KHCA workbooks in matching native PDFs")
 
     args = parser.parse_args()
+    if args.strict_khcs and not args.audit_log:
+        parser.error("--strict-khcs requires --audit-log")
+    if args.check_output_content:
+        if args.audit_log or args.native_number_display:
+            parser.error("--check-output-content works on output pairs only")
+        pairs = [(args.reference, args.candidate)] if args.reference.is_file() else [
+            (path, args.candidate / path.relative_to(args.reference).with_suffix(".pdf"))
+            for path in sorted(args.reference.rglob("*.xlsx"))
+        ]
+        counts = Counter()
+        for workbook, pdf in pairs:
+            if pdf.is_file():
+                counts.update(output_content_issues(workbook, pdf))
+            else:
+                counts["missing_pdf"] += 1
+        with args.output.open("x", encoding="utf-8") as output:
+            json.dump({"pairs": len(pairs), "issues": dict(counts)}, output, indent=2)
+        print(f"pairs={len(pairs)} issues={sum(counts.values())}")
+        return int(not pairs or bool(counts))
+
     if args.native_number_display:
         if args.audit_log or args.review_index or args.intentional:
             parser.error("--native-number-display only applies to KHCA workbook and native PDF pairs")
@@ -449,12 +529,13 @@ def main():
             with args.review_index.open("x", encoding="utf-8", newline="") as index:
                 writer = csv.writer(index, delimiter="\t", lineterminator="\n")
                 writer.writerow(("case", "tool", "sheet", "cell", "property", "comparison"))
-                report = audit_workbook_set(args.reference, args.candidate, args.audit_log, rules, writer)
+                report = audit_workbook_set(args.reference, args.candidate, args.audit_log, rules, writer, strict=args.strict_khcs)
         else:
-            report = audit_workbook_set(args.reference, args.candidate, args.audit_log, rules)
+            report = audit_workbook_set(args.reference, args.candidate, args.audit_log, rules, strict=args.strict_khcs)
         with args.output.open("x", encoding="utf-8") as output:
             json.dump(report, output, ensure_ascii=False, indent=2)
-        return int(any(item["classifications"].get("review", 0) for item in report["cases"]))
+        return int(any(item["classifications"].get("review", 0) or item["classifications"].get("candidate_only", 0)
+                       for item in report["cases"]))
     if args.review_index:
         parser.error("--review-index requires --audit-log")
     if any(rule[0] is not None for rule in rules):

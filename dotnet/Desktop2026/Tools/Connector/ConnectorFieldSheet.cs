@@ -79,7 +79,7 @@ internal static class ConnectorFieldSheet
         Line($"② 본선 {side} 2개 차로 교통량  〈식 {(merge ? "3-11" : "3-12 · 3-17")}〉", FieldSheetStyle.Subheading);
         Line(merge
             ? $"V12 = VF × PFM ≈ {main} × {ratio} → {outer} 승용차/시"
-            : $"V12 = VR + (VF − VR) × PFD ≈ {ramp} + ({main} − {ramp}) × {ratio} → {outer} 승용차/시");
+            : $"V12 = VR + (VF − VR) × PFD = {ramp} + ({main} − {ramp}) × {ratio} = {outer} 승용차/시");
         if (merge)
         {
             Line("③ 합류부 영향권 교통량  〈식 3-16〉", FieldSheetStyle.Subheading);
@@ -109,7 +109,7 @@ internal static class ConnectorFieldSheet
             var substitution = densityExpression.Replace("VR", ramp, StringComparison.Ordinal)
                 .Replace("V12", outer, StringComparison.Ordinal)
                 .Replace(merge ? "LA" : "LD", effectiveLength, StringComparison.Ordinal);
-            Line($"≈ {substitution} → {density} {densityUnit}");
+            Line($"     = {substitution} = {density} {densityUnit}");
         }
         else Line("용량을 초과하여 영향권 밀도를 산정하지 않습니다.");
         Single("영향권 밀도", result.Density.HasValue ? $"{density} {densityUnit}" : "해당 없음");

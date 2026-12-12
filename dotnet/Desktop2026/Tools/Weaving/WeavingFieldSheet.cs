@@ -154,7 +154,7 @@ internal static class WeavingFieldSheet
                 foreach (var candidate in result.Trials.OrderByDescending(row => row.Length))
                     Line($"{Metres(candidate.Length)} · 속도 {Value(candidate.Speed, "0.0")} km/h · 밀도 {Density(candidate)} · {candidate.Los} · {DemandCapacityRatio} {Ratio(candidate)} · {result.DesignCandidateStatus(candidate)}");
                 if (result.DensityOnlyLength.HasValue)
-                    Line($"밀도만 충족하는 최소 길이 {Metres(result.DensityOnlyLength)}에는 용량을 추가로 확인합니다.", FieldSheetStyle.Note);
+                    Line(string.Empty, FieldSheetStyle.Note);
                 Fields("적정 엇갈림 구간 길이", Metres(result.RecommendedLength), "목표 서비스수준", input.Target.ToString());
                 Line("⑤ 수요에 따른 한계값 점검 (편람 2.1.2 · 표4-1~4-4)", FieldSheetStyle.Subheading);
                 Line($"{DemandCapacityRatio} = {Ratio(trial)}");

@@ -1484,7 +1484,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
             return null;
 
         return analysis is IAnalysisSheetSource source
-            ? FacilityDetails.ReportChanges(analysis, source.BuildAnalysisSheet())
+            ? source.BuildAnalysisSheet()
             : GenericAnalysisSheet.Build(analysis, ToolTitle(analysis.GetType()), TabTitle(analysis));
     }
 

@@ -173,7 +173,7 @@ internal sealed class DocumentTabStrip : Control
     private static string Label(Tab tab) => tab.Dirty ? tab.Title + " *" : tab.Title;
 
     private const TextFormatFlags TabTextFlags = TextFormatFlags.VerticalCenter | TextFormatFlags.Left |
-        TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding;
+        TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding | TextFormatFlags.PreserveGraphicsClipping;
 
     private string ShortLabel(Tab tab, int width)
     {
@@ -304,7 +304,8 @@ internal sealed class DocumentTabStrip : Control
                 var ink = DesktopTheme.Blend(background, DesktopTheme.Text, 1 - progress);
                 DesktopTheme.Round(g, disappearing, disappearing.Height / 2, fill, outline);
                 TextRenderer.DrawText(g, closed, Font, Rectangle.Inflate(disappearing, -4, 0), ink,
-                    TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+                    TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix |
+                    TextFormatFlags.PreserveGraphicsClipping);
             }
         }
         for (var i = 0; i < tabs.Length; i++)

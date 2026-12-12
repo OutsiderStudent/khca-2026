@@ -116,6 +116,7 @@ internal sealed class BicycleFieldForm
         { ColumnSpan: > 1, Format: "0", Value: double number } when Math.Abs(number) >= 1000 => FieldSheetStyle.TableRightMergedGroupedInteger,
         { ColumnSpan: > 1, Format: "0" } => FieldSheetStyle.TableRightMergedInteger,
         { ColumnSpan: > 1, Format: "0.0" } => FieldSheetStyle.TableRightMergedDecimal,
+        { ColumnSpan: > 1, Format: "0.00" } => FieldSheetStyle.TableRightMergedHundredths,
         { IsNumber: false, Text: "-" or "" } => FieldSheetStyle.TableMissing,
         { IsNumber: false } => FieldSheetStyle.TableText,
         { Format: "0", Value: double number } when Math.Abs(number) >= 1000 => FieldSheetStyle.TableGroupedInteger,

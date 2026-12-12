@@ -222,8 +222,8 @@ internal static partial class RoundaboutScreenCheck
                     $"예제 {number} 편람 충족과 잔차 종료 계산 과정 안내");
                 var report = workspace.AnalyzeForExport(junction);
                 Require(report?.Blocks.OfType<SheetResult>().Any() == true, $"예제 {number} 분석지 자동 계산");
-                Require(report!.Blocks.OfType<SheetNote>().Any(note => note.Text == RoundaboutAnalysisSheet.IterationPassNotice(baseline)),
-                    $"예제 {number} 편람 충족과 잔차 종료 분석지 안내");
+                Require(!report!.Blocks.OfType<SheetNote>().Any(),
+                    $"예제 {number} 안내는 계산 과정에 표시하고 분석지에는 포함하지 않습니다");
                 var xlsx = Path.Combine(folder, $"roundabout-example-{number}.xlsx");
                 var pdf = Path.Combine(folder, $"roundabout-example-{number}.pdf");
                 AnalysisSheetExport.Write(report!, xlsx);
@@ -237,8 +237,8 @@ internal static partial class RoundaboutScreenCheck
                 var example1 = number == 1;
                 var delayCell = example1 ? "C95" : "C102";
                 var delay = double.Parse(Value(delayCell)!, CultureInfo.InvariantCulture);
-                Require((string?)xml.Root.Element(ns + "dimension")?.Attribute("ref") == (example1 ? "A1:F122" : "A1:F134") &&
-                    xml.Descendants(ns + "mergeCell").Count() == 76 &&
+                Require((string?)xml.Root.Element(ns + "dimension")?.Attribute("ref") == (example1 ? "A1:F105" : "A1:F113") &&
+                    xml.Descendants(ns + "mergeCell").Count() == 65 &&
                     delay == (example1 ? 59.03 : 17.46) &&
                     Value("C17") == "0" && Value("C23") is null,
                     $"예제 {number} Excel 범위·병합, 표시 규칙을 적용한 최종 지체 숫자, 실제 0과 미산정 빈칸");

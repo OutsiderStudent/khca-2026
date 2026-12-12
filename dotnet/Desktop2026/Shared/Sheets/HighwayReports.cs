@@ -70,12 +70,15 @@ internal static class HighwayReports
                 ..value.Rows.Select(row => (IReadOnlyList<SheetCell>)[new(row.Index), new(row.AdjustedFlow, Format: "0"),
                     new(row.WaveSpeed, Format: "0.0"), new(row.ArrivalMinute), new(row.QueueLengthM, Format: "0")]),
             ]);
-            report.Note("충격파 속도는 진행 방향을 양수, 상류 방향을 음수로 표시합니다.");
             report.Step("병목 방출과 혼잡 전이", "제5장 5.5절 · 표 5-3",
                 $"방출량 {Value(value.BottleneckDischarge, "0")} 승용차/시", $"대기행렬 {Value(value.QueueLengthM, "0")} m");
         }
         report.Step("노선 평가", "제5장 종합분석", "소구간별 평가 중 최저 서비스수준", value.Los);
-        report.Finish($"최대 평가 밀도 {Measure(value.Rows.Max(row => row.Density), 1, ResultMeasure.LowerInclusive)} 승용차/km/차로 · 노선 최저 서비스수준 {value.Los}", string.Join(Environment.NewLine, value.Warnings));
+        IReadOnlyList<string> notes = value.BottleneckDischarge.HasValue
+            ? ["충격파 속도는 진행 방향을 양수, 상류 방향을 음수로 표시합니다.", .. value.Warnings]
+            : value.Warnings;
+        report.Finish($"최대 평가 밀도 {Measure(value.Rows.Max(row => row.Density), 1, ResultMeasure.LowerInclusive)} 승용차/km/차로 · 노선 최저 서비스수준 {value.Los}",
+            string.Join(Environment.NewLine, notes));
         return report;
     }
 

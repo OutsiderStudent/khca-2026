@@ -11,7 +11,7 @@ internal static class PdfSheetWriter
         sheet = FacilityPrintNumbers.Format(sheet).ForPrint();
         using var fonts = new SheetFonts(sheet);
         var pages = SheetPages.Layout(sheet, fonts);
-        var document = new SheetPdfDocument(fonts.PageWidth, fonts.PageHeight, fonts.MinimumSize);
+        var document = new SheetPdfDocument(fonts.PageWidth, fonts.PageHeight, fonts.MinimumSize, fonts.Typeface);
         for (var i = 0; i < pages.Count; i++)
             Draw(sheet, pages[i], i + 1, pages.Count, fonts, document.AddPage());
         var temporary = path + ".tmp";
@@ -56,13 +56,11 @@ internal static class PdfSheetWriter
     {
         foreach (var item in page.Items) item.Draw(canvas, fonts);
         var y = fonts.FooterTop;
-        var caption = sheet.SignalReport ? $"{sheet.Title}   ·   한국도로용량편람 2026 · {Program.ProductName}"
-            : $"{sheet.Title} · {Program.ProductName}";
         var width = fonts.PageWidth - 2 * fonts.SideMargin;
-        var pagination = sheet.SignalReport ? $"분석 일시 {sheet.Timestamp}     {number} / {count}" : $"{number} / {count}";
-        var pageLabelWidth = sheet.SignalReport ? width / 3 : width / 5;
+        var pagination = sheet.Timestamp is { Length: > 0 } timestamp
+            ? $"분석 일시 {timestamp}     {number} / {count}" : $"{number} / {count}";
+        var pageLabelWidth = width / 3;
         var box = new RectangleF(fonts.SideMargin, y, width - pageLabelWidth - 10, 22);
-        canvas.Text(caption, fonts.Small, SheetPages.Muted, box, vertical: StringAlignment.Near, fit: true);
         canvas.Text(pagination, fonts.Small, SheetPages.Muted, new(box.Right + 10, y, pageLabelWidth, 22),
             StringAlignment.Far, StringAlignment.Near, fit: true);
     }
@@ -140,7 +138,9 @@ internal sealed class SheetFonts : IDisposable
         PageHeight = portrait ? SheetPages.PageWidth : SheetPages.PageHeight;
         CompactTables = sheet.CompactPdfTables;
         CompactSections = sheet.CompactPdfSections;
-        var family = familyOverride ?? Program.UiFontFamily ?? FontFamily.GenericSansSerif;
+        Typeface = familyOverride is null ? ReportPdfTypeface.Installed : null;
+        using var installed = Typeface is null ? null : new FontFamily(ReportPdfTypeface.FamilyName);
+        var family = familyOverride ?? installed ?? Program.UiFontFamily ?? FontFamily.GenericSansSerif;
         Scale = SignalReport ? Math.Min(1, 781f / Enumerable.Range(1, sheet.Columns)
             .Sum(i => 5.25f * (float)sheet.ColumnWidth(i) + 3.75f)) : 1;
         if (sheet.SignalPrintLayout) Scale = 1;
@@ -159,6 +159,7 @@ internal sealed class SheetFonts : IDisposable
         Result = Face(10, 10.5f, FontStyle.Bold);
     }
 
+    internal ReportPdfTypeface? Typeface { get; }
     internal float MinimumSize { get; }
     internal bool SignalReport { get; }
     internal bool FieldWorksheet { get; }
@@ -273,11 +274,9 @@ internal static class SheetPages
         float HeadingHeight(SheetHeading heading) => fonts.SignalReport ? (heading.Level == 0 ? 19 : 16) * fonts.Scale
             : fonts.CompactSections ? (heading.Level == 0 ? 16 : 14) : heading.Level == 0 ? 22 : 16;
         var titleLeft = margin + fonts.TitleInset;
-        var stamp = sheet.Subtitle.LastIndexOf("   ·   분석 일시 ", StringComparison.Ordinal);
-        var subtitle = fonts.SignalReport && stamp >= 0 ? sheet.Subtitle[..stamp] : sheet.Subtitle;
         var titleWidth = width - (fonts.FieldWorksheet && fonts.ReferencePrint ? fonts.TitleInset : 0);
         Add(new TextItem(y, fonts.TitleHeight, sheet.Title, TextKind.Title, titleLeft, titleWidth));
-        Add(new TextItem(y, fonts.SubtitleHeight, subtitle, TextKind.Subtitle, titleLeft, titleWidth));
+        Add(new TextItem(y, fonts.SubtitleHeight, string.Empty, TextKind.Subtitle, titleLeft, titleWidth));
         var blocks = sheet.Blocks;
         string? tableTitle = null;
         for (var b = 0; b < blocks.Count; b++)

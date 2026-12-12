@@ -167,6 +167,11 @@ internal sealed class WeavingWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         var content = Stack();
         foreach (var label in new[] { "검토 길이 (m)", "밀도 (승용차/km/차로)", "LOS", "용량 (승용차/시)", WeavingFieldSheet.DemandCapacityRatio, "목표 판정" })
             trials.Columns.Add($"c{trials.Columns.Count}", label);
+        var verdict = trials.Columns[^1];
+        verdict.FillWeight = 165;
+        verdict.DefaultCellStyle.WrapMode = DataGridViewTriState.True;
+        trials.RowHeightChanged += (_, _) => Fit(trials);
+        trials.AutoSizeRowsMode = DataGridViewAutoSizeRowsMode.AllCells;
         foreach (var label in new[] { "산정 항목", "값", "단위·근거" })
             detail.Columns.Add($"c{detail.Columns.Count}", label);
         detail.Columns[0].FillWeight = 145;

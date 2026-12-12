@@ -240,7 +240,7 @@ internal static partial class UiSnapshot
                     try
                     {
                         var baseSheet = ((IAnalysisSheetSource)active).BuildAnalysisSheet();
-                        var sheet = FacilityDetails.ReportChanges(active, baseSheet);
+                        var sheet = baseSheet;
                         VerifyFacilityPrintNumbers(FacilityPrintNumbers.Format(sheet));
                         if (key == "highway")
                         {
@@ -257,31 +257,6 @@ internal static partial class UiSnapshot
                             if (mode == "example-2") VerifyEmptyDiamondRoutes(active, sheet, log);
                         }
                         if (key == "bicycle" && mode == "signal-5") VerifyBicycleCrossingReport(log);
-                        if (key == "transit")
-                        {
-                            var doorEditor = Member<Dictionary<string, Control>>(active, "values")["door"];
-                            var original = doorEditor.Text;
-                            try
-                            {
-                                doorEditor.Text = "123";
-                                var changed = FacilityDetails.ReportChanges(active, ((IAnalysisSheetSource)active).BuildAnalysisSheet());
-                                var changes = changed.Blocks.OfType<SheetTable>().SingleOrDefault(table =>
-                                    table.Rows[0].Select(cell => cell.Text).SequenceEqual(new[] { "항목", "값", "기본값" }));
-                                if (changes is null || !changes.Rows.Any(row =>
-                                        row[0].Text.Contains("개폐", StringComparison.Ordinal) &&
-                                        row[0].Text.EndsWith(" *", StringComparison.Ordinal) &&
-                                        row[1].Text == "123" && row[2].Text.Length > 0 && row[2].Text != "123") ||
-                                    (changed.Blocks.SkipWhile(block => block != changes).Skip(1).FirstOrDefault() as SheetNote)?.Text != "* 기본값에서 변경" ||
-                                    !DefaultsPrinted(changed.Worksheet?.Rows) ||
-                                    !DefaultsPrinted(changed.ForPrint().Blocks.OfType<SheetTable>().SelectMany(table => table.Rows)))
-                                    throw new FacilityReviewFailure("출입문 개폐시간의 현재값·기본값·별표 또는 각주 누락");
-                                AnalysisSheetExport.Write(changed, Path.Combine(sheets, $"{mode}-changed-details.xlsx"));
-                                AnalysisSheetExport.Write(changed, Path.Combine(sheets, $"{mode}-changed-details.pdf"));
-                                File.AppendAllText(Path.Combine(sheets, "examples.tsv"), $"{mode}-changed-details\t{Clean(selectedExample)} · 출입문 개폐시간 변경\n");
-                                log.AppendLine($"PASS {key}/{mode}/{variant} · 분석지 변경값, 별표 및 각주");
-                            }
-                            finally { doorEditor.Text = original; }
-                        }
                         AnalysisSheetExport.Write(sheet, Path.Combine(sheets, $"{mode}.xlsx"));
                         AnalysisSheetExport.Write(sheet, Path.Combine(sheets, $"{mode}.pdf"));
                         File.AppendAllText(Path.Combine(sheets, "examples.tsv"), $"{mode}\t{Clean(selectedExample)}\n");
@@ -305,10 +280,7 @@ internal static partial class UiSnapshot
                             var pages = PdfSheetWriter.PageCount(baseSheet);
                             if (pages != expectedPages)
                                 throw new FacilityReviewFailure($"PDF 본문 {pages}쪽 · 기대 {expectedPages}쪽 ({key}/{mode})");
-                            var withChanges = ReferenceEquals(sheet, baseSheet) ? pages : PdfSheetWriter.PageCount(sheet);
-                            if (key == "highway" && withChanges != expectedPages)
-                                throw new FacilityReviewFailure($"내보낸 PDF {withChanges}쪽 · 기대 {expectedPages}쪽 ({key}/{mode})");
-                            log.AppendLine($"PASS {key}/{mode}/{variant} · PDF 본문 {pages}쪽 · 세부 조건 변경 포함 {withChanges}쪽");
+                            log.AppendLine($"PASS {key}/{mode}/{variant} · 분석지 PDF {pages}쪽");
                         }
                         log.AppendLine($"PASS {key}/{mode}/{variant} · 정수 표시 (요약·보조·표·패널·계산 과정·분석지)");
                     }
@@ -405,10 +377,6 @@ internal static partial class UiSnapshot
         if (fullReview && incomplete.Count > 0)
             throw new FacilityReviewFailure($"{key} · 필수 캡처 누락 {incomplete.Count}건\n{string.Join("\n", incomplete)}");
     }
-
-    private static bool DefaultsPrinted(IEnumerable<IReadOnlyList<SheetCell>>? rows) =>
-        rows?.Any(row => row.Count == 3 && row[0].Text.EndsWith(" *", StringComparison.Ordinal) &&
-            row[0].Text.Contains("개폐", StringComparison.Ordinal) && row[1].Text == "123" && row[2].Text.Length > 0 && row[2].Text != "123") == true;
 
     private static void VerifyPedestrianResultDisplay(PedestrianWindow window, string mode, string variant, StringBuilder log)
     {
