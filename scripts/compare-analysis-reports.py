@@ -504,6 +504,15 @@ def classify(row, rules, case=None, strict=False):
             return "candidate_only", None
         candidate_only = row.get("candidate_only_content")
         rule = rules.get((case, *(row.get(key) for key in _RULE_CELL_KEYS)))
+        if (not candidate_only and isinstance(rule, dict) and row["property"] == "value"
+                and rule.get("value_exception") == "approved_note"
+                and rule["fingerprint"] == property_fingerprint(row)):
+            return "approved_note", rule["reason"]
+        if (row["property"] == "inline_font_runs" and isinstance(rule, dict)
+                and rule.get("value_exception") == "manual_value"
+                and rule["fingerprint"] == property_fingerprint(row)
+                and [run[2] for run in row["reference"]] == [run[2] for run in row["candidate"]]):
+            return "equivalent", "The verified calculation changes the text span lengths and retains the same font runs."
         if (proof := row.get("same_number_token_fonts")) is not None:
             value_rule = rules.get((case, row.get("sheet"), row.get("page"), row.get("at"), "value"))
             if (isinstance(value_rule, dict) and value_rule.get("value_exception") in ("los_display", "manual_value")
