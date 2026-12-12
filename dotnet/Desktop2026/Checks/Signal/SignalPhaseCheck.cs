@@ -36,6 +36,7 @@ internal static class SignalPhaseCheck
             CheckOptimizationMenuAndApply(windows, folder, Check);
             CheckSaveConfirmation(windows, cardinalFile, folder, Check);
             CheckPhasePedestrians(windows, folder, Check);
+            CheckRecordedClearance(windows, folder, Check);
             CheckOpposingLeftArrows(folder, Check);
             using (var guideWindow = new SignalWindow(windows, null))
             {
@@ -1518,6 +1519,43 @@ internal static class SignalPhaseCheck
             applied.Stages.Select(stage => stage.Green).SequenceEqual(selected.Input.Stages.Select(stage => stage.Green)) &&
             SignalFiles.Read(file).Stages.Select(stage => stage.Green).SequenceEqual(applied.Stages.Select(stage => stage.Green)),
             $"현시 적용·저장 후 녹색 재확인 · {selected?.Original.Delay:F2} → {selected?.Candidate.Delay:F2}초/대");
+    }
+
+    private static void CheckRecordedClearance(AnalysisWindows windows, string folder, Action<bool, string> check)
+    {
+        var baseline = SignalExamples.ManualCombinedLeft(full: true);
+        const SignalDirection west = SignalDirection.Westbound;
+        var arrival = baseline.Stages.Where(stage => stage.For(west).HasFlag(SignalTurn.Through)).Sum(stage => stage.Green) / baseline.Cycle;
+        var input = baseline with
+        {
+            Name = "합성 · 원형녹색 비보호",
+            Approaches = baseline.Approaches.Select(approach => approach.Direction == west
+                ? approach with { GreenArrival = arrival } : approach).ToArray(),
+            Stages = baseline.Stages.Select((stage, index) => stage with
+            {
+                RedDuringYellow = stage.Permissions.Select(permission => permission.Direction).Order().ToArray(),
+                ImplicitCombinedLeft = index == 1 ? [west] : null,
+            }).ToArray(),
+        };
+        var temp = Directory.CreateTempSubdirectory("khca-clearance-ui-");
+        try
+        {
+            var path = Path.Combine(temp.FullName, "synthetic.khcs");
+            SignalFiles.WriteOfficial(path, input);
+            using var window = new SignalWindow(windows, path) { StartPosition = FormStartPosition.Manual, Location = Point.Empty, Size = new Size(1280, 800) };
+            window.Show();
+            Pump();
+            var type = typeof(SignalWindow);
+            var tabs = (TabControl)type.GetField("tabs", Private)!.GetValue(window)!;
+            tabs.SelectedTab = (TabPage)type.GetField("phasePage", Private)!.GetValue(window)!;
+            Pump();
+            var imported = (SignalInput)type.GetMethod("ReadInput", Private)!.Invoke(window, null)!;
+            check(imported.Stages[1].ImplicitCombinedLeft?.SequenceEqual([west]) == true &&
+                imported.Stages.Zip(input.Stages).All(pair => pair.First.RedDuringYellow?.SequenceEqual(pair.Second.RedDuringYellow!) == true),
+                "KHCS 불러오기 화면에서 원형녹색 비보호와 종료 등화가 보존됨");
+            SaveVisibleForm(window, folder, "phase-import-recorded-clearance");
+        }
+        finally { temp.Delete(recursive: true); }
     }
 
     private static void CheckPanelWheelScroll(Action<bool, string> check)

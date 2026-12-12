@@ -259,3 +259,8 @@ Windows 글꼴을 문서에 삽입하는 경우 폰트의 OpenType `OS/2.fsType`
 
 - **기본안은 기존 Excel 열 너비와 인쇄 설정을 유지하는 것입니다.** KHCS 원본도 같은 렌더러에서 좁아지므로 현재 인쇄 설정을 바꾸면 Excel 속성의 대조 기준도 달라집니다. KHCA PDF는 표 폭을 넓게 생성합니다.
 - 인쇄 폭을 우선한다면 공용 Excel 작성기의 시설별 열 너비 또는 인쇄 배율을 조정합니다. 별도 인쇄용 Excel을 선택지로 추가하면 KHCS 기준 파일을 유지하면서 넓은 출력도 만들 수 있습니다. 다음 변경 후보는 `dotnet/Desktop2026/Shared/Sheets/XlsxSheetWriter.cs`, `FieldWorksheetPrint.cs`와 각 도구의 `*FieldSheet.cs`입니다. [5f3a912f 출력 대조](https://github.com/OutsiderStudent/khca-2026/blob/16da3dbb/full-review-5f3a912f/index.md)
+
+
+### beta.60 배포 범위 확정 (2026-12-12)
+
+beta.60에는 P1~P6, 시설 분석지 Excel 동일화, Excel 인쇄 PDF와 자체 PDF 대체, 신호 KHCS 가져오기 수정을 포함합니다. 신호·비신호·회전교차로의 분석지 동일화는 beta.61로 이관합니다. 시설 Excel 대조에서 고속도로의 LOS 표시 설명과 대중교통의 실제 정류장별 결과 안내는 참조와 같은 셀에 유지하며 의도된 문구 차이로 기록합니다. [시설 대조](KHCS-COMPARISON.md#beta60-엄격-동일화-점검) · [beta.61 인계](HANDOFF-REPORTS.md)

@@ -15,7 +15,7 @@
 
 [기타 도구 실무 배포 준비](OTHER-TOOLS-READINESS.md)에서 기타·일반도로·고속도로 11개 도구를 검토하고 KHCS 1.1 저장본 43세트 왕복을 확인했습니다. 대중교통·엇갈림 결정을 반영했고 [정오표 원본](DECISIONS-PENDING.md)을 확인 중입니다.
 
-beta.60 통합 초안에서 Linux Verification2026 1,726줄이 일치했고, KHCS 43세트와 첨부 교차로 4건의 저장·재열기를 확인했습니다. 12월 12일 기준으로 Excel의 양식·전용 요소·프로그램 표시 0을 검증 중입니다. PDF는 Microsoft Excel 인쇄와 자체 PDF 대체 경로를 사용합니다. 최신 Windows 검사와 도구별 차이는 [통합 작업 보고](WORK-REPORT.md)와 [대조 기록](KHCS-COMPARISON.md#beta60-엄격-동일화-점검)에 있습니다.
+beta.60 통합 초안의 시설 Excel은 대상 10개 도구가 동일 판정을 받았습니다. 신호 KHCS 편람 예제 2·3-1·3-2가 가져오기·분석·왕복을 통과했습니다. 교차로 3종 분석지 동일화는 beta.61 범위입니다. [통합 작업 보고](WORK-REPORT.md) · [beta.61 인계](HANDOFF-REPORTS.md)
 
 ## 남은 확인
 
