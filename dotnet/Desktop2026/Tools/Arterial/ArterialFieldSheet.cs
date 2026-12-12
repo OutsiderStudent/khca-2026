@@ -17,11 +17,12 @@ internal static class ArterialFieldSheet
         var crosswalks = input.Segments.Count(segment => segment.EndType == ArterialEnd.Crosswalk && segment.IsSignal);
         const string title = "도시부 간선도로 서비스수준 분석";
         const string subtitle = "2026 도로용량편람 제12장";
+        var analysisTime = (analyzedAt ?? DateTime.Now).ToString("yyyy-MM-dd HH:mm");
         List<IReadOnlyList<SheetCell>> grid = [[Cell(title, FieldSheetStyle.Title)], [Cell(subtitle, FieldSheetStyle.Subtitle)]];
         var blocks = new List<SheetBlock>();
 
         Heading("1. 일반사항");
-        Field("도로명", input.Name, "분석일시", (analyzedAt ?? DateTime.Now).ToString("yyyy-MM-dd HH:mm"));
+        Field("도로명", input.Name, "분석일시", analysisTime);
         Field("분석구간 시점", input.StartPoint, "종점", input.EndPoint);
         Field("진행방향", input.Direction, "산정방법", $"{method} 〈{equation}〉");
         Single("적용범위 (편람 1.1 · 3.1)", "한 방향 기본차로수 2차로 이상 · 신호기 평균간격 3 km 이하 · 분석구간 1.5 km 이상 · 신호 3개 이상");
@@ -88,6 +89,7 @@ internal static class ArterialFieldSheet
             Worksheet = new SheetTable(grid, 0), FieldWorksheet = true,
             ColumnWidths = [12.710625, 24.710625, 24.710625, 24.410625, 19.110625, 23.810625],
             KhcsExcelPrint = true, GroupNumbers = true, CompactPdfTables = true, FitNotes = true,
+            FieldPdfHandbookFooter = true, Timestamp = analysisTime,
             FieldPdfSideMargin = 48.52f, FieldPdfBodySize = 9, FieldPdfTableInsets = (7.5f, 4.6f),
         };
 
