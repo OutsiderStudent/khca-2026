@@ -70,6 +70,7 @@ internal static partial class UiSnapshot
                     var mainTabs = DesktopTheme.Descendants(active).OfType<TabControl>()
                         .FirstOrDefault(tabs => tabs.TabCount > 1 && tabs.TabPages[0].Text == "입력");
                     if (mainTabs is not null) mainTabs.SelectedIndex = 0;
+                    CheckInputLayout(active, target.Title);
                     foreach (var diagram in DesktopTheme.Descendants(active).OfType<FacilityPreview>().Where(control => control.Visible))
                         if (diagram.Height < diagram.LogicalToDeviceUnits(110))
                             throw new InvalidOperationException($"{target.Title}의 도면 높이 {diagram.Height}px.");
@@ -124,6 +125,31 @@ internal static partial class UiSnapshot
             capture.Save(Path.Combine(folder, name + "-tiled.png"), System.Drawing.Imaging.ImageFormat.Png);
             log.AppendLine("구역별 화면 픽셀 저장 " + name);
             File.WriteAllText(Path.Combine(folder, "log.txt"), log.ToString(), new UTF8Encoding(false));
+        }
+    }
+
+    private static void CheckInputLayout(Form active, string tool)
+    {
+        foreach (var panel in DesktopTheme.Descendants(active).OfType<TableLayoutPanel>().Where(panel => panel.Visible))
+        {
+            var fields = panel.Controls.Cast<Control>().Where(control =>
+                control.Visible && control is (ComboBox or NumericUpDown or TextBox or FacilityCheckBox)).ToArray();
+            foreach (var field in fields)
+            {
+                if (!panel.AutoScroll && !panel.ClientRectangle.Contains(field.Bounds))
+                    throw new InvalidOperationException($"{tool} · {field.AccessibleName} 입력칸이 구역을 벗어납니다.");
+                if (panel.Controls.OfType<Label>().Any(label => label.Visible && field.Bounds.IntersectsWith(label.Bounds)))
+                    throw new InvalidOperationException($"{tool} · {field.AccessibleName} 입력칸과 라벨이 겹칩니다.");
+            }
+        }
+        foreach (var title in DesktopTheme.Descendants(active).OfType<Label>().Where(label =>
+            label.Visible && label.Text.Contains("· 2026 도로용량편람 제", StringComparison.Ordinal)))
+        {
+            var measured = TextRenderer.MeasureText(title.Text, title.Font, Size.Empty,
+                TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding | TextFormatFlags.SingleLine);
+            var area = Size.Subtract(title.ClientSize, title.Padding.Size);
+            if (measured.Height > area.Height || measured.Width > area.Width)
+                throw new InvalidOperationException($"{tool} · 제목이 잘립니다. 글자 {measured}, 표시 영역 {area}.");
         }
     }
 
