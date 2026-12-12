@@ -192,9 +192,6 @@ internal static partial class RoundaboutScreenCheck
                 Capture("04-lanes");
                 ScrollTo(DesktopTheme.Descendants(scroll).OfType<RoundedGroupBox>().Single(group => group.Text == "도로 조건"));
                 Capture("02-road");
-                ClickAccordion(scroll, "진출로별 상세");
-                ScrollTo(laneGrid);
-                Capture("04b-lane-destination");
 
                 if (name == "six-leg")
                 {

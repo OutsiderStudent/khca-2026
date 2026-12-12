@@ -6,7 +6,7 @@ namespace Khcm.Desktop;
 internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnalysisSheetSource
 {
     string? IAnalysisDocument.DocumentPath => path;
-    bool IAnalysisDocument.IsDirty => edits.IsDirty || traffic.IsCurrentCellDirty;
+    bool IAnalysisDocument.IsDirty => edits.IsDirty || traffic.IsCurrentCellDirty || geometry.IsCurrentCellDirty;
     string? IAnalysisDocument.DocumentName => name.Text.Trim();
     private readonly DocumentEdits edits = new();
 
@@ -143,6 +143,7 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnaly
         {
             plan.Invalidate();
             if (!loadingInput && e.ColumnIndex is 0 or 4 or 5) RefreshApproachEditors();
+            else if (!loadingInput && e.ColumnIndex == 3) UpdateRoadCard();
             resultPlan?.Invalidate();
         };
         geometry.RowsAdded += (_, _) => plan.Invalidate();
@@ -222,7 +223,19 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnaly
         return grid;
     }
 
-    private static RoundaboutInput NewInput() => RoundaboutExamples.Blank() with { SurveyDate = DateOnly.FromDateTime(DateTime.Today) };
+    private static RoundaboutInput NewInput()
+    {
+        var blank = RoundaboutExamples.Blank();
+        return blank with
+        {
+            SurveyDate = DateOnly.FromDateTime(DateTime.Today),
+            Approaches = blank.Approaches.Select((approach, index) => approach with
+            {
+                Lanes = RoundaboutFiles.DefaultLanes(index, blank.Approaches.Count, approach)
+                    .Select(lane => lane with { UTurn = false }).ToArray(),
+            }).ToArray(),
+        };
+    }
 
     private void LoadInput(RoundaboutInput input, string? source = null, bool preserveUndo = false)
     {

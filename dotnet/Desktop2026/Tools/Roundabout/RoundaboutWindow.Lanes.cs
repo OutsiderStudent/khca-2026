@@ -14,7 +14,7 @@ internal sealed partial class RoundaboutWindow
 
     private Control BuildLaneCard()
     {
-        var strip = laneStrip = new LaneRoadStrip { MarkingStyle = RoadMarkingStyle.Roundabout };
+        var strip = laneStrip = new LaneRoadStrip { MarkingStyle = RoadMarkingStyle.General };
         strip.SelectedLaneChanged += () => InputPlan.Invalidate();
         strip.LaneClicked += lane =>
         {

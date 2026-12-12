@@ -177,7 +177,7 @@ internal sealed class RoundaboutPlan : Control
         var movement = interactive ? TrafficMovement?.Invoke() : null;
         var hint = movement is { } move
             ? $"{DirectionLabel(BearingAt(rows, move.Origin))}→" +
-                $"{DirectionLabel(BearingAt(rows, move.Destination))}{(move.Bypass ? " (우회로)" : "")} · {move.Volume:N1} 대/시"
+                $"{DirectionLabel(BearingAt(rows, move.Destination))}{(move.Bypass ? " (우회로)" : "")} · {move.Volume:#,0.##} 대/시"
             : PlanHint;
         var textBounds = new Rectangle(DesktopTheme.Px(this, 8), DesktopTheme.Px(this, 4),
             Math.Max(0, ClientSize.Width - DesktopTheme.Px(this, 16)), Font.Height + 2);
@@ -311,7 +311,11 @@ internal sealed class RoundaboutPlan : Control
         var laneWidth = entry.LaneWidth;
         using var tip = new AdjustableArrowCap(3, 4);
         using var line = new Pen(Color.FromArgb(255, 179, 79), Math.Max(2f, laneWidth * .21f)) { CustomEndCap = tip };
-        var start = entry.Map(-laneWidth / 2, entry.End);
+        var settings = arms[move.Origin].Leg.Lanes;
+        var availableLane = Enumerable.Range(0, settings.Count).FirstOrDefault(index =>
+            move.Origin == move.Destination ? settings[index].UTurn : settings[index].Destinations.Contains(move.Destination));
+        var entryLane = move.Bypass ? Math.Max(0, entry.LaneCount - 1) : availableLane;
+        var start = entry.Map(-(entryLane + .5f) * laneWidth, entry.End);
         var end = exit.Map(exit.LaneWidth / 2, exit.End);
         if (move.Bypass && arms[move.Origin].Leg.Bypass != RoundaboutBypass.None && move.Origin != move.Destination)
         {
@@ -321,8 +325,10 @@ internal sealed class RoundaboutPlan : Control
             return;
         }
         static float Angle(PointF direction) => MathF.Atan2(direction.Y, direction.X) * 180 / MathF.PI;
-        var from = Angle(entry.Outward);
-        var to = Angle(exit.Outward);
+        var entryPoint = entry.Map(-(entryLane + .5f) * laneWidth, entry.Junction);
+        var exitPoint = exit.Map(exit.LaneWidth / 2, exit.Junction);
+        var from = Angle(new PointF(entryPoint.X - center.X, entryPoint.Y - center.Y));
+        var to = Angle(new PointF(exitPoint.X - center.X, exitPoint.Y - center.Y));
         var sweep = -((from - to + 360) % 360);
         if (sweep == 0) sweep = -360;
         PointF At(float angle)
@@ -331,15 +337,16 @@ internal sealed class RoundaboutPlan : Control
             return new PointF(center.X + radius * MathF.Cos(radians), center.Y + radius * MathF.Sin(radians));
         }
         using var path = new GraphicsPath();
-        path.AddLine(start, At(from));
-        if (sweep == -360)
+        path.AddLines([start, entryPoint, At(from)]);
+        if (move.Origin == move.Destination && sweep > -180) sweep -= 360;
+        if (sweep <= -359.99f)
         {
             path.AddArc(center.X - radius, center.Y - radius, 2 * radius, 2 * radius, from, -180);
-            path.AddArc(center.X - radius, center.Y - radius, 2 * radius, 2 * radius, from - 180, -180);
+            path.AddArc(center.X - radius, center.Y - radius, 2 * radius, 2 * radius, from - 180, sweep + 180);
         }
         else
             path.AddArc(center.X - radius, center.Y - radius, 2 * radius, 2 * radius, from, sweep);
-        path.AddLine(At(from + sweep), end);
+        path.AddLines([At(from + sweep), exitPoint, end]);
         graphics.DrawPath(line, path);
     }
 
