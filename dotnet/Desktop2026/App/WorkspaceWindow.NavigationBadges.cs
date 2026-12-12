@@ -141,7 +141,8 @@ internal sealed partial class WorkspaceWindow
         var width = Math.Max(height, TextRenderer.MeasureText(graphics, label, navigationGroup ?? navigation.Font,
             Size.Empty, TextFormatFlags.NoPadding).Width + DesktopTheme.Px(navigation, 7));
         if (DrawCompactNavigation)
-            return new Rectangle(CompactNavigationIcon(row).Right + DesktopTheme.Px(navigation, 2),
+            return new Rectangle(Math.Min(CompactNavigationIcon(row).Right + DesktopTheme.Px(navigation, 2),
+                row.Right - width - DesktopTheme.Px(navigation, 2)),
                 row.Top + DesktopTheme.Px(navigation, 5) - offset, width, height);
         return new Rectangle(row.Right - width - DesktopTheme.Px(navigation, 4),
             row.Top + (row.Height - height) / 2 - offset, width, height);

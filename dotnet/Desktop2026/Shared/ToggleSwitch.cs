@@ -76,6 +76,6 @@ internal sealed class ToggleSwitch : CheckBox
         var ink = Enabled ? (custom ? DesktopTheme.Text : SystemColors.WindowText) : SystemColors.GrayText;
         TextRenderer.DrawText(e.Graphics, Text, Font, caption, ink, CaptionFlags);
         if (Focused && ShowFocusCues)
-            ControlPaint.DrawFocusRectangle(e.Graphics, new Rectangle(0, 0, Width - 1, Height - 1));
+            DesktopTheme.FocusRing(e.Graphics, this, ClientRectangle);
     }
 }

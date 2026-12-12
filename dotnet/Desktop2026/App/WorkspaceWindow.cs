@@ -270,9 +270,10 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         {
             if (e.KeyCode is Keys.Up or Keys.Down or Keys.Home or Keys.End) ShowFocusedToolTip();
         };
-        navigation.Leave += (_, _) => workspaceTips.Hide(navigation);
+        navigation.Leave += (_, _) => MotionToolTip.HideShown();
         navigation.NodeMouseClick += (_, e) =>
         {
+            MotionToolTip.HideShown();
             if (e.Button == MouseButtons.Left && e.Node?.Tag is Action select) select();
         };
         navigation.KeyDown += (_, e) =>
@@ -355,6 +356,18 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         Controls.Add(frame);
         layout.SizeChanged += (_, _) => ResizeNavigation();
         Resize += (_, _) => { ResizeNavigation(); UpdateBadgeTimer(); };
+        DpiChanged += (_, _) =>
+        {
+            BeginInvoke(() =>
+            {
+                if (IsDisposed) return;
+                navigation.ItemHeight = NavigationRowHeight(compactNavigation);
+                ResizeNavigation();
+                layout.PerformLayout();
+                content.PerformLayout();
+                Invalidate(invalidateChildren: true);
+            });
+        };
         ResizeNavigation();
         content.ClientSizeChanged += (_, _) => SizeAnalysis();
         layout.Panel2.SizeChanged += (_, _) => UpdateSidebar();

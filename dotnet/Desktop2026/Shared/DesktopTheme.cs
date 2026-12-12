@@ -27,6 +27,15 @@ internal static class DesktopTheme
     internal static readonly Color DisabledBorder = Divider;
     internal static readonly Color DisabledText = Color.FromArgb(0x6F, 0x78, 0x85);
     internal static bool CustomColors => !SystemInformation.HighContrast;
+    internal static void FocusRing(Graphics graphics, Control owner, Rectangle bounds, Color? ink = null)
+    {
+        var inset = Px(owner, 2);
+        bounds.Inflate(-inset, -inset);
+        if (bounds.Width <= 1 || bounds.Height <= 1) return;
+        if (!CustomColors) ControlPaint.DrawFocusRectangle(graphics, bounds);
+        else Round(graphics, bounds, Px(owner, Radius), Color.Transparent, ink ?? Accent, Px(owner, 2));
+    }
+
     internal static int Px(Control control, int pixels) => control.LogicalToDeviceUnits(pixels);
 
     internal static Color? GradeColor(string? grade) => grade switch
@@ -105,6 +114,8 @@ internal static class DesktopTheme
         var bounds = new Rectangle(0, 0, button.Width - 1, button.Height - 1);
         if (pressed) bounds.Inflate(-(int)Math.Round(button.Width * .015), -(int)Math.Round(button.Height * .015));
         Round(e.Graphics, bounds, bounds.Height / 2, fill, border);
+        if (enabled && button.Focused && button.ShowKeyboardCues())
+            FocusRing(e.Graphics, button, bounds, main ? Color.White : null);
         if (button.Image is { } image && button.Text.Length == 0)
         {
             var size = Px(button, 17);
@@ -363,8 +374,8 @@ internal static class DesktopTheme
             var border = !enabled ? DisabledBorder : main ? fill : state.Hovered || button.Focused && button.ShowKeyboardCues() ? Accent : InputBorder;
             var bounds = new Rectangle(0, 0, button.Width - 1, button.Height - 1);
             Round(graphics, bounds, bounds.Height / 2, fill, border);
-            if (main && button.Focused && button.ShowKeyboardCues())
-                Round(graphics, Rectangle.Inflate(bounds, -2, -2), bounds.Height / 2 - 2, Color.Transparent, Color.White);
+            if (enabled && button.Focused && button.ShowKeyboardCues())
+                FocusRing(graphics, button, bounds, main ? Color.White : null);
             TextRenderer.DrawText(graphics, button.Text, button.Font, bounds, !enabled ? DisabledText : main ? Color.White : Text,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine |
                 (button.ShowKeyboardCues() ? 0 : TextFormatFlags.HidePrefix));
