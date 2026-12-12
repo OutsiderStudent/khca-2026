@@ -2,9 +2,9 @@
 
 ## 최신 배포
 
+- [v0.1.0-beta.61](v0.1.0-beta.61/README.md)
 - [v0.1.0-beta.59](v0.1.0-beta.59/README.md)
 - [v0.1.0-beta.58](v0.1.0-beta.58/README.md)
-- [v0.1.0-beta.57](v0.1.0-beta.57/README.md)
 
 [도구별 실무 배포 기준 캡처](baselines/README.md) · [이전 버전 복원 목록](archive-index.md)
 
