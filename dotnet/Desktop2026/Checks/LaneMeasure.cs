@@ -133,7 +133,7 @@ internal static class LaneMeasure
                             var current = Input();
                             var added = current.Approaches.Single(a => a.Bearing == bearing);
                             var lane = added.Lanes!.Single();
-                            if (added.Movements.Count != 0 || !lane.UTurn || lane.Destinations.Count != current.Approaches.Count - 1)
+                            if (added.Movements.Count != 0 || lane.UTurn || lane.Destinations.Count != current.Approaches.Count - 1)
                                 failures.Add($"{name}: {bearing} lacks blank-document lane defaults");
                             if (baseline is not null)
                             {
@@ -190,8 +190,8 @@ internal static class LaneMeasure
         await Task.Delay(780);
         var hints = typeof(RoundaboutPlan).GetField("markingHints", privateInstance)!.GetValue(plan)!;
         var tip = (ToolTip)hints.GetType().GetField("tip", privateInstance)!.GetValue(hints)!;
-        if (tip.GetToolTip(plan) != "좌·직·우·유턴")
-            throw new InvalidOperationException("Displayed roundabout lane must retain the complete direction tooltip.");
+        if (tip.GetToolTip(plan) != "좌·직·우")
+            throw new InvalidOperationException("A new roundabout lane tooltip must show its three enabled movements without a U-turn.");
         Image(workspace, Path.Combine(output, "new-tooltip.png"));
     }
 
