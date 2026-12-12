@@ -6,6 +6,11 @@ on:
       - 'dotnet/**'
       - '.github/workflows/desktop-arm64.yml'
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        required: true
 
 permissions:
   contents: read
@@ -53,10 +58,19 @@ jobs:
             (Get-FileHash baseline.txt).Hash -ne (Get-FileHash candidate.txt).Hash) {
             throw 'Verification2026 기준 1,726줄과 다릅니다.'
           }
+      - name: ARM64 패키지 버전
+        id: package
+        env:
+          VERSION: ${{ inputs.version }}
+        shell: pwsh
+        run: |
+          $version = if ($env:VERSION) { $env:VERSION } else { "0.0.0-arm64.$env:GITHUB_RUN_NUMBER" }
+          if ($version -notmatch '^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$') { throw 'ARM64 버전 형식 오류' }
+          "version=$version" >> $env:GITHUB_OUTPUT
       - name: ARM64 자체 포함 게시
         shell: pwsh
         run: |
-          dotnet publish candidate/dotnet/Desktop2026/Desktop2026.csproj -c Release -r win-arm64 --self-contained true -p:DebugType=none -o app
+          dotnet publish candidate/dotnet/Desktop2026/Desktop2026.csproj -c Release -r win-arm64 --self-contained true -p:Version=${{ steps.package.outputs.version }} -p:DebugType=none -o app
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $bytes = [IO.File]::ReadAllBytes((Resolve-Path 'app/KHCA-2026.exe'))
           if ([BitConverter]::ToUInt16($bytes, [BitConverter]::ToInt32($bytes, 0x3c) + 4) -ne 0xaa64) {
@@ -81,6 +95,39 @@ jobs:
             Get-Content (Join-Path $folder 'log.txt') -ErrorAction SilentlyContinue
             if ($process.ExitCode -ne 0) { exit $process.ExitCode }
           }
+      - name: ARM64 설치 파일·ZIP 생성 및 설치 검증
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.package.outputs.version }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $root = $PWD.Path
+          Push-Location candidate
+          try {
+            New-Item -ItemType Directory -Force artifacts | Out-Null
+            ./scripts/build-installer.ps1 -Version $env:VERSION -Architecture arm64 -PublishDirectory (Join-Path $root 'app')
+            $zip = "KHCA-2026-$env:VERSION-win-arm64.zip"
+            $setup = "KHCA-2026-Setup-$env:VERSION-win-arm64.exe"
+            Compress-Archive -Path (Join-Path $root 'app/*') -DestinationPath "artifacts/$zip"
+            foreach ($file in $zip, $setup) {
+              $hash = (Get-FileHash "artifacts/$file" -Algorithm SHA256).Hash.ToLowerInvariant()
+              "$hash  $file" | Out-File -FilePath artifacts/SHA256SUMS.txt -Encoding ascii -Append
+            }
+            ./scripts/check-package.ps1 -Version $env:VERSION -Architecture arm64
+          } finally {
+            Pop-Location
+          }
+      - name: 검증된 ARM64 배포 자산
+        uses: actions/upload-artifact@v4
+        with:
+          name: arm64-release-package
+          path: |
+            candidate/artifacts/KHCA-2026-*-win-arm64.zip
+            candidate/artifacts/KHCA-2026-Setup-*-win-arm64.exe
+            candidate/artifacts/SHA256SUMS.txt
+          if-no-files-found: error
+          compression-level: 0
       - uses: actions/upload-artifact@v4
         if: always()
         with:

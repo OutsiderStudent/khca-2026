@@ -8,6 +8,13 @@
   #error OutputPath must be passed on the ISCC command line
 #endif
 
+#ifndef SetupArchitectures
+  #define SetupArchitectures "x64compatible"
+#endif
+#ifndef SetupSuffix
+  #define SetupSuffix ""
+#endif
+
 [Setup]
 AppId={{7589DCE7-82AE-4EA3-98EC-2F1BA4F57AA6}
 AppName=KHCA 2026
@@ -18,7 +25,7 @@ DefaultGroupName=KHCA 2026
 DisableDirPage=yes
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
-ArchitecturesAllowed=x64compatible
+ArchitecturesAllowed={#SetupArchitectures}
 MinVersion=10.0
 AppMutex=Local\KHCA.2026.Setup
 CloseApplications=yes
@@ -30,7 +37,7 @@ VersionInfoVersion={#BinaryVersion}
 VersionInfoTextVersion={#AppVersion}
 VersionInfoProductTextVersion={#AppVersion}
 OutputDir={#OutputPath}
-OutputBaseFilename=KHCA-2026-Setup-{#AppVersion}
+OutputBaseFilename=KHCA-2026-Setup-{#AppVersion}{#SetupSuffix}
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
