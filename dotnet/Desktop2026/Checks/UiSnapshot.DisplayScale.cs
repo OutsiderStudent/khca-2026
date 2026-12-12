@@ -17,9 +17,20 @@ internal static partial class UiSnapshot
         try
         {
             await CaptureAt(96, "before");
-            await CaptureAt(144, "runtime");
-            await CaptureAt(96, "restored");
-            await CaptureAt(192, "large");
+            var unsupported = new List<int>();
+            foreach (var dpi in new[] { 144, 192 })
+            {
+                if (!display.Supports(dpi))
+                {
+                    unsupported.Add(dpi);
+                    log.AppendLine($"미실행 · {dpi} DPI · 디스플레이에서 지원하지 않는 배율");
+                    continue;
+                }
+                await CaptureAt(dpi, dpi == 144 ? "runtime" : "large");
+                if (dpi == 144) await CaptureAt(96, "restored");
+            }
+            if (unsupported.Count != 0)
+                throw new InvalidOperationException($"CI 디스플레이에서 지원하지 않는 배율: {string.Join(", ", unsupported)} DPI.");
             if (!changes.Contains("96→144") || !changes.Contains("144→96"))
                 throw new InvalidOperationException("실행 중 WM_DPICHANGED 두 방향을 확인하지 못했습니다.");
         }
@@ -56,6 +67,9 @@ internal static partial class UiSnapshot
                     var active = workspace.ActiveAnalysis ?? throw new InvalidOperationException(target.Title);
                     if (active.DeviceDpi != dpi)
                         throw new InvalidOperationException($"{target.Title}의 컨트롤이 {dpi} DPI에 맞춰 배치되지 않았습니다.");
+                    var mainTabs = DesktopTheme.Descendants(active).OfType<TabControl>()
+                        .FirstOrDefault(tabs => tabs.TabCount > 1 && tabs.TabPages[0].Text == "입력");
+                    if (mainTabs is not null) mainTabs.SelectedIndex = 0;
                     foreach (var diagram in DesktopTheme.Descendants(active).OfType<FacilityPreview>().Where(control => control.Visible))
                         if (diagram.Height < diagram.LogicalToDeviceUnits(110))
                             throw new InvalidOperationException($"{target.Title}의 도면 높이 {diagram.Height}px.");
@@ -138,6 +152,9 @@ internal static partial class UiSnapshot
             if (error != 0) throw new InvalidOperationException($"이 Windows CI 디스플레이의 실배율 조회 오류 {error}.");
             return new(source.Adapter, source.Id, state.Minimum, state.Current, state.Maximum);
         }
+
+        internal bool Supports(int dpi) =>
+            Array.IndexOf(DpiChoices, dpi) is int index && index >= 0 && index + minimum <= maximum;
 
         internal void Set(int dpi)
         {

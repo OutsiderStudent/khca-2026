@@ -29,7 +29,7 @@ jobs:
       - name: Windows 실배율 96·144·192 DPI와 실행 중 변경
         shell: pwsh
         run: |
-          & ./scripts/set-check-desktop.ps1 -MinWidth 2560 -MinHeight 1660
+          & ./scripts/set-check-desktop.ps1 -LargestAvailable
           $folder = Join-Path $PWD 'artifacts/dpi'
           $arguments = @('--ui-snapshot', ('"{0}"' -f $folder), 'dpi-layout')
           $process = Start-Process -FilePath artifacts/app/KHCA-2026.exe -ArgumentList $arguments -PassThru
