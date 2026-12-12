@@ -164,7 +164,7 @@ internal static class UnsignalizedScreenCheck
                     var zeroRows = zeroSheet.Blocks.OfType<SheetTable>().First().Rows.Skip(1).ToArray();
                     Require(rows.Sum(row => row.Skip(1).Take(3).Count(cell => cell.Value is null)) == 3 &&
                         zeroRows[0][2].IsNumber && Equals(zeroRows[0][2].Value, 0d) &&
-                        report.Blocks.OfType<SheetNote>().Any(note => note.Text.Contains("진출로가 없어", StringComparison.Ordinal)),
+                        !report.Blocks.OfType<SheetNote>().Any(note => note.Text.Contains("진출로가 없어", StringComparison.Ordinal)),
                         "3지 분석지에서 미산정 이동류는 빈칸, 적용한 0은 숫자로 구분");
                 }
                 if (i < 2)

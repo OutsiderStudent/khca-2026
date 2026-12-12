@@ -12,13 +12,15 @@ internal sealed class SheetPdfDocument(float pageWidth, float pageHeight, float 
 
     private readonly PdfFont regular = typeface is null ? new("KHCASquare-Regular") : new("MalgunGothic", typeface.Regular);
     private readonly PdfFont bold = typeface is null ? new("KHCASquare-Bold") : new("MalgunGothic-Bold", typeface.Bold);
+    private readonly PdfFont? fallbackRegular = typeface is null ? null : new("KHCASquare-Regular");
+    private readonly PdfFont? fallbackBold = typeface is null ? null : new("KHCASquare-Bold");
     private readonly List<StringBuilder> pages = [];
 
     internal SheetCanvas AddPage()
     {
         var content = new StringBuilder();
         pages.Add(content);
-        return new PageCanvas(content, regular, bold, pageHeight, minimumSize);
+        return new PageCanvas(content, regular, bold, fallbackRegular, fallbackBold, pageHeight, minimumSize);
     }
 
     internal void Write(string path, string title)
@@ -50,15 +52,20 @@ internal sealed class SheetPdfDocument(float pageWidth, float pageHeight, float 
         Text("%PDF-1.4\n");
         file.Write([0x25, 0xE2, 0xE3, 0xCF, 0xD3, 0x0A]);
         Object("<< /Type /Catalog /Pages 2 0 R >>");
-        Object($"<< /Type /Pages /Count {pages.Count} /Kids [{string.Join(' ', Enumerable.Range(0, pages.Count).Select(i => $"{16 + 2 * i} 0 R"))}] >>");
+        var faces = new List<(string Key, PdfFont Font)> { ("R", regular), ("B", bold) };
+        if (fallbackRegular is { Used: true }) faces.Add(("RF", fallbackRegular));
+        if (fallbackBold is { Used: true }) faces.Add(("BF", fallbackBold));
+        const int firstFont = 4, fontObjects = 6;
+        var firstPage = firstFont + fontObjects * faces.Count;
+        Object($"<< /Type /Pages /Count {pages.Count} /Kids [{string.Join(' ', Enumerable.Range(0, pages.Count).Select(i => $"{firstPage + 2 * i} 0 R"))}] >>");
         Object($"<< /Title <FEFF{Convert.ToHexString(Encoding.BigEndianUnicode.GetBytes(title))}> >>");
-        WriteFont(regular, 4);
-        WriteFont(bold, 10);
+        var resources = string.Join(' ', faces.Select((face, i) => $"/{face.Key} {firstFont + i * fontObjects} 0 R"));
+        for (var i = 0; i < faces.Count; i++) WriteFont(faces[i].Font, firstFont + i * fontObjects);
         foreach (var page in pages)
         {
             var id = offsets.Count;
             Object($"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {N(pageWidth)} {N(pageHeight)}] " +
-                $"/Resources << /Font << /R 4 0 R /B 10 0 R >> >> /Contents {id + 1} 0 R >>");
+                $"/Resources << /Font << {resources} >> >> /Contents {id + 1} 0 R >>");
             Stream(Encoding.ASCII.GetBytes(page.ToString()));
         }
         var xref = file.Position;
@@ -85,7 +92,8 @@ internal sealed class SheetPdfDocument(float pageWidth, float pageHeight, float 
     private static string N(float value) => value.ToString("0.###", CultureInfo.InvariantCulture);
     private static string Rgb(Color color) => $"{N(color.R / 255f)} {N(color.G / 255f)} {N(color.B / 255f)}";
 
-    private sealed class PageCanvas(StringBuilder content, PdfFont regular, PdfFont bold, float pageHeight, float minimumSize) : SheetCanvas
+    private sealed class PageCanvas(StringBuilder content, PdfFont regular, PdfFont bold, PdfFont? fallbackRegular,
+        PdfFont? fallbackBold, float pageHeight, float minimumSize) : SheetCanvas
     {
         internal override void Rectangle(RectangleF box, Color? fill, Color? line, float stroke)
         {
@@ -99,15 +107,20 @@ internal sealed class SheetPdfDocument(float pageWidth, float pageHeight, float 
         {
             if (text.Length == 0 || box.Width <= 0) return;
             var face = font.Bold ? bold : regular;
+            var fallback = font.Bold ? fallbackBold : fallbackRegular;
+            var key = font.Bold ? "B" : "R";
+            PdfFont Select(Rune rune) => fallback is not null && !face.CanDraw(rune) ? fallback : face;
+            float Advance(Rune rune) => Select(rune).Advance(rune);
+            float Measure(string line) => fallback is null ? face.Measure(line) : line.EnumerateRunes().Sum(Advance);
             var size = Math.Max(minimumSize, font.SizeInPoints);
             var lines = text.Replace("\r", "").Split('\n');
             if (fit)
             {
-                var widest = lines.Max(line => face.Measure(line)) * size;
+                var widest = lines.Max(Measure) * size;
                 if (widest > box.Width) size = Math.Max(minimumSize, size * box.Width / widest);
             }
             else
-                lines = lines.SelectMany(line => Wrap(line, box.Width / size, face)).ToArray();
+                lines = lines.SelectMany(line => Wrap(line, box.Width / size, Advance, Measure)).ToArray();
 
             var lineHeight = size * 1.18f;
             if (lineHeight * lines.Length > box.Height && box.Height > 0)
@@ -124,28 +137,59 @@ internal sealed class SheetPdfDocument(float pageWidth, float pageHeight, float 
             });
             foreach (var line in lines)
             {
-                var naturalWidth = face.Measure(line) * size;
+                var naturalWidth = Measure(line) * size;
                 // At the minimum font size, fit a long unbroken value horizontally instead of
                 // letting it cross the cell boundary or reducing the height of the letters.
                 var widthScale = naturalWidth > box.Width ? box.Width / naturalWidth : 1;
                 var remaining = box.Width - naturalWidth * widthScale;
                 var x = box.X + (horizontal == StringAlignment.Center ? remaining / 2 : horizontal == StringAlignment.Far ? remaining : 0);
                 var baseline = pageHeight - top - size * .91f;
-                content.AppendLine($"BT /{(font.Bold ? "B" : "R")} {N(size)} Tf {Rgb(ink)} rg {N(widthScale)} 0 0 1 {N(x)} {N(baseline)} Tm {face.ShowText(line)} ET");
+                if (fallback is null)
+                {
+                    WriteRun(key, face, line, x, baseline, widthScale);
+                }
+                else
+                {
+                    var run = new StringBuilder();
+                    var active = face;
+                    foreach (var rune in line.EnumerateRunes())
+                    {
+                        var next = Select(rune);
+                        if (next != active)
+                        {
+                            Flush();
+                            active = next;
+                        }
+                        run.Append(rune.ToString());
+                    }
+                    Flush();
+
+                    void Flush()
+                    {
+                        if (run.Length == 0) return;
+                        var text = run.ToString();
+                        WriteRun(active == face ? key : key + "F", active, text, x, baseline, widthScale);
+                        x += active.Measure(text) * size * widthScale;
+                        run.Clear();
+                    }
+                }
                 top += lineHeight;
             }
+
+            void WriteRun(string resource, PdfFont active, string run, float x, float baseline, float widthScale) =>
+                content.AppendLine($"BT /{resource} {N(size)} Tf {Rgb(ink)} rg {N(widthScale)} 0 0 1 {N(x)} {N(baseline)} Tm {active.ShowText(run)} ET");
         }
 
-        private static IEnumerable<string> Wrap(string line, float width, PdfFont font)
+        private static IEnumerable<string> Wrap(string line, float width, Func<Rune, float> advanceOf, Func<string, float> measure)
         {
-            while (line.Length > 1 && font.Measure(line) > width)
+            while (line.Length > 1 && measure(line) > width)
             {
                 var length = 0;
                 var lastSpace = 0;
                 var used = 0f;
                 foreach (var rune in line.EnumerateRunes())
                 {
-                    var advance = font.Advance(rune);
+                    var advance = advanceOf(rune);
                     if (length > 0 && used + advance > width) break;
                     used += advance;
                     length += rune.Utf16SequenceLength;
@@ -200,6 +244,8 @@ internal sealed class SheetPdfDocument(float pageWidth, float pageHeight, float 
         internal string Bounds { get; }
         internal int Ascent { get; }
         internal int Descent { get; }
+        internal bool Used => chars.Count != 0;
+        internal bool CanDraw(Rune rune) => Rune.IsWhiteSpace(rune) || Glyph(rune) != 0;
         internal string Widths => string.Join(' ', chars.Select(c => c.Width));
 
         internal string ShowText(string line)

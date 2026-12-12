@@ -104,19 +104,19 @@ internal static class DiamondFieldSheet
             var front = Value(queue.FrontWaveSpeed);
             var freeTime = Value(queue.FreeTravelTime);
             Line($"QL = QV × lQ = {Value(timing.LinkQueue)} × {queueSpacing} = {length} m      (D = {linkLength} m)");
-            Line($"μB ≈ {backFlow} / ({backFlow} / {upstreamSpeed} − 1 / {queueSpacing}) → {back} m/초 · 식 9-4");
-            Line($"μF ≈ {frontFlow} / ({frontFlow} / {downstreamSpeed} − 1 / {queueSpacing}) → {front} m/초 · 식 9-5");
-            Line($"τ0 ≈ ({linkLength} − {length}) / {upstreamSpeed} → {freeTime} 초 · 식 9-2");
-            Line($"τ1 ≈ ({linkLength} − {length}) / |{back}| → {Value(queue.BackWaveTravelTime)} 초 · 식 9-3");
+            Line($"μB = {backFlow} / ( {backFlow} / {upstreamSpeed} − 1 / {queueSpacing} ) = {back} m/초      〈식 9-4〉");
+            Line($"μF = {frontFlow} / ( {frontFlow} / {downstreamSpeed} − 1 / {queueSpacing} ) = {front} m/초      〈식 9-5〉");
+            Line($"τ0 = ( {linkLength} − {length} ) / {upstreamSpeed} = {freeTime} 초      〈식 9-2〉");
+            Line($"τ1 = ( {linkLength} − {length} ) / {Value(Math.Abs(queue.BackWaveSpeed))} = {Value(queue.BackWaveTravelTime)} 초      〈식 9-3〉");
             var queueAtArrival = Value(queue.QueueAtArrival);
-            var queueState = queue.QueueAtArrival < 0 ? "도착 전에 대기행렬 해소" : "도착 시 잔여 대기행렬 검토";
-            Line($"QL + μF × τ0 ≈ {length} + ({front}) × {freeTime} → {queueAtArrival} m · {queueState}");
+            var queueState = queue.QueueAtArrival < 0 ? "< 0  → 추가녹색손실시간 없음" : "≥ 0  → 추가녹색손실시간 발생";
+            Line($"QL + μF × τ0 = {length} + ( {front} ) × {freeTime} = {queueAtArrival}  {queueState}");
             if (row.GreenLoss > 0)
             {
                 // Both wave speeds are signed in the report. Use their difference as
                 // magnitudes when reconstructing the queue term used by equation 9-1.
                 var waveCorrection = (queue.FrontWaveSpeed - queue.BackWaveSpeed) * queue.BackWaveTravelTime;
-                Line($"LQ ≈ ({queueAtArrival} + ({Value(waveCorrection)})) / |{front}| → {Value(row.GreenLoss, "0.00")} 초 · 식 9-1");
+                Line($"LQ = τ2 = ( {length} + ( {Value(queue.FrontWaveSpeed * queue.FreeTravelTime)} ) + ( {Value(waveCorrection)} ) ) / {Value(Math.Abs(queue.FrontWaveSpeed))} = {Value(row.GreenLoss, "0.00")} 초      〈식 9-1〉");
             }
             Green(row, timing);
         }
@@ -138,7 +138,7 @@ internal static class DiamondFieldSheet
             {
                 var cycle = Side(row.Group.Leg) == 1 ? input.WestCycle : input.EastCycle;
                 var ratio = row.EffectiveGreen / cycle;
-                return $"{ShortLabel(row.Group),-12} {Value(row.Group.Demand, "0"),12} {Value(row.EffectiveGreen, "0.0"),14}" +
+                return $"{ShortLabel(row.Group),-12} {Value(row.Group.Demand, "0"),12} {Value(row.EffectiveGreen, "0.00"),14}" +
                     $" {Value(ratio, "0.000"),11} {Measure(row.Capacity, 0, ResultMeasure.Supply),10} {Measure(row.Saturation, 2, ResultMeasure.LowerInclusive),10}" +
                     (row.Saturation > 1 ? "   용량 초과" : "");
             });
@@ -155,18 +155,18 @@ internal static class DiamondFieldSheet
         Heading("8. 지체 종합 및 서비스수준 판정   〈식 9-11〉 · 〈식 9-12〉");
         var routes = new List<IReadOnlyList<SheetCell>>
         {
-            new[] { "기종점 이동류", "보정교통량 (대/시)", "평균제어지체 (초/대)", "서비스수준" }
+            new[] { "기종점 이동류", "교통량 (대/시)", "평균제어지체 (초/대)", "서비스수준" }
                 .Select(label => WithStyle(label, FieldSheetStyle.TableHeader) with { Header = true }).ToArray(),
         };
         routes.AddRange(result.Routes.Select(route => (IReadOnlyList<SheetCell>)(route.Demand > 0
             ? [WithStyle(RouteLabel(route.Code), FieldSheetStyle.TableRowTitle), new SheetCell(route.Demand, Format: "0") { FieldStyle = route.Demand >= 1000 ? FieldSheetStyle.TableCenteredGroupedInteger : FieldSheetStyle.TableCenteredInteger },
                 new SheetCell(route.Delay, Format: "0.0") { FieldStyle = FieldSheetStyle.TableCenteredDecimal }.AsResult(ResultMeasure.LowerInclusive), WithStyle(route.Los ?? "—", FieldSheetStyle.TableStatus)]
-            : [WithStyle(RouteLabel(route.Code), FieldSheetStyle.TableRowTitle), WithStyle("—", FieldSheetStyle.TableCenteredInteger), WithStyle("—", FieldSheetStyle.TableStatus), WithStyle("—", FieldSheetStyle.TableStatus)])));
+            : [WithStyle(RouteLabel(route.Code), FieldSheetStyle.TableRowTitle), new SheetCell(0, Format: "0") { FieldStyle = FieldSheetStyle.TableCenteredInteger }, WithStyle("-", FieldSheetStyle.TableStatus), WithStyle("-", FieldSheetStyle.TableStatus)])));
         rows.AddRange(routes);
         blocks.Add(new SheetTable(routes, 1));
         var groupDelays = groups.ToDictionary(row => row.Group, row => row.Delay);
         foreach (var route in result.Routes.Where(route => route.Demand > 0))
-            Line($"{route.Code} = {string.Join(" + ", route.Path.Select(group => $"{Label(group)} ({Measure(groupDelays[group], 1, ResultMeasure.LowerInclusive)})"))} → {Measure(route.Delay, 1, ResultMeasure.LowerInclusive)} 초/대");
+            Line($"{route.Code}  = {string.Join(" + ", route.Path.Select(group => $"{Side(group.Leg)}:{ShortLabel(group)}({Measure(groupDelays[group], 1, ResultMeasure.LowerInclusive)})"))} = {Measure(route.Delay, 1, ResultMeasure.LowerInclusive)}");
 
         Heading("결과");
         var summary = $"결합부 차량당 평균제어지체 {Measure(result.Delay, 1, ResultMeasure.LowerInclusive)} 초/대   ·   서비스수준 (LOS) {result.Los}";
@@ -222,8 +222,8 @@ internal static class DiamondFieldSheet
         {
             var loss = timing.Role == DiamondLinkRole.Upstream ? "LQ" : "LDS";
             var equation = timing.Role == DiamondLinkRole.Upstream ? "9-7" : "9-8";
-            Line($"gi′ = G − LB + GL − {loss} ≈ {Value(timing.Green, "0.0")} − {Value(input.StartupLoss, "0.0")}" +
-                $" + {Value(input.GreenExtension, "0.0")} − {Value(row.GreenLoss, "0.00")} → {Value(row.EffectiveGreen, "0.00")} 초 · 식 {equation}");
+            Line($"gi′ = G − LB + GL − {loss} = {Value(timing.Green, "0.0")} − {Value(input.StartupLoss, "0.0")}" +
+                $" + {Value(input.GreenExtension, "0.0")} − {Value(row.GreenLoss, "0.00")} = {Value(row.EffectiveGreen, "0.00")} 초      〈식 {equation}〉");
         }
     }
 
@@ -265,8 +265,8 @@ internal static class DiamondFieldSheet
             "J" => $"동측 → {westRoad} 직진",
             "K" => $"{southRampExit} → 북측(진출) 연결로 [연결로 통과]",
             "L" => $"{northRampExit} → 남측(진출) 연결로 [연결로 통과]",
-            "M" => "고속도로 NB → SB 유턴 (교차로2 좌회전 → 교차로1 좌회전)",
-            "N" => "고속도로 SB → NB 유턴 (교차로1 좌회전 → 교차로2 좌회전)",
+            "M" => "고속도로 NB → SB U턴 (교차로2 좌회전 → 교차로1 좌회전)",
+            "N" => "고속도로 SB → NB U턴 (교차로1 좌회전 → 교차로2 좌회전)",
             _ => "",
         };
         return movement.Length == 0 ? code : $"{code}  {movement}";

@@ -99,12 +99,13 @@ def xlsx_differences(reference, candidate, include_values=False):
                                     item["generated_timestamp"] = True
                             if a.coordinate == "A2" and reference_branding(a.value, b.value, after):
                                 item["reference_branding"] = True
-                            if isinstance(a.value, str) and _PROGRAM_BRAND.search(a.value) and b.value in (None, ""):
-                                item["blank_program_position"] = True
                             if a.value in (None, "") and b.value not in (None, ""):
                                 item["candidate_only_content"] = True
                             if isinstance(b.value, str) and _PROGRAM_BRAND.search(b.value):
                                 item["candidate_program_brand"] = True
+                        if (item["property"] in ("value", "cell_type") and isinstance(a.value, str) and
+                                _PROGRAM_BRAND.search(a.value) and b.value in (None, "")):
+                            item["blank_program_position"] = True
                         if row in unused_routes and column in (2, 3, 4) and item["property"] in ("value", "cell_type"):
                             item["unused_diamond_route"] = True
                         yield item

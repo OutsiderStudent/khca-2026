@@ -29,7 +29,7 @@ internal static class BicycleUrbanSheet
             }));
         form.Table([Span("부분 구간"), "길이 (km)", "평균 통행속도 (km/h)", Span("주행시간 (초)")],
             traversed.Select((segment, index) => (IReadOnlyList<SheetCell>)[Span($"L{index + 1}"),
-                Number(segment.Item1, "0.00"), Number(segment.Speed, SurveyFormat(segment.Speed)), Number(segment.Time, "0.0", 2)]));
+                Number(segment.Item1, LengthFormat(segment.Item1)), Number(segment.Speed, SurveyFormat(segment.Speed)), Number(segment.Time, "0.0", 2)]));
 
         form.Heading("각 신호교차로 용량 산정");
         form.Table([Span("신호교차로"), "fw", "g/C", Span("용량 cbike (대/h)")], signals.Select((signal, index) =>
@@ -69,6 +69,8 @@ internal static class BicycleUrbanSheet
         return form.Finish($"평균 통행속도 {speed} km/h · 서비스수준 (LOS) {result.Los}",
             [12.710625, 15.710625, 13.710625, 22.710625, 7.710625, 12.710625]);
 
+        static string LengthFormat(double value) => Math.Abs(value * 10 - Math.Round(value * 10)) <= 1e-9
+            ? "0.0" : Math.Abs(value * 100 - Math.Round(value * 100)) <= 1e-9 ? "0.00" : "0.###";
         static string SurveyFormat(double value) => Math.Abs(value * 10 - Math.Round(value * 10)) <= 1e-9 ? "0.0" : "0.###";
         static double GreenRatio(BicycleSignalResult signal, BicycleSignal adjusted) => signal.EffectiveGreen / adjusted.Cycle.GetValueOrDefault();
         static string Intersection(int index) => $"교차로 {index + 1}";

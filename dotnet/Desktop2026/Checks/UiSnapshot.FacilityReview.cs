@@ -585,9 +585,9 @@ internal static partial class UiSnapshot
         {
             var lines = content.ToArray();
             if (!lines.Any(line => line.StartsWith("QL = QV × lQ", StringComparison.Ordinal)) ||
-                !lines.Any(line => line.Contains("도착 전에 대기행렬 해소", StringComparison.Ordinal)) ||
+                !lines.Any(line => line.Contains("추가녹색손실시간 없음", StringComparison.Ordinal)) ||
                 !lines.Any(line => line.StartsWith("LDS =", StringComparison.Ordinal) && line.Contains("식 9-6", StringComparison.Ordinal)) ||
-                (mode == "example-1" && !lines.Any(line => line.Contains("2.60 초 · 식 9-1", StringComparison.Ordinal))) ||
+                (mode == "example-1" && !lines.Any(line => line.Contains("2.60 초      〈식 9-1〉", StringComparison.Ordinal))) ||
                 (mode == "example-2" && !lines.Any(line => line.Contains("23.96 초 · 식 9-6", StringComparison.Ordinal))))
                 throw new FacilityReviewFailure($"결합부 {mode} · 분석지 추가녹색손실의 대입·결과 누락");
             if (mode == "example-2" && (!ShowsSharedRight("EB-TR", "122.4", "446.8") ||
@@ -667,14 +667,14 @@ internal static partial class UiSnapshot
             throw new FacilityReviewFailure("기종점 이동류의 연결로 위치와 진출·유출 표기가 다릅니다.");
         static bool ShowsNoDemand(IReadOnlyList<SheetCell> row, string code) =>
             row.Count == 4 && row[0].Text.StartsWith(code + "  ", StringComparison.Ordinal) &&
-            row.Skip(1).All(cell => cell.Text == "—");
+            row[1].Text == "0" && row[2].Text == "-" && row[3].Text == "-";
         if (zero.Count == 0 || total != example.Demand || Math.Abs(example.Delay - delay) > 1e-8 ||
             !zero.All(code => table.Rows.Any(row => ShowsNoDemand(row, code)) &&
                 sheet.Worksheet?.Rows.Any(row => ShowsNoDemand(row, code)) == true &&
                 screen.Rows.Cast<DataGridViewRow>().Any(row => Equals(row.Cells[0].Value, code) &&
                     row.Cells.Cast<DataGridViewCell>().Skip(1).Take(3).All(cell => Equals(cell.Value, "—")))))
             throw new FacilityReviewFailure("무수요 기종점 행의 화면·분석지 또는 원래 가중 지체가 다릅니다.");
-        log.AppendLine($"다이아몬드 예제 2 · 무수요 {string.Join(" ", zero.Order())} 화면·분석지 — · 교통량 {total:F4} · 지체 {delay:F8}");
+        log.AppendLine($"다이아몬드 예제 2 · 무수요 {string.Join(" ", zero.Order())} 화면 — · 분석지 0 / - / - · 교통량 {total:F4} · 지체 {delay:F8}");
     }
 
     private static void WatchFacilityTabOrder(Control root, StringBuilder log, string scenario)
