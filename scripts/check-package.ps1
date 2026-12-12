@@ -73,6 +73,7 @@ if ($actualHash -ne $expectedHash) { throw '배포 ZIP의 SHA-256이 목록과 �
 Test-PackageInventory $package
 Expand-Archive -LiteralPath $package -DestinationPath $inputRoot
 $app = Join-Path $inputRoot 'KHCA-2026.exe'
+& "$PSScriptRoot/set-check-desktop.ps1" -MinWidth 1280 -MinHeight 850
 $process = Start-Process -FilePath $app -ArgumentList '--check-roundabout', "`"$output`"" -PassThru
 if (-not $process.WaitForExit(150000)) {
     $process.Kill()
@@ -82,7 +83,6 @@ Get-Content (Join-Path $output 'log.txt') -Tail 20
 if ($process.ExitCode -ne 0) { exit $process.ExitCode }
 Test-RoundaboutWorkbooks $output
 
-& "$PSScriptRoot/set-check-desktop.ps1" -MinWidth 1280 -MinHeight 850
 $pedestrian = Join-Path $root 'packaged-auto-pedestrian'
 $process = Start-Process -FilePath $app -ArgumentList '--check-beta53-pedestrian', "`"$pedestrian`"" -PassThru
 if (-not $process.WaitForExit(120000)) {
