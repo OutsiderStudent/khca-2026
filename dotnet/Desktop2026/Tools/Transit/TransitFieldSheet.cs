@@ -44,7 +44,7 @@ internal static class TransitFieldSheet
             Field("승차시간 (초)", Number(dwell.BoardingTime, "0.00"), "하차시간 (초)", Number(dwell.AlightingTime, "0.00"));
             Field("출입문 개폐시간 (초)", Number(input.DoorTime, "0.00"), "정차시간 tD (초)", Outcome(result.Dwell, 2, ResultMeasure.Supply));
             Line(input.DwellMode == TransitDwell.PeakAverage ? "※ 첨두시 평균 승하차 인원을 별도로 적용했습니다(편람 예제4 방식)." : "대상 정류장의 승하차 인원을 사용했습니다.");
-            Line($"tD = 개폐시간 + max(승차시간, 하차시간) ≈ {Value(input.DoorTime)} + max({Value(dwell.BoardingTime)}, {Value(dwell.AlightingTime)}) 초 (부록 A)");
+            Line(string.Empty);
         }
         else
         {
@@ -52,19 +52,19 @@ internal static class TransitFieldSheet
             Line("관측 정차시간을 적용했습니다.");
         }
 
-        Heading($"5. 정차면 용량 · {(input.Interrupted ? "식 15-2" : "식 15-1")}");
+        Heading("5. 정차면 용량   〈식 15-1〉 · 〈식 15-2〉");
         Field("소거시간 tc (초)", Outcome(result.Clearance, 1, ResultMeasure.Supply), input.TableClearance ? "감속 + 가속" : "산출 근거",
-            input.TableClearance ? $"감속 7초 + 가속 {Value(result.Clearance - 7, "0.##")}초 (표 15-8)" : "직접 입력");
+            input.TableClearance ? $"7 + {Value(result.Clearance - 7, "0.##")}  〈표 15-8〉" : "직접 입력");
         Field("정류장 버스대기 비율 tR (%)", Number(input.QueuePercentage, "0.##"), "정차면 용량 보정계수 R", Number(result.Adjustment, "0.000"));
         if (input.Interrupted) Single("유효녹색시간 비율 g/C", Number(input.GreenRatio, "0.00"));
-        Single("정차면 용량 cb (대/시)", Outcome(result.BerthCapacity, 0, ResultMeasure.Supply));
+        Single("정차면 용량 cb (대-버스/h)", Outcome(result.BerthCapacity, 0, ResultMeasure.Supply));
 
-        Heading("6. 정류장 용량 · 식 15-3~6, 표 15-10");
+        Heading("6. 정류장 용량   〈식 15-3〉 ~ 〈식 15-6〉");
         Field("정차면 수 (면)", Number(result.Berths, "0"), "산출 근거",
             input.BerthsFromLength && input.StopLength > 0 && input.BerthLength > 0
-                ? $"정류장 {Value(input.StopLength, "0.##")} m ÷ 정차면 {Value(input.BerthLength, "0.##")} m" : "직접 입력");
-        Field("이용효율계수 N", Number(result.Efficiency, "0.00"), "정류장 용량 cB (대/시)", Outcome(result.StopCapacity, 0, ResultMeasure.Supply));
-        Field("차량당 승객수 P (인/대)", Number(input.PassengersPerBus, "0.##"), PassengerCapacityLabel + " (인/시)", Outcome(result.PersonCapacity, 0, ResultMeasure.Supply));
+                ? $"정류장 {Value(input.StopLength, "0.##")}m ÷ {Value(input.BerthLength, "0.##")}m" : "직접 입력");
+        Field("이용효율계수 N", Number(result.Efficiency, "0.00"), "정류장 용량 cB (대-버스/h)", Outcome(result.StopCapacity, 0, ResultMeasure.Supply));
+        Field("차량당 승객수 P (명/대)", Number(input.PassengersPerBus, "0.##"), PassengerCapacityLabel + " (인/시)", Outcome(result.PersonCapacity, 0, ResultMeasure.Supply));
 
         Heading("주의");
         Line("정류장 재차인원은 승하차 후 출발 시점의 탑승 인원입니다. 좌석수가 입력됐으면 출발 인원이 좌석수보다 많을 때 입석으로 판정합니다.");

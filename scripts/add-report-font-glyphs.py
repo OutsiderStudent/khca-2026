@@ -10,6 +10,8 @@ from fontTools.ttLib import TTFont
 GLYPHS = {
     0x011D: "gcircumflex",
     0x016A: "Umacron",
+    0x2266: "lessoverequal",
+    0x2267: "greateroverequal",
     0x2308: "ceilingleft",
     0x2309: "ceilingright",
     0x25AA: "smallfilledbox",
@@ -48,6 +50,17 @@ def glyph_outline(font, code, bold):
     if code == 0x25AA:
         polygon(pen, [(135, 175), (135, 405), (365, 405), (365, 175)])
         return pen.glyph(), 500, 135, 405
+
+    if code in (0x2266, 0x2267):
+        outline = [(475, 672), (110, 550), (110, 550 - weight), (475, 428 - weight),
+                   (475, 428), (110 + weight, 550 - weight // 2), (475, 672 - weight)]
+        if code == 0x2267:
+            outline = [(585 - x, y) for x, y in reversed(outline)]
+        polygon(pen, outline)
+        for baseline in (230, 340):
+            polygon(pen, [(110, baseline), (110, baseline + weight),
+                          (475, baseline + weight), (475, baseline)])
+        return pen.glyph(), 585, 110, 672
 
     outline = [(90, -95), (90, 766), (330, 766), (330, 766 - weight),
                (90 + weight, 766 - weight), (90 + weight, -95)]

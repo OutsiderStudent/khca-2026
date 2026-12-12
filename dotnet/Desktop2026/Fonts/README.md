@@ -16,4 +16,4 @@ KHCA 2026은 NAVER의 나눔스퀘어(NanumSquare) Regular·Bold를 실행파일
 
 다시 만드는 방법(fontTools): 이름 표 ID 1·2·3·4·6을 `KHCA Square` / `Regular`·`Bold` / `KHCASquare-Regular`·`KHCASquare-Bold`로, ID 13·14를 OFL 안내로 바꾸고, Bold 파일의 `OS/2.usWeightClass=700`, `fsSelection` BOLD 비트, `head.macStyle=1`을 설정합니다.
 
-이름과 굵기를 수정한 글꼴에 `python scripts/add-report-font-glyphs.py dotnet/Desktop2026/Fonts/KHCASquare-*.ttf`를 실행하면 분석지의 ĝ, Ū, ⌈, ⌉, ▪가 추가됩니다. ĝ와 Ū는 해당 글꼴의 기존 g와 U 위에 직접 그린 기호를 더합니다. 나머지 세 기호는 사각형과 직선 꼭짓점으로 그립니다. 기존 글리프와 가로 폭, 임베딩 설정은 유지합니다.
+이름과 굵기를 수정한 글꼴에 `python scripts/add-report-font-glyphs.py dotnet/Desktop2026/Fonts/KHCASquare-*.ttf`를 실행하면 분석지의 ĝ, Ū, ≦, ≧, ⌈, ⌉, ▪가 추가됩니다. ĝ와 Ū는 해당 글꼴의 기존 g와 U 위에 직접 그린 기호를 더합니다. 부등호는 각진 선과 등호 두 줄로, 괄호와 작은 사각점은 직선 꼭짓점으로 직접 그립니다. 기존 글리프와 가로 폭, 임베딩 설정은 유지합니다.
