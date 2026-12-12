@@ -175,6 +175,7 @@ def xlsx_differences(reference, candidate, include_values=False):
                                 item["reference_branding"] = True
                             if original in (None, "") and output not in (None, ""):
                                 item["candidate_only_content"] = True
+                                item["reference_has_style"] = a.has_style
                             if isinstance(output, str) and _PROGRAM_BRAND.search(output):
                                 item["candidate_program_brand"] = True
                         if (item["property"] in ("value", "cell_type", "inline_font_runs") and
@@ -477,14 +478,20 @@ def classify(row, rules, case=None, strict=False):
     if strict:
         if row.get("blank_program_position"):
             return "program_blank", "The reference program mark occupies the same blank styled cell."
-        if row.get("candidate_only_content") or row.get("candidate_program_brand") or row["property"] == "comment_present":
+        if row.get("candidate_program_brand") or row["property"] == "comment_present":
             return "candidate_only", None
+        candidate_only = row.get("candidate_only_content")
         rule = rules.get((case, *(row.get(key) for key in _RULE_CELL_KEYS)))
-        if (row["property"] == "value" and isinstance(rule, dict) and
-                rule.get("value_exception") in ("los_display", "manual_value") and
-                rule.get("fingerprint") == property_fingerprint(row)):
-            return rule["value_exception"], rule["reason"]
-        return "review", None
+        if row["property"] == "value" and isinstance(rule, dict):
+            exception = rule.get("value_exception")
+            # A documented RTOR allocation can put a numeric value into the other
+            # existing bucket. The slot's style and cell type are still compared.
+            approved_slot = not candidate_only or (
+                exception == "manual_value" and row.get("reference_has_style") and type(row.get("candidate")) in (int, float))
+            if (approved_slot and exception in ("los_display", "manual_value") and
+                    rule.get("fingerprint") == property_fingerprint(row)):
+                return exception, rule["reason"]
+        return ("candidate_only" if candidate_only else "review"), None
     if row.get("generated_timestamp"):
         return "intentional", "The reports were generated at different times."
     if row.get("reference_branding"):

@@ -45,7 +45,8 @@ internal static class SignalAnalysisSheet
             [new SheetCell(ReportLabel(label)), .. approaches.SelectMany(a => turns.Select(turn => value(a, turn)))];
         SheetCell DirectionValue(Approach a, SignalTurn t, Func<Measures, double?> field, string format = "0.0",
             bool blankZero = false, ResultMeasure? measure = null) =>
-            Metric(a.Direction(t) is { } direction ? field(direction) : null, a.HasTurn(t), format, blankZero, measure);
+            a.HasTurn(t) ? N(a.Direction(t) is { } direction ? field(direction) : null, format, blankZero, measure)
+                : Status(NotApplicable);
         SheetCell LaneMovementValue(Approach a, Lane lane, Movement movement, double? value, string format = "0.0") =>
             Metric(value, a.Assigned(lane, movement), format);
         SheetCell[] DirectionHead(string label) => Header(label, approaches, _ => turns.Length);
@@ -312,7 +313,8 @@ internal static class SignalAnalysisSheet
         ], 2);
         Heading("5.3 방향/접근로/교차로 용량 산정");
         SheetCell[] DirectionTotal(string label, Func<Approach, SheetCell> f) => ApproachRow(label, f, _ => turns.Length, separateApproaches: true);
-        double? VehicleCapacity(Approach a, SignalTurn t) => a.Direction(t)?.Capacity / (1 + .8 * HeavyRatio(a.Input.Volume(t)));
+        double? VehicleCapacity(Approach a, SignalTurn t) =>
+            a.HasTurn(t) ? a.Direction(t)?.Capacity / (1 + .8 * HeavyRatio(a.Input.Volume(t))) : null;
         Table([DirectionHead("접근로/진행방향"), DirectionLabels(blankInExcel: true),
             DirectionRow("승용차환산 용량\ncpce", (a, t) => DirectionValue(a, t, d => d.Capacity, measure: ResultMeasure.Supply)),
             DirectionTotal("접근로 승용차환산 용량\ncDpce = ΣD cpce", a => N(a.Result.Capacity, measure: ResultMeasure.Supply)),
