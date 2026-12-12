@@ -107,7 +107,7 @@ internal static class RoundaboutAnalysisSheet
             approaches[i].Lanes.Count > 0 ? value(approaches[i]) : null;
         (string Sub, Func<int, object?> Value, string Format)[] EntryRows(string label,
             Func<RoundaboutLaneResult, object?> value, string format) => twoLanes
-                ? [(label + " L", i => Entry(i, 0, value), format), (label + " R", i => Entry(i, 1, value), format)]
+                ? [(label.Length == 0 ? "L" : label + " L", i => Entry(i, 0, value), format), (label.Length == 0 ? "R" : label + " R", i => Entry(i, 1, value), format)]
                 : [(label, i => Entry(i, 0, value), format)];
         void Entries(string label, Func<RoundaboutLaneResult, object?> value, string format = "0", ResultMeasure? measure = null)
         {
@@ -180,7 +180,8 @@ internal static class RoundaboutAnalysisSheet
             ("우회교통류율", i => Bypass(i, lane => lane.Vehicles), "0")]);
         GroupResults("최종 진입용량 및\n우회용량(대/시)", ResultMeasure.Supply, [.. EntryRows("진입용량", lane => lane.CapacityVehicles, "0"),
             ("우회용량", i => Bypass(i, lane => lane.CapacityVehicles), "0")]);
-        Entries("진입교통류율 대 진입용량비, 〈식 11-34〉 참조", lane => lane.Saturation, "0.00", ResultMeasure.LowerInclusive);
+        Entries(twoLanes ? "진입교통류율 대 진입용량비,\n〈식 11-34〉 참조"
+            : "진입교통류율 대 진입용량비, 〈식 11-34〉 참조", lane => lane.Saturation, "0.00", ResultMeasure.LowerInclusive);
         Row("우회교통류율 대 우회용량비, 〈식 11-35〉 참조", i => Bypass(i, lane => lane.Saturation), "0.00", ResultMeasure.LowerInclusive);
         Gap();
         if (twoLanes) NextPage();
@@ -229,6 +230,7 @@ internal static class RoundaboutAnalysisSheet
         return new(title, subtitle, blocks)
         {
             Worksheet = new SheetTable(rows, 0),
+            KhcsExcelPrint = true,
             ColumnWidths = [twoLanes ? 40.710625 : 26.710625, twoLanes ? 16.710625 : 14.710625, .. indices.Select(_ => 9.710625)],
             Timestamp = timestamp,
             CompactPdfTables = true,
