@@ -12,5 +12,5 @@ if (-not (Test-Path -LiteralPath $compiler)) {
 }
 $source = (Resolve-Path -LiteralPath $PublishDirectory).Path
 $destination = (Resolve-Path -LiteralPath $OutputDirectory).Path
-& $compiler "/DAppVersion=$Version" "/DPublishDir=$source" "/DOutputPath=$destination" (Join-Path $PSScriptRoot 'khca-setup.iss')
+& $compiler "/DAppVersion=$Version" "/DBinaryVersion=$($Version.Split('-')[0]).0" "/DPublishDir=$source" "/DOutputPath=$destination" (Join-Path $PSScriptRoot 'khca-setup.iss')
 if ($LASTEXITCODE -ne 0) { throw "Inno Setup 컴파일 오류 ($LASTEXITCODE)" }

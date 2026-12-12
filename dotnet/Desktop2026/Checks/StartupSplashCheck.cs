@@ -37,6 +37,14 @@ internal static class StartupSplashCheck
         try
         {
             Exception? failure = null;
+            using var background = new Form
+            {
+                ClientSize = new Size(750, 440),
+                BackColor = Color.FromArgb(228, 231, 236),
+                StartPosition = FormStartPosition.CenterScreen,
+            };
+            background.Show();
+            splash.StartPosition = FormStartPosition.CenterParent;
             using var capture = new System.Windows.Forms.Timer { Interval = 200 };
             capture.Tick += (_, _) =>
             {
@@ -68,7 +76,7 @@ internal static class StartupSplashCheck
                 finally { splash.Close(); }
             };
             capture.Start();
-            splash.ShowDialog();
+            splash.ShowDialog(background);
             if (failure is not null) throw failure;
             if (!Directory.EnumerateFiles(folder, "splash-window-*.png").Any())
                 throw new InvalidOperationException("시작 창의 Windows 직접 캡처를 완료하지 못했습니다.");

@@ -26,6 +26,7 @@ RestartApplications=no
 ChangesAssociations=yes
 UninstallDisplayIcon={app}\KHCA-2026.exe
 SetupIconFile=..\dotnet\Desktop2026\khca-2026.ico
+VersionInfoVersion={#BinaryVersion}
 VersionInfoTextVersion={#AppVersion}
 VersionInfoProductTextVersion={#AppVersion}
 OutputDir={#OutputPath}

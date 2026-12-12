@@ -79,15 +79,19 @@ function Check-InstalledInventory {
     "설치 파일 $($actual.Length)개, ZIP과 이름 및 SHA-256 일치"
 }
 
-function Check-Launch([string] $Executable) {
-    $process = Start-Process -FilePath $Executable -ArgumentList ('"{0}"' -f $fixture) -PassThru
+function Check-Launch([string] $Executable, [string] $OpenFile = $fixture, [string] $Title = '4지 보호현시', [switch] $Shell) {
+    $process = if ($Shell) {
+        Start-Process -FilePath $OpenFile -Verb Open -PassThru
+    } else {
+        Start-Process -FilePath $Executable -ArgumentList ('"{0}"' -f $OpenFile) -PassThru
+    }
     try {
         $deadline = (Get-Date).AddSeconds(35)
         do {
             Start-Sleep -Milliseconds 150
             $process.Refresh()
             if ($process.HasExited) { throw 'KHCA가 분석 파일을 열기 전에 종료됐습니다.' }
-            if ($process.MainWindowTitle.Contains('4지 보호현시')) { return }
+            if ($process.MainWindowTitle.Contains($Title)) { return }
         } while ((Get-Date) -lt $deadline)
         throw "KHCS 합성 예제가 열리지 않았습니다: $($process.MainWindowTitle)"
     }
@@ -136,8 +140,17 @@ foreach ($extension in '.khca26', '.khcm26') {
     if ((Get-Item -LiteralPath "$classes\$extension").GetValue('') -ne 'KHCA.2026.Project') {
         throw "기본 파일 연결이 등록되지 않았습니다: $extension"
     }
+    $document = Join-Path $fixtureFolder "파일 연결 검사$extension"
+    Copy-Item -LiteralPath 'dotnet/Verification2026/Fixtures/SignalRightBay/4-exclusive-0-off.khcm26' -Destination $document
+    Check-Launch $app -OpenFile $document -Title ([IO.Path]::GetFileName($document)) -Shell
 }
+# Verify that setup can also make KHCA the default for an unassigned exchange type.
+$khcsExtension = Get-Item -LiteralPath "$classes\.khcs"
+$khcsExtension.DeleteValue('')
+$khcsExtension.Dispose()
 Run-Installer $setup '/TASKS=desktopicon,startmenuicon'
+Check-Launch $app -Shell
+New-Item -Path "$classes\.khcs" -Value $otherKhcs -Force | Out-Null
 Check-Shortcut $desktopLink $true
 Check-Shortcut $menuLink $true
 $beforeUninstall = @(Get-FileHash -LiteralPath $settings, $recent, $fixture | ForEach-Object Hash)

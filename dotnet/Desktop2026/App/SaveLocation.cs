@@ -29,7 +29,7 @@ internal static class SaveLocation
     {
         Description = $"분석할 {tool} 파일이 있는 폴더",
         UseDescriptionForTitle = true,
-        SelectedPath = Folder,
+        InitialDirectory = Folder,
     };
 
     internal static void RememberFile(string path)

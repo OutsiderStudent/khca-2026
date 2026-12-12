@@ -56,7 +56,7 @@ internal static class SaveLocationCheck
             Capture(owner, dialog, title, Path.Combine(folder, name + ".png"));
         }
         using var batch = SaveLocation.CreateBatchDialog("일괄 분석");
-        Require(batch.SelectedPath == opened, "일괄 분석 시작 폴더");
+        Require(batch.InitialDirectory == opened, "일괄 분석 시작 폴더");
         Capture(owner, batch, batch.Description, Path.Combine(folder, "batch.png"));
         Require(SaveLocation.Folder == opened, "취소 후 최근 경로 보존");
         Console.WriteLine("PASS · 기본 폴더, 저장·열기, 부팅, 접근할 수 없는 폴더, 저장 대화상자 7개");
@@ -66,6 +66,7 @@ internal static class SaveLocationCheck
     {
         Exception? failure = null;
         var elapsed = Stopwatch.StartNew();
+        var ready = 0;
         using var timer = new System.Windows.Forms.Timer { Interval = 300 };
         timer.Tick += (_, _) =>
         {
@@ -73,10 +74,18 @@ internal static class SaveLocationCheck
             if (window == IntPtr.Zero && elapsed.ElapsedMilliseconds < 5000) return;
             if (window == IntPtr.Zero) window = ScreenCaptureGuard.FindVisibleFilePicker();
             if (window == IntPtr.Zero) return;
+            if (GetForegroundWindow() != window && elapsed.ElapsedMilliseconds < 5000)
+            {
+                SetForegroundWindow(window);
+                ready = 0;
+                return;
+            }
+            if (++ready < 3) return;
             timer.Stop();
             try
             {
-                Require(GetWindowRect(window, out var rect), title);
+                Require(GetForegroundWindow() == window && GetWindowRect(window, out _), title);
+                GetWindowRect(window, out var rect);
                 var bounds = Rectangle.FromLTRB(rect.Left, rect.Top, rect.Right, rect.Bottom);
                 ScreenCaptureGuard.RequireNoUnexpectedDialog(bounds, expectedNative: window);
                 using var bitmap = new Bitmap(bounds.Width, bounds.Height);
@@ -108,6 +117,13 @@ internal static class SaveLocationCheck
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool GetWindowRect(IntPtr window, out NativeRect rect);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetForegroundWindow();
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetForegroundWindow(IntPtr window);
 
     [DllImport("user32.dll")]
     private static extern IntPtr SendMessage(IntPtr window, uint message, IntPtr wparam, IntPtr lparam);

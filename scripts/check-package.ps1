@@ -76,9 +76,13 @@ foreach ($file in $package, $installer) {
         throw "SHA-256 목록 불일치: $name"
     }
 }
-if ((Get-Item -LiteralPath $installer).VersionInfo.ProductVersion -ne $Version) {
-    throw "설치 파일의 제품 버전 불일치: $Version"
+$versionInfo = (Get-Item -LiteralPath $installer).VersionInfo
+$binaryVersion = "$($versionInfo.FileMajorPart).$($versionInfo.FileMinorPart).$($versionInfo.FileBuildPart).$($versionInfo.FilePrivatePart)"
+$expectedBinary = "$($Version.Split('-')[0]).0"
+if ($binaryVersion -ne $expectedBinary) {
+    throw "설치 파일 바이너리 버전 불일치: $binaryVersion, 기대 $expectedBinary"
 }
+"설치 파일 버전 $binaryVersion · 제품 표시 $($versionInfo.ProductVersion)"
 Test-PackageInventory $package
 Expand-Archive -LiteralPath $package -DestinationPath $inputRoot
 $app = Join-Path $inputRoot 'KHCA-2026.exe'
