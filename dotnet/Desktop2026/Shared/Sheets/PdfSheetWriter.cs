@@ -134,6 +134,7 @@ internal sealed class SheetFonts : IDisposable
         var portrait = GroupNumbers && !sheet.FacilityLandscape && !sheet.KhcsExcelPrint;
         ReferencePrint = sheet.KhcsExcelPrint;
         FieldSideMargin = fieldSideMargin ?? sheet.FieldPdfSideMargin ?? 42.52f;
+        FieldTopMargin = sheet.FieldPdfTopMargin ?? 34.4f;
         FieldTableInsets = sheet.FieldWorksheet && !sheet.SignalReport ? sheet.FieldPdfTableInsets : default;
         PageWidth = portrait ? SheetPages.PageHeight : SheetPages.PageWidth;
         PageHeight = portrait ? SheetPages.PageWidth : SheetPages.PageHeight;
@@ -183,10 +184,11 @@ internal sealed class SheetFonts : IDisposable
     internal float Scale { get; }
     private bool FieldReferencePrint => FieldWorksheet && ReferencePrint;
     private float FieldSideMargin { get; }
+    private float FieldTopMargin { get; }
     internal (float Left, float Right) FieldTableInsets { get; }
     internal float SideMargin => FieldReferencePrint ? FieldSideMargin
         : SignalReport && !ReferencePrint ? 42.52f : ReferencePrint ? 54 : SheetPages.Left;
-    internal float TopMargin => FieldReferencePrint ? 34.4f : ReferencePrint ? 54 : SignalReport ? 36.85f : SheetPages.Top;
+    internal float TopMargin => FieldReferencePrint ? FieldTopMargin : ReferencePrint ? 54 : SignalReport ? 36.85f : SheetPages.Top;
     internal float ContentBottomMargin => FieldReferencePrint ? 55.6f : ReferencePrint ? 36 : SignalReport ? 57 : SheetPages.Bottom;
     internal float FooterTop => PageHeight - (FieldReferencePrint ? 39.125f : SheetPages.Bottom + (SignalReport ? 2 : -14));
     internal float TitleInset => FieldReferencePrint ? 7.5f + (42.52f - FieldSideMargin) : SignalReport ? 7 * Scale : 0;
@@ -268,6 +270,17 @@ internal static class SheetPages
 
         float[] TablePositions(SheetTable table)
         {
+            if (sheet.FieldPdfInfoColumnFractions is { } info && table.Columns == info.Count &&
+                table.Rows.All(row => row.Count > 0 && row[0].FieldStyle == FieldSheetStyle.Label))
+            {
+                // The report's key-value blocks use their own column grid beside the wider data tables.
+                var positions = new float[info.Count + 1];
+                const float infoInset = 5.5f;
+                positions[0] = margin + infoInset;
+                for (var c = 1; c < positions.Length; c++)
+                    positions[c] = positions[c - 1] + (width - infoInset) * info[c - 1];
+                return positions;
+            }
             if (sheet.Worksheet is not null) return fieldTableX;
             if (fonts.GroupNumbers)
             {

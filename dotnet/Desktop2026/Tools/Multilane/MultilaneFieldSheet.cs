@@ -137,7 +137,8 @@ internal static class MultilaneFieldSheet
                     TableNumber((double)row.Segment.Hilliness), TableNumber(row.Segment.Signals), TableNumber((double)row.Segment.Cycle),
                     TableNumber((double)row.Segment.GreenRatio, "0.00")]),
             ]);
-            Heading("4. 승용차 최대 통행속도 SP1 산출  〈표 6-2〉 ~ 〈표 6-5〉 · 〈식 6-4〉");
+            Heading("4. 승용차 최대 통행속도 SP1 산출  〈표 6-2〉 ~ 〈표 6-5〉 · 〈식 6-4〉",
+                startsPdfPage: result.Rows.Count >= 2);
             foreach (var (row, index) in result.Rows.Select((row, index) => (row, index)))
             {
                 Line($"▶ {Name(row.Segment, index)} ({Value((double)row.Segment.LengthKm, "0.0")} km)", FieldSheetStyle.Subheading);
@@ -191,14 +192,17 @@ internal static class MultilaneFieldSheet
                 : [12.710625, 7.710625, 7.710625, 7.710625],
             KhcsExcelPrint = true, GroupNumbers = true, CompactPdfTables = true, FitNotes = true,
             CompactPdfSections = typeOne && !planning && result.Rows.Count == 1,
+            FieldPdfSideMargin = 48.52f, FieldPdfTopMargin = 37.4f, FieldPdfBodySize = 9,
+            FieldPdfTableInsets = (7.2f, 2.8f),
+            FieldPdfInfoColumnFractions = [.187f, .337f, .13f, .346f],
         };
 
-        void Heading(string text)
+        void Heading(string text, bool startsPdfPage = false)
         {
             Flush();
             grid.Add([]);
             grid.Add([Cell(text, FieldSheetStyle.Band, columns) with { Header = true }]);
-            blocks.Add(new SheetHeading(text, 0));
+            blocks.Add(new SheetHeading(text, 0) { StartsPdfPage = startsPdfPage });
         }
         void Fields(string a, SheetCell b, string c, SheetCell d)
         {
