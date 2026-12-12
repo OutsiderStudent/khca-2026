@@ -114,6 +114,13 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
             Margin = new Padding(2), Padding = new Padding(7, 3, 7, 3), ToolTipText = "F5",
         };
         KeyDown += (_, e) => { if (e.KeyCode == Keys.F5) { run.PerformClick(); e.SuppressKeyPress = true; } };
+        Shown += (_, _) => BeginInvoke(() =>
+        {
+            // The native combo may select its text when the embedded window is first activated.
+            if (hour.IsDisposed) return;
+            hour.SelectionStart = 0;
+            hour.SelectionLength = 0;
+        });
         FormClosing += (_, e) => e.Cancel = !ConfirmLeave();
         var examples = AnalysisToolbarRenderer.HandbookExamples();
         // Only the examples of the handbook (제8장 4. 예제, 표 8-87; user request 2026-12-01). The other cases stay

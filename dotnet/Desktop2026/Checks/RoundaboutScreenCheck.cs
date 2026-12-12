@@ -296,16 +296,16 @@ internal static partial class RoundaboutScreenCheck
         namedRoads[0] = namedRoads[0] with { Name = "AP1" };
         namedRoads[1] = namedRoads[1] with { Name = "AP2", FromName = "시청", ToName = "역" };
         empty = empty with { Approaches = namedRoads };
-        var zero = RoundaboutAnalysisSheet.Build(empty, RoundaboutAnalysis.Calculate(empty), DateTime.Now);
-        var grid = zero.Worksheet!;
-        var firstTable = grid.Placed;
-        require(grid.RowCount == 117 &&
-            firstTable.Count(cell => cell.ColumnSpan > 1 || cell.RowSpan > 1) == 70 &&
+        var zero = RoundaboutAnalysis.Calculate(empty);
+        var zeroSheet = RoundaboutAnalysisSheet.Build(empty, zero, DateTime.Now);
+        var firstTable = zeroSheet.Worksheet!.Placed;
+        require(zero.Volume == 0 &&
             firstTable.Single(cell => cell.Row == 8 && cell.Column == 2).Cell.Text == "AP1" &&
             firstTable.Single(cell => cell.Row == 8 && cell.Column == 3).Cell.Text == "시청 → 역" &&
             !firstTable.Any(cell => cell.Cell.Text.StartsWith("　└ 우회로", StringComparison.Ordinal)) &&
-            zero.Blocks.OfType<SheetNote>().Any(note => note.Text.StartsWith("⚠ 분석에 적용된 교통량", StringComparison.Ordinal)),
-            "우회로 없는 분석지 행·병합과 접근지명, 교통량 0 안내");
+            !zeroSheet.Blocks.OfType<SheetNote>().Any() &&
+            RoundaboutWindow.TrafficNotices(empty, zero).Any(note => note.Contains("교통량이 0대/시", StringComparison.Ordinal)),
+            "우회로 없는 분석지의 접근지명과 결과 화면의 교통량 0 안내");
 
         var example = RoundaboutExamples.Load(1);
         var roads = example.Approaches.ToArray();
@@ -315,14 +315,12 @@ internal static partial class RoundaboutScreenCheck
                 .Append(new RoundaboutMovement(1, 42, 0)).ToArray(),
         };
         example = example with { Approaches = roads };
-        var split = RoundaboutAnalysisSheet.Build(example, RoundaboutAnalysis.Calculate(example), DateTime.Now);
-        var placed = split.Worksheet!.Placed;
-        var warning = placed.Single(cell => cell.Cell.Text.StartsWith("⚠ 접근로", StringComparison.Ordinal));
-        var result = placed.Single(cell => cell.Cell.Text == "결과");
-        require(warning.Row + 2 == result.Row &&
-            warning.Cell.Text.Contains("회전부 42대/시", StringComparison.Ordinal) &&
-            split.Blocks.OfType<SheetNote>().Any(note => note.Text == warning.Cell.Text),
-            "우회로·회전부 동일 진출의 경고 위치와 PDF 공통 표시");
+        var split = RoundaboutAnalysis.Calculate(example);
+        var splitSheet = RoundaboutAnalysisSheet.Build(example, split, DateTime.Now);
+        require(RoundaboutWindow.TrafficNotices(example, split).Any(note => note.Contains("회전부 42대/시", StringComparison.Ordinal)) &&
+            !splitSheet.Blocks.OfType<SheetNote>().Any() &&
+            !splitSheet.Worksheet!.Placed.Any(cell => cell.Cell.Text.Contains("두 경로를 각각 분석", StringComparison.Ordinal)),
+            "우회로·회전부 동일 진출 안내는 결과 화면에 표시");
     }
 
     private static void CheckExchangeNotice(AnalysisWindows context, string folder, Action<bool, string> require)
@@ -391,8 +389,8 @@ internal static partial class RoundaboutScreenCheck
             .SingleOrDefault(label => label.Text.Contains(RoundaboutAnalysisSheet.KhcsOperationNotice, StringComparison.Ordinal));
         var sheet = ((IAnalysisSheetSource)junction).BuildAnalysisSheet();
         require(noticeLabel is { Visible: true } &&
-            sheet.Blocks.OfType<SheetNote>().Any(note => note.Text == RoundaboutAnalysisSheet.KhcsOperationNotice),
-            "진입·진출 전용의 KHCS 적용 범위 안내와 분석지 주석");
+            !sheet.Blocks.OfType<SheetNote>().Any(note => note.Text == RoundaboutAnalysisSheet.KhcsOperationNotice),
+            "진입·진출 전용의 KHCS 적용 범위 안내는 결과 화면에 표시");
     }
 
     private static void CheckGradeColors(Control page, bool stale, Action<bool, string> require)

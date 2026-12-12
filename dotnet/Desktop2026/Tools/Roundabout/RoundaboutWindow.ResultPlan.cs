@@ -247,6 +247,7 @@ internal sealed partial class RoundaboutWindow
             var origin = match.Groups[1].Value[0] - '1';
             return match.Groups[2].Success ? $"{LabelFor(origin)} → {LabelFor(match.Groups[2].Value[0] - '1')}" : LabelFor(origin);
         })));
+        notes.AddRange(TrafficNotices(input, result));
         if (betaNotice is not null) notes.Add(betaNotice);
         var note = new Label { Text = string.Join(Environment.NewLine, notes.Distinct()), AccessibleName = "계산 조건 상세 주석",
             AutoSize = true, Padding = new Padding(6, 7, 6, 7) };
@@ -257,6 +258,26 @@ internal sealed partial class RoundaboutWindow
         note.Disposed += (_, _) => resultScroll.ClientSizeChanged -= UpdateNote;
         void UpdateNote(object? sender, EventArgs e) => note.MaximumSize = new Size(Math.Max(1, resultScroll.ClientSize.Width - 24), 0);
         AnalysisPresentation.Publish(this, "2026 도로용량편람", headline);
+    }
+
+    internal static IEnumerable<string> TrafficNotices(RoundaboutInput input, RoundaboutResult result)
+    {
+        if (result.Volume == 0)
+            yield return "분석에 적용된 교통량이 0대/시입니다. 교차로 전체 평균제어지체는 0초/대입니다.";
+
+        for (var origin = 0; origin < input.Approaches.Count; origin++)
+        {
+            var approach = input.Approaches[origin];
+            var destination = (origin + input.Approaches.Count - 1) % input.Approaches.Count;
+            if (approach.Bypass == RoundaboutBypass.None || approach.Operation == RoundaboutApproachOperation.ExitOnly ||
+                input.Approaches[destination].Operation == RoundaboutApproachOperation.EntryOnly) continue;
+            var movements = approach.AnalysisMovements().Where(movement => movement.Destination == destination).ToArray();
+            var bypass = movements.Where(movement => movement.Bypass).Sum(movement => movement.Passenger + movement.Heavy);
+            var circulating = movements.Where(movement => !movement.Bypass).Sum(movement => movement.Passenger + movement.Heavy);
+            if (bypass > 0 && circulating > 0)
+                yield return $"AP{origin + 1}에서 {KoreanParticle.Direction($"AP{destination + 1}")} 진출하는 교통량은 " +
+                    $"우회로 {bypass:#,0.##}대/시, 회전부 {circulating:#,0.##}대/시입니다. 두 경로를 각각 분석합니다.";
+        }
     }
 
     private DataGridView AddResultTable(string title, string[] headers, string[] keys, ResultRow[] rows, int? wrap = null)

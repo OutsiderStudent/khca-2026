@@ -4,55 +4,70 @@ using System.Text.Json.Serialization;
 using Khcm.Desktop;
 using Khcm.Edition2026;
 
-if (args.Length < 2)
+var auditExchange = args.FirstOrDefault() == "--khcs-roundtrip";
+var inputs = auditExchange ? args[1..] : args;
+if (inputs.Length < 2)
 {
-    Console.Error.WriteLine("ReportAudit2026 <output directory> <local analysis files...>");
+    Console.Error.WriteLine("ReportAudit2026 [--khcs-roundtrip] <output directory> <local analysis files...>");
     return 2;
 }
 CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
-var output = Path.GetFullPath(args[0]);
+var output = Path.GetFullPath(inputs[0]);
 Directory.CreateDirectory(output);
+using var exchange = auditExchange ? File.CreateText(Path.Combine(output, "khcs-roundtrip.tsv")) : null;
+exchange?.WriteLine("case\ttool\texchange-roundtrip-input\texchange-roundtrip-result\tstatus");
 var json = new JsonSerializerOptions { NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals };
 Console.WriteLine("case\ttool\tnative-roundtrip-input\tnative-roundtrip-result\treport");
 var failed = false;
-for (var index = 1; index < args.Length; index++)
+for (var index = 1; index < inputs.Length; index++)
 {
-    var source = Path.GetFullPath(args[index]);
+    var source = Path.GetFullPath(inputs[index]);
     var id = index.ToString("D3");
     var native = Path.Combine(output, id + HighwayFiles.ProjectExtension);
     var workbook = Path.Combine(output, id + ".xlsx");
     try
     {
         if (SignalFiles.IsSignal(source))
-            Audit("signal", SignalFiles.ReadForAnalysis, SignalFiles.Write, SignalAnalysis.Calculate, SignalAnalysisSheet.Build);
+            Audit("signal", SignalFiles.ReadForAnalysis, SignalFiles.Write, SignalAnalysis.Calculate, SignalAnalysisSheet.Build,
+                SignalFiles.WriteOfficial);
         else if (UnsignalizedFiles.IsUnsignalized(source))
             Audit("unsignalized", UnsignalizedFiles.Read, UnsignalizedFiles.Write, UnsignalizedAnalysis.Calculate,
-                (input, result) => UnsignalizedAnalysisSheet.Build(input, result, DateTime.UtcNow));
+                (input, result) => UnsignalizedAnalysisSheet.Build(input, result, DateTime.UtcNow), UnsignalizedFiles.WriteOfficial);
         else if (RoundaboutFiles.IsRoundabout(source))
             Audit("roundabout", RoundaboutFiles.Read, RoundaboutFiles.Write, RoundaboutAnalysis.Calculate,
-                (input, result) => RoundaboutAnalysisSheet.Build(input, result, DateTime.UtcNow));
+                (input, result) => RoundaboutAnalysisSheet.Build(input, result, DateTime.UtcNow), RoundaboutFiles.WriteOfficial);
         else if (HighwayFiles.IsHighway(source))
-            Audit("highway", HighwayFiles.Read, HighwayFiles.Write, HighwayAnalysis.Calculate, (_, result) => HighwayReports.Basic(result).Sheet());
+            Audit("highway", HighwayFiles.Read, HighwayFiles.Write, HighwayAnalysis.Calculate, (_, result) => HighwayReports.Basic(result).Sheet(),
+                HighwayFiles.WriteOfficial);
         else if (CorridorFiles.IsCorridor(source))
             Audit("corridor", CorridorFiles.Read, CorridorFiles.Write, CorridorAnalysis.Calculate, (_, result) => HighwayReports.Corridor(result).Sheet());
         else if (WeavingFiles.IsWeaving(source))
-            Audit("weaving", WeavingFiles.Read, WeavingFiles.Write, WeavingAnalysis.Calculate, (_, result) => FacilityAnalysisSheets.Weaving(result));
+            Audit("weaving", WeavingFiles.Read, WeavingFiles.Write, WeavingAnalysis.Calculate, (_, result) => FacilityAnalysisSheets.Weaving(result),
+                WeavingFiles.WriteOfficial);
         else if (ConnectorFiles.IsConnector(source))
-            Audit("connector", ConnectorFiles.Read, ConnectorFiles.Write, ConnectorAnalysis.Calculate, (_, result) => FacilityAnalysisSheets.Connector(result));
+            Audit("connector", ConnectorFiles.Read, ConnectorFiles.Write, ConnectorAnalysis.Calculate, (_, result) => FacilityAnalysisSheets.Connector(result),
+                ConnectorFiles.WriteOfficial);
         else if (DiamondFiles.IsDiamond(source))
-            Audit("diamond", DiamondFiles.Read, DiamondFiles.Write, DiamondAnalysis.Calculate, (input, result) => HighwayReports.Diamond(input, result).Sheet());
+            Audit("diamond", DiamondFiles.Read, DiamondFiles.Write, DiamondAnalysis.Calculate, (input, result) => HighwayReports.Diamond(input, result).Sheet(),
+                (path, input) => DiamondFiles.WriteOfficial(path, input));
         else if (MultilaneFiles.IsMultilane(source))
-            Audit("multilane", MultilaneFiles.Read, MultilaneFiles.Write, MultilaneAnalysis.Calculate, (_, result) => GeneralRoadReports.Multilane(result).Sheet());
+            Audit("multilane", MultilaneFiles.Read, MultilaneFiles.Write, MultilaneAnalysis.Calculate, (_, result) => GeneralRoadReports.Multilane(result).Sheet(),
+                MultilaneFiles.WriteOfficial);
         else if (TwoLaneFiles.IsTwoLane(source))
-            Audit("twolane", TwoLaneFiles.Read, TwoLaneFiles.Write, TwoLaneAnalysis.Calculate, (input, result) => GeneralRoadReports.TwoLane(input, result).Sheet());
+            Audit("twolane", TwoLaneFiles.Read, TwoLaneFiles.Write, TwoLaneAnalysis.Calculate, (input, result) => GeneralRoadReports.TwoLane(input, result).Sheet(),
+                TwoLaneFiles.WriteOfficial);
         else if (ArterialFiles.IsArterial(source))
-            Audit("arterial", ArterialFiles.Read, ArterialFiles.Write, ArterialAnalysis.Calculate, (input, result) => GeneralRoadReports.Arterial(input, result).Sheet());
+            Audit("arterial", ArterialFiles.Read, ArterialFiles.Write, ArterialAnalysis.Calculate, (input, result) => GeneralRoadReports.Arterial(input, result).Sheet(),
+                ArterialFiles.WriteOfficial);
         else if (TransitFiles.IsTransit(source))
-            Audit("transit", TransitFiles.Read, TransitFiles.Write, TransitAnalysis.Calculate, (input, result) => OtherFacilityReports.Transit(input, result).Sheet());
+            Audit("transit", TransitFiles.Read, TransitFiles.Write, TransitAnalysis.Calculate, (input, result) => OtherFacilityReports.Transit(input, result).Sheet(),
+                TransitFiles.WriteOfficial);
         else if (PedestrianFiles.IsPedestrian(source))
-            Audit("pedestrian", PedestrianFiles.Read, PedestrianFiles.Write, PedestrianAnalysis.Calculate, FacilityAnalysisSheets.Pedestrian);
+            Audit("pedestrian", PedestrianFiles.Read, PedestrianFiles.Write, PedestrianAnalysis.Calculate, FacilityAnalysisSheets.Pedestrian,
+                PedestrianFiles.WriteOfficial);
         else if (BicycleFiles.IsBicycle(source))
-            Audit("bicycle", BicycleFiles.Read, BicycleFiles.Write, BicycleAnalysis.Calculate, (input, result) => OtherFacilityReports.Bicycle(input, result).Sheet());
+            Audit("bicycle", BicycleFiles.Read, BicycleFiles.Write, BicycleAnalysis.Calculate, (input, result) => OtherFacilityReports.Bicycle(input, result).Sheet(),
+                BicycleFiles.WriteOfficial);
         else throw new InvalidDataException("지원하는 프로젝트 형식이 아닙니다.");
     }
     catch (Exception error) when (error is IOException or ArgumentException or InvalidDataException or InvalidOperationException or JsonException)
@@ -63,17 +78,59 @@ for (var index = 1; index < args.Length; index++)
     }
 
     void Audit<TInput, TResult>(string tool, Func<string, TInput> read, Action<string, TInput> write,
-        Func<TInput, TResult> calculate, Func<TInput, TResult, AnalysisSheet> sheet)
+        Func<TInput, TResult> calculate, Func<TInput, TResult, AnalysisSheet> sheet, Action<string, TInput>? writeOfficial = null)
     {
         var input = read(source);
         write(native, input);
         var reopened = read(native);
-        var sameInput = JsonSerializer.Serialize(input, json) == JsonSerializer.Serialize(reopened, json);
+        var sameInput = SameValues(input, reopened);
         var result = calculate(input);
-        var sameResult = JsonSerializer.Serialize(result, json) == JsonSerializer.Serialize(calculate(reopened), json);
+        var sameResult = SameValues(result, calculate(reopened));
         XlsxSheetWriter.Write(sheet(input, result), workbook);
         failed |= !sameInput || !sameResult;
         Console.WriteLine($"{id}\t{tool}\t{sameInput}\t{sameResult}\tOK");
+        if (exchange is null) return;
+        if (writeOfficial is null)
+        {
+            exchange.WriteLine($"{id}\t{tool}\t-\t-\tNotSupported");
+            return;
+        }
+        try
+        {
+            var official = Path.Combine(output, id + ".khcs");
+            writeOfficial(official, reopened);
+            var imported = read(official);
+            var sameExchangeInput = SameValues(input, imported);
+            var sameExchangeResult = SameValues(result, calculate(imported));
+            exchange.WriteLine($"{id}\t{tool}\t{sameExchangeInput}\t{sameExchangeResult}\tOK");
+            failed |= !sameExchangeInput || !sameExchangeResult;
+        }
+        catch (Exception error) when (error is IOException or ArgumentException or InvalidDataException or InvalidOperationException or JsonException)
+        {
+            exchange.WriteLine($"{id}\t{tool}\t-\t-\t{error.GetType().Name}");
+            failed = true;
+        }
     }
 }
 return failed ? 1 : 0;
+
+bool SameValues<T>(T first, T second) =>
+    SameJson(JsonSerializer.SerializeToElement(first, json), JsonSerializer.SerializeToElement(second, json));
+
+static bool SameJson(JsonElement first, JsonElement second)
+{
+    if (first.ValueKind != second.ValueKind) return false;
+    return first.ValueKind switch
+    {
+        JsonValueKind.Object => first.EnumerateObject().Count() == second.EnumerateObject().Count() &&
+            first.EnumerateObject().All(item => second.TryGetProperty(item.Name, out var value) && SameJson(item.Value, value)),
+        JsonValueKind.Array => first.GetArrayLength() == second.GetArrayLength() &&
+            first.EnumerateArray().Zip(second.EnumerateArray()).All(pair => SameJson(pair.First, pair.Second)),
+        JsonValueKind.Number => first.GetRawText() == second.GetRawText() || SameDecimal(first, second),
+        _ => first.GetRawText() == second.GetRawText(),
+    };
+}
+
+// An exchange file may write 0.90 as 0.9. The decimal scale is not an input value.
+static bool SameDecimal(JsonElement first, JsonElement second) =>
+    first.TryGetDecimal(out var left) && second.TryGetDecimal(out var right) && left == right;
