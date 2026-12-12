@@ -102,6 +102,9 @@ internal static partial class UiSnapshot
         Require(workspace.WindowState != FormWindowState.Minimized && workspace.SnapshotBadgeCounts<SignalWindow>() == (3, 1) &&
             workspace.ActiveAnalysis == workspace.FindDocument(third), "Secondary process restored existing window and left one unread tab");
         Require(workspace.FindDocument(second) is not null, "KHCS source retained for duplicate detection");
+        workspace.WindowState = FormWindowState.Normal;
+        workspace.Size = new Size(1280, 800);
+        await Task.Delay(160);
 
         for (var attempt = 0; attempt < 10; attempt++)
         {
@@ -116,8 +119,10 @@ internal static partial class UiSnapshot
         {
             var viewport = Member<Rectangle>(strip, "viewport");
             var add = Member<Rectangle>(strip, "plus");
+            var menu = Member<Rectangle>(strip, "listButton");
+            log.AppendLine($"탭 너비 {strip.ClientSize.Width}, 표시 영역 {viewport}, 목록 {menu}, 추가 {add}");
             Require(add.Left >= viewport.Right && add.Right <= strip.ClientSize.Width &&
-                Member<Rectangle>(strip, "listButton").Right <= add.Left,
+                !menu.IsEmpty && menu.Right <= add.Left,
                 "The add-tab button fits beyond the tab text and overflow controls");
             Save(workspace, folder, $"workspace-tab-overflow-plus-{size}", log);
         }

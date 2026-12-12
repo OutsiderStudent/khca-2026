@@ -129,7 +129,7 @@ internal sealed class DocumentTabStrip : Control
         var gap = DesktopTheme.Px(this, 2);
         var left = DesktopTheme.Px(this, 8);
         var plusWidth = DesktopTheme.Px(this, 30);
-        var available = Math.Max(0, Width - left - plusWidth - DesktopTheme.Px(this, 12));
+        var available = Math.Max(0, ClientSize.Width - left - plusWidth - DesktopTheme.Px(this, 12));
         var minTextWidth = TextRenderer.MeasureText("가나다라마바사아", Font, Size.Empty, TabTextFlags).Width;
         var widths = tabs.Select(tab =>
         {
@@ -143,7 +143,8 @@ internal sealed class DocumentTabStrip : Control
         var height = Height - top - DesktopTheme.Px(this, 4);
         var arrow = DesktopTheme.Px(this, 23);
         var overflow = total > available;
-        viewport = new Rectangle(left, top, Math.Max(0, available - (overflow ? 3 * arrow : 0)), height);
+        var viewportWidth = overflow ? Math.Max(0, available - 3 * arrow) : total;
+        viewport = new Rectangle(left, top, viewportWidth, height);
         maximumScroll = Math.Max(0, total - viewport.Width);
         if (revealActive && Array.FindIndex(tabs, tab => tab.Active) is var active && active >= 0)
         {
