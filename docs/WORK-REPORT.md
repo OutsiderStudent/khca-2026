@@ -7,7 +7,9 @@
 - 포함 범위는 P1~P6의 화면·기능, 시설 Excel 동일화, Excel 인쇄 PDF와 자체 PDF 대체, 신호 KHCS 가져오기 수정입니다. 교차로 3종의 분석지 동일화는 beta.61로 이관합니다. [이관 기준](HANDOFF-REPORTS.md)
 - 시설 참조 Excel 43건으로 대상 10개 도구를 대조했습니다. 미해결 수정 대상은 0개이며, 고속도로 종합분석은 KHCA 전용입니다. [의도된 차이](KHCS-COMPARISON.md#beta60-엄격-동일화-점검)
 - 신호 예제 2·3-1·3-2는 두 파일 형식 왕복에 성공했고 모든 지체가 KHCS 인쇄값과 0.05초/대 미만 차이입니다. LOS는 모두 일치했습니다. Linux Verification2026 1,726줄은 기존 기준과 순서까지 같습니다. [수치와 이전 버전 호환성](SIGNAL-VERIFICATION.md)
-- 실제 PC의 Microsoft Excel 인쇄와 125%·150% 배율은 미실행입니다. Windows CI와 게시 없는 패키지 검사는 준비 커밋의 실행 결과로 확인합니다. 게시 여부는 Claude와 사용자 검토 뒤 결정합니다.
+- 실제 PC의 Microsoft Excel 인쇄와 125%·150% 배율은 미실행입니다. Excel 없는 Windows 환경에서 자체 PDF 저장·안내와 취소를 확인했습니다. [PDF 대체 경로](https://github.com/OutsiderStudent/khca-2026/actions/runs/48929685420)
+- 배포 ZIP 검사에서 Windows 기본 해상도가 회전교차로 레이아웃 검사의 전제에 맞지 않아, 검사 도구가 화면 해상도를 설정하는 순서를 바로잡았습니다. 재실행에서 회전교차로 Excel과 자동 보행녹색을 통과했습니다. [배포 ZIP 검사](https://github.com/OutsiderStudent/khca-2026/actions/runs/48932734575) · [검토용 ZIP과 SHA-256](https://github.com/OutsiderStudent/khca-2026/actions/runs/48932734575/artifacts/16598736800)
+- 최종 앱 후보 `cc9fc61f`의 CI 7종이 통과했습니다. ZIP 검사는 해상도 설정 순서만 바꾼 `da5fba01`에서 통과했습니다. [정리 검사](https://github.com/OutsiderStudent/khca-2026/actions/runs/48932412040) · [빌드·Verification](https://github.com/OutsiderStudent/khca-2026/actions/runs/48932411954) · [현시](https://github.com/OutsiderStudent/khca-2026/actions/runs/48932411959) · [도면](https://github.com/OutsiderStudent/khca-2026/actions/runs/48932411983) · [시설](https://github.com/OutsiderStudent/khca-2026/actions/runs/48932412028) · [통합 화면](https://github.com/OutsiderStudent/khca-2026/actions/runs/48932412012) · [성능](https://github.com/OutsiderStudent/khca-2026/actions/runs/48932411958)
 
 ## 변경
 
