@@ -62,7 +62,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         private TreeNode? lastItem;
     }
 
-    private readonly Panel content = new() { Dock = DockStyle.Fill, BackColor = SystemColors.Window };
+    private readonly AnalysisHost content = new() { Dock = DockStyle.Fill, BackColor = SystemColors.Window };
     private readonly Panel emptyPage = new() { Dock = DockStyle.Fill, BackColor = SystemColors.Window, AutoScroll = true };
     // Open analyses per tool in tab order (user request 2026-12-01: several analyses of a tool as bottom tabs).
     private readonly Dictionary<Type, List<Form>> documents = new();
@@ -997,9 +997,13 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         return node;
     }
 
+    private readonly HashSet<Type> acknowledgedTools = [];
+
     internal void ShowValidationNotice(Type tool)
     {
         if (navigation.Nodes.Find(tool.Name, searchAllChildren: true).FirstOrDefault() is not ToolNode { Verified: false } node) return;
+        if (!acknowledgedTools.Add(tool)) return;
+        Update();
         AppMessage.Show(this, "이 분석 도구는 아직 완성 및 검증이 끝나지 않았습니다. 결과는 기능 확인에만 사용해 주세요.",
             node.Label, MessageBoxButtons.OK, MessageBoxIcon.Information);
     }
@@ -1190,10 +1194,10 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
             return;
         }
         if (!factories.TryGetValue(currentTool, out var create)) return;
-        ShowValidationNotice(currentTool);
         var analysis = create();
         Adopt(analysis);
         ShowAnalysis(analysis);
+        ShowValidationNotice(analysis.GetType());
     }
 
     // "파일 열기": the file opens in a new tab of its own tool, see AnalysisWindows.Start.
@@ -1392,24 +1396,46 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         MotionToolTip.HideShown();
         if (unreadDocuments.Remove(analysis)) RefreshToolBadge(analysis.GetType());
         if (ActiveAnalysis == analysis) return;
-        switching = true;
-        if (ActiveAnalysis is { } previous)
-        {
-            var entry = chrome[previous];
-            if (entry.Toolbar is { } toolbar) toolsHost.Controls.Remove(toolbar);
-            if (entry.Status is { } status) statusHost.Controls.Remove(status);
-            previous.Hide();
-        }
-        emptyPage.Hide();
-        toolEmpty.Hide();
-        ActiveAnalysis = analysis;
+        var previous = ActiveAnalysis;
         var tool = analysis.GetType();
-        currentTool = tool;
-        lastActive[tool] = analysis;
-        RefreshTabs();
-        Mount(analysis);
-        analysis.Show();
-        switching = false;
+        switching = true;
+        toolsHost.SuspendLayout();
+        statusHost.SuspendLayout();
+        try
+        {
+            content.Present(() =>
+            {
+                if (previous is not null)
+                {
+                    var entry = chrome[previous];
+                    if (entry.Toolbar is { } toolbar) toolsHost.Controls.Remove(toolbar);
+                    if (entry.Status is { } status) statusHost.Controls.Remove(status);
+                }
+
+                ActiveAnalysis = analysis;
+                currentTool = tool;
+                lastActive[tool] = analysis;
+                RefreshTabs();
+                Mount(analysis);
+                analysis.SuspendLayout();
+                try
+                {
+                    analysis.Bounds = content.ClientRectangle;
+                    analysis.Show();
+                    analysis.BringToFront();
+                    previous?.Hide();
+                    emptyPage.Hide();
+                    toolEmpty.Hide();
+                }
+                finally { analysis.ResumeLayout(performLayout: true); }
+            });
+        }
+        finally
+        {
+            toolsHost.ResumeLayout(performLayout: true);
+            statusHost.ResumeLayout(performLayout: true);
+            switching = false;
+        }
         UpdateSidebar();
         Text = WindowCaption(analysis);
         navigation.SelectedNode = navigation.Nodes.Find(tool.Name, searchAllChildren: true)[0];

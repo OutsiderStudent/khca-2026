@@ -378,13 +378,16 @@ internal sealed partial class AnalysisWindows : ApplicationContext
         if (path is not null && workspace.FindDocument(path) is { } already)
         {
             SaveLocation.RememberFile(path);
-            if (!workspace.OpenInBackground) workspace.ShowAnalysis(already);
+            if (!workspace.OpenInBackground)
+            {
+                workspace.ShowAnalysis(already);
+                if (showValidationNotice) workspace.ShowValidationNotice(typeof(T));
+            }
             return;
         }
-        if (showValidationNotice && (path is not null || workspace.ActiveAnalysis is not T))
-            workspace.ShowValidationNotice(typeof(T));
         var analysis = workspace.GetAnalysis(create, path is null ? WorkspaceWindow.DocumentReuse.Current : WorkspaceWindow.DocumentReuse.Fresh);
         if (!workspace.OpenInBackground) workspace.ShowAnalysis(analysis);
+        if (showValidationNotice && !workspace.OpenInBackground) workspace.ShowValidationNotice(typeof(T));
         if (path is null) return;
         void Remember(string recentPath)
         {
