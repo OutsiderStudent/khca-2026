@@ -656,7 +656,9 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         try
         {
             var margin = compactNavigation ? DesktopTheme.Px(this, 12) : 0;
-            var compact = DesktopTheme.CustomColors &&
+            var fullSizeNotebook = WindowState == FormWindowState.Maximized &&
+                Width >= DesktopTheme.Px(this, 950) && Height >= DesktopTheme.Px(this, 800);
+            var compact = DesktopTheme.CustomColors && !fullSizeNotebook &&
                 (Width <= DesktopTheme.Px(this, 950) + margin || layout.ClientSize.Height < ExpandedNavigationHeight + margin);
             if (compact == compactNavigation)
             {
