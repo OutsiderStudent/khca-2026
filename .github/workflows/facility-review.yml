@@ -173,7 +173,7 @@ jobs:
           path: artifacts/review/font-probe
 
   render:
-    needs: capture
+    needs: [scope, capture]
     if: always() && !cancelled()
     runs-on: ubuntu-latest
     timeout-minutes: 12
