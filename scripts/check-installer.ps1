@@ -10,7 +10,8 @@ if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_OS -ne 'Windows') {
 }
 $setup = (Resolve-Path -LiteralPath $Installer).Path
 $zipRoot = (Resolve-Path -LiteralPath $UnpackedZip).Path
-$install = Join-Path $env:LOCALAPPDATA 'Programs/KHCA 2026'
+$defaultInstall = Join-Path $env:LOCALAPPDATA 'Programs/KHCA 2026'
+$install = Join-Path $env:LOCALAPPDATA '설치 경로 검사/KHCA 2026'
 $app = Join-Path $install 'KHCA-2026.exe'
 $desktopLink = Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) 'KHCA 2026.lnk'
 $menuLink = Join-Path ([Environment]::GetFolderPath('Programs')) 'KHCA 2026.lnk'
@@ -116,7 +117,10 @@ if ((Get-ItemPropertyValue -LiteralPath $session -Name SaveFolder) -ne $fixtureF
     throw 'ZIP에서 열었을 때 최근 저장 경로를 기록하지 않았습니다.'
 }
 
-Run-Installer $setup
+Run-Installer $setup ('/DIR="{0}"' -f $install)
+if (Test-Path -LiteralPath (Join-Path $defaultInstall 'KHCA-2026.exe')) {
+    throw '사용자 지정 경로를 지정했는데 기본 경로에 설치했습니다.'
+}
 Check-Shortcut $desktopLink $true
 Check-Shortcut $menuLink $true
 Check-Associations
@@ -127,6 +131,7 @@ if ($appEntry.DisplayVersion -ne $Version -or $appEntry.Publisher -ne 'KHCA 2026
     throw '앱 및 기능의 버전·게시자·아이콘 불일치'
 }
 
+# Omit /DIR during upgrades to check that Inno Setup reuses the chosen location.
 Run-Installer $setup '/TASKS=desktopicon'
 Check-Shortcut $desktopLink $true
 Check-Shortcut $menuLink $false
@@ -180,4 +185,4 @@ if ((Get-Item -LiteralPath "$classes\.khcs").GetValue('') -ne $otherKhcs -or
     throw '제거 뒤 기존 연결, 설정, 최근 파일, 최근 경로 또는 분석 파일이 변경됐습니다.'
 }
 if (Test-Path -LiteralPath $app) { throw '제거 뒤 실행 파일이 남았습니다.' }
-'PASS · 사용자 전용 설치, 바로가기 각각·해제, 덮어 설치, 파일 연결, 실행, 제거와 사용자 파일 보존'
+'PASS · 한글·공백을 포함한 사용자 지정 경로와 덮어 설치 시 경로 보존, 바로가기 각각·해제, 파일 연결, 실행, 제거와 사용자 파일 보존'
