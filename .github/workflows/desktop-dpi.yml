@@ -65,7 +65,7 @@ jobs:
             $process.WaitForExit()
             if ($finished) { Write-Warning '배율 검사 완료 후 격리된 캡처 프로세스의 종료가 지연됐습니다.' }
           }
-          Get-Content (Join-Path $folder 'log.txt'), (Join-Path $folder 'unhandled-exception.txt') -ErrorAction SilentlyContinue
+          Get-Content (Join-Path $folder 'ratios.txt'), (Join-Path $folder 'log.txt'), (Join-Path $folder 'unhandled-exception.txt') -ErrorAction SilentlyContinue
           if (-not $finished -or (-not $stopped -and $process.ExitCode -ne 0) -or (Get-Content $resultPath -Raw) -ne 'PASS' -or
               (Test-Path (Join-Path $folder 'unhandled-exception.txt'))) {
             throw 'Windows 배율 검사가 성공 결과를 기록하지 못했습니다.'
@@ -73,7 +73,7 @@ jobs:
           if ($mode -eq 'dpi-layout') {
             foreach ($capture in @(
               @{ Prefix = 'dpi-96-before-'; Count = 56 }, @{ Prefix = 'dpi-144-runtime-'; Count = 56 },
-              @{ Prefix = 'dpi-96-restored-'; Count = 8 }, @{ Prefix = "dpi-$highDpi-large-"; Count = 56 }
+              @{ Prefix = 'dpi-96-restored-'; Count = 56 }, @{ Prefix = "dpi-$highDpi-large-"; Count = 56 }
             )) {
               $actual = @(Get-ChildItem $folder -Filter "$($capture.Prefix)*.png").Count
               if ($actual -ne $capture.Count) { throw "필수 캡처 누락: $($capture.Prefix) $actual/$($capture.Count)" }
@@ -84,3 +84,30 @@ jobs:
         with:
           name: desktop-dpi
           path: artifacts/dpi/
+      - name: 두 창 폭의 입력과 결과 축소본
+        if: success() && !inputs.probe
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          New-Item -ItemType Directory artifacts/preview | Out-Null
+          foreach ($stage in 'before','runtime','large','restored') {
+            foreach ($width in 1024,1280) {
+              $files = Get-ChildItem "artifacts/dpi/dpi-*-$stage-$width-*.png" | Sort-Object Name
+              $sheet = [Drawing.Bitmap]::new(1440, 7 * 276)
+              $g = [Drawing.Graphics]::FromImage($sheet)
+              $g.InterpolationMode = 'HighQualityBicubic'
+              for ($i=0; $i -lt $files.Count; $i++) {
+                $img = [Drawing.Image]::FromFile($files[$i].FullName)
+                try { $g.DrawImage($img, [int](($i % 4)*360), [int]([Math]::Floor($i/4)*276), 360, [int](360*$img.Height/$img.Width)) }
+                finally { $img.Dispose() }
+              }
+              $sheet.Save("$PWD/artifacts/preview/$stage-$width.jpg", [Drawing.Imaging.ImageFormat]::Jpeg)
+              $g.Dispose()
+              $sheet.Dispose()
+            }
+          }
+      - uses: actions/upload-artifact@v4
+        if: success() && !inputs.probe
+        with:
+          name: dpi-preview
+          path: artifacts/preview/

@@ -49,7 +49,11 @@ internal static partial class UiSnapshot
                 messages.Clear();
                 savePrompts = 0;
                 loadingExample = true;
-                try { example.PerformClick(); }
+                try
+                {
+                    var current = (ToolStripDropDownItem)workspace.SnapshotCommand("편람 예제")!;
+                    current.DropDownItems[examples.DropDownItems.IndexOf(example)].PerformClick();
+                }
                 finally { loadingExample = false; }
                 if (savePrompts > 1) throw new InvalidOperationException("다음 편람 예제를 여는 동안 저장 확인이 반복됐습니다.");
                 var active = workspace.ActiveAnalysis ?? throw new InvalidOperationException("분석 탭이 열리지 않았습니다.");

@@ -1,0 +1,67 @@
+name: release-screens
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: '게시된 태그 (v0.1.0-beta.63)'
+        required: true
+      dpi_run:
+        description: '병합된 헤드의 desktop-dpi 실행 번호'
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: write
+    env:
+      TAG: ${{ inputs.version }}
+      RUN: ${{ inputs.dpi_run }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - name: 공개 릴리스와 검증 헤드 확인
+        run: |
+          set -eu
+          [[ $TAG =~ ^v0\.1\.0-beta\.[0-9]+$ && $RUN =~ ^[0-9]+$ ]]
+          api="repos/$GITHUB_REPOSITORY"
+          test "$(gh api "$api/releases/tags/$TAG" --jq .draft)" = false
+          test "$(gh api "$api/commits/$TAG" --jq .sha)" = "$GITHUB_SHA"
+          gh api "$api/actions/runs/$RUN" | jq -e --arg sha "$(git rev-parse HEAD^2)" \
+            '.head_sha == $sha and .path == ".github/workflows/desktop-dpi.yml" and .conclusion == "success"'
+      - uses: actions/checkout@v4
+        with:
+          ref: release-screens
+          path: screens
+          sparse-checkout: |
+            README.md
+          sparse-checkout-cone-mode: false
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.dpi_run }}
+          name: desktop-dpi
+          path: captures
+      - name: 배율별 화면 추가
+        run: |
+          set -eu
+          mkdir "screens/$TAG"
+          for dpi in 96-before 144-runtime 168-large 96-restored; do
+            images=(captures/dpi-"$dpi"-*.png)
+            test "${#images[@]}" = 56
+            cp "${images[@]}" "screens/$TAG/"
+          done
+          cd screens
+          printf '# %s Windows 화면 검사\n\n14개 도구의 입력과 결과를 1280·1024 논리 폭에서 촬영했습니다. 파일명 순서는 DPI, 단계, 폭, 도구, 입력 또는 결과입니다. 96 → 144 → 168 → 96 DPI에서 제목 위치, 표 숫자, 도면 높이와 배율 복원을 확인합니다.\n\n[CI 실행](https://github.com/%s/actions/runs/%s)\n' "$TAG" "$GITHUB_REPOSITORY" "$RUN" > "$TAG/README.md"
+          git config user.name github-actions
+          git config user.email github-actions[bot]@users.noreply.github.com
+          git add --sparse -- "$TAG"
+          git commit -m "$TAG Windows 배율 검사 화면"
+          git push origin HEAD:release-screens

@@ -136,6 +136,8 @@ internal static partial class UiSnapshot
                         .Single(item => item.Text?.Contains("예제", StringComparison.Ordinal) == true && item.HasDropDownItems);
                     selectedExample = examples.DropDownItems[exampleIndex].Text!;
                     examples.DropDownItems[exampleIndex].PerformClick();
+                    active = workspace.ActiveAnalysis ?? throw new FacilityReviewFailure("예제 탭이 열리지 않았습니다.");
+                    tabs = DesktopTheme.Descendants(active).OfType<TabControl>().First(control => control.Visible);
                     if (active is TwoLaneWindow)
                     {
                         var designSpeed = Member<NumericUpDown>(active, "design");
@@ -444,7 +446,8 @@ internal static partial class UiSnapshot
             for (var i = 0; i < tool.Modes.Length; i++)
             {
                 var mode = tool.Modes[i];
-                choices[i].PerformClick();
+                ((ToolStripDropDownItem)workspace.SnapshotCommand("편람 예제")!).DropDownItems[i].PerformClick();
+                analysis = workspace.ActiveAnalysis ?? throw new FacilityReviewFailure("예제 탭이 열리지 않았습니다.");
                 await Task.Delay(300);
                 var report = (analysis is SignalWindow signal ? signal.AnalyzeForExport() : workspace.AnalyzeForExport(analysis))
                     ?? throw new FacilityReviewFailure($"{tool.Name}/{mode}/{variant} 분석지 생성 실패");
@@ -457,9 +460,23 @@ internal static partial class UiSnapshot
                 log.AppendLine($"{tool.Name}/{mode}/{variant} · {PdfSheetWriter.PageCount(report)}쪽");
             }
             var automatic = AppMessage.Automatic;
-            try { AppMessage.Automatic = (_, _) => DialogResult.No; analysis.Close(); }
+            try
+            {
+                AppMessage.Automatic = (_, _) => DialogResult.No;
+                CloseExampleTabs(workspace, analysis);
+            }
             finally { AppMessage.Automatic = automatic; }
         }
+    }
+
+    // A subsequent example opens a new tab. Close the background examples first so
+    // the next width starts on the empty input page rather than a previous result.
+    internal static void CloseExampleTabs(WorkspaceWindow workspace, Form active)
+    {
+        var documents = Member<Dictionary<Type, List<Form>>>(workspace, "documents");
+        foreach (var tab in documents[active.GetType()].ToArray())
+            if (tab != active) tab.Close();
+        active.Close();
     }
 
     private static string CaptureTransitSupplement(Control active, AnalysisSheet sheet, string folder,

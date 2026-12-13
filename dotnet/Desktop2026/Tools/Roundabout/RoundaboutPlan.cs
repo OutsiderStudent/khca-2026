@@ -38,6 +38,7 @@ internal sealed class RoundaboutPlan : Control
     internal Func<IEnumerable<RoundaboutBearing>>? AddableBearings { get; set; }
     internal event Action<RoundaboutBearing>? BearingRequested;
     internal event Action<int?, Point>? LegMenuRequested;
+    internal Func<int, int, string>? MovementTitle { get; set; }
     internal string PlanHint { get; set; } = "접근로 선택 · 차로 클릭 시 노면표시 · 우클릭으로 편집";
     internal Func<int, string?>? BadgeValue { get; set; }
     internal Func<int, Color?>? BadgeFill { get; set; }
@@ -176,8 +177,8 @@ internal sealed class RoundaboutPlan : Control
         var rows = shape.Legs;
         var movement = interactive ? TrafficMovement?.Invoke() : null;
         var hint = movement is { } move
-            ? $"{DirectionLabel(BearingAt(rows, move.Origin))}→" +
-                $"{DirectionLabel(BearingAt(rows, move.Destination))}{(move.Bypass ? " (우회로)" : "")} · {move.Volume:#,0.##} 대/시"
+            ? $"{DirectionLabel(BearingAt(rows, move.Origin))} " +
+                $"{(move.Bypass ? "우회로" : MovementTitle?.Invoke(move.Origin, move.Destination))} · {move.Volume:#,0.##} 대/시"
             : PlanHint;
         var textBounds = new Rectangle(DesktopTheme.Px(this, 8), DesktopTheme.Px(this, 4),
             Math.Max(0, ClientSize.Width - DesktopTheme.Px(this, 16)), Font.Height + 2);
@@ -315,39 +316,58 @@ internal sealed class RoundaboutPlan : Control
         var availableLane = Enumerable.Range(0, settings.Count).FirstOrDefault(index =>
             move.Origin == move.Destination ? settings[index].UTurn : settings[index].Destinations.Contains(move.Destination));
         var entryLane = move.Bypass ? Math.Max(0, entry.LaneCount - 1) : availableLane;
-        var start = entry.Map(-(entryLane + .5f) * laneWidth, entry.End);
-        var end = exit.Map(exit.LaneWidth / 2, exit.End);
-        if (move.Bypass && arms[move.Origin].Leg.Bypass != RoundaboutBypass.None && move.Origin != move.Destination)
+        // Leave a gap over the pavement arrows. A continuous centreline through the
+        // white branches would obscure the permitted turns while editing a volume.
+        var across = -(entryLane + .5f) * laneWidth;
+        var start = entry.Map(across, entry.End);
+        var box = RoadMarkings.PlanBox(across, -entry.End, -entry.Junction - Math.Max(2, laneWidth * .35f),
+            laneWidth, RoadMarkings.ApproachClearance(laneWidth));
+        var saved = graphics.Save();
+        try
         {
-            var slip = RoadPlanGeometry.RightTurn(entry, exit, 0, 0);
-            PointF[] points = [start, .. slip.Curve, end];
-            graphics.DrawLines(line, points);
-            return;
+            using var keepClear = new GraphicsPath();
+            keepClear.AddPolygon([entry.Map(box.Left, -box.Top), entry.Map(box.Right, -box.Top),
+                entry.Map(box.Right, -box.Bottom), entry.Map(box.Left, -box.Bottom)]);
+            graphics.SetClip(keepClear, CombineMode.Exclude);
+            DrawRoute();
         }
-        static float Angle(PointF direction) => MathF.Atan2(direction.Y, direction.X) * 180 / MathF.PI;
-        var entryPoint = entry.Map(-(entryLane + .5f) * laneWidth, entry.Junction);
-        var exitPoint = exit.Map(exit.LaneWidth / 2, exit.Junction);
-        var from = Angle(new PointF(entryPoint.X - center.X, entryPoint.Y - center.Y));
-        var to = Angle(new PointF(exitPoint.X - center.X, exitPoint.Y - center.Y));
-        var sweep = -((from - to + 360) % 360);
-        if (sweep == 0) sweep = -360;
-        PointF At(float angle)
+        finally { graphics.Restore(saved); }
+
+        void DrawRoute()
         {
-            var radians = angle * MathF.PI / 180;
-            return new PointF(center.X + radius * MathF.Cos(radians), center.Y + radius * MathF.Sin(radians));
+            var end = exit.Map(exit.LaneWidth / 2, exit.End);
+            if (move.Bypass && arms[move.Origin].Leg.Bypass != RoundaboutBypass.None && move.Origin != move.Destination)
+            {
+                var slip = RoadPlanGeometry.RightTurn(entry, exit, 0, 0);
+                PointF[] points = [start, .. slip.Curve, end];
+                graphics.DrawLines(line, points);
+                return;
+            }
+            static float Angle(PointF direction) => MathF.Atan2(direction.Y, direction.X) * 180 / MathF.PI;
+            var entryPoint = entry.Map(-(entryLane + .5f) * laneWidth, entry.Junction);
+            var exitPoint = exit.Map(exit.LaneWidth / 2, exit.Junction);
+            var from = Angle(new PointF(entryPoint.X - center.X, entryPoint.Y - center.Y));
+            var to = Angle(new PointF(exitPoint.X - center.X, exitPoint.Y - center.Y));
+            var sweep = -((from - to + 360) % 360);
+            if (sweep == 0) sweep = -360;
+            PointF At(float angle)
+            {
+                var radians = angle * MathF.PI / 180;
+                return new PointF(center.X + radius * MathF.Cos(radians), center.Y + radius * MathF.Sin(radians));
+            }
+            using var path = new GraphicsPath();
+            path.AddLines([start, entryPoint, At(from)]);
+            if (move.Origin == move.Destination && sweep > -180) sweep -= 360;
+            if (sweep <= -359.99f)
+            {
+                path.AddArc(center.X - radius, center.Y - radius, 2 * radius, 2 * radius, from, -180);
+                path.AddArc(center.X - radius, center.Y - radius, 2 * radius, 2 * radius, from - 180, sweep + 180);
+            }
+            else
+                path.AddArc(center.X - radius, center.Y - radius, 2 * radius, 2 * radius, from, sweep);
+            path.AddLines([At(from + sweep), exitPoint, end]);
+            graphics.DrawPath(line, path);
         }
-        using var path = new GraphicsPath();
-        path.AddLines([start, entryPoint, At(from)]);
-        if (move.Origin == move.Destination && sweep > -180) sweep -= 360;
-        if (sweep <= -359.99f)
-        {
-            path.AddArc(center.X - radius, center.Y - radius, 2 * radius, 2 * radius, from, -180);
-            path.AddArc(center.X - radius, center.Y - radius, 2 * radius, 2 * radius, from - 180, sweep + 180);
-        }
-        else
-            path.AddArc(center.X - radius, center.Y - radius, 2 * radius, 2 * radius, from, sweep);
-        path.AddLines([At(from + sweep), exitPoint, end]);
-        graphics.DrawPath(line, path);
     }
 
     private void DrawLeg(Graphics graphics, RoadArm entry, RoadArm exit, Leg leg, float gap, float offset)

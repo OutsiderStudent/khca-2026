@@ -210,8 +210,13 @@ internal static class DesktopTheme
             case TabControl tabs:
                 tabs.DrawMode = TabDrawMode.OwnerDrawFixed;
                 tabs.SizeMode = TabSizeMode.Normal;
-                tabs.ItemSize = new Size(0, Px(tabs, 36));
-                tabs.Padding = new Point(Px(tabs, 14), 0);
+                void SizeTabs()
+                {
+                    tabs.ItemSize = new Size(0, Px(tabs, 36));
+                    tabs.Padding = new Point(Px(tabs, 14), 0);
+                }
+                SizeTabs();
+                tabs.DpiChangedAfterParent += (_, _) => SizeTabs();
                 tabs.GotFocus += Invalidate;
                 tabs.LostFocus += Invalidate;
                 break;
@@ -241,9 +246,18 @@ internal static class DesktopTheme
                 // Table look (user request 2026-11-29): taller rows, centred values, headers that break before
                 // their unit, flat row numbers, drop-down cells without the boxed Windows button.
                 FitDataRows(grid);
+                grid.HandleCreated += (_, _) => FitDataRows(grid);
+                grid.VisibleChanged += (_, _) => { if (grid.Visible) FitDataRows(grid); };
+                if (grid.ReadOnly)
+                {
+                    grid.VisibleChanged += (_, _) => FitNumbers(grid);
+                    grid.RowsAdded += (_, _) => QueueNumberFit(grid);
+                    grid.CellValueChanged += (_, _) => QueueNumberFit(grid);
+                }
                 grid.DpiChangedAfterParent += (_, _) =>
                 {
                     FitDataRows(grid);
+                    QueueNumberFit(grid);
                     FitHeaderHeight(grid);
                 };
                 foreach (DataGridViewColumn column in grid.Columns) StyleColumn(grid, column);
@@ -273,8 +287,8 @@ internal static class DesktopTheme
             // (user request 2026-11-30).
             case Label heading when heading.Font.Bold && heading.Text.Contains("2026 도로용량편람", StringComparison.Ordinal):
                 heading.ForeColor = AccentText;
-                heading.Margin = new Padding(heading.Margin.Left, Math.Max(heading.Margin.Top, Px(heading, 14)), heading.Margin.Right,
-                    Math.Max(heading.Margin.Bottom, Px(heading, 6)));
+                heading.Margin = Padding.Empty;
+                heading.Padding = new Padding(Px(heading, 14), Px(heading, 12), Px(heading, 8), Px(heading, 6));
                 break;
             case Label label when label.Font.Bold && (label.ForeColor == Text || label.ForeColor == SystemColors.ControlText ||
                 label.ForeColor == Color.Black || label.ForeColor == SystemColors.WindowText):
@@ -319,6 +333,12 @@ internal static class DesktopTheme
 
         }
 
+        if (root is Button { AutoSize: true } button && button.Image == null)
+        {
+            void FitButton() => button.MinimumSize = new Size(button.MinimumSize.Width, Px(button, 32));
+            FitButton();
+            button.DpiChangedAfterParent += (_, _) => FitButton();
+        }
         NativeChrome.Attach(root);
         foreach (Control child in root.Controls) Apply(child);
         // Result tables and field collections can be rebuilt when an analysis runs.
@@ -446,9 +466,50 @@ internal static class DesktopTheme
     internal static Font Bold(Control control) => BoldFonts.GetValue(control, owner =>
     {
         var font = new Font(owner.Font, FontStyle.Bold);
-        owner.Disposed += (_, _) => font.Dispose();
+        void Reset(object? sender, EventArgs args)
+        {
+            owner.FontChanged -= Reset;
+            owner.Disposed -= Reset;
+            BoldFonts.Remove(owner);
+            font.Dispose();
+        }
+        owner.FontChanged += Reset;
+        owner.Disposed += Reset;
         return font;
     });
+
+    private static readonly HashSet<DataGridView> PendingFits = [];
+
+    private static void QueueNumberFit(DataGridView grid)
+    {
+        if (!grid.Visible || !grid.IsHandleCreated || !PendingFits.Add(grid)) return;
+        grid.BeginInvoke(() =>
+        {
+            PendingFits.Remove(grid);
+            if (!grid.IsDisposed) FitNumbers(grid);
+        });
+    }
+
+    internal static int NumberWidth(DataGridViewCell cell)
+    {
+        var value = cell.FormattedValue?.ToString() ?? "";
+        if (!double.TryParse(value.Split('\n')[0], out _)) return 0;
+        var style = cell.InheritedStyle;
+        return value.Split('\n').Max(line => TextRenderer.MeasureText(line, style.Font).Width)
+            + style.Padding.Horizontal + Px(cell.DataGridView!, 6);
+    }
+
+    private static void FitNumbers(DataGridView grid)
+    {
+        if (!grid.Visible || !grid.ReadOnly || grid.RowCount == 0) return;
+        foreach (DataGridViewColumn column in grid.Columns)
+        {
+            if (!column.Visible) continue;
+            var width = grid.Rows.Cast<DataGridViewRow>().Max(row => NumberWidth(row.Cells[column.Index]));
+            if (width > column.MinimumWidth) column.MinimumWidth = width;
+        }
+        if (grid.ScrollBars == ScrollBars.Vertical) grid.ScrollBars = ScrollBars.Both;
+    }
 
     private static void FitDataRows(DataGridView grid)
     {
@@ -457,19 +518,19 @@ internal static class DesktopTheme
         {
             var padding = new Padding(Px(grid, 4), Px(grid, 3), Px(grid, 4), Px(grid, 3));
             grid.DefaultCellStyle.Padding = padding;
-            grid.RowTemplate.MinimumHeight = height;
-            grid.RowTemplate.Height = Math.Max(grid.RowTemplate.Height, height);
-            foreach (DataGridViewRow row in grid.Rows)
-            {
-                row.MinimumHeight = height;
-                row.Height = Math.Max(row.Height, height);
-            }
         }
-        else
+        // A nested grid can acquire its monitor DPI only when its HWND is created.
+        // Recompute from the logical size on both increase and decrease, including recycled rows.
+        grid.RowTemplate.MinimumHeight = height;
+        grid.RowTemplate.Height = height;
+        foreach (DataGridViewRow row in grid.Rows)
         {
-            grid.RowTemplate.Height = Math.Max(grid.RowTemplate.Height, height);
-            foreach (DataGridViewRow row in grid.Rows)
-                if (row.Height < height) row.Height = height;
+            var multiline = grid.ReadOnly && row.Cells.Cast<DataGridViewCell>().Any(cell =>
+                cell.Value is string value && value.Contains('\n'));
+            var minimum = multiline ? Math.Max(height, 2 * grid.Font.Height + Px(grid, 12)) : height;
+            row.MinimumHeight = minimum;
+            if (grid.AutoSizeRowsMode == DataGridViewAutoSizeRowsMode.None && row.Height != minimum)
+                row.Height = minimum;
         }
     }
 

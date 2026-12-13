@@ -27,7 +27,9 @@ internal static partial class UiSnapshot
         first.Open();
         workspace.Refresh();
         await Task.Delay(150);
-        var bounds = content.RectangleToScreen(content.ClientRectangle);
+        var toolbar = Member<Panel>(workspace, "toolsHost");
+        var bounds = Rectangle.Union(content.RectangleToScreen(content.ClientRectangle),
+            toolbar.RectangleToScreen(toolbar.ClientRectangle));
         if (!Screen.FromControl(workspace).Bounds.Contains(bounds))
             throw new InvalidOperationException($"전환 화면이 CI 데스크톱을 벗어납니다: {bounds}");
         using var before = CaptureRegion();
@@ -93,6 +95,25 @@ internal static partial class UiSnapshot
         log.AppendLine(FormattableString.Invariant(
             $"{first.Title} → {second.Title} · {clock.Elapsed.TotalMilliseconds:F1}ms · 비교점 {comparison.Count} · 불완전 프레임 {invalid}/12"));
         if (invalid != 0) throw new InvalidOperationException("도구 전환 중 완성된 두 화면과 다른 프레임이 표시됐습니다.");
+
+        workspace.Size = new Size(930, 700);
+        workspace.Activate();
+        await Task.Delay(200);
+        if (!workspace.SnapshotCompactNavigation)
+            throw new InvalidOperationException("축소 도구 목록으로 전환되지 않았습니다.");
+        foreach (var leave in new Action[] { workspace.SnapshotLeaveNavigation, first.Open })
+        {
+            workspace.SnapshotLeaveNavigation();
+            workspace.SnapshotHoverTool(nameof(ConnectorWindow));
+            for (var attempt = 0; attempt < 20 && !MotionToolTip.HasVisibleNativeTip(); attempt++)
+                await Task.Delay(25);
+            if (!MotionToolTip.HasVisibleNativeTip())
+                throw new InvalidOperationException("도구 목록 툴팁이 열리지 않았습니다.");
+            leave();
+            if (MotionToolTip.HasVisibleNativeTip())
+                throw new InvalidOperationException("포인터 이탈 또는 도구 전환 뒤 툴팁이 남았습니다.");
+        }
+        log.AppendLine("도구 목록 툴팁 · 포인터 이탈 및 도구 전환 후 잔류 없음");
 
         Bitmap CaptureRegion()
         {

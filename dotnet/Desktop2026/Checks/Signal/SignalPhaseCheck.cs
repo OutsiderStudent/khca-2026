@@ -2599,11 +2599,23 @@ internal static class SignalPhaseCheck
                 ("예제 1", []), ("예제 2", []), ("예제 3 기존안", []), ("예제 3 개선안", []),
             ];
             check(handbookMenu.DropDownItems.Count == expectedHandbookUTurn.Length, "편람 유턴 열 기대값과 예제 수 일치");
-            foreach (var (entry, expectations) in handbookMenu.DropDownItems.Cast<ToolStripItem>().Zip(expectedHandbookUTurn))
+            for (var index = 0; index < expectedHandbookUTurn.Length; index++)
             {
                 notice = "";
+                var expectations = expectedHandbookUTurn[index];
+                var entry = ((ToolStripDropDownItem)workspace.SnapshotCommand("편람 예제")!).DropDownItems[index];
+                var priorTab = signal;
                 entry.PerformClick();
                 Pump();
+                signal = (SignalWindow)workspace.ActiveAnalysis!;
+                if (index > 0) check(signal != priorTab && !priorTab.IsDisposed, $"{entry.Text} · 이전 예제 탭 보존");
+                T CurrentField<T>(string key) => (T)typeof(SignalWindow).GetField(key, Private)!.GetValue(signal)!;
+                signalTabs = CurrentField<TabControl>("tabs");
+                results = MainPage("resultPage");
+                phase = MainPage("phasePage");
+                timeGrid = CurrentField<DataGridView>("phases");
+                vehicles = CurrentField<DataGridView>("volumeMatrix");
+                run = workspace.SnapshotCommand("분석 실행");
                 check(signalTabs.SelectedTab != results, $"{entry.Text} · 불러온 입력 확인");
                 if (run is not null) AnalysisRunButton.RunImmediately(run);
                 Pump();
@@ -2613,6 +2625,14 @@ internal static class SignalPhaseCheck
                 signalTabs.SelectedTab = MainPage("lanePage");
                 Pump();
                 var approachTabs = (TabControl)typeof(SignalWindow).GetField("laneDirections", Private)!.GetValue(signal)!;
+                laneEdit = CurrentField<TableLayoutPanel>("laneEditor");
+                strip = Descendants(laneEdit).OfType<LaneRoadStrip>().Single();
+                laneFields = Descendants(laneEdit).OfType<ReferenceField>().ToArray();
+                auxiliaryLength = (TextBox)LaneField("우회전 부가차로 길이 (m)");
+                auxiliaryQueue = LaneField("우회전 부가차로 초기대기 (대)");
+                islandLength = LaneField("교통섬 대기공간 길이 (m)");
+                queueOption = Descendants(MainPage("inputPage")).OfType<ToggleSwitch>()
+                    .Single(toggle => Equals(toggle.Tag, SignalWindow.DetailedQueueInput));
                 var extrasHidden = !queueOption.Checked;
                 bool FieldVisible(string label) => laneFields.Single(field => field.FullLabel == label).Visible;
                 foreach (TabPage approach in approachTabs.TabPages)

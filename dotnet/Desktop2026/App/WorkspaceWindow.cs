@@ -76,7 +76,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
     private readonly System.Windows.Forms.Timer documentWatch = new() { Interval = 400 };
     private Type? currentTool;
     private readonly Dictionary<Form, AnalysisChrome> chrome = new();
-    private readonly Panel toolsHost = new() { Dock = DockStyle.Fill };
+    private readonly AnalysisHost toolsHost = new() { Dock = DockStyle.Fill };
     private readonly Panel statusHost = new() { Dock = DockStyle.Fill };
     private readonly Panel summaryHost = new() { Dock = DockStyle.Right };
     private readonly ToolStrip idleTools = new() { GripStyle = ToolStripGripStyle.Hidden };
@@ -165,7 +165,9 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         AutoHideScroll.Attach(sidebar);
         summaryHost.Visible = false;
         layout.Panel1.Padding = new Padding(DesktopTheme.Px(this, 10), DesktopTheme.Px(this, 12), DesktopTheme.Px(this, 9), DesktopTheme.Px(this, 8));
-        navigation.ShowNodeToolTips = true;
+        navigation.ShowNodeToolTips = false;
+        navigation.MouseDown += (_, _) => HideNavigationHint();
+        navigation.MouseLeave += (_, _) => HideNavigationHint();
         navigation.ItemHeight = NavigationRowHeight(compact: false);
         if (DesktopTheme.CustomColors)
         {
@@ -704,6 +706,12 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         finally { fittingNavigation = false; }
     }
 
+    private void HideNavigationHint()
+    {
+        workspaceTips.Hide(navigation);
+        MotionToolTip.HideShown();
+    }
+
     private void ShowFocusedToolTip()
     {
         if (!compactNavigation || !navigation.Focused || navigation.SelectedNode is not ToolNode item) return;
@@ -934,6 +942,9 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         // Sample the previous transition before changing its target so rapid moves do not flash a row.
         foreach (var row in affected) hoverStart[row] = NavigationHoverAmount(row);
         hovered = node;
+        HideNavigationHint();
+        if (compactNavigation && node is ToolNode item)
+            workspaceTips.Show(item.Label, navigation, new Point(navigation.ClientSize.Width, node.Bounds.Bottom), 2400);
         navigationHover.Start(MotionClock.Short);
         RefreshNavigationHover();
     }
@@ -1295,6 +1306,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         original.Available = false;
     }
 
+    // Keep the tool's own command (including input validation) on the destination tab.
     private void Adopt(Form analysis)
     {
         var tool = analysis.GetType();
@@ -1303,7 +1315,8 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         untitledNumbers[analysis] = untitledCounters[tool];
         analysis.AllowDrop = false; // File drops on hosted tools use the workspace's previous/new tab routing.
         analysis.TopLevel = false;
-        analysis.AutoScaleDimensions = new SizeF(96, 96);
+        // Controls are constructed at the current DPI. Do not rescale their physical sizes from 96.
+        analysis.AutoScaleDimensions = new SizeF(analysis.DeviceDpi, analysis.DeviceDpi);
         analysis.AutoScaleMode = AutoScaleMode.Dpi;
         analysis.FormBorderStyle = FormBorderStyle.None;
         analysis.MinimumSize = Size.Empty;
@@ -1330,6 +1343,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
             toolbar.Font = Font;
             Redirect(toolbar, "새 분석", NewDocument);
             Redirect(toolbar, "파일 열기", OpenDocument);
+            ProtectExamples(analysis, toolbar);
             AddGenericSheet(analysis, toolbar);
             AnalysisToolbarRenderer.Prepare(toolbar);
             AddShortcutHints(toolbar);
@@ -1391,17 +1405,16 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
 
     internal void ShowAnalysis(Form analysis)
     {
-        MotionToolTip.HideShown();
+        HideNavigationHint();
         if (unreadDocuments.Remove(analysis)) RefreshToolBadge(analysis.GetType());
         if (ActiveAnalysis == analysis) return;
         var previous = ActiveAnalysis;
         var tool = analysis.GetType();
         switching = true;
-        toolsHost.SuspendLayout();
         statusHost.SuspendLayout();
         try
         {
-            content.Present(() =>
+            toolsHost.Present(() => content.Present(() =>
             {
                 if (previous is not null)
                 {
@@ -1426,11 +1439,10 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
                     toolEmpty.Hide();
                 }
                 finally { analysis.ResumeLayout(performLayout: true); }
-            });
+            }));
         }
         finally
         {
-            toolsHost.ResumeLayout(performLayout: true);
             statusHost.ResumeLayout(performLayout: true);
             switching = false;
         }

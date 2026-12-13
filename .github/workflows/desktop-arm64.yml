@@ -90,6 +90,9 @@ jobs:
             $process = Start-Process -FilePath app/KHCA-2026.exe -ArgumentList $arguments -PassThru
             if (-not $process.WaitForExit(360000)) {
               Get-Content (Join-Path $folder 'log.txt') -Tail 30 -ErrorAction SilentlyContinue
+              Get-Content (Join-Path $folder 'capture-progress.txt') -Tail 6 -ErrorAction SilentlyContinue
+              $process.Refresh()
+              $process | Select-Object CPU, Responding, Handles, WorkingSet64 | Format-List
               $process.Kill()
               throw "ARM64 검사 시간 초과: $name"
             }

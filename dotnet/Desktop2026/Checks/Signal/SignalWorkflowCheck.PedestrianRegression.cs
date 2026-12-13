@@ -18,7 +18,7 @@ internal static partial class SignalWorkflowCheck
         AppMessage.Automatic = (message, _) => throw new InvalidOperationException($"예기치 않은 대화상자: {message}");
         windows.Start(null);
         var workspace = (WorkspaceWindow)windows.MainForm!;
-        workspace.Shown += async (_, _) =>
+        workspace.BeginInvoke(new Action(async () =>
         {
             try
             {
@@ -143,7 +143,7 @@ internal static partial class SignalWorkflowCheck
                 log.WriteLine(error);
                 Environment.Exit(1);
             }
-        };
+        }));
         Application.Run(windows);
         return 1;
     }

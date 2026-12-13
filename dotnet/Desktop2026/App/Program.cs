@@ -349,6 +349,7 @@ internal sealed partial class AnalysisWindows : ApplicationContext
         workspace = new WorkspaceWindow(this);
         MainForm = workspace;
         workspace.Show();
+        workspace.Refresh();
         return workspace;
     }
 

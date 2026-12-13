@@ -36,6 +36,19 @@ internal static class UnsignalizedScreenCheck
             var examples = toolbar.Items.OfType<ToolStripDropDownButton>().Single(item => item.Text == "편람 예제");
             var tabs = DesktopTheme.Descendants(junction).OfType<TabControl>().Single(tab => tab.TabCount > 0 && tab.TabPages[0].Text == "입력");
             var traffic = DesktopTheme.Descendants(tabs.TabPages[0]).OfType<DataGridView>().Single(grid => grid.Columns.Contains("direction"));
+            void LoadExample(int index)
+            {
+                var prior = junction;
+                var dirty = ((IAnalysisDocument)prior).IsDirty;
+                examples.DropDownItems[index].PerformClick();
+                junction = (UnsignalizedWindow)workspace.ActiveAnalysis!;
+                if (dirty) Require(prior != junction && !prior.IsDisposed && ((IAnalysisDocument)prior).IsDirty,
+                    "수정된 탭을 보존하고 예제를 새 탭에 표시");
+                toolbar = workspace.SnapshotToolbar()!;
+                examples = (ToolStripDropDownButton)workspace.SnapshotCommand("편람 예제")!;
+                tabs = DesktopTheme.Descendants(junction).OfType<TabControl>().Single(tab => tab.TabCount > 0 && tab.TabPages[0].Text == "입력");
+                traffic = DesktopTheme.Descendants(tabs.TabPages[0]).OfType<DataGridView>().Single(grid => grid.Columns.Contains("direction"));
+            }
             Require(!examples.AutoToolTip && string.IsNullOrEmpty(examples.ToolTipText),
                 "편람 예제 메뉴 제목을 중복 툴팁으로 표시하지 않음");
             Require(messages.Count == 0, "비신호교차로를 검증 안내 없이 열기");
@@ -56,7 +69,7 @@ internal static class UnsignalizedScreenCheck
                 workspace.Size = size;
                 for (var i = 0; i < Examples.Length; i++)
                 {
-                    examples.DropDownItems[i].PerformClick();
+                    LoadExample(i);
                     Application.DoEvents();
                     using (var exampleExport = Program.CreateKhcsExportDialog(junction, source: null))
                         Require(junction is IAnalysisDocument { DocumentName: { Length: > 0 } exampleName } &&
@@ -120,7 +133,7 @@ internal static class UnsignalizedScreenCheck
                     Save(workspace, folder, $"unsignalized-example-{i + 1}-{size.Width}");
                 }
 
-                examples.DropDownItems[0].PerformClick();
+                LoadExample(0);
                 tabs.SelectedIndex = 0;
                 Application.DoEvents();
                 var disabled = traffic.Rows.Cast<DataGridViewRow>().Where(row => row.Visible)
@@ -140,12 +153,14 @@ internal static class UnsignalizedScreenCheck
 
             for (var i = 0; i < Examples.Length; i++)
             {
-                examples.DropDownItems[i].PerformClick();
+                LoadExample(i);
                 var tabName = UnsignalizedExamples.Load(i + 1).Name;
                 var reflect = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
                 typeof(WorkspaceWindow).GetMethod("RefreshTabs", reflect)!.Invoke(workspace, null);
                 var strip = DesktopTheme.Descendants(workspace).OfType<DocumentTabStrip>().Single();
-                Require(strip.AccessibleDescription!.Contains(tabName + " (선택됨)", StringComparison.Ordinal) &&
+                var openTabs = (DocumentTabStrip.Tab[])typeof(DocumentTabStrip).GetField("tabs", reflect)!.GetValue(strip)!;
+                var position = Array.FindIndex(openTabs, tab => tab.Active && tab.Key == junction);
+                Require(position >= 0 && strip.AccessibleDescription!.Contains($"{tabName} · {position + 1} (선택됨)", StringComparison.Ordinal) &&
                     Equals(typeof(WorkspaceWindow).GetMethod("TabTitle", reflect)!.Invoke(workspace, [junction]), tabName),
                     $"예제 {i + 1}의 문서 탭과 분석지 제안 이름");
                 Require(RunWithF5(junction), $"예제 {i + 1} 분석지 내보내기 전 분석 실행");
@@ -318,10 +333,11 @@ internal static class UnsignalizedScreenCheck
             }
 
             CheckInputModes(workspace, junction, tabs, traffic, folder, Require);
-            CheckHoursDisplay(junction, tabs, examples, Require);
+            LoadExample(0);
+            CheckHoursDisplay(junction, tabs, Require);
 
             // The format-loss prompt lets both conversion entry points be verified without opening a save dialog.
-            examples.DropDownItems[1].PerformClick();
+            LoadExample(1);
             tabs.SelectedIndex = 0;
             var surveyEditors = DesktopTheme.Descendants(tabs.TabPages[0]).ToArray();
             var exportDate = surveyEditors.OfType<SurveyDateEditor>().Single(box => box.AccessibleName == "조사일자");
@@ -340,7 +356,7 @@ internal static class UnsignalizedScreenCheck
                 message.Text.Contains("조사일시", StringComparison.Ordinal)),
                 "툴바와 파일 메뉴 모두 실제 KHCS 변환 명령 실행");
 
-            examples.DropDownItems[1].PerformClick();
+            LoadExample(1);
             Require(RunWithF5(junction), "예제 2 F5 분석 실행");
             var minimum = workspace.MinimumSize;
             workspace.Size = new Size(minimum.Width - 100, minimum.Height - 100);
@@ -440,7 +456,7 @@ internal static class UnsignalizedScreenCheck
             }
             approachTabs.ItemSize = normalItemSize;
             workspace.WindowState = FormWindowState.Normal;
-            junction.Close();
+            UiSnapshot.CloseExampleTabs(workspace, junction);
             Application.DoEvents();
             Require(DesktopTheme.Descendants(workspace).OfType<Label>().Any(label =>
                 label.Visible && label.Text == "비신호교차로 · 새 분석 또는 파일 열기"),
@@ -682,10 +698,9 @@ internal static class UnsignalizedScreenCheck
         }
     }
 
-    private static void CheckHoursDisplay(UnsignalizedWindow junction, TabControl tabs, ToolStripDropDownButton examples,
+    private static void CheckHoursDisplay(UnsignalizedWindow junction, TabControl tabs,
         Action<bool, string> require)
     {
-        examples.DropDownItems[0].PerformClick();
         tabs.SelectedIndex = 0;
         var inputs = DesktopTheme.Descendants(tabs.TabPages[0]).OfType<TextBox>().ToArray();
         var hours = inputs.Single(box => box.AccessibleName == "분석시간 (시간)");

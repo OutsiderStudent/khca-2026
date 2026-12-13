@@ -210,15 +210,28 @@ internal static class FacilityInputLayout
                 base.Text = text;
                 return;
             }
-            // Keep the unit in one piece and let the native label size the other words.
+            // Wrap at word boundaries, keeping the parenthesized unit together.
             var available = rows.ClientSize.Width - rows.Padding.Horizontal;
             var width = Math.Max(1, (fullWidth ? available : (int)((available - DesktopTheme.Px(rows, 32)) * .49))
                 - Margin.Horizontal);
-            var layout = text;
-            var unit = layout.EndsWith(')') ? layout.LastIndexOf(" (", StringComparison.Ordinal) : -1;
-            if (unit >= 0 && TextRenderer.MeasureText(layout, Font).Width > width)
-                layout = layout[..unit] + "\n" + layout[(unit + 1)..];
-            var maximum = new Size(width, Math.Max(MinimumSize.Height, 2 * Font.Height + 4));
+            var unit = text.EndsWith(')') ? text.LastIndexOf(" (", StringComparison.Ordinal) : -1;
+            var words = (unit < 0 ? text : text[..unit]).Split(' ', StringSplitOptions.RemoveEmptyEntries).ToList();
+            if (unit >= 0) words.Add(text[(unit + 1)..]);
+            var lines = new List<string>();
+            var line = "";
+            foreach (var word in words)
+            {
+                var next = line.Length == 0 ? word : line + " " + word;
+                if (line.Length > 0 && TextRenderer.MeasureText(next, Font).Width > width)
+                {
+                    lines.Add(line);
+                    line = word;
+                }
+                else line = next;
+            }
+            lines.Add(line);
+            var layout = string.Join("\n", lines);
+            var maximum = new Size(width, Math.Max(MinimumSize.Height, Math.Max(2, lines.Count) * Font.Height + 4));
             if (MaximumSize != maximum) MaximumSize = maximum;
             if (base.Text != layout) base.Text = layout;
         }

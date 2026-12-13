@@ -81,11 +81,15 @@ internal sealed class ConnectorSketch : Control
         }
 
         const int left = 18;
-        var top = leftSide ? 72 : 43;
+        // Reserve a caption line on each edge, then divide the drawing band between mainline and ramp.
+        var band = Math.Max(1, Height - 2 * (Font.Height + DesktopTheme.Px(this, 18)));
+        var rampSpace = band * .39f;
+        var mainSpace = band - rampSpace;
+        var top = (Height - band) / 2f + (leftSide ? rampSpace : 0);
         var roadWidth = Width - left * 2;
-        static int LaneEdge(int index, int count) => Math.Min(index, count) * Math.Max(9, 46 / count);
+        float LaneEdge(int index, int count) => Math.Min(index, count) * mainSpace / count;
         float Edge(int index) => Between(LaneEdge(index, first.MainLanes), LaneEdge(index, input.MainLanes), fraction);
-        var originalHeight = Math.Max(9, 46 / first.MainLanes);
+        var originalHeight = mainSpace / first.MainLanes;
         var laneHeight = Edge(1);
         var shownLanes = Math.Max(input.MainLanes, first.MainLanes);
         var bottom = top + Edge(shownLanes);
@@ -122,7 +126,7 @@ internal sealed class ConnectorSketch : Control
         {
             var height = Edge(i + 1) - Edge(i);
             if (height < 1) continue;
-            var visibility = Math.Min(1, height / Between(originalHeight, Math.Max(9, 46 / input.MainLanes), fraction));
+            var visibility = Math.Min(1, height / Between(originalHeight, mainSpace / input.MainLanes, fraction));
             divider.Color = Color.FromArgb((int)Math.Round(255 * visibility), Color.White);
             var y = top + Edge(i);
             g.DrawLine(divider, left, y, dropped && i == (leftSide ? 1 : input.MainLanes - 1) ? split : right, y);
@@ -135,8 +139,8 @@ internal sealed class ConnectorSketch : Control
 
         var roadEdge = leftSide ? top : bottom;
         var sideSign = leftSide ? -1 : 1;
-        var rampEdge = roadEdge + sideSign * 27;
-        var rampWidth = Between(first.RampLanes == 2 ? 17 : 10, input.RampLanes == 2 ? 17 : 10, fraction);
+        var rampEdge = roadEdge + sideSign * rampSpace * .58f;
+        var rampWidth = Between(first.RampLanes == 2 ? 17 : 10, input.RampLanes == 2 ? 17 : 10, fraction) * rampSpace / 44;
         PointF[] ramp = [new(rampEnd, rampEdge), new(split, roadEdge - sideSign * 4),
             new(split + (merge ? 32 : -32), roadEdge - sideSign), new(rampEnd, rampEdge + sideSign * rampWidth)];
         g.FillPolygon(surface, ramp);
@@ -150,26 +154,27 @@ internal sealed class ConnectorSketch : Control
         var footer = input.ChangesMainlineLanes
             ? input.PairedJunctionDistance > 0 ? $"연계 지점까지 {input.PairedJunctionDistance:0.##}m" : "연계 지점 없음"
             : $"{nominal} {lengths}    ·    파란 영역은 본선 영향권 개념도";
-        g.DrawString(footer, Font, text, left, Height - 25);
+        g.DrawString(footer, Font, text, left, Height - Font.Height - DesktopTheme.Px(this, 8));
     }
 
     private void DrawMajor(Graphics graphics, ConnectorMajorJunction geometry, ConnectorMajorJunction first,
         bool merge, bool leftSide, float fraction)
     {
-        var west = new PointF(27, 84);
-        var east = new PointF(Width - 28, 84);
+        var west = new PointF(27, Height / 2f);
+        var east = new PointF(Width - 28, west.Y);
         var junction = new PointF(Width / 2f, west.Y);
-        var branch = new PointF(merge ? west.X : east.X, leftSide ? 48 : 120);
+        var branch = new PointF(merge ? west.X : east.X, Height * (leftSide ? .30f : .70f));
         var roadColor = Color.FromArgb(37, 55, 68);
         using var text = new SolidBrush(Color.FromArgb(26, 53, 75));
         using var upstream = new Pen(roadColor, 3 * Between(first.Main.Lanes, geometry.Main.Lanes, fraction) + 3);
         using var downstream = new Pen(roadColor, 3 * Between(first.Through.Lanes, geometry.Through.Lanes, fraction) + 3);
         using var branchRoad = new Pen(roadColor, 3 * Between(first.Branch.Lanes, geometry.Branch.Lanes, fraction) + 3);
+        foreach (var pen in new[] { upstream, downstream, branchRoad }) pen.Width *= Height / 160f;
         graphics.DrawLine(upstream, west, junction);
         graphics.DrawLine(downstream, junction, east);
         graphics.DrawLine(branchRoad, junction, branch);
         graphics.DrawString($"고속도로 간 {(merge ? "합류" : "분류")} · 분석 방향 →", Font, text, 18, 10);
         graphics.DrawString($"접속 전 본선 {geometry.Main.Lanes}차로   ·   {(merge ? "유입" : "유출")} 고속도로 {geometry.Branch.Lanes}차로   ·   접속 후 본선 {geometry.Through.Lanes}차로",
-            Font, text, 18, Height - 22);
+            Font, text, 18, Height - Font.Height - DesktopTheme.Px(this, 6));
     }
 }

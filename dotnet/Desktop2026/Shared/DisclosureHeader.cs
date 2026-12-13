@@ -60,8 +60,10 @@ internal sealed class DisclosureHeader : Control
         if (Summary is not { } summary) return;
         var titleWidth = TextRenderer.MeasureText(Text, Font, Size.Empty, TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix).Width;
         var reserved = Math.Max(DesktopTheme.Px(this, 106), titleWidth + DesktopTheme.Px(this, 28));
-        var width = Math.Min(Math.Max(0, Width - reserved), summary.GetPreferredSize(Size.Empty).Width);
-        summary.Bounds = new Rectangle(Width - width - DesktopTheme.Px(this, 5), (Height - summary.Height) / 2, width, summary.Height);
+        var right = Math.Max(0, ClientSize.Width - DesktopTheme.Px(this, 10));
+        var width = Math.Min(Math.Max(0, right - reserved), summary.GetPreferredSize(Size.Empty).Width);
+        var height = Math.Min(ClientSize.Height, summary.Font.Height + DesktopTheme.Px(this, 3));
+        summary.Bounds = new Rectangle(right - width, (ClientSize.Height - height) / 2, width, height);
     }
 
     internal bool Expanded

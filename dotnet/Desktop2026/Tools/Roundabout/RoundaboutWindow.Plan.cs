@@ -57,7 +57,7 @@ internal sealed partial class RoundaboutWindow
         if (count == old.EntryLanes) return;
         if (count < old.EntryLanes && AppMessage.Show(this, "바깥 차로의 폭과 노면표시가 삭제됩니다. 진입 차로를 줄일까요?",
             "진입 차로 변경", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
-        var changed = old with { EntryLanes = count };
+        var changed = old with { EntryLanes = count, ConflictLanes = count == 1 ? TypeLanes : old.ConflictLanes };
         var defaults = RoundaboutFiles.DefaultLanes(index, approaches.Length, changed);
         approaches[index] = changed with
         {
@@ -178,7 +178,7 @@ internal sealed partial class RoundaboutWindow
                 rows[index].Cells[3].Value = marking.HasFlag(SignalTurn.UTurn);
                 foreach (var exit in exits) rows[index].Cells[4 + exit].Value = marking.HasFlag(Turn(exit));
             },
-            instructions: "화살표를 고르면 해당 방향의 진출로가 선택됩니다.", style: RoadMarkingStyle.General);
+            compact: true);
         if (dialog.ShowDialog(this) == DialogResult.OK) RefreshApproachEditors();
     }
 }
