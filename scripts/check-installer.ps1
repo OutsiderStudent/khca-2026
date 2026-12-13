@@ -11,7 +11,7 @@ if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_OS -ne 'Windows') {
 $setup = (Resolve-Path -LiteralPath $Installer).Path
 $zipRoot = (Resolve-Path -LiteralPath $UnpackedZip).Path
 $defaultInstall = Join-Path $env:LOCALAPPDATA 'Programs/KHCA 2026'
-$install = Join-Path $env:LOCALAPPDATA '설치 경로 검사/KHCA 2026'
+$install = Join-Path $env:LOCALAPPDATA '설치 경로 검사\KHCA 2026'
 $app = Join-Path $install 'KHCA-2026.exe'
 $desktopLink = Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) 'KHCA 2026.lnk'
 $menuLink = Join-Path ([Environment]::GetFolderPath('Programs')) 'KHCA 2026.lnk'
@@ -46,8 +46,9 @@ function Run-Installer([string] $File, [string[]] $Extra = @()) {
 
 function Check-Shortcut([string] $Link, [bool] $Expected) {
     if ((Test-Path -LiteralPath $Link) -ne $Expected) { throw "바로가기 상태 불일치: $Link" }
-    if ($Expected -and (New-Object -ComObject WScript.Shell).CreateShortcut($Link).TargetPath -ne $app) {
-        throw "바로가기 실행 경로 불일치: $Link"
+    if ($Expected) {
+        $target = (New-Object -ComObject WScript.Shell).CreateShortcut($Link).TargetPath
+        if ($target -ne $app) { throw "바로가기 실행 경로 불일치: $Link · 실제 [$target] · 예상 [$app]" }
     }
 }
 
@@ -118,6 +119,9 @@ if ((Get-ItemPropertyValue -LiteralPath $session -Name SaveFolder) -ne $fixtureF
 }
 
 Run-Installer $setup ('/DIR="{0}"' -f $install)
+if (-not (Test-Path -LiteralPath $app -PathType Leaf)) {
+    throw "사용자 지정 경로에 실행 파일이 없습니다: $app"
+}
 if (Test-Path -LiteralPath (Join-Path $defaultInstall 'KHCA-2026.exe')) {
     throw '사용자 지정 경로를 지정했는데 기본 경로에 설치했습니다.'
 }
