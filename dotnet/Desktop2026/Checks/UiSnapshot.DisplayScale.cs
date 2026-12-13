@@ -14,6 +14,8 @@ internal static partial class UiSnapshot
         using var bounds = new CaptureBounds(workspace);
         var changes = new List<string>();
         var completed = false;
+        var basis = new Dictionary<string, (int height, int font)>();
+        var errors = new List<string>();
         workspace.DpiChanged += (_, e) => changes.Add($"{e.DeviceDpiOld}→{e.DeviceDpiNew}");
         try
         {
@@ -26,9 +28,11 @@ internal static partial class UiSnapshot
             }
             await CaptureAt(96, "before");
             await CaptureAt(144, "runtime");
-            await CaptureAt(96, "restored", transitionOnly: true);
             await CaptureAt(highDpi, "large");
-            if (!changes.Contains("96→144") || !changes.Contains("144→96"))
+            await CaptureAt(96, "restored");
+            File.WriteAllLines(Path.Combine(folder, "ratios.txt"), errors);
+            if (errors.Count > 0) throw new InvalidOperationException($"배율 오차 {errors.Count}건 · {errors[0]}");
+            if (!changes.Contains("96→144") || !changes.Contains($"144→{highDpi}") || !changes.Contains($"{highDpi}→96"))
                 throw new InvalidOperationException("실행 중 WM_DPICHANGED 두 방향을 확인하지 못했습니다.");
             completed = true;
         }
@@ -53,7 +57,7 @@ internal static partial class UiSnapshot
                 throw new InvalidOperationException($"Windows 배율 {dpi} DPI 요청 후 작업 창은 {workspace.DeviceDpi} DPI입니다.");
         }
 
-        async Task CaptureAt(int dpi, string stage, bool transitionOnly = false)
+        async Task CaptureAt(int dpi, string stage)
         {
             await SetDpi(dpi);
             var area = Screen.FromControl(workspace).WorkingArea;
@@ -69,7 +73,6 @@ internal static partial class UiSnapshot
                     log.AppendLine($"데스크톱 {area.Size}에서 {size} 창을 구역별로 캡처합니다. 배율은 {dpi} DPI입니다.");
                 foreach (var target in workspace.SnapshotTargets())
                 {
-                    if (transitionOnly && target.Name is not (nameof(ConnectorWindow) or nameof(RoundaboutWindow))) continue;
                     target.Open();
                     workspace.Activate();
                     await Task.Delay(70);
@@ -93,6 +96,7 @@ internal static partial class UiSnapshot
                     foreach (var check in DesktopTheme.Descendants(active).OfType<FacilityCheckBox>().Where(control => control.Visible))
                         if (Math.Min(check.Height, check.Width) < check.LogicalToDeviceUnits(18))
                             throw new InvalidOperationException($"{target.Title}의 체크박스 {check.Size}.");
+                    Measure("입력");
                     await CaptureWindow($"dpi-{dpi}-{stage}-{width}-{target.Name}-input", area);
 
                     if (workspace.SnapshotCommand("편람 예제") is ToolStripDropDownItem { DropDownItems.Count: > 0 } handbook)
@@ -103,7 +107,38 @@ internal static partial class UiSnapshot
                                  .Where(control => control.Visible && control.ReadOnly))
                         if (grid.Rows.Cast<DataGridViewRow>().Any(row => row.Visible && row.Height < grid.Font.Height))
                             throw new InvalidOperationException($"{target.Title} 결과 행이 글자보다 낮습니다.");
+                    Measure("결과");
                     await CaptureWindow($"dpi-{dpi}-{stage}-{width}-{target.Name}-result", area);
+
+                    void Measure(string page)
+                    {
+                        var seen = new HashSet<string>();
+                        foreach (var c in DesktopTheme.Descendants(active).Where(c => c.Visible))
+                        {
+                            var kind = c switch
+                            {
+                                ReferenceField => "입력칸", ComboBox => "콤보", Button => "버튼",
+                                RadioButton => "세그먼트", DataGridView { RowCount: > 0 } => "행",
+                                GroupBox => "카드 제목", TabControl { TabCount: > 0 } => "탭", _ => null
+                            };
+                            if (kind == null || !seen.Add(kind)) continue;
+                            int height = c switch
+                            {
+                                ReferenceField field => field.GetRowHeights()[1],
+                                TabControl tab => tab.GetTabRect(0).Height,
+                                DataGridView table => table.Rows[0].Height,
+                                GroupBox => c.Font.Height, _ => c.Height
+                            };
+                            var key = $"{target.Name}/{width}/{page}/{kind}";
+                            if (stage == "before") basis[key] = (height, c.Font.Height);
+                            else if (basis.TryGetValue(key, out var baseline))
+                            {
+                                bool Off(int current, int initial) => Math.Abs(current * 96d / dpi - initial) > initial * .15;
+                                if (Off(height, baseline.height) || Off(c.Font.Height, baseline.font))
+                                    errors.Add($"{dpi} {key} {baseline} → ({height}, {c.Font.Height})");
+                            }
+                        }
+                    }
                 }
             }
         }

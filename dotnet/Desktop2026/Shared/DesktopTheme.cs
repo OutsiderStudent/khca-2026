@@ -210,8 +210,13 @@ internal static class DesktopTheme
             case TabControl tabs:
                 tabs.DrawMode = TabDrawMode.OwnerDrawFixed;
                 tabs.SizeMode = TabSizeMode.Normal;
-                tabs.ItemSize = new Size(0, Px(tabs, 36));
-                tabs.Padding = new Point(Px(tabs, 14), 0);
+                void SizeTabs()
+                {
+                    tabs.ItemSize = new Size(0, Px(tabs, 36));
+                    tabs.Padding = new Point(Px(tabs, 14), 0);
+                }
+                SizeTabs();
+                tabs.DpiChangedAfterParent += (_, _) => SizeTabs();
                 tabs.GotFocus += Invalidate;
                 tabs.LostFocus += Invalidate;
                 break;
@@ -446,7 +451,15 @@ internal static class DesktopTheme
     internal static Font Bold(Control control) => BoldFonts.GetValue(control, owner =>
     {
         var font = new Font(owner.Font, FontStyle.Bold);
-        owner.Disposed += (_, _) => font.Dispose();
+        void Reset(object? sender, EventArgs args)
+        {
+            owner.FontChanged -= Reset;
+            owner.Disposed -= Reset;
+            BoldFonts.Remove(owner);
+            font.Dispose();
+        }
+        owner.FontChanged += Reset;
+        owner.Disposed += Reset;
         return font;
     });
 

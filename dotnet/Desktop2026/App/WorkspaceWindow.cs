@@ -1303,7 +1303,8 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         untitledNumbers[analysis] = untitledCounters[tool];
         analysis.AllowDrop = false; // File drops on hosted tools use the workspace's previous/new tab routing.
         analysis.TopLevel = false;
-        analysis.AutoScaleDimensions = new SizeF(96, 96);
+        // Controls are constructed at the current DPI. Do not rescale their physical sizes from 96.
+        analysis.AutoScaleDimensions = new SizeF(analysis.DeviceDpi, analysis.DeviceDpi);
         analysis.AutoScaleMode = AutoScaleMode.Dpi;
         analysis.FormBorderStyle = FormBorderStyle.None;
         analysis.MinimumSize = Size.Empty;
