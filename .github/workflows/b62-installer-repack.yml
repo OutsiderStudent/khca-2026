@@ -1,0 +1,175 @@
+name: beta.62 installer replacement
+
+on:
+  push:
+    branches: [codex/b62-installer-repack]
+    paths: ['.github/workflows/b62-installer-repack.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: beta62-installer-replacement
+  cancel-in-progress: false
+
+env:
+  VERSION: 0.1.0-beta.62
+  RELEASE_ID: '479748810'
+  ZIP_NAME: KHCA-2026-0.1.0-beta.62-win-x64.zip
+  SETUP_NAME: KHCA-2026-Setup-0.1.0-beta.62.exe
+  ZIP_SHA: ddb6db381c6ed48e3aa8c75499eae46b9aae079bbea8acfcf1bb7dc7e1813ef9
+  OLD_SETUP_SHA: b0120073a028d44bea8b648f9c2cf15584535a7150cb98109613ae1c37fc7e3b
+  OLD_SUMS_SHA: 38520cc4ad452c532fb91b56120c481499893acc4fd5d9b850a7a5b23cbc30f1
+
+jobs:
+  verify:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rebuild the installer from the published beta.62 ZIP
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          New-Item -ItemType Directory -Path artifacts | Out-Null
+          $package = "artifacts/$env:ZIP_NAME"
+          $published = "https://github.com/$env:GITHUB_REPOSITORY/releases/download/v$env:VERSION"
+          Invoke-WebRequest "$published/$env:ZIP_NAME" -OutFile $package
+          if ((Get-FileHash $package -Algorithm SHA256).Hash -ne $env:ZIP_SHA) {
+            throw 'Published beta.62 ZIP hash changed.'
+          }
+          Expand-Archive $package -DestinationPath artifacts/published
+          ./scripts/build-installer.ps1 -Version $env:VERSION -PublishDirectory artifacts/published
+          $installer = "artifacts/$env:SETUP_NAME"
+          if ((Get-Item $installer).VersionInfo.ProductVersion -ne $env:VERSION) {
+            throw 'Installer product version mismatch.'
+          }
+          $hash = (Get-FileHash $installer -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $env:SETUP_NAME", "$env:ZIP_SHA  $env:ZIP_NAME" |
+            Set-Content artifacts/SHA256SUMS.txt -Encoding ascii
+          ./scripts/check-package.ps1 -Version $env:VERSION
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-beta62-replacement
+          path: |
+            artifacts/KHCA-2026-Setup-0.1.0-beta.62.exe
+            artifacts/SHA256SUMS.txt
+          if-no-files-found: error
+          compression-level: 0
+
+  replace:
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: verified-beta62-replacement
+          path: replacement
+      - name: Preserve originals and verify the release identity
+        shell: bash
+        run: |
+          set -euo pipefail
+          release="repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID"
+          gh api "$release" > before.json
+          jq -e --arg tag "v$VERSION" --arg zip "sha256:$ZIP_SHA" \
+            --arg setup "sha256:$OLD_SETUP_SHA" --arg sums "sha256:$OLD_SUMS_SHA" '
+            .tag_name == $tag and .draft == false and .immutable == false
+            and (.assets | length) == 3
+            and all(.assets[]; .state == "uploaded")
+            and any(.assets[]; .id == 871396104 and .digest == $zip)
+            and any(.assets[]; .id == 871396094 and .digest == $setup)
+            and any(.assets[]; .id == 871396095 and .digest == $sums)
+          ' before.json >/dev/null
+          mkdir original
+          for name in "$SETUP_NAME" SHA256SUMS.txt; do
+            curl --fail --silent --show-error --location --retry 2 \
+              "https://github.com/$GITHUB_REPOSITORY/releases/download/v$VERSION/$name" \
+              --output "original/$name"
+          done
+          printf '%s  %s\n%s  %s\n' "$OLD_SETUP_SHA" "original/$SETUP_NAME" \
+            "$OLD_SUMS_SHA" original/SHA256SUMS.txt | sha256sum --check
+      - uses: actions/upload-artifact@v4
+        with:
+          name: original-beta62-installer-and-checksums
+          path: original/
+          if-no-files-found: error
+          compression-level: 0
+      - name: Swap the installer and checksum assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          release="repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID"
+          asset="repos/$GITHUB_REPOSITORY/releases/assets"
+          old_setup=871396094
+          old_sums=871396095
+          stage="candidate-$GITHUB_RUN_ID-"
+          previous="previous-$GITHUB_RUN_ID-"
+          new_setup=
+          new_sums=
+          setup_moved=0
+          sums_moved=0
+
+          rename() { gh api --method PATCH "$asset/$1" -f "name=$2" -f "label=" --silent; }
+          discard() { gh api --method DELETE "$asset/$1" --silent; }
+          asset_id() {
+            gh api "$release" --jq ".assets[] | select(.name == \"$1\") | .id"
+          }
+          recover() {
+            rc=$?
+            [ "$rc" -ne 0 ] || return 0
+            set +e
+            # Move any promoted candidates out of the way before restoring the known originals.
+            if [[ -n "$new_sums" ]]; then rename "$new_sums" "${stage}SHA256SUMS.txt"; fi
+            if [[ -n "$new_setup" ]]; then rename "$new_setup" "$stage$SETUP_NAME"; fi
+            if (( setup_moved )); then rename "$old_setup" "$SETUP_NAME"; fi
+            if (( sums_moved )); then rename "$old_sums" SHA256SUMS.txt; fi
+            return "$rc"
+          }
+
+          new_setup_sha=$(sha256sum "replacement/$SETUP_NAME" | cut -d' ' -f1)
+          new_sums_sha=$(sha256sum replacement/SHA256SUMS.txt | cut -d' ' -f1)
+          awk -v zip="$ZIP_NAME" -v setup="$SETUP_NAME" -v zsha="$ZIP_SHA" -v ssha="$new_setup_sha" '
+            { sub(/\r$/, "") }
+            NF == 2 && $2 == zip && $1 == zsha { z++ }
+            NF == 2 && $2 == setup && $1 == ssha { s++ }
+            END { exit !(NR == 2 && z == 1 && s == 1) }
+          ' replacement/SHA256SUMS.txt
+          [[ $(asset_id "$SETUP_NAME") == "$old_setup" ]]
+          [[ $(asset_id SHA256SUMS.txt) == "$old_sums" ]]
+
+          ln "replacement/$SETUP_NAME" "replacement/$stage$SETUP_NAME"
+          ln replacement/SHA256SUMS.txt "replacement/${stage}SHA256SUMS.txt"
+          trap recover EXIT
+          gh release upload "v$VERSION" --repo "$GITHUB_REPOSITORY" \
+            "replacement/$stage$SETUP_NAME" "replacement/${stage}SHA256SUMS.txt"
+          new_setup=$(asset_id "$stage$SETUP_NAME")
+          new_sums=$(asset_id "${stage}SHA256SUMS.txt")
+          [[ $(gh api "$asset/$new_setup" --jq .digest) == "sha256:$new_setup_sha" ]]
+          [[ $(gh api "$asset/$new_sums" --jq .digest) == "sha256:$new_sums_sha" ]]
+
+          rename "$old_setup" "$previous$SETUP_NAME"
+          setup_moved=1
+          rename "$new_setup" "$SETUP_NAME"
+          rename "$old_sums" "${previous}SHA256SUMS.txt"
+          sums_moved=1
+          rename "$new_sums" SHA256SUMS.txt
+          [[ $(asset_id "$ZIP_NAME") == 871396104 ]]
+          for pair in "$SETUP_NAME:$new_setup_sha" "SHA256SUMS.txt:$new_sums_sha" "$ZIP_NAME:$ZIP_SHA"; do
+            name=${pair%%:*}
+            expected=${pair##*:}
+            actual=$(curl --fail --silent --show-error --location --retry 2 \
+              "https://github.com/$GITHUB_REPOSITORY/releases/download/v$VERSION/$name?run=$GITHUB_RUN_ID" |
+              sha256sum | cut -d' ' -f1)
+            [[ "$actual" == "$expected" ]]
+            printf '%s  %s\n' "$actual" "$name"
+          done
+          trap - EXIT
+          discard "$old_setup"
+          discard "$old_sums"
+          gh api "$release" --jq '.assets[] | [.id,.name,.digest] | @tsv'
