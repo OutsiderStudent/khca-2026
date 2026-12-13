@@ -10,6 +10,17 @@ internal static partial class UiSnapshot
         }
         foreach (var control in DesktopTheme.Descendants(page).Where(c => c.Visible))
         {
+            if (control is CheckBox { Text.Length: > 0, Appearance: Appearance.Normal } check)
+            {
+                var need = check.GetPreferredSize(new Size(check.Width, 0));
+                if (need.Width > check.Width + 1 || need.Height > check.Height + 1)
+                    errors.Add($"{page.DeviceDpi} DPI {tool} 체크박스 문구 잘림 {check.Text} {need}/{check.Size}");
+            }
+            if (control is TabControl { TabCount: > 1 } tabs && tabs.TabPages[0].Text == "입력")
+            {
+                Equal(tabs.ItemSize.Height, DesktopTheme.Px(tabs, DesktopTheme.TabHeight), "입력 탭 높이");
+                Equal(tabs.Padding.X, DesktopTheme.Px(tabs, 14), "입력 탭 간격");
+            }
             if (control is DisclosureHeader { Summary: { Visible: true } summary } header)
             {
                 Equal(summary.Top + summary.Height / 2, header.Height / 2, "세부 조건 중심");

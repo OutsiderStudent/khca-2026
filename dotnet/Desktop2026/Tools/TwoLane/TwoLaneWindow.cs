@@ -136,9 +136,12 @@ internal sealed class TwoLaneWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         var inputScroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true, Padding = new Padding(10) };
         inputScroll.Controls.Add(inputs);
         inputPage.Controls.Add(inputScroll);
-        var resultScroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true, Padding = new Padding(12) };
-        resultScroll.Controls.Add(results);
-        resultView = new FacilityResultView(resultScroll);
+        resultView = new FacilityResultView(() =>
+        {
+            var resultScroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true, Padding = new Padding(12) };
+            resultScroll.Controls.Add(results);
+            return resultScroll;
+        }, results);
         outputPage.Controls.Add(resultView);
         pages.TabPages.AddRange([inputPage, outputPage]);
         var bar = new StatusStrip();

@@ -1041,7 +1041,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
     {
         if (e.Node is not { } node || e.Bounds.Height <= 0) return;
         var group = node.Parent is null;
-        var selected = !group && node.Name == currentTool?.Name;
+        var selected = !group && node.Name == (openingTool ?? currentTool)?.Name;
         var bounds = NavigationRow(e.Bounds);
         if (selected) navigationSelection.MoveTo(bounds);
         var hover = group || selected ? 0 : NavigationHoverAmount(node);
@@ -1136,7 +1136,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         finally
         {
             foreach (var c in containers.Reverse())
-                if (!c.IsDisposed) c.ResumeLayout(true);
+                if (!c.IsDisposed) c.ResumeLayout(c is Form || c.Parent is Form);
         }
         SwitchCheckpoint?.Invoke("adopt");
         return analysis;
@@ -1183,7 +1183,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
 
     private void RefreshTabs()
     {
-        if (ActiveAnalysis is { } current) Text = WindowCaption(current);
+        if (!switching && ActiveAnalysis is { } current) Text = WindowCaption(current);
         tabStrip.Visible = currentTool is not null;
         if (currentTool is null) return;
         var forms = DocumentsOf(currentTool);
@@ -1218,11 +1218,14 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
             return;
         }
         if (!factories.TryGetValue(currentTool, out var create)) return;
+        var started = Environment.TickCount64;
+        using var cover = StartOpening(currentTool, true);
         var analysis = create();
         analysis.SuspendLayout();
         try { analysis.Font = Font; Adopt(analysis); }
         finally { analysis.ResumeLayout(false); }
-        ShowAnalysis(analysis);
+        ShowAnalysis(analysis, started, cover);
+        cover?.Hide();
         ShowValidationNotice(analysis.GetType());
     }
 
@@ -1391,7 +1394,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         };
         analysis.TextChanged += (_, _) =>
         {
-            if (ActiveAnalysis == analysis) Text = WindowCaption(analysis);
+            if (!switching && ActiveAnalysis == analysis) Text = WindowCaption(analysis);
         };
         analysis.FormClosed += (_, _) =>
         {
@@ -1428,14 +1431,43 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         RefreshToolBadge(tool);
     }
 
-    internal void ShowAnalysis(Form analysis)
+    internal bool RestoringLayout { get; private set; }
+    internal static bool Restoring(Control c) => c.TopLevelControl is WorkspaceWindow { RestoringLayout: true };
+
+    private Type? openingTool;
+    internal SwitchCover? StartOpening(Type tool, bool fresh)
+    {
+        if (OpenInBackground || (!fresh && CurrentDocument(tool) != null)) return null;
+        var cover = SwitchCover.Hold(this, true);
+        if (cover == null) return null;
+        openingTool = tool;
+        cover.Disposed += (_, _) => openingTool = null;
+        Text = $"{ToolTitle(tool)} · {Program.ProductName} · 불러오는 중…";
+        UpdateNavigationSelection(tool);
+        navigation.Update();
+        if (cover.WaitingPainted) SwitchCheckpoint?.Invoke("waiting");
+        return cover;
+    }
+
+    internal void ShowAnalysis(Form analysis, long started = 0, SwitchCover? opening = null)
     {
         HideNavigationHint();
         if (unreadDocuments.Remove(analysis)) RefreshToolBadge(analysis.GetType());
         if (ActiveAnalysis == analysis) return;
+        if (started == 0) started = Environment.TickCount64;
         var previous = ActiveAnalysis;
-        using var cover = SwitchCover.Hold(this);
+        using var returning = opening == null ? SwitchCover.Hold(this) : null;
+        var cover = opening ?? returning;
         var tool = analysis.GetType();
+        void Progress()
+        {
+            if (Environment.TickCount64 - started < 150 || cover is null || !cover.ShowWaiting()) return;
+            Text = WindowCaption(analysis);
+            UpdateNavigationSelection(tool);
+            navigation.Update();
+        }
+        var reuseLayout = analysis.Created && analysis.Bounds == content.ClientRectangle &&
+            analysis.DeviceDpi == content.DeviceDpi;
         switching = true;
         statusHost.SuspendLayout();
         try
@@ -1452,17 +1484,21 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
                 ActiveAnalysis = analysis;
                 currentTool = tool;
                 lastActive[tool] = analysis;
+                Progress();
                 RefreshTabs();
                 Mount(analysis);
-                var initial = !analysis.Created
+                var initial = !analysis.Created || reuseLayout
                     ? DesktopTheme.Descendants(analysis).Where(c => c is Panel or GroupBox or TabControl).ToArray()
                     : Array.Empty<Control>();
                 analysis.SuspendLayout();
                 foreach (var child in initial) child.SuspendLayout();
                 try
                 {
-                    analysis.Bounds = content.ClientRectangle;
+                    if (!reuseLayout) analysis.Bounds = content.ClientRectangle;
+                    Progress();
                     // Keep native handles of unselected pages lazy. Reuse the hosted document on return.
+                    RestoringLayout = reuseLayout;
+                    SwitchCheckpoint?.Invoke("before-show");
                     analysis.Show();
                     SwitchCheckpoint?.Invoke("show");
                     analysis.BringToFront();
@@ -1472,9 +1508,12 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
                 }
                 finally
                 {
+                    RestoringLayout = false;
                     foreach (var child in initial.Reverse())
-                        if (!child.IsDisposed) child.ResumeLayout(true);
-                    analysis.ResumeLayout(performLayout: true);
+                        if (!child.IsDisposed) child.ResumeLayout(!reuseLayout);
+                    analysis.ResumeLayout(performLayout: !reuseLayout);
+                    SwitchCheckpoint?.Invoke("layout");
+                    Progress();
                 }
             }));
         }
@@ -1484,6 +1523,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
             switching = false;
         }
         UpdateSidebar();
+        Progress();
         Text = WindowCaption(analysis);
         navigation.SelectedNode = navigation.Nodes.Find(tool.Name, searchAllChildren: true)[0];
         UpdateNavigationSelection(tool);
@@ -1491,7 +1531,9 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         if (cover != null)
         {
             // Flush only outstanding paint regions under the cover.
+            SwitchCheckpoint?.Invoke("before-paint");
             FlushPendingPaint(Handle, IntPtr.Zero, IntPtr.Zero, 0x0180);
+            SwitchCheckpoint?.Invoke("painted");
         }
     }
 

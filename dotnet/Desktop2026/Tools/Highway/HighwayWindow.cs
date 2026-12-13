@@ -42,7 +42,8 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
     private readonly ToolStripButton export = new("결과 CSV") { Enabled = false };
     private readonly DataGridView detail = AnalysisResultTable.StackedGrid(hoverOnly: true), forecast = AnalysisResultTable.StackedGrid(hoverOnly: true);
 
-    private readonly HighwayPlan plan, designPlan;
+    private readonly HighwayPlan plan;
+    private HighwayPlan? designPlan;
     private HighwayResult? result;
     private int analysisGeneration;
     private string? path;
@@ -101,28 +102,31 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
 
         plan = new HighwayPlan(ReadInput) { Dock = DockStyle.Fill, Height = 185, TabStop = false };
         tabs.TabPages.Add(new TabPage("입력") { Controls = { BuildInput() } });
-        var output = new Panel { Dock = DockStyle.Fill, Padding = new Padding(12), AutoScroll = true };
-        var column = Stack();
-        detail.Columns.Add("factor", "산정 항목");
-        detail.Columns.Add("value", "값");
-        detail.Columns.Add("unit", "단위·근거");
-        detail.Columns[0].FillWeight = 145;
-        forecast.Columns.Add("scenario", "시점");
-        forecast.Columns.Add("volume", "교통량 (대/시)");
-        forecast.Columns.Add("density", "밀도 (승용차/km/차로)");
-        forecast.Columns.Add("los", "서비스수준");
-        forecast.Columns.Add("ratio", "교통량 대 용량비");
-        forecast.ColumnHeadersDefaultCellStyle.WrapMode = DataGridViewTriState.True;
-        forecast.ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.AutoSize;
-        column.Controls.Add(forecast);
-        column.Controls.Add(detail);
-        designPlan = new HighwayPlan(ReadInput, () => result?.Design?.RequiredLanes)
+        resultView = new FacilityResultView(() =>
         {
-            Dock = DockStyle.Fill, Height = 155, Margin = new Padding(0, 10, 0, 0), TabStop = false, Visible = false,
-        };
-        column.Controls.Add(designPlan);
-        output.Controls.Add(column);
-        resultView = new FacilityResultView(output);
+            var output = new Panel { Dock = DockStyle.Fill, Padding = new Padding(12), AutoScroll = true };
+            var column = Stack();
+            detail.Columns.Add("factor", "산정 항목");
+            detail.Columns.Add("value", "값");
+            detail.Columns.Add("unit", "단위·근거");
+            detail.Columns[0].FillWeight = 145;
+            forecast.Columns.Add("scenario", "시점");
+            forecast.Columns.Add("volume", "교통량 (대/시)");
+            forecast.Columns.Add("density", "밀도 (승용차/km/차로)");
+            forecast.Columns.Add("los", "서비스수준");
+            forecast.Columns.Add("ratio", "교통량 대 용량비");
+            forecast.ColumnHeadersDefaultCellStyle.WrapMode = DataGridViewTriState.True;
+            forecast.ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.AutoSize;
+            column.Controls.Add(forecast);
+            column.Controls.Add(detail);
+            designPlan = new HighwayPlan(ReadInput, () => result?.Design?.RequiredLanes)
+            {
+                Dock = DockStyle.Fill, Height = 155, Margin = new Padding(0, 10, 0, 0), TabStop = false, Visible = false,
+            };
+            column.Controls.Add(designPlan);
+            output.Controls.Add(column);
+            return output;
+        }, detail, forecast);
         tabs.TabPages.Add(new TabPage("분석 결과") { Controls = { resultView } });
         var statusBar = new StatusStrip { Dock = DockStyle.Fill };
         statusBar.Items.Add(status);
@@ -303,7 +307,8 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         result = null;
         resultView.Clear();
         AnalysisPresentation.Set(this, null, null);
-        detail.Visible = forecast.Visible = designPlan.Visible = false;
+        detail.Visible = forecast.Visible = false;
+        if (designPlan != null) designPlan.Visible = false;
         export.Enabled = false;
     }
 
@@ -333,7 +338,7 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         foreach (var row in ForecastRows(calculated)) forecast.Rows.Add(row);
         forecast.Visible = calculated.Planning is not null;
         if (forecast.Visible) FitTable(forecast);
-        designPlan.Visible = calculated.Design?.RequiredLanes is <= 8;
+        designPlan!.Visible = calculated.Design?.RequiredLanes is <= 8;
         designPlan.Invalidate();
         export.Enabled = true;
         var basis = ModeLabels[(int)Mode];

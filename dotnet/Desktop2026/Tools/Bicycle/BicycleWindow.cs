@@ -84,7 +84,7 @@ internal sealed class BicycleWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         resultGrid.ReadOnly = true;
         // Native grid tooltips can remain visible after leaving the tool.
         resultGrid.ShowCellToolTips = false;
-        resultView = new FacilityResultView(FacilityInputLayout.GridCard("자전거도로 산정 결과", resultGrid));
+        resultView = new FacilityResultView(() => FacilityInputLayout.GridCard("자전거도로 산정 결과", resultGrid), resultGrid);
         resultPage.Controls.Add(resultView);
         var basicPage = new TabPage("기본 조건") { Controls = { options } };
         trafficPage.Controls.Add(FacilityInputLayout.GridCard("방향별 교통량", traffic));

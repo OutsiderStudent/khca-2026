@@ -7,7 +7,8 @@ on:
       - 'scripts/measure-desktop-startup.ps1'
       - 'scripts/check-package-overwrite.ps1'
       - 'dotnet/Desktop2026/App/StartupSplash*.cs'
-      - 'dotnet/Desktop2026/App/WorkspaceWindow*.cs'
+      - 'dotnet/Desktop2026/**'
+      - 'scripts/compare-switch-times.py'
       - 'dotnet/Desktop2026/Checks/UiSnapshot.ToolSwitch.cs'
 
 permissions:
@@ -15,7 +16,7 @@ permissions:
 
 jobs:
   measure:
-    if: github.head_ref == 'codex/overnight-integration' || github.head_ref == 'codex/b61' || github.head_ref == 'codex/b62' || github.head_ref == 'codex/b63' || github.head_ref == 'codex/b64'
+    if: github.head_ref == 'codex/overnight-integration' || github.head_ref == 'codex/b61' || github.head_ref == 'codex/b62' || github.head_ref == 'codex/b63' || github.head_ref == 'codex/b64' || github.head_ref == 'codex/switch-speed'
     runs-on: windows-2025
     timeout-minutes: 25
     steps:
@@ -130,3 +131,50 @@ jobs:
             metrics/*.txt
             metrics/workspace-*/*.json
             metrics/workspace-*/*.txt
+
+  tool-switch:
+    runs-on: windows-2025
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: candidate
+      - uses: actions/checkout@v4
+        with:
+          path: baseline
+          ref: ${{ github.event.pull_request.base.sha }}
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: 144 DPI · 동일 러너에서 main과 후보 5회 교대 측정
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & ./candidate/scripts/set-check-desktop.ps1 -LargestAvailable
+          $checks = 'dotnet/Desktop2026/Checks'
+          $entry = "baseline/$checks/UiSnapshot.cs"
+          if (!(Select-String -Path $entry -SimpleMatch '--switch-times' -Quiet)) {
+            Copy-Item "candidate/$checks/UiSnapshot.DisplayScale.cs" "baseline/$checks"
+            (Get-Content $entry -Raw).Replace('192 : 168);','192 : 168, switchesOnly: args.Contains("--switch-times"));') | Set-Content $entry
+            $probe = "baseline/$checks/UiSnapshot.SwitchTimes.cs"
+            Get-Content "candidate/$checks/UiSnapshot.SwitchTimes.cs" | Where-Object { $_ -notmatch 'FacilityInputLayout.LabelTicks' } | Set-Content $probe
+          }
+          foreach ($source in 'baseline','candidate') {
+            dotnet build "$source/dotnet/Desktop2026" -c Release -o "builds/$source"
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
+          foreach ($trial in 1..5) {
+            foreach ($source in 'baseline','candidate') {
+              $folder = Join-Path $PWD "metrics/$source-$trial"
+              $p = Start-Process "builds/$source/KHCA-2026.exe" -WorkingDirectory "$PWD/$source" -ArgumentList @('--ui-snapshot', ('"{0}"' -f $folder), 'dpi-layout', '--switch-times') -PassThru
+              if (!$p.WaitForExit(120000)) { throw "전환 측정 시간 초과 $folder" }
+              Get-Content "$folder/log.txt"
+              if ($p.ExitCode -ne 0 -or (Get-Content "$folder/dpi-result.txt" -Raw) -ne 'PASS') { throw "전환 측정 실패 $folder" }
+            }
+          }
+          python candidate/scripts/compare-switch-times.py metrics
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: switch-times
+          path: metrics/

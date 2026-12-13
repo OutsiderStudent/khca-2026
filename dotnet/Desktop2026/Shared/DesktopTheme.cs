@@ -209,6 +209,9 @@ internal static class DesktopTheme
 
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Control, object> Styled = new();
 
+    internal const int TabHeight = 36;
+    internal const int TabInset = 4;
+
     internal static void Apply(Control root)
     {
         // Wrapping a scroll host reparents the entire subtree. Don't bind its events twice.
@@ -244,10 +247,11 @@ internal static class DesktopTheme
                 tabs.SizeMode = TabSizeMode.Normal;
                 void SizeTabs()
                 {
-                    tabs.ItemSize = new Size(0, Px(tabs, 36));
+                    tabs.ItemSize = new Size(0, Px(tabs, TabHeight));
                     tabs.Padding = new Point(Px(tabs, 14), 0);
                 }
                 SizeTabs();
+                tabs.VisibleChanged += (_, _) => { if (tabs.Visible && tabs.ItemSize.Height != Px(tabs, TabHeight)) SizeTabs(); };
                 tabs.DpiChangedAfterParent += (_, _) => SizeTabs();
                 tabs.GotFocus += Invalidate;
                 tabs.LostFocus += Invalidate;
@@ -279,10 +283,10 @@ internal static class DesktopTheme
                 // their unit, flat row numbers, drop-down cells without the boxed Windows button.
                 FitDataRows(grid);
                 grid.HandleCreated += (_, _) => FitDataRows(grid);
-                grid.VisibleChanged += (_, _) => { if (grid.Visible) FitDataRows(grid); };
+                grid.VisibleChanged += (_, _) => { if (grid.Visible && !WorkspaceWindow.Restoring(grid)) FitDataRows(grid); };
                 if (grid.ReadOnly)
                 {
-                    grid.VisibleChanged += (_, _) => FitNumbers(grid);
+                    grid.VisibleChanged += (_, _) => { if (!WorkspaceWindow.Restoring(grid)) FitNumbers(grid); };
                     grid.RowsAdded += (_, _) => QueueNumberFit(grid);
                     grid.CellValueChanged += (_, _) => QueueNumberFit(grid);
                 }

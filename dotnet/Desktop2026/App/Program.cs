@@ -386,8 +386,11 @@ internal sealed partial class AnalysisWindows : ApplicationContext
             }
             return;
         }
+        var started = Environment.TickCount64;
+        using var cover = workspace.StartOpening(typeof(T), path != null);
         var analysis = workspace.GetAnalysis(create, path is null ? WorkspaceWindow.DocumentReuse.Current : WorkspaceWindow.DocumentReuse.Fresh);
-        if (!workspace.OpenInBackground) workspace.ShowAnalysis(analysis);
+        if (!workspace.OpenInBackground) workspace.ShowAnalysis(analysis, started, cover);
+        cover?.Hide();
         if (showValidationNotice && !workspace.OpenInBackground) workspace.ShowValidationNotice(typeof(T));
         if (path is null) return;
         void Remember(string recentPath)

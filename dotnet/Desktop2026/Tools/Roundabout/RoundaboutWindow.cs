@@ -156,7 +156,7 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnaly
                 RefreshApproachEditors();
             }
         };
-        geometry.VisibleChanged += (_, _) => { if (!loadingInput) SyncOverview(); };
+        geometry.VisibleChanged += (_, _) => { if (!loadingInput && !WorkspaceWindow.Restoring(this)) SyncOverview(); };
         geometry.CellValueChanged += (_, e) =>
         {
             plan.Invalidate();

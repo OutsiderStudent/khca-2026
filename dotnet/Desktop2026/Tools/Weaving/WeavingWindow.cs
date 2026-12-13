@@ -97,7 +97,7 @@ internal sealed class WeavingWindow : Form, IAnalysisDocument, IAnalysisSheetSou
 
         sketch = new WeavingSketch(ReadInput) { Dock = DockStyle.Fill, Height = 155 };
         tabs.TabPages.Add(new TabPage("입력") { Controls = { Scrolling(BuildInput()) } });
-        resultView = new FacilityResultView(Scrolling(BuildOutput()));
+        resultView = new FacilityResultView(() => Scrolling(BuildOutput()), notice, trials, detail, comparison);
         tabs.TabPages.Add(new TabPage("분석 결과") { Controls = { resultView } });
         var bar = new StatusStrip();
         bar.Items.Add(status);

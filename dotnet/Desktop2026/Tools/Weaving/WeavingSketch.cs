@@ -39,7 +39,7 @@ internal sealed class WeavingSketch : Control
         {
             var active = ReferenceEquals(state, input);
             DrawDiagram(graphics, state, active ? firstLaneInput ?? state : state, active ? fraction : 1);
-        });
+        }, stable: firstLaneInput == null);
     }
 
     internal bool LaneMotionActive => firstLaneInput is not null;
