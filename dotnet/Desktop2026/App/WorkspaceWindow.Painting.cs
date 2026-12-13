@@ -56,10 +56,14 @@ internal sealed partial class WorkspaceWindow
         const uint invalidate = 0x0001;
         if (firstDisplay)
         {
-            toolsHost.PerformLayout();
-            statusHost.PerformLayout();
-            foreach (var area in new Control[] { toolsHost, content, statusHost, tabStrip })
-                if (area.Visible && area.IsHandleCreated)
+            // Mount and layout already updated the content. Explicitly invalidate
+            // the replaced chrome and its heading without repainting the whole form.
+            var heading = ActiveAnalysis is { } form
+                ? DesktopTheme.Descendants(form).OfType<Label>().FirstOrDefault(label =>
+                    label.Visible && label.Text.Contains("도로용량편람", StringComparison.Ordinal))
+                : null;
+            foreach (var area in new Control?[] { toolsHost, heading, statusHost, tabStrip })
+                if (area is { Visible: true, IsHandleCreated: true })
                     FlushPendingPaint(area.Handle, IntPtr.Zero, IntPtr.Zero, update | invalidate);
         }
         FlushPendingPaint(Handle, IntPtr.Zero, IntPtr.Zero, update);

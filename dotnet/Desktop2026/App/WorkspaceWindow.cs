@@ -1406,7 +1406,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
                     SwitchCheckpoint?.Invoke("layout");
                     Progress();
                 }
-            }, covered: cover != null), covered: cover != null);
+            }, covered: returning != null), covered: returning != null);
         }
         finally
         {
