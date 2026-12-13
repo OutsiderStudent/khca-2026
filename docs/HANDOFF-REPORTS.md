@@ -78,3 +78,7 @@ python scripts/compare-analysis-reports.py "$KHCS_REFERENCE_ROOT" "$out/export" 
 - `dotnet run --project dotnet/Verification2026 -c Release -- --grade-separation`으로 별도 검증한다. 인자 없는 회귀 출력과 분리했다. S1 일반 83건과 복잡형 18건을 검사하고 G14·G15·V4·X05는 합격에서 제외한다. HAND_CHECK와 반례는 중복 사례가 있어 S1 합계에 더하지 않는다.
 - 사용자 지정 (Stable)입체화검토 기록의 S1 생성식과 독립 model.py로 재구성했다. 압축 전 reference.json의 SHA-256은 검토 기록과 같은 `a42648de5b5878607e3f9ec5e96d0bbdf2fbfccbddb58ffec5c488a818b1910c`이다. 근거는 교차로 설계 지침 2025.06 235~238쪽 그림 1-2·1-3과 도로용량편람 2026 331~332쪽 식 8-2~4·표 8-4, 353~355쪽 표 8-12~14, 430쪽 식 8-51, 434쪽 식 8-54이다.
 - 다음 단계는 별도 지시 후 파일 입출력부터 진행한다. 방위 목록과 입력 행의 일치, 축 순서, 출처, 기종점별 상충 자료, 누락과 실제 0의 구분을 보존한다. 화면 등록·배포는 미실행이다.
+
+## 입체화검토 2단계 · #147
+
+상충·보정·파일 대응은 GRADE-SEPARATION-MAP.md에 기록했다. 일반 87건, 복잡형 18건, 파일 왕복 4건은 `dotnet run --project dotnet/Verification2026 -c Release -- --grade-separation`으로 확인한다. 다음 단계는 별도 지시 후 화면 연결이다. .igr3 시간 단위와 도표 전제를 확인한 후에만 변환 결과를 새 문서로 받는다. beta.64 배포 대상에 넣지 않는다.
