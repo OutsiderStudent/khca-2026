@@ -14,12 +14,15 @@ jobs:
       fail-fast: false
       matrix:
         runner: [windows-2025, windows-11-arm]
+        existing: [false, true]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
       - name: Select Start menu shortcut in the published installer
         shell: pwsh
+        env:
+          EXISTING_INSTALL: ${{ matrix.existing }}
         run: |
           $url = "https://github.com/$env:GITHUB_REPOSITORY/releases/download/v0.1.0-beta.62/KHCA-2026-Setup-0.1.0-beta.62.exe"
           $setup = Join-Path $env:RUNNER_TEMP 'khca-setup.exe'
@@ -27,10 +30,10 @@ jobs:
           if ((Get-FileHash $setup).Hash -ne '4e6c625d93c84cec48fc7c28fca426eba105e98fc2f3e553709262ede657794d') {
             throw 'The published installer SHA-256 changed.'
           }
-          ./scripts/check-start-menu-wizard.ps1 -Installer $setup
+          ./scripts/check-start-menu-wizard.ps1 -Installer $setup -ExistingInstall:($env:EXISTING_INSTALL -eq 'true')
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: setup-log-${{ matrix.runner }}
+          name: setup-log-${{ matrix.runner }}-existing-${{ matrix.existing }}
           path: ${{ runner.temp }}/khca-start-menu.log
           if-no-files-found: ignore

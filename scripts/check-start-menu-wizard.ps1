@@ -1,4 +1,4 @@
-param([Parameter(Mandatory)] [string] $Installer)
+param([Parameter(Mandatory)] [string] $Installer, [switch] $ExistingInstall)
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_OS -ne 'Windows') {
     throw '이 검사는 일회용 Windows CI에서 실행합니다.'
@@ -108,9 +108,20 @@ $log = Join-Path $env:RUNNER_TEMP 'khca-start-menu.log'
 if (Test-Path -LiteralPath $link) { throw '검사 시작 전에 바로가기가 이미 존재합니다.' }
 Write-Host "Windows $([Environment]::OSVersion.Version), Programs=$programs"
 
-# Start with the Start menu option unchecked, then enable it via the same checkbox as a user.
-$process = Start-Process -FilePath $Installer -ArgumentList @(
-    '/SP-', '/NORESTART', '/TASKS=desktopicon', ('/DIR="{0}"' -f $install), ('/LOG="{0}"' -f $log)) -PassThru
+$arguments = @('/SP-', '/NORESTART', ('/LOG="{0}"' -f $log))
+if ($ExistingInstall) {
+    # Reinstall without overrides so the wizard uses the previous location and unchecked task.
+    $prior = Start-Process -FilePath $Installer -ArgumentList @(
+        '/VERYSILENT', '/SUPPRESSMSGBOXES', '/SP-', '/NORESTART',
+        '/TASKS=desktopicon', ('/DIR="{0}"' -f $install)) -Wait -PassThru
+    if ($prior.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $app) -or (Test-Path -LiteralPath $link)) {
+        throw '시작 메뉴 옵션을 끈 초기 설치에 실패했습니다.'
+    }
+    Write-Host "기존 설치 확인 · 시작 메뉴 옵션 끔 · $app"
+} else {
+    $arguments += '/TASKS=desktopicon', ('/DIR="{0}"' -f $install)
+}
+$process = Start-Process -FilePath $Installer -ArgumentList $arguments -PassThru
 try {
     $deadline = (Get-Date).AddSeconds(150)
     $selected = $false
