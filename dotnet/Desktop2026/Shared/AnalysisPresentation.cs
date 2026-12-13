@@ -140,7 +140,7 @@ internal sealed class AnalysisPresentation
 internal sealed class ResultSidebar : Panel
 {
     private readonly BufferedLayout body = new() { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 1 };
-    private readonly Label title = new() { Anchor = AnchorStyles.Left, AutoSize = true, Text = "분석 결과" };
+    private readonly Label title = new() { Anchor = AnchorStyles.Left, AutoSize = true, Margin = Padding.Empty, Text = "분석 결과" };
     private readonly Label status = new() { Dock = DockStyle.Top, AutoSize = true };
     private readonly LosBadge badge = new();
     private readonly FlowLayoutPanel grades = new() { Dock = DockStyle.Top, AutoSize = true, WrapContents = false };

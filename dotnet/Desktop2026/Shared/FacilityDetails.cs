@@ -206,7 +206,8 @@ internal sealed class FacilityDetails : TableLayoutPanel
             var progress = pulse?.At(MotionClock.Short, 0, MotionClock.InOut) ?? 1;
             if (changes == 0 || progress is <= 0 or >= 1)
             {
-                base.OnPaint(e);
+                TextRenderer.DrawText(e.Graphics, Text, Font, ClientRectangle, ForeColor,
+                    TextFormatFlags.NoPrefix | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
                 return;
             }
 
@@ -218,7 +219,8 @@ internal sealed class FacilityDetails : TableLayoutPanel
             var countWidth = TextRenderer.MeasureText(e.Graphics, count, Font, Size.Empty, common).Width + 2;
             if (Width <= prefixWidth + countWidth || !Text.StartsWith(prefix + count, StringComparison.Ordinal))
             {
-                base.OnPaint(e);
+                TextRenderer.DrawText(e.Graphics, Text, Font, ClientRectangle, ForeColor,
+                    TextFormatFlags.NoPrefix | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
                 return;
             }
 

@@ -1271,8 +1271,10 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         var buttons = new FlowLayoutPanel { AutoSize = true, Anchor = AnchorStyles.None, WrapContents = false, Margin = new Padding(0, 16, 0, 0) };
         var start = new RoundedButton { Text = "새 분석 (Ctrl+N)", AutoSize = true, Margin = new Padding(0, 0, 10, 0) };
         start.Click += (_, _) => NewDocument();
-        var open = new RoundedButton { Text = "파일 열기 (Ctrl+O)", AutoSize = true };
+        var open = new RoundedButton { Text = "파일 열기 (Ctrl+O)", AutoSize = true, Margin = Padding.Empty };
         open.Click += (_, _) => OpenDocument();
+        var buttonHeight = Math.Max(start.PreferredSize.Height, open.PreferredSize.Height);
+        start.MinimumSize = open.MinimumSize = new Size(0, buttonHeight);
         buttons.Controls.Add(start);
         buttons.Controls.Add(open);
         table.Controls.Add(buttons, 0, 2);

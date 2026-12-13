@@ -110,7 +110,7 @@ internal static class FacilityInputLayout
         };
         var label = new FieldLabel
         {
-            Text = shortCaption, Anchor = AnchorStyles.Left, AutoSize = true, AutoEllipsis = true, Margin = new Padding(3, 5, 8, 5),
+            Text = shortCaption, TextAlign = ContentAlignment.MiddleLeft, Anchor = AnchorStyles.Left, AutoSize = true, AutoEllipsis = true, Margin = new Padding(3, 5, 8, 5),
             UseMnemonic = false, MinimumSize = editor is NumericUpDown or ComboBox ? new Size(0, DesktopTheme.Px(table, 32)) : Size.Empty,
         };
         editor.AccessibleName = caption;
@@ -165,15 +165,6 @@ internal static class FacilityInputLayout
     {
         private string? caption;
         private TableLayoutPanel? host;
-        private bool fullWidth;
-
-        internal void UseFullWidth()
-        {
-            fullWidth = true;
-            Margin = new Padding(3, 3, 3, 0);
-            Fit();
-        }
-
         [System.Diagnostics.CodeAnalysis.AllowNull]
         public override string Text
         {
@@ -212,7 +203,7 @@ internal static class FacilityInputLayout
             }
             // Wrap at word boundaries, keeping the parenthesized unit together.
             var available = rows.ClientSize.Width - rows.Padding.Horizontal;
-            var width = Math.Max(1, (fullWidth ? available : (int)((available - DesktopTheme.Px(rows, 32)) * .49))
+            var width = Math.Max(1, (int)((available - DesktopTheme.Px(rows, 32)) * .49)
                 - Margin.Horizontal);
             var unit = text.EndsWith(')') ? text.LastIndexOf(" (", StringComparison.Ordinal) : -1;
             var words = (unit < 0 ? text : text[..unit]).Split(' ', StringSplitOptions.RemoveEmptyEntries).ToList();
@@ -335,14 +326,14 @@ internal static class FacilityInputLayout
 
     internal static void PrepareInputs(Control tool)
     {
-        ExpandNameFields(tool);
+        NameHints(tool);
         foreach (var grid in DesktopTheme.Descendants(tool).OfType<DataGridView>().Where(grid => !grid.ReadOnly))
             InputGrid(grid);
         foreach (var number in DesktopTheme.Descendants(tool).OfType<NumericUpDown>())
             NativeChrome.MarkFacilityNumber(number);
     }
 
-    private static void ExpandNameFields(Control tool)
+    private static void NameHints(Control tool)
     {
         var names = DesktopTheme.Descendants(tool).OfType<TextBox>()
             .Where(box => box.AccessibleName is "노선명" or "결합부 명칭" or "구간명" or "시설 명칭" or "도로명")
@@ -354,58 +345,68 @@ internal static class FacilityInputLayout
         {
             name.MouseEnter += (_, _) => tooltip.SetToolTip(name,
                 TextRenderer.MeasureText(name.Text, name.Font).Width > name.ClientSize.Width ? name.Text : null);
-            if (name.Parent is not TableLayoutPanel { ColumnCount: 3 } rows || rows.GetColumn(name) != 1) continue;
-            var row = rows.GetRow(name);
-            var label = rows.Controls.OfType<FieldLabel>().SingleOrDefault(control => rows.GetRow(control) == row && rows.GetColumn(control) == 0);
-            if (label is null) continue;
-            rows.SuspendLayout();
-            foreach (var control in rows.Controls.Cast<Control>().Where(control => rows.GetRow(control) > row)
-                .OrderByDescending(rows.GetRow))
-                rows.SetRow(control, rows.GetRow(control) + 1);
-            rows.SetColumnSpan(label, 3);
-            label.UseFullWidth();
-            rows.SetCellPosition(name, new TableLayoutPanelCellPosition(0, row + 1));
-            rows.SetColumnSpan(name, 3);
-            rows.ResumeLayout();
         }
     }
 
     internal static Panel Cards(params Control[] cards) =>
         new() { Dock = DockStyle.Fill, AutoScroll = true, Controls = { CardFlow(cards) } };
 
-    internal static FlowLayoutPanel CardFlow(params Control[] cards)
+    internal static Panel CardFlow(params Control[] cards)
     {
-        var flow = new FlowLayoutPanel
-        {
-            Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            Padding = new Padding(8), WrapContents = true,
-        };
+        var flow = new CardColumns { Dock = DockStyle.Top, Margin = Padding.Empty };
+        flow.SuspendLayout();
         foreach (var card in cards)
         {
             card.Dock = DockStyle.None;
-            card.Margin = new Padding(4);
+            card.Margin = Padding.Empty;
             flow.Controls.Add(card);
         }
-
-        void Fit()
-        {
-            // Reserve the scrollbar gutter at every width so wrapped rows stay stable as cards change.
-            var available = flow.ClientSize.Width - flow.Padding.Horizontal - SystemInformation.VerticalScrollBarWidth;
-            if (available <= 0) return;
-            var columns = Math.Clamp(available / DesktopTheme.Px(flow, 302), 1, 3);
-            foreach (var card in cards)
-            {
-                var width = Math.Max(1, available / columns - card.Margin.Horizontal);
-                if (width == card.MinimumSize.Width) continue;
-                card.MinimumSize = Size.Empty;
-                card.MaximumSize = new Size(width, 0);
-                card.MinimumSize = new Size(width, 0);
-                card.Width = width;
-            }
-        }
-        flow.ClientSizeChanged += (_, _) => Fit();
-        Fit();
+        flow.ResumeLayout();
         return flow;
+    }
+
+    // Keep creation and tab order while stacking the next card in the shortest column.
+    internal sealed class CardColumns : Panel
+    {
+        private bool arranging;
+
+        protected override void OnLayout(LayoutEventArgs e)
+        {
+            if (arranging) return;
+            arranging = true;
+            try
+            {
+                base.OnLayout(e);
+                if (!Visible || ClientSize.Width < 1) return;
+                var cards = Controls.Cast<Control>().Where(c => c.Visible).ToArray();
+                if (cards.Length == 0) { Height = 0; return; }
+                var gap = DesktopTheme.Px(this, 8);
+                int columns = Math.Clamp(ClientSize.Width / DesktopTheme.Px(this, 302), 1, Math.Min(3, cards.Length));
+                var bottoms = new int[columns];
+                foreach (var card in cards)
+                {
+                    int column = Array.IndexOf(bottoms, bottoms.Min());
+                    int Edge(int n) => n * (ClientSize.Width + gap) / columns;
+                    int width = Edge(column + 1) - Edge(column) - gap;
+                    if (card.MinimumSize.Width != width)
+                    {
+                        card.MinimumSize = Size.Empty;
+                        card.MaximumSize = new Size(width, 0);
+                        card.MinimumSize = new Size(width, 0);
+                    }
+                    card.SetBounds(Edge(column), bottoms[column], width, card.GetPreferredSize(new Size(width, 0)).Height);
+                    bottoms[column] = card.Bottom + gap;
+                }
+                Height = bottoms.Max() - gap;
+            }
+            finally { arranging = false; }
+        }
+
+        protected override void OnVisibleChanged(EventArgs e)
+        {
+            base.OnVisibleChanged(e);
+            if (Visible) PerformLayout();
+        }
     }
 }
 
