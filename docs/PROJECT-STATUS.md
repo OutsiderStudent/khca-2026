@@ -1,6 +1,6 @@
 # KHCA 2026 현재 상태
 
-최신 배포는 **v0.1.0-beta.66** Windows x64 공개 베타입니다. [다운로드](https://github.com/OutsiderStudent/khca-2026/releases/tag/v0.1.0-beta.66) · [공개 해시와 beta.65 업데이트 확인](https://github.com/OutsiderStudent/khca-2026/actions/runs/49110262645) · [Windows 배율 캡처](https://github.com/OutsiderStudent/khca-2026/tree/release-screens/v0.1.0-beta.66)
+최신 배포는 **v0.1.0-beta.67** Windows x64 공개 베타입니다. [다운로드와 Windows 배율 캡처](https://github.com/OutsiderStudent/khca-2026/releases/tag/v0.1.0-beta.67)
 
 | 도구 | 상태 | 검증 근거 |
 | --- | --- | --- |
@@ -11,7 +11,7 @@
 
 사용자 결정으로 Windows x64만 배포합니다. ARM64 빌드·설치 검사는 중단하고 업데이트는 x64 ZIP만 선택합니다.
 
-[도구 전환 측정](PERFORMANCE.md)에서 14개 도구 복귀가 100ms 이내였습니다. 입체화검토는 독립 프로그램 K-GSS에서 사용합니다.
+[SW-07](decisions/common.md#sw-07--실기기-전환-속도-수용-2026-12-13)에 따라 실기기 전환 속도를 수용했고 첫 열기 400ms 목표는 추적 중단했습니다. SW-04는 회귀 검사에 사용합니다. 입체화검토는 독립 프로그램 K-GSS에서 사용합니다.
 
 **#149의 복귀 화면 갱신 결함은 #150에서 수정됨 · #150 이전 main은 배포 금지**
 
@@ -31,9 +31,15 @@ beta.61의 교차로·시설 13개 도구가 Excel 엄격 동일화 기준을 �
 
 ## 최종 검증 단계
 
-beta.66 설치 후 Claude의 Surface 100·150·200% 실기기 확인 대기. Microsoft Excel 인쇄 PDF는 미실행입니다.
+beta.66 실기기 확인 완료(Claude, Surface Laptop 7, x64 에뮬레이션).
+- 150%: 첫 열기 신호 4~5초, 회전 3~4초, 비신호 3초. 제목·도구 모음 정상, 나눠 그리기 없음. 복귀 0.7~1.5초.
+- 200%: 다차로 첫 열기 3초, 신호 복귀 2초. ‘신호등 밀도 직접 입력’ 잘림 없음, 입력/분석 결과 탭 높이 통일, 실행 중 배율 변경 뒤 화면 정상.
+- 100%: 실기기 미실행. CI 96 DPI로 대체.
+- 배율 변경 직후 실행 시 창 미표시는 실기기·CI에서 미재현. 로그 유지, 재발 시 확인.
+
+beta.67 실기기는 사용자 결정(2026-12-13)으로 생략했고 [Windows CI](https://github.com/OutsiderStudent/khca-2026/actions/runs/49115374290)로 갈음합니다. [공개 해시와 beta.66 시작·도움말 업데이트 검사 기록](https://github.com/OutsiderStudent/khca-2026/actions/runs/49116802643). Microsoft Excel 인쇄 PDF는 미실행입니다.
 
 ## 참조
 
 - [문서 목록](README.md) · [사용자 결정](DECISIONS.md) · [배포 절차](RELEASING.md) · [저작권 점검](COPYRIGHT-REVIEW.md)
-- 최근 릴리스 노트 [beta.66](release-notes/0.1.0-beta.66.md) · [beta.65](release-notes/0.1.0-beta.65.md) · [beta.64](release-notes/0.1.0-beta.64.md) · [beta.63](release-notes/0.1.0-beta.63.md) · [beta.62](release-notes/0.1.0-beta.62.md) · [beta.61](release-notes/0.1.0-beta.61.md) · [beta.59](release-notes/0.1.0-beta.59.md) · [beta.58](release-notes/0.1.0-beta.58.md)
+- 최근 릴리스 노트 [beta.67](release-notes/0.1.0-beta.67.md) · [beta.66](release-notes/0.1.0-beta.66.md) · [beta.65](release-notes/0.1.0-beta.65.md) · [beta.64](release-notes/0.1.0-beta.64.md) · [beta.63](release-notes/0.1.0-beta.63.md) · [beta.62](release-notes/0.1.0-beta.62.md) · [beta.61](release-notes/0.1.0-beta.61.md) · [beta.59](release-notes/0.1.0-beta.59.md) · [beta.58](release-notes/0.1.0-beta.58.md)
