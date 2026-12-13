@@ -88,6 +88,8 @@ internal sealed class ProjectOpenInstance : IDisposable
                 workspace.BeginInvoke(() =>
                 {
                     if (token.IsCancellationRequested || workspace.IsDisposed) return;
+                    if (paths.Length == 0 && !workspace.Visible)
+                        UnhandledErrors.WriteAppError(new IOException("파일 없는 실행 전달을 받은 작업 창이 보이지 않습니다."));
                     accepted.SetResult();
                     open(paths);
                 });

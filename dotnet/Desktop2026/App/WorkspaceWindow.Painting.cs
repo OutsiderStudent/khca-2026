@@ -12,9 +12,9 @@ internal sealed partial class WorkspaceWindow
                 ControlStyles.ResizeRedraw, true);
         }
 
-        internal void Present(Action change, bool coveredReturn = false)
+        internal void Present(Action change, bool covered = false)
         {
-            var handle = !coveredReturn && IsHandleCreated && Visible ? Handle : IntPtr.Zero;
+            var handle = !covered && IsHandleCreated && Visible ? Handle : IntPtr.Zero;
             SuspendLayout();
             if (handle != IntPtr.Zero) SendMessage(handle, 0x000B, IntPtr.Zero, IntPtr.Zero); // WM_SETREDRAW
             try { change(); }
@@ -47,6 +47,27 @@ internal sealed partial class WorkspaceWindow
 
     [DllImport("gdi32.dll")]
     private static extern bool GdiFlush();
+
+    // Force the visible chrome to paint after mounting a new document. Returning
+    // documents retain their queued native invalidation and need only an update.
+    private void PaintMountedAnalysis(bool firstDisplay)
+    {
+        const uint update = 0x0100 | 0x0080;
+        const uint invalidate = 0x0001;
+        if (firstDisplay)
+        {
+            // The old title can leave pixels outside the new label's bounds.
+            // Repaint the top of the visible document, including its tab strip.
+            // Leave the rest of the document on the pending-region path.
+            var headingHeight = Math.Min(content.ClientSize.Height, DesktopTheme.Px(content, 112));
+            content.Invalidate(new Rectangle(0, 0, content.ClientSize.Width, headingHeight), invalidateChildren: true);
+            foreach (var area in new Control[] { toolsHost, statusHost, tabStrip })
+                if (area is { Visible: true, IsHandleCreated: true })
+                    FlushPendingPaint(area.Handle, IntPtr.Zero, IntPtr.Zero, update | invalidate);
+        }
+        FlushPendingPaint(Handle, IntPtr.Zero, IntPtr.Zero, update);
+        GdiFlush();
+    }
 
     internal sealed class SwitchCover : Form
     {
@@ -143,7 +164,8 @@ internal sealed partial class WorkspaceWindow
                 return null;
             var area = Rectangle.Intersect(SystemInformation.VirtualScreen, Rectangle.Union(
                 host.content.RectangleToScreen(host.content.ClientRectangle),
-                host.toolsHost.RectangleToScreen(host.toolsHost.ClientRectangle)));
+                Rectangle.Union(host.toolsHost.RectangleToScreen(host.toolsHost.ClientRectangle),
+                    host.statusHost.RectangleToScreen(host.statusHost.ClientRectangle))));
             if (area.Width <= 0 || area.Height <= 0) return null;
             var cover = new SwitchCover(area);
             try

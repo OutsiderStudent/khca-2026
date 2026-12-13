@@ -39,8 +39,11 @@ internal static partial class UiSnapshot
             await SetDpi(144);
             workspace.Activate();
             await CaptureAt(96, "before");
+            await CheckFirstOpenFrames(96,folder,log);
             await CaptureAt(144, "runtime");
+            await CheckFirstOpenFrames(144,folder,log);
             await CaptureAt(highDpi, "large");
+            await CheckFirstOpenFrames(highDpi,folder,log);
             await CaptureAt(96, "restored");
             File.WriteAllLines(Path.Combine(folder, "ratios.txt"), errors);
             if (errors.Count > 0) throw new InvalidOperationException($"배율 오차 {errors.Count}건 · {errors[0]}");

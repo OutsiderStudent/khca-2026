@@ -379,6 +379,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         layout.Panel2.SizeChanged += (_, _) => UpdateSidebar();
         Shown += (_, _) =>
         {
+            PaintMountedAnalysis(firstDisplay: true);
             UpdateFlow.CheckOnStartup(this);
         };
         UpdateSidebar();
@@ -1405,7 +1406,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
                     SwitchCheckpoint?.Invoke("layout");
                     Progress();
                 }
-            }, coveredReturn: returning != null), coveredReturn: returning != null);
+            }, covered: returning != null), covered: returning != null);
         }
         finally
         {
@@ -1418,16 +1419,9 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         navigation.SelectedNode = navigation.Nodes.Find(tool.Name, searchAllChildren: true)[0];
         UpdateNavigationSelection(tool);
         navigation.Invalidate();
-        if (cover != null)
-        {
-            // Flush only outstanding paint regions under the cover.
-            SwitchCheckpoint?.Invoke("before-paint");
-            FlushPendingPaint(Handle, IntPtr.Zero, IntPtr.Zero, 0x0180);
-            // On covered returns, show/hide kept native invalidation enabled.
-            // Flush the queued paints without invalidating the visible subtree again.
-            if (returning != null) GdiFlush();
-            SwitchCheckpoint?.Invoke("painted");
-        }
+        SwitchCheckpoint?.Invoke("before-paint");
+        PaintMountedAnalysis(firstDisplay: !reuseLayout);
+        SwitchCheckpoint?.Invoke("painted");
     }
 
     private void UpdateActiveSidebar(object? sender, EventArgs e) => UpdateSidebar();
