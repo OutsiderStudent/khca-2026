@@ -91,7 +91,8 @@ internal sealed class MultilaneWindow : Form, IAnalysisDocument, IAnalysisSheetS
 
         sketch = new MultilaneSketch(ReadInput) { Dock = DockStyle.Top, Height = 125 };
         inputPage.Controls.Add(BuildInput());
-        outputPage.Controls.Add(BuildOutput());
+        resultView = new FacilityResultView(BuildOutput, notes, output);
+        outputPage.Controls.Add(resultView);
         tabs.TabPages.AddRange([inputPage, outputPage]);
         var bar = new StatusStrip();
         bar.Items.Add(status);
@@ -167,7 +168,7 @@ internal sealed class MultilaneWindow : Form, IAnalysisDocument, IAnalysisSheetS
         var panel = new Panel { Dock = DockStyle.Fill, Padding = new Padding(8) };
         panel.Controls.Add(output);
         panel.Controls.Add(top);
-        return resultView = new FacilityResultView(panel);
+        return panel;
     }
 
     private int Selected => segmentGrid.CurrentCell?.RowIndex ?? -1;

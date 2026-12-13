@@ -103,7 +103,7 @@ internal sealed class PedestrianWindow : Form, IAnalysisDocument, IAnalysisSheet
             catalog, addObstacle]);
         obstacleTab.Controls.Add(obstacles);
         obstacleTab.Controls.Add(catalogBar);
-        resultView = new FacilityResultView(FacilityInputLayout.GridCard("보행자시설 산정 결과", results));
+        resultView = new FacilityResultView(() => FacilityInputLayout.GridCard("보행자시설 산정 결과", results), results);
         resultTab.Controls.Add(resultView);
         geometryCard = FacilityInputLayout.FormCard("시설 조건", geometry);
         tabs.TabPages.AddRange([

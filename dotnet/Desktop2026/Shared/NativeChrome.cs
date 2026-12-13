@@ -155,6 +155,7 @@ internal static partial class NativeChrome
     {
         void Fit(object? sender, EventArgs e)
         {
+            if (!spin.Visible || !spin.IsHandleCreated) return;
             var edit = spin.Controls.OfType<TextBox>().FirstOrDefault();
             if (edit is null) return;
             foreach (Control child in spin.Controls)
@@ -173,7 +174,7 @@ internal static partial class NativeChrome
         }
         spin.Layout += (sender, _) => Fit(sender, EventArgs.Empty);
         spin.HandleCreated += Fit;
-        spin.VisibleChanged += Fit;
+        spin.VisibleChanged += (sender, e) => { if (!WorkspaceWindow.Restoring(spin)) Fit(sender, e); };
         Fit(spin, EventArgs.Empty);
     }
 
@@ -533,7 +534,7 @@ internal static partial class NativeChrome
 
         private Rectangle PillBounds(Rectangle tab)
         {
-            tab.Inflate(-DesktopTheme.Px(tabs, 3), -DesktopTheme.Px(tabs, 4));
+            tab.Inflate(-DesktopTheme.Px(tabs, 3), -DesktopTheme.Px(tabs, DesktopTheme.TabInset));
             return tab.Width > 0 && tab.Height > 0 ? tab : Rectangle.Empty;
         }
 

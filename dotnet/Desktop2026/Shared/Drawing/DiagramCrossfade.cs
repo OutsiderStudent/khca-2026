@@ -11,6 +11,9 @@ internal sealed class DiagramCrossfade<TInput, TKind> : IDisposable where TInput
     private Size previousSize;
     private int previousDpi;
     private Bitmap? previousImage;
+    private Bitmap? still;
+    private Color background;
+    private Font? font;
 
     internal DiagramCrossfade(Control owner, bool sampleInCapture = false)
     {
@@ -19,9 +22,17 @@ internal sealed class DiagramCrossfade<TInput, TKind> : IDisposable where TInput
         owner.VisibleChanged += VisibleChanged;
     }
 
-    internal void Draw(Graphics graphics, TInput input, TKind kind, Action<Graphics, TInput> paint)
+    internal void Draw(Graphics graphics, TInput input, TKind kind, Action<Graphics, TInput> paint, bool stable = false)
     {
         var size = owner.ClientSize;
+        if (still != null && stable && previousSize == size && previousDpi == owner.DeviceDpi &&
+            background == owner.BackColor && font == owner.Font && Equals(input, previousInput) && Equals(kind, previousKind))
+        {
+            graphics.DrawImageUnscaled(still, 0, 0);
+            return;
+        }
+        still?.Dispose();
+        still = null;
         if (previousSize != size || previousDpi != owner.DeviceDpi) ReleaseImage();
         else if (previousInput is { } previous && !EqualityComparer<TKind>.Default.Equals(previousKind!, kind))
         {
@@ -50,6 +61,25 @@ internal sealed class DiagramCrossfade<TInput, TKind> : IDisposable where TInput
         previousSize = size;
         previousDpi = owner.DeviceDpi;
 
+        if (stable && previousImage == null && size.Width > 0 && size.Height > 0)
+        {
+            var bitmap = new Bitmap(size.Width, size.Height, PixelFormat.Format32bppPArgb);
+            try
+            {
+                font = owner.Font;
+                background = owner.BackColor;
+                bitmap.SetResolution(owner.DeviceDpi, owner.DeviceDpi);
+                using (var canvas = Graphics.FromImage(bitmap))
+                {
+                    canvas.Clear(background);
+                    paint(canvas, input);
+                }
+                graphics.DrawImageUnscaled(bitmap, 0, 0);
+                still = bitmap;
+            }
+            catch { bitmap.Dispose(); throw; }
+            return;
+        }
         paint(graphics, input);
         if (previousImage is not { } image) return;
         var progress = motion.At(MotionClock.Normal, 0, MotionClock.Out);
@@ -78,6 +108,7 @@ internal sealed class DiagramCrossfade<TInput, TKind> : IDisposable where TInput
     public void Dispose()
     {
         owner.VisibleChanged -= VisibleChanged;
+        still?.Dispose();
         motion.Dispose();
         ReleaseImage();
     }

@@ -104,7 +104,7 @@ internal sealed class ConnectorWindow : Form, IAnalysisDocument, IAnalysisSheetS
 
         sketch = new ConnectorSketch(ReadInput) { Dock = DockStyle.Fill, Height = 160 };
         tabs.TabPages.Add(new TabPage("입력") { Controls = { Scrolling(BuildInput()) } });
-        resultView = new FacilityResultView(Scrolling(BuildOutput()));
+        resultView = new FacilityResultView(() => Scrolling(BuildOutput()), openProcedure, capacities, calculations);
         tabs.TabPages.Add(new TabPage("분석 결과") { Controls = { resultView } });
         var bar = new StatusStrip();
         bar.Items.Add(status);

@@ -76,15 +76,18 @@ internal sealed class ArterialWindow : Form, IAnalysisDocument, IAnalysisSheetSo
         var basics = FacilityInputLayout.CardFlow(
             FacilityInputLayout.Fields("기본 정보", ("도로명", name), ("분석 시점", startPoint), ("분석 종점", endPoint)),
             FacilityInputLayout.Fields("도로 조건", ("방향", direction), ("기본차로", lanes), ("분석 방법", method)));
-        var resultTables = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1 };
-        resultTables.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 72));
-        resultTables.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 28));
-        resultTables.Controls.Add(new GroupBox { Text = "소구간별 결과", Dock = DockStyle.Fill, Controls = { segmentResults } }, 0, 0);
-        resultTables.Controls.Add(new GroupBox { Text = "서비스수준 기준", Dock = DockStyle.Fill, Controls = { criteria } }, 1, 0);
-        var overview = FacilityInputLayout.FormCard("분석 요약", results);
-        overview.Dock = DockStyle.Top;
-        var resultBody = new Panel { Dock = DockStyle.Fill, Controls = { resultTables, overview } };
-        resultView = new FacilityResultView(resultBody);
+        resultView = new FacilityResultView(() =>
+        {
+            var resultTables = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1 };
+            resultTables.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 72));
+            resultTables.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 28));
+            resultTables.Controls.Add(new GroupBox { Text = "소구간별 결과", Dock = DockStyle.Fill, Controls = { segmentResults } }, 0, 0);
+            resultTables.Controls.Add(new GroupBox { Text = "서비스수준 기준", Dock = DockStyle.Fill, Controls = { criteria } }, 1, 0);
+            var overview = FacilityInputLayout.FormCard("분석 요약", results);
+            overview.Dock = DockStyle.Top;
+            var resultBody = new Panel { Dock = DockStyle.Fill, Controls = { resultTables, overview } };
+            return resultBody;
+        }, segmentResults, criteria, results);
         resultPage.Controls.Add(resultView);
         tabs.TabPages.AddRange([
             new("소구간·신호") { Controls = { FacilityInputLayout.GridCard("소구간 및 신호", segments), advancedColumns, basics } },
