@@ -56,13 +56,12 @@ internal sealed partial class WorkspaceWindow
         const uint invalidate = 0x0001;
         if (firstDisplay)
         {
-            // Mount and layout already updated the content. Explicitly invalidate
-            // the replaced chrome and its heading without repainting the whole form.
-            var heading = ActiveAnalysis is { } form
-                ? DesktopTheme.Descendants(form).OfType<Label>().FirstOrDefault(label =>
-                    label.Visible && label.Text.Contains("도로용량편람", StringComparison.Ordinal))
-                : null;
-            foreach (var area in new Control?[] { toolsHost, heading, statusHost, tabStrip })
+            // The old title can leave pixels outside the new label's bounds.
+            // Repaint the top of the visible document, including its tab strip.
+            // Leave the rest of the document on the pending-region path.
+            var headingHeight = Math.Min(content.ClientSize.Height, DesktopTheme.Px(content, 112));
+            content.Invalidate(new Rectangle(0, 0, content.ClientSize.Width, headingHeight), invalidateChildren: true);
+            foreach (var area in new Control[] { toolsHost, statusHost, tabStrip })
                 if (area is { Visible: true, IsHandleCreated: true })
                     FlushPendingPaint(area.Handle, IntPtr.Zero, IntPtr.Zero, update | invalidate);
         }
