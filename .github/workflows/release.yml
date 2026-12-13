@@ -210,23 +210,16 @@ jobs:
           # } | ForEach-Object FullName)
           $flags = @()
           if ($env:VERSION.Contains('-')) { $flags += '--prerelease' }
-          # A release made on the GitHub website creates the tag and starts this workflow; fill that release in.
-          gh release view "v$env:VERSION" --repo $env:GITHUB_REPOSITORY *> $null
-          if ($LASTEXITCODE -eq 0) {
-            gh release upload "v$env:VERSION" @assets --clobber --repo $env:GITHUB_REPOSITORY
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-            # Keep the notes written on the website; the update window shows them. Fill in only an empty
-            # description (or replace it with docs/release-notes/<version>.md when that file exists).
-            $body = gh release view "v$env:VERSION" --repo $env:GITHUB_REPOSITORY --json body --jq .body
-            if ((Test-Path "docs/release-notes/$env:VERSION.md") -or [string]::IsNullOrWhiteSpace($body)) {
-              gh release edit "v$env:VERSION" --repo $env:GITHUB_REPOSITORY --title "KHCA 2026 $env:VERSION" --notes-file $notes @flags
-            } else {
-              gh release edit "v$env:VERSION" --repo $env:GITHUB_REPOSITORY --title "KHCA 2026 $env:VERSION" @flags
-            }
-          } else {
-            gh release create "v$env:VERSION" @assets `
-              --repo $env:GITHUB_REPOSITORY --title "KHCA 2026 $env:VERSION" --notes-file $notes @flags
+          $tag = "v$env:VERSION"
+          $archive = gh api "repos/$env:GITHUB_REPOSITORY/contents/docs/archive/releases.md" --jq .content
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $archiveText = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String(($archive -join "")))
+          if ($archiveText -match ('(?m)^\| `' + [regex]::Escape($tag) + '` \|')) {
+            throw "보관된 공개 릴리스 태그는 다시 게시할 수 없습니다: $tag"
           }
+          gh release create "$tag" @assets --verify-tag `
+            --repo $env:GITHUB_REPOSITORY --title "KHCA 2026 $env:VERSION" --notes-file $notes @flags
+          exit $LASTEXITCODE
 
   update-check:
     if: github.event_name == 'workflow_dispatch' && inputs.previous_version
@@ -262,3 +255,37 @@ jobs:
           name: update-check-${{ matrix.shell }}
           path: artifacts/update-check/*.png
           if-no-files-found: ignore
+
+  prune-beta-releases:
+    needs: [package, archive-screens]
+    if: github.event_name == 'push' && github.ref_type == 'tag' && startsWith(github.ref_name, 'v0.1.0-beta.')
+    runs-on: ubuntu-latest
+    concurrency:
+      group: prune-published-beta-releases
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: 베타 태그 확인
+        id: beta
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          if [[ "$RELEASE_TAG" =~ ^v0\.1\.0-beta\.[0-9]+$ ]]; then
+            printf 'version=%s\n' "${RELEASE_TAG#v}" >> "$GITHUB_OUTPUT"
+          fi
+      - name: 공개 설치 파일과 ZIP의 SHA-256 확인
+        if: steps.beta.outputs.version != ''
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.beta.outputs.version }}
+        run: ./scripts/check-release-assets.ps1 -Version $env:VERSION
+      - name: 지난 베타 릴리스 기록·정리
+        if: steps.beta.outputs.version != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: python3 scripts/prune-beta-releases.py --published-tag "$RELEASE_TAG" --apply

@@ -11,7 +11,7 @@
 | [비신호교차로 정책](UNSIGNALIZED-ANALYSIS-POLICY.md) | 제10장 기준과 실무 공유 범위 |
 | [회전교차로 정책](ROUNDABOUT-ANALYSIS-POLICY.md) | 제11장 기준, 반복 계산과 KHCS 교환 |
 | [회전교차로 Excel 인쇄](ROUNDABOUT-EXCEL-PRINT-CHECKLIST.md) | 최종 단계 인쇄 검증 절차 |
-| [배포](RELEASING.md) · [버전별 노트](release-notes/) | ZIP, 해시, 업데이트 확인과 배포 후 정리 |
+| [배포](RELEASING.md) · [버전별 노트](release-notes/) · [지난 릴리스 목록](archive/releases.md) | ZIP, 해시, 업데이트 확인과 배포 후 정리 |
 | [저작권](COPYRIGHT-REVIEW.md) · [UI 시안](../design-references/khca-2026-ui-spec.md) | 자료 이용과 구현 기준 |
 | [공통 기반](SHARED-FOUNDATION.md) | 검증 전 11개 도구의 화면 기반과 후속 범위 |
 | [시설 도구 화면 원칙과 구성 제안](UI-PATTERNS.md) | 교차로 공용 부품과 교차로 외 11개 도구의 화면 구성 검토안 |
