@@ -1041,7 +1041,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
     {
         if (e.Node is not { } node || e.Bounds.Height <= 0) return;
         var group = node.Parent is null;
-        var selected = !group && node.Name == currentTool?.Name;
+        var selected = !group && node.Name == (openingTool ?? currentTool)?.Name;
         var bounds = NavigationRow(e.Bounds);
         if (selected) navigationSelection.MoveTo(bounds);
         var hover = group || selected ? 0 : NavigationHoverAmount(node);
@@ -1434,11 +1434,14 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
     internal bool RestoringLayout { get; private set; }
     internal static bool Restoring(Control c) => c.TopLevelControl is WorkspaceWindow { RestoringLayout: true };
 
+    private Type? openingTool;
     internal SwitchCover? StartOpening(Type tool, bool fresh)
     {
         if (OpenInBackground || (!fresh && CurrentDocument(tool) != null)) return null;
         var cover = SwitchCover.Hold(this, true);
         if (cover == null) return null;
+        openingTool = tool;
+        cover.Disposed += (_, _) => openingTool = null;
         Text = $"{ToolTitle(tool)} · {Program.ProductName} · 불러오는 중…";
         UpdateNavigationSelection(tool);
         navigation.Refresh();

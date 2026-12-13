@@ -41,6 +41,7 @@ def report(root):
             failed.append(tool)
         lines.append(f"|{tool}|{old}|{first:.1f}|{delta}|{first-400:+.1f}|{old_back}|{back:.1f}|{delta_back}|{'통과' if ok else '미달'}|")
     table = "\n".join(lines) + "\n"
+    sys.stdout.reconfigure(encoding="utf-8")
     print(table)
     (root / "comparison.md").write_text(table, encoding="utf-8")
     if "GITHUB_STEP_SUMMARY" in os.environ:

@@ -61,9 +61,15 @@ internal sealed partial class WorkspaceWindow
         [DllImport("gdi32.dll")] private static extern bool BitBlt(IntPtr dest, int x, int y,
             int width, int height, IntPtr src, int left, int top, uint operation);
 
-        private bool CapturePixels(Rectangle area)
+        [DllImport("user32.dll")] private static extern IntPtr GetDCEx(IntPtr hwnd, IntPtr region, uint flags);
+
+        private bool CapturePixels(WorkspaceWindow host, Rectangle area)
         {
-            var screen = GetDC(IntPtr.Zero);
+            // Read the workspace's own redirected surface. DCX_CACHE without
+            // DCX_CLIPCHILDREN includes its hosted tools, without a desktop readback.
+            var window = host.Handle;
+            var screen = GetDCEx(window, IntPtr.Zero, 2);
+            var origin = host.PointToClient(area.Location);
             if (screen == IntPtr.Zero) return false;
             try
             {
@@ -72,9 +78,9 @@ internal sealed partial class WorkspaceWindow
                 if (buffer == IntPtr.Zero || image == IntPtr.Zero) return false;
                 previous = SelectObject(buffer, image);
                 return previous != IntPtr.Zero && BitBlt(buffer, 0, 0, area.Width, area.Height,
-                    screen, area.Left, area.Top, CopyPixels);
+                    screen, origin.X, origin.Y, CopyPixels);
             }
-            finally { ReleaseDC(IntPtr.Zero, screen); }
+            finally { ReleaseDC(window, screen); }
         }
 
         private SwitchCover(Rectangle bounds)
@@ -139,7 +145,7 @@ internal sealed partial class WorkspaceWindow
             var cover = new SwitchCover(area);
             try
             {
-                if (!cover.CapturePixels(area))
+                if (!cover.CapturePixels(host, area))
                 {
                     cover.Dispose();
                     return null;
