@@ -65,7 +65,7 @@ jobs:
             $process.WaitForExit()
             if ($finished) { Write-Warning '배율 검사 완료 후 격리된 캡처 프로세스의 종료가 지연됐습니다.' }
           }
-          Get-Content (Join-Path $folder 'log.txt'), (Join-Path $folder 'unhandled-exception.txt') -ErrorAction SilentlyContinue
+          Get-Content (Join-Path $folder 'ratios.txt'), (Join-Path $folder 'log.txt'), (Join-Path $folder 'unhandled-exception.txt') -ErrorAction SilentlyContinue
           if (-not $finished -or (-not $stopped -and $process.ExitCode -ne 0) -or (Get-Content $resultPath -Raw) -ne 'PASS' -or
               (Test-Path (Join-Path $folder 'unhandled-exception.txt'))) {
             throw 'Windows 배율 검사가 성공 결과를 기록하지 못했습니다.'
