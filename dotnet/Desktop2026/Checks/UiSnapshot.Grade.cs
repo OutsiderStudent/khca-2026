@@ -12,6 +12,7 @@ internal static partial class UiSnapshot
         try
         {
             AppSettings.ReduceMotion = true;
+            CheckGradeCommands(host, form, folder, log);
             var arm = DesktopTheme.Descendants(form).Single(c => c.AccessibleName == "편집 방위");
             var row = arm.Parent!;
             var expected = row.Controls.Cast<Control>().Where(c => c.TabStop).ToList();
@@ -27,6 +28,57 @@ internal static partial class UiSnapshot
             log.AppendLine($"입체화검토 {host.Width} · 전제 → 방위 → 편집 버튼 → 교통량 표 포커스, 모션 줄이기");
         }
         finally { AppSettings.ReduceMotion = previous; }
+    }
+
+    private static void CheckGradeCommands(WorkspaceWindow host, GradeWindow form, string folder, StringBuilder log)
+    {
+        var targets = host.SnapshotTargets().ToDictionary(t => t.Name);
+        string[] commands = ["분석지 내보내기", Program.ConvertKhcsCommand, "결과 CSV", "일괄 분석"];
+        var menus = host.MainMenuStrip!.Items.OfType<ToolStripMenuItem>().ToArray();
+        var result = menus.Single(m => m.Text == "결과");
+        void Verify(bool grade)
+        {
+            if ((grade ? host.ActiveAnalysis != form : host.ActiveAnalysis is not SignalWindow) ||
+                result.Available == grade || host.SnapshotCommand("저장") is null)
+                throw new InvalidOperationException("도구 전환 후 활성 탭·결과 메뉴·저장 명령 확인");
+            foreach (var command in commands)
+            {
+                // Signal has used the worksheet instead of standalone CSV since 2026-12-01.
+                var expected = !grade && command != "결과 CSV";
+                var shown = host.SnapshotToolbar()!.Items.Cast<ToolStripItem>()
+                    .Any(i => i.Available && i.Text == command);
+                if (shown != expected || (host.SnapshotCommand(command) != null) != expected)
+                    throw new InvalidOperationException($"도구 전환 후 명령 표시 오류 · {command}");
+            }
+            foreach (var menu in menus.Where(m => m.Available && m.Text is "파일" or "분석" or "결과"))
+            {
+                menu.ShowDropDown();
+                try
+                {
+                    var entries = menu.DropDownItems.OfType<ToolStripMenuItem>().Where(i => i.Available).ToArray();
+                    if (grade && entries.Any(i => commands.Contains(i.Text)) ||
+                        !grade && menu.Text == "파일" && !entries.Any(i => i.Text == Program.ConvertKhcsCommand) ||
+                        !grade && menu == result && !entries.Any(i => i.Text == "분석지 내보내기"))
+                        throw new InvalidOperationException($"도구 전환 후 {menu.Text} 메뉴 확인");
+                }
+                finally { menu.HideDropDown(); }
+            }
+            if (!grade) return;
+            // No dedicated export keys are assigned. Exercise typical chords via the real key route.
+            foreach (var key in new[] { Keys.E, Keys.K, Keys.P, Keys.B })
+            {
+                var message = Message.Create(host.Handle, 0x0100, (IntPtr)key, IntPtr.Zero);
+                if (host.ProcessSnapshotKey(ref message, Keys.Control | key))
+                    throw new InvalidOperationException($"입체화검토에서 Ctrl+{key} 명령 실행");
+            }
+        }
+        Verify(true);
+        targets[nameof(SignalWindow)].Open();
+        Verify(false);
+        Save(host, folder, $"signal-commands-{host.Width}", log);
+        targets[nameof(GradeWindow)].Open();
+        Verify(true);
+        log.AppendLine($"입체화검토 → 신호 → 입체화검토 {host.Width} · 출력 명령 숨김·복원 및 키 경로 통과");
     }
 
     private static void CheckGradeInputs(string folder, StringBuilder log)
@@ -90,4 +142,10 @@ internal static partial class UiSnapshot
         if (count != 15) throw new InvalidOperationException($"입체화검토 화면 검산 수 {count}");
         log.AppendLine("입체화검토 화면 입력 → 저장·재열기 → 도표 15건 일치");
     }
+}
+
+
+internal sealed partial class WorkspaceWindow
+{
+    internal bool ProcessSnapshotKey(ref Message message, Keys keys) => ProcessCmdKey(ref message, keys);
 }

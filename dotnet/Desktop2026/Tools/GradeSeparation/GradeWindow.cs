@@ -54,8 +54,7 @@ internal sealed partial class GradeWindow : Form, IAnalysisDocument
         tools.Items.AddRange(new ToolStripItem[] {
             Command("새 분석", () => windows.ShowGrade()), Command("파일 열기", () => Open(null)),
             Command("저장", () => SaveProject(false)), Command("다른 이름으로 저장", () => SaveProject(true)),
-            new ToolStripSeparator(), examples, Command("분석 실행", () => Guard(Analyze)),
-            new ToolStripButton(Program.ConvertKhcsCommand) { Enabled = false, ToolTipText = "입체화검토는 KHCS 교환을 지원하지 않습니다." }
+            new ToolStripSeparator(), examples, Command("분석 실행", () => Guard(Analyze))
         });
         var bar = new StatusStrip();
         bar.Items.Add(status);

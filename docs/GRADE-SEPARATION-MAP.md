@@ -55,3 +55,10 @@ K-GSS v5.1.0 dcaa0be의 src/interchange_review와 Edition2026/GradeSeparation을
 |app.py AREA_STYLE|Edition2026/GradeSeparation/Screening.cs의 영역별 안내와 공통 단서|
 
 Checks/GradeSeparationCoordinates.json은 review.json의 각 ID별로 839·1800 크기의 눈금 상한, C·B·A 경계 꼭짓점, 분석점 및 영역 문자 좌표를 순서대로 둔다. 눈금 6개는 정확히, 각 축의 좌표는 1px 이내로 비교한다.
+
+### GS-05 · 출력과 후속 범위
+
+분석지는 제외한다. 화면 요약은 GradeWindow.Analyze, 차트 PNG 저장·복사는 GradeChart.Export를 사용한다. WorkspaceWindow.Commands.cs의 SupportsCommand에서 도구별 명령을 제한한다.
+
+- 4단계 · DPI·실기기 검증과 beta.65 배포
+- 5단계 · 신호교차로 연동(선택)
