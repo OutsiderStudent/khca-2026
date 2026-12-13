@@ -71,3 +71,10 @@ python scripts/compare-analysis-reports.py "$KHCS_REFERENCE_ROOT" "$out/export" 
 - 최종 교차로 Excel 11건의 프로그램 표시·주석·추가 요소 검사 0건, 조사일시·도로명 공란 왕복 6/6입니다. 참조 로그·부록 포함 여부는 비신호·회전 Windows 검사와 5·6지 합성 부록 검사로 검증합니다.
 - 최신 96 DPI Excel 재촬영은 두 폭에서 비신호 14쪽, 회전 12쪽, 신호 34쪽입니다. [비신호](https://github.com/OutsiderStudent/khca-2026/actions/runs/48941256907/artifacts/16602648080) · [회전](https://github.com/OutsiderStudent/khca-2026/actions/runs/48941434402/artifacts/16603245389) · [신호](https://github.com/OutsiderStudent/khca-2026/actions/runs/48941932585/artifacts/16602409031)
 - 마지막 [빌드·Verification](https://github.com/OutsiderStudent/khca-2026/actions/runs/48942054427), [신호 현시 재검사](https://github.com/OutsiderStudent/khca-2026/actions/runs/48942676229), [검토용 ZIP 검사](https://github.com/OutsiderStudent/khca-2026/actions/runs/48942678384)가 통과했습니다.
+
+## 입체화검토 1단계 · PR #145
+
+- 엔진은 `dotnet/Edition2026/GradeSeparation/Screening.cs`의 `Screening.Calculate`에서 시작한다. 자동 보정 실패는 Outcome의 실패 방위와 오류를 먼저 보고, 결과가 있을 때만 판정 종류를 확인한다. 입력 첫 행의 축에 FirstGreen을 배정한다.
+- `dotnet run --project dotnet/Verification2026 -c Release -- --grade-separation`으로 별도 검증한다. 인자 없는 회귀 출력과 분리했다. S1 일반 83건과 복잡형 18건을 검사하고 G14·G15·V4·X05는 합격에서 제외한다. HAND_CHECK와 반례는 중복 사례가 있어 S1 합계에 더하지 않는다.
+- 사용자 지정 (Stable)입체화검토 기록의 S1 생성식과 독립 model.py로 재구성했다. 압축 전 reference.json의 SHA-256은 검토 기록과 같은 `a42648de5b5878607e3f9ec5e96d0bbdf2fbfccbddb58ffec5c488a818b1910c`이다. 근거는 교차로 설계 지침 2025.06 235~238쪽 그림 1-2·1-3과 도로용량편람 2026 331~332쪽 식 8-2~4·표 8-4, 353~355쪽 표 8-12~14, 430쪽 식 8-51, 434쪽 식 8-54이다.
+- 다음 단계는 별도 지시 후 파일 입출력부터 진행한다. 방위 목록과 입력 행의 일치, 축 순서, 출처, 기종점별 상충 자료, 누락과 실제 0의 구분을 보존한다. 화면 등록·배포는 미실행이다.

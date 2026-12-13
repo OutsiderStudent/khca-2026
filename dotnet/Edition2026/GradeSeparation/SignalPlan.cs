@@ -3,12 +3,12 @@ using System.Collections.Immutable;
 namespace Khcm.Edition2026.GradeSeparation;
 
 // 같은 군은 허용 현시 집합을 공유한다. q는 PHF 적용 전, s는 보정 완료 대/녹색시간.
-public sealed class Movement(Bearing from, Bearing to, SignalTurn turn, double hourly, double saturation,
+public sealed class Movement(Bearing from, Bearing to, SignalTurn? turn, double hourly, double saturation,
     double phf = 1, bool protectedLeft = false)
 {
     public Bearing From { get; } = Check.Direction(from);
     public Bearing To { get; } = Check.Direction(to);
-    public SignalTurn Turn { get; } = Enum.IsDefined(turn) && turn != SignalTurn.None &&
+    public SignalTurn? Turn { get; } = (turn is null || (Enum.IsDefined(turn.Value) && turn != SignalTurn.None)) &&
         (!protectedLeft || turn == SignalTurn.Left) ? turn : throw new ArgumentException("이동류 오류");
     public bool ProtectedLeft { get; } = protectedLeft;
     public double Q { get; } = Check.Number(hourly, nameof(hourly), true);
@@ -42,26 +42,36 @@ public sealed record GroupTime(string Id, double Required, double Available)
 }
 public sealed record PlanReview(CapacityStatus Status, ImmutableArray<GroupTime> Groups, double LowerBound, double Budget);
 
+public readonly record struct Route(Bearing From, Bearing To);
+public readonly record struct Conflict(Route First, Route Second);
+
 public sealed class SignalPlan
 {
     public ImmutableArray<double> Greens { get; }
     public ImmutableArray<LaneGroup> Groups { get; }
     public double Cycle { get; }
     public string Source { get; }
+    public ImmutableArray<Conflict> Conflicts { get; }
     public string? ConcurrentEvidence { get; }
 
     public SignalPlan(double cycle, IEnumerable<double> greens, IEnumerable<LaneGroup> groups,
-        string source, string? concurrentEvidence = null)
+        string source, string? concurrentEvidence = null, IEnumerable<Conflict>? conflicts = null)
     {
         Cycle = Check.Number(cycle, nameof(cycle));
         Greens = greens.Select(g => Check.Number(g, "유효녹색")).ToImmutableArray();
         Groups = groups.ToImmutableArray();
         Source = Check.Source(source);
         ConcurrentEvidence = concurrentEvidence;
+        Conflicts = conflicts?.ToImmutableArray() ?? [];
         if (Greens.IsEmpty || Greens.Sum() > Cycle || Groups.IsEmpty ||
             Groups.Any(g => g == null || g.Phases[^1] >= Greens.Length || !double.IsFinite(Cycle * g.Flows.Sum(m => m.Ratio))) ||
             Groups.DistinctBy(g => g.Id).Count() != Groups.Length)
             throw new ArgumentException("현시 시간, 차로군 식별자 및 허용 현시를 확인하십시오.");
+        var routes = Groups.SelectMany(g => g.Flows).Select(m => new Route(m.From, m.To)).ToHashSet();
+        if (Conflicts.Any(x => x.First == x.Second || !routes.Contains(x.First) || !routes.Contains(x.Second)))
+            throw new ArgumentException("상충 이동류의 진입·진출 방위를 확인하십시오.");
+        if (Groups.Any(g => g.Flows.Any(m => m.Turn == null)) && conflicts == null)
+            throw new ArgumentException("기종점만 입력할 때는 상충쌍 검토 자료가 필요합니다.");
     }
 
     internal string? HoldReason()
@@ -70,6 +80,9 @@ public sealed class SignalPlan
         foreach (var phase in Groups.SelectMany(g => g.Phases).Distinct())
         {
             var flows = Groups.Where(g => g.Phases.Contains(phase)).SelectMany(g => g.Flows).Where(m => m.Q > 0).ToArray();
+            var active = flows.Select(m => new Route(m.From, m.To)).ToHashSet();
+            if (Conflicts.Any(x => active.Contains(x.First) && active.Contains(x.Second)))
+                return $"현시 {phase + 1} 상충 이동류의 시간 분리 확인 필요";
             if (flows.Any(a => a.ProtectedLeft && flows.Any(b => b.Turn == SignalTurn.Through &&
                 Math.Abs((int)a.From - (int)b.From) == 4)))
                 return $"현시 {phase + 1} 보호좌회전과 대향 직진의 시간 분리 확인 필요";

@@ -1,5 +1,4 @@
 using System.Text.Json;
-using SignalTurn = Khcm.Edition2026.SignalTurn;
 using Khcm.Edition2026.GradeSeparation;
 using J = System.Text.Json.JsonElement;
 
@@ -98,8 +97,15 @@ internal static partial class GradeChecks
             Straight(rows.Where(r => r.Code("from") == a.Code()).Sum(r => r.N("volume"))), Basic)).ToArray();
         int[] Allowed(J r) => r.Get("phases").EnumerateArray().Select(x =>
             Array.FindIndex(phases, y => y.Get("id").ToString() == x.ToString())).ToArray();
+        var conflicts = new List<Conflict>();
         foreach (var conflict in input.Get("conflicts").EnumerateArray())
         {
+            Route PathFor(int i)
+            {
+                var row = rows.Single(r => r.Get("id").ToString() == conflict[i].ToString());
+                return new(row.Code("from"), row.Code("to"));
+            }
+            conflicts.Add(new(PathFor(0), PathFor(1)));
             int[] Window(int i) => Allowed(rows.Single(r => r.Get("id").ToString() == conflict[i].ToString()));
             Require(!Window(0).Intersect(Window(1)).Any(), "상충 현시");
         }
@@ -108,9 +114,9 @@ internal static partial class GradeChecks
             var allowed = Allowed(g.First());
             Require(g.All(x => Allowed(x).SequenceEqual(allowed)), "시간창");
             return new LaneGroup(g.Key, g.Select(r => new Movement(r.Code("from"), r.Code("to"),
-                SignalTurn.Through, r.N("volume"), r.N("s"))), allowed);
+                null, r.N("volume"), r.N("s"))), allowed);
         });
-        var plan = new SignalPlan(sig.N("cycle_s"), phases.Select(p => p.N("effective_s")), groups, current, "S1 상충쌍 확인");
+        var plan = new SignalPlan(sig.N("cycle_s"), phases.Select(p => p.N("effective_s")), groups, current, "S1 상충쌍 확인", conflicts);
         var review = Screening.Calculate(new(arms.Select(a => a.Code), arms, Other, plan: plan)).Value!.Plan!;
         Near(review.LowerBound, expected.N("lower"));
         Near(review.Budget, expected.N("budget"));

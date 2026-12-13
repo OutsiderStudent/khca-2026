@@ -66,7 +66,15 @@ internal static partial class GradeChecks
             var groups = new LaneGroup[] { new("좌", [left], [0]), new("직", [through], [0]) };
             var plan = new SignalPlan(80, [c.N("green")], groups, current, "동시 허용 주장");
             Near(80 * (left.Ratio + through.Ratio), c.N("required"));
-            var keys = Cardinal.Take(3).ToArray();
+            bool four = current == "R1-A";
+            var keys = Cardinal.Take(four ? 4 : 3).ToArray();
+            if (four)
+            {
+                // 별도 시간창 없이 보호좌회전을 통과시킬 수 없으므로 도표 A를 보증하지 않는다.
+                var complete = Cardinal.Select(d => new Approach(d, 1, d == Bearing.SB ?
+                    new(new(750), new(100), new(0)) : Straight(d == Bearing.NB ? 1500 : 100), Basic));
+                Require(Screening.Calculate(new(Cardinal, complete, Other)).Value!.Kind == Decision.Deferred, "A 보류");
+            }
             var arms = keys.Select(d => new Approach(d, 1, d == Bearing.SB ? new(new(750), new(0), new(0))
                 : Straight(d == Bearing.NB ? 1500 : 0), Basic));
             var held = Screening.Calculate(new(keys, arms, Other, plan: plan)).Value!;
@@ -97,6 +105,21 @@ internal static partial class GradeChecks
             next.Aggregate!.Grade == 'C' && Screening.Calculate(first).Value!.Aggregate!.Grade == 'A', "재계산");
         Require(Screening.Calculate(new(Cardinal, initial, Other)).Value!.Kind == Decision.Deferred, "전제 미확인");
         Near(Assumptions.FromHourlyRight(270, 80, 36), 600);
+        var b = Cardinal.Select(d => new Approach(d, 1, new(new(0), new(1100, 220), new(0)), Basic));
+        Require(Screening.Calculate(new(Cardinal, b, Regular)).Value!.Aggregate!.Grade == 'B', "B 집계");
+        Near(80 * 2 * new SignalVolume(880, 220).Equivalent(1) / 2200, 92.8);
+        var u = Cardinal.Select(d => new Approach(d, 1, new(new(90), new(800), new(210)), Basic));
+        Require(Screening.Calculate(new(Cardinal, u, Regular)).Value!.Aggregate!.Grade == 'B', "U 환산");
+        var edge = Cardinal.Select((d, i) => new Approach(d, 1, Straight(new[] { 705, 700, 300, 300 }[i]),
+            Correction.Direct(.9165, .9463, current)));
+        Require(Screening.Calculate(new(Cardinal, edge, Regular)).Value!.Aggregate!.Grade == 'B', "미세 초과");
+        var nearPlan = new SignalPlan(90, [30 - 1e-8], [new("임계", [new Movement(Bearing.SB, Bearing.WB,
+            SignalTurn.Left, 580, 1740)], [0])], current, current);
+        Require(nearPlan.Review().Status == CapacityStatus.LowerBoundExceeded, "1e-8초 부족");
+        var failedPlan = new SignalPlan(90, [30], [new("1", [new Movement(Bearing.SB, Bearing.WB, null, 10, 1800)], [0]),
+            new("2", [new Movement(Bearing.NB, Bearing.WB, null, 10, 1800)], [0])], current, current,
+            [new(new(Bearing.SB, Bearing.WB), new(Bearing.NB, Bearing.WB))]);
+        Require(failedPlan.HoldReason() != null, "상충쌍 누락");
         var broken = Rows(500);
         broken[1] = new(Bearing.WB, 2, Straight(500), Correction.Automatic(current, right: RightMode.Mixed));
         var failure = Screening.Calculate(new(Cardinal, broken, Regular));
