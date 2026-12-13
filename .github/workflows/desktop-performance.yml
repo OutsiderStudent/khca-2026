@@ -152,12 +152,13 @@ jobs:
           $ErrorActionPreference = 'Stop'
           & ./candidate/scripts/set-check-desktop.ps1 -LargestAvailable
           $checks = 'dotnet/Desktop2026/Checks'
-          # The base has the same switch checkpoints. Install only the one-session test entry.
-          foreach ($file in 'UiSnapshot.SwitchTimes.cs','UiSnapshot.DisplayScale.cs') {
-            Copy-Item "candidate/$checks/$file" "baseline/$checks/$file"
-          }
           $entry = "baseline/$checks/UiSnapshot.cs"
-          (Get-Content $entry -Raw).Replace('192 : 168);','192 : 168, switchesOnly: args.Contains("--switch-times"));') | Set-Content $entry
+          if (!(Select-String -Path $entry -SimpleMatch '--switch-times' -Quiet)) {
+            Copy-Item "candidate/$checks/UiSnapshot.DisplayScale.cs" "baseline/$checks"
+            (Get-Content $entry -Raw).Replace('192 : 168);','192 : 168, switchesOnly: args.Contains("--switch-times"));') | Set-Content $entry
+            $probe = "baseline/$checks/UiSnapshot.SwitchTimes.cs"
+            Get-Content "candidate/$checks/UiSnapshot.SwitchTimes.cs" | Where-Object { $_ -notmatch 'FacilityInputLayout.LabelTicks' } | Set-Content $probe
+          }
           foreach ($source in 'baseline','candidate') {
             dotnet build "$source/dotnet/Desktop2026" -c Release -o "builds/$source"
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
