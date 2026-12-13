@@ -84,6 +84,37 @@ jobs:
               if ($actual -ne $capture.Count) { throw "필수 캡처 누락: $($capture.Prefix) $actual/$($capture.Count)" }
             }
           }
+      - name: beta.65의 첫 화면 검사 재현
+        if: always() && github.head_ref == 'codex/first-open-paint'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          git fetch --no-tags origin refs/tags/v0.1.0-beta.65
+          git worktree add --detach baseline FETCH_HEAD
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $checks = 'dotnet/Desktop2026/Checks'
+          Copy-Item "$checks/UiSnapshot.FirstOpen.cs" "baseline/$checks/"
+          $display = "baseline/$checks/UiSnapshot.DisplayScale.cs"
+          $marker = '            await CaptureAt(96, "before");'
+          $call = '            await CheckFirstOpenFrames(96,folder,log);'
+          $original = Get-Content $display -Raw
+          if (!$original.Contains($marker)) { throw "beta.65 화면 검사 진입점 없음" }
+          $original.Replace($marker, $marker + [Environment]::NewLine + $call) | Set-Content $display
+          dotnet build baseline/dotnet/Desktop2026 -c Release -o artifacts/baseline
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $folder = Join-Path $PWD 'artifacts/first-open-baseline'
+          $app = Join-Path $PWD 'artifacts/baseline/KHCA-2026.exe'
+          $process = Start-Process $app -WorkingDirectory "$PWD/baseline" -ArgumentList @('--ui-snapshot', ('"{0}"' -f $folder), 'dpi-layout') -PassThru
+          if (!$process.WaitForExit(420000)) { $process.Kill(); throw 'beta.65 화면 검사 시간 초과' }
+          Get-Content "$folder/log.txt","$folder/unhandled-exception.txt" -ErrorAction SilentlyContinue
+          $result = if ($process.ExitCode -eq 0) { "Windows CI에서 beta.65 첫 화면 결함 미재현" } else { "beta.65 화면 검사 실패. 로그의 실패 지점을 확인하세요." }
+          $result | Tee-Object -FilePath "$folder/baseline-result.txt" | Out-Host
+          $result >> $env:GITHUB_STEP_SUMMARY
+      - uses: actions/upload-artifact@v4
+        if: always() && github.head_ref == 'codex/first-open-paint'
+        with:
+          name: first-open-baseline
+          path: artifacts/first-open-baseline/
       - uses: actions/upload-artifact@v4
         if: always()
         with:
