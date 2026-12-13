@@ -90,6 +90,12 @@ internal static partial class NativeChrome
         // Measured on the runner: digits sat 1.5px above the middle with an even field; 2px more above fixes it.
         var top = shrink / 2 + DesktopTheme.Px(input, 5);
         var bottom = shrink - shrink / 2 + DesktopTheme.Px(input, 1);
+        if (parent is FacilityInputLayout.FieldRows)
+        {
+            var padding = top + bottom;
+            top = padding / 2;
+            bottom = padding - top;
+        }
         var stretched = input.Dock != DockStyle.None ||
             (input.Anchor & (AnchorStyles.Left | AnchorStyles.Right)) == (AnchorStyles.Left | AnchorStyles.Right);
         if (!stretched) input.Width = Math.Max(DesktopTheme.Px(input, 24), input.Width - 2 * across);

@@ -159,16 +159,22 @@ internal static partial class SignalWorkflowCheck
                 await Task.Delay(100);
                 // The movement matrix is below the timing cards. Native ScrollControlIntoView
                 // can reset to the focused timing card when the window activates.
-                phase.AutoScrollPosition = new Point(0, phase.DisplayRectangle.Height);
+                left.Focus();
+                phase.AutoScrollPosition = new Point(0, phase.VerticalScroll.Maximum);
                 await Task.Delay(80);
                 Point VisibleCenter()
                 {
                     var tile = Tile("NB 좌회전");
                     var area = Screen.FromControl(tile).WorkingArea;
+                    var chain = new List<string>();
                     for (Control? parent = tile; parent != null; parent = parent.Parent)
-                        area.Intersect(parent.RectangleToScreen(parent.ClientRectangle));
+                    {
+                        var bounds = parent.RectangleToScreen(parent.ClientRectangle);
+                        chain.Add($"{parent.GetType().Name} {bounds.Top}..{bounds.Bottom}");
+                        area.Intersect(bounds);
+                    }
                     if (area.Width < 2 || area.Height < 2)
-                        throw new InvalidOperationException($"NB 좌회전 화면 밖 · {tile.RectangleToScreen(tile.ClientRectangle)} / {workspace.Bounds}");
+                        throw new InvalidOperationException($"NB 좌회전 화면 밖 · {string.Join(" / ", chain)} · {phase.AutoScrollPosition} {phase.DisplayRectangle}");
                     return new Point(area.Left + area.Width / 2, area.Top + area.Height / 2);
                 }
                 Cursor.Position = VisibleCenter();

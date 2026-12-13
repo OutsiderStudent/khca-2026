@@ -1131,7 +1131,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         finally
         {
             foreach (var c in containers.Reverse())
-                if (!c.IsDisposed) c.ResumeLayout(c != analysis);
+                if (!c.IsDisposed) c.ResumeLayout(true);
         }
         SwitchCheckpoint?.Invoke("adopt");
         return analysis;

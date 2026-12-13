@@ -112,6 +112,26 @@ jobs:
           name: dpi-preview
           path: artifacts/preview/
 
+  switch-profile:
+    if: github.head_ref == 'codex/b64'
+    runs-on: windows-2025
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: 첫 화면 전환 병목 진단 (합격 시간 측정과 격리)
+        shell: pwsh
+        run: |
+          & ./scripts/set-check-desktop.ps1 -LargestAvailable
+          dotnet tool install dotnet-trace --tool-path ./diagnostics --version '8.*'
+          dotnet build dotnet/Desktop2026 -c Release -o artifacts/profile
+          $folder = Join-Path $PWD 'artifacts/profiling'
+          ./diagnostics/dotnet-trace collect --profile cpu-sampling --duration 00:00:00:42 -o tool.nettrace -- artifacts/profile/KHCA-2026.exe --ui-snapshot $folder dpi-layout
+          ./diagnostics/dotnet-trace report tool.nettrace topN -n 35
+          ./diagnostics/dotnet-trace report tool.nettrace topN -n 55 --inclusive
+
   beta63-switch-baseline:
     if: github.head_ref == 'codex/b64'
     runs-on: windows-2025

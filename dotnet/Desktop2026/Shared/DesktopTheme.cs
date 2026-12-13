@@ -209,7 +209,8 @@ internal static class DesktopTheme
         // Wrapping a scroll host reparents the entire subtree. Don't bind its events twice.
         if (!CustomColors || Styled.TryGetValue(root, out _)) return;
         Styled.Add(root, root);
-        if (root is TabPage page && page.Parent is TabControl tabs && tabs.SelectedTab != page)
+        if (root is TabPage page && page.Parent is TabControl tabs && tabs.SelectedTab != page &&
+            page.Text != "현시 시간·이동")
         {
             void OnSelected(object? sender, EventArgs e)
             {

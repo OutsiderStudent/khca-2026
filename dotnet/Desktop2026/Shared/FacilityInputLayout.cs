@@ -53,7 +53,7 @@ internal static class FacilityInputLayout
     {
         diagram.Dock = DockStyle.Fill;
         diagram.Margin = Padding.Empty;
-        var card = new RoundedGroupBox { Text = "시설 개요", Dock = DockStyle.Top, Height = 176,
+        var card = new RoundedGroupBox { Text = "시설 개요", Margin = Padding.Empty, Dock = DockStyle.Top, Height = 176,
             MinimumSize = new Size(0, 176), Padding = new Padding(10, 12, 10, 4), Controls = { diagram } };
         void Fit()
         {
@@ -90,7 +90,24 @@ internal static class FacilityInputLayout
         Text = title, Dock = DockStyle.Fill, Padding = new Padding(12, 10, 12, 3), Controls = { grid },
     };
 
-    internal static TableLayoutPanel FormRows() => new()
+    internal sealed class FieldRows : TableLayoutPanel
+    {
+        protected override void OnLayout(LayoutEventArgs args)
+        {
+            base.OnLayout(args);
+            if (!Visible || ColumnCount < 2) return;
+            // Native combo boxes snap to their actual list font height after table measurement.
+            foreach (Control item in Controls)
+            {
+                if (item is not FieldLabel { Visible: true } label ||
+                    GetControlFromPosition(1, GetRow(label)) is not { Visible: true } editor) continue;
+                int y = editor.Top + editor.Height / 2 - label.Height / 2;
+                if (Math.Abs(y - label.Top) > 1) label.Top = y;
+            }
+        }
+    }
+
+    internal static TableLayoutPanel FormRows() => new FieldRows()
     {
         AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, ColumnCount = 3, Dock = DockStyle.Top,
         Padding = new Padding(3),
