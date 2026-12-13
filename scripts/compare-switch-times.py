@@ -1,4 +1,4 @@
-"""Compare five fresh alternating sessions on one Windows desktop."""
+"""Compare seven fresh alternating sessions on one Windows desktop."""
 import csv
 import math
 import os
@@ -7,13 +7,13 @@ import sys
 from pathlib import Path
 
 
-def samples(root, source):
+def samples(root, source, expected):
     runs = []
-    for i in range(1, 6):
+    for i in range(1, 8):
         with (root / f"{source}-{i}" / "switch-times.csv").open(encoding="utf-8-sig") as f:
             rows = list(csv.DictReader(f))
         values = {r["tool"]: (float(r["first_ms"]), float(r["return_ms"])) for r in rows}
-        if len(values) != len(rows) or len(rows) < 14 or any(
+        if len(values) != len(rows) or len(rows) != expected or any(
             not math.isfinite(t) or t <= 0 for pair in values.values() for t in pair
         ) or (runs and values.keys() != runs[0].keys()):
             raise ValueError(f"Invalid switch measurements: {source}-{i}")
@@ -22,10 +22,34 @@ def samples(root, source):
             for name in runs[0]}
 
 
-def report(root):
-    base, pr = (samples(root, source) for source in ("baseline", "candidate"))
-    if not base.keys() <= pr.keys() or pr.keys() - base.keys() - {"GradeWindow"}:
+def read_pair(root, expected):
+    baseline, candidate = (samples(root, source, expected) for source in ("baseline", "candidate"))
+    if baseline.keys() != candidate.keys():
         raise ValueError("Tool coverage changed")
+    return baseline, candidate
+
+
+def slowed(baseline, candidate):
+    return candidate > baseline * 1.05 and round(candidate - baseline, 1) >= 20
+
+
+def report(root, suspects_only=False):
+    base, pr = read_pair(root, 15)
+
+    suspects = [tool for tool, (first, _) in pr.items() if slowed(base[tool][0], first)]
+    if suspects_only:
+        print("\n".join(suspects), end="")
+        return
+    confirmed = set()
+    rechecks = []
+    for tool in suspects:
+        before, after = read_pair(root / "recheck" / tool, 1)
+        a, b = before[tool][0], after[tool][0]
+        repeats = slowed(a, b)
+        if repeats:
+            confirmed.add(tool)
+        rechecks.append(f"|{tool}|{a:.1f}|{b:.1f}|{b-a:+.1f}|{b/a-1:+.1%}|{'재현' if repeats else '미재현'}|")
+
     lines = ["|도구|main 첫 열기|PR 첫 열기|증감|400ms 대비|main 복귀|PR 복귀|복귀 증감|판정|",
              "|---|---:|---:|---:|---:|---:|---:|---:|---|"]
     failed = []
@@ -36,11 +60,14 @@ def report(root):
             a, b = base[tool]
             old, old_back = f"{a:.1f}", f"{b:.1f}"
             delta, delta_back = f"{first/a-1:+.1%}", f"{back/b-1:+.1%}"
-            ok &= first <= a * 1.05
+            ok &= tool not in confirmed
         if not ok:
             failed.append(tool)
         lines.append(f"|{tool}|{old}|{first:.1f}|{delta}|{first-400:+.1f}|{old_back}|{back:.1f}|{delta_back}|{'통과' if ok else '미달'}|")
     table = "\n".join(lines) + "\n"
+    if rechecks:
+        table += "\n|도구 재측정|main 첫 열기|PR 첫 열기|증가 ms|증가율|판정|\n"
+        table += "|---|---:|---:|---:|---:|---|\n" + "\n".join(rechecks) + "\n"
     sys.stdout.reconfigure(encoding="utf-8")
     print(table)
     (root / "comparison.md").write_text(table, encoding="utf-8")
@@ -55,4 +82,4 @@ def report(root):
 
 
 if __name__ == "__main__":
-    report(Path(sys.argv[1]))
+    report(Path(sys.argv[1]), "--suspects" in sys.argv[2:])

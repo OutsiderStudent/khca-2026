@@ -39,6 +39,49 @@ jobs:
     if: github.ref_type == 'tag'
     uses: ./.github/workflows/ui-snapshots.yml
 
+  desktop-dpi:
+    if: github.ref_type == 'tag'
+    uses: ./.github/workflows/desktop-dpi.yml
+
+  archive-screens:
+    needs: [desktop-dpi, package]
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: release-screens
+          path: screens
+      - uses: actions/download-artifact@v4
+        with:
+          name: desktop-dpi
+          path: captures
+      - name: 배포 화면 기록
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+          RELEASE_SHA: ${{ github.sha }}
+        run: |
+          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9.-]+)?$ ]]
+          test -n "$(find captures -maxdepth 1 -name '*.png' -print -quit)"
+          target="screens/$RELEASE_TAG"
+          test ! -e "$target"
+          mkdir "$target"
+          cp captures/*.png "$target/"
+          cat >"$target/README.md" <<EOF
+          # $RELEASE_TAG Windows 화면 검사
+
+          배포 커밋 \`$RELEASE_SHA\`의 Windows x64 캡처입니다. 96·144·168 DPI에서 15개 도구의 입력과 결과를 1280·1024 논리 폭으로 확인합니다. 96 DPI 복원과 입체화검토 3~6지의 900px 도면도 포함합니다.
+
+          도구별 체크박스 문구, 제목과 탭 높이, 표와 도면 잘림, 입체화검토 방위 이름표를 확인합니다.
+
+          [Windows CI 실행](https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)
+          EOF
+          git -C screens -c user.name=github-actions[bot] -c user.email=41898282+github-actions[bot]@users.noreply.github.com add -- "$RELEASE_TAG"
+          git -C screens -c user.name=github-actions[bot] -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -m "Archive $RELEASE_TAG DPI captures"
+          git -C screens push origin HEAD:release-screens
+
   arm64:
     if: ${{ false }}
     uses: ./.github/workflows/desktop-arm64.yml
@@ -46,13 +89,13 @@ jobs:
       version: ${{ github.ref_name }}
 
   package:
-    needs: [desktop, signal-phases, signal-drawings, ui-snapshots]
+    needs: [desktop, signal-phases, signal-drawings, ui-snapshots, desktop-dpi]
     if: >-
       !cancelled() &&
       (github.event_name == 'workflow_dispatch' && !inputs.previous_version ||
        github.ref_type == 'tag' && needs.desktop.result == 'success' &&
        needs.signal-phases.result == 'success' && needs.signal-drawings.result == 'success' &&
-       needs.ui-snapshots.result == 'success')
+       needs.ui-snapshots.result == 'success' && needs.desktop-dpi.result == 'success')
     runs-on: windows-latest
     timeout-minutes: 40
     permissions:
