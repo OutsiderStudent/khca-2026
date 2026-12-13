@@ -7,17 +7,44 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      screen_logs:
+        description: '이전 비신호 화면 검사 아티팩트 번호(쉼표 구분). 지정하면 로그 끝만 조회'
+        required: false
+        type: string
   workflow_call:
 
 permissions:
   contents: read
 
 concurrency:
-  group: build-${{ github.ref }}
+  group: build-${{ github.ref }}-${{ inputs.screen_logs && 'logs' || 'checks' }}
   cancel-in-progress: true
 
 jobs:
+  inspect-screen-logs:
+    if: inputs.screen_logs
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+    steps:
+      - name: 비신호 화면 검사 종료 위치
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IDS: ${{ inputs.screen_logs }}
+        run: |
+          set -euo pipefail
+          [[ "$IDS" =~ ^[0-9]+(,[0-9]+)*$ ]]
+          for id in ${IDS//,/ }; do
+            api="repos/$GITHUB_REPOSITORY/actions/artifacts/$id"
+            test "$(gh api "$api" --jq .name)" = unsignalized-screen
+            gh api "$api/zip" > "$id.zip"
+            unzip -l "$id.zip" | tail -7
+            unzip -p "$id.zip" log.txt | tail -8
+          done
+
   verification-linux:
+    if: ${{ !inputs.screen_logs }}
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
@@ -29,6 +56,7 @@ jobs:
         run: dotnet run --project dotnet/Verification2026/Verification2026.csproj -c Release
 
   windows:
+    if: ${{ !inputs.screen_logs }}
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
@@ -105,12 +133,28 @@ jobs:
         run: |
           $app = (Resolve-Path 'dotnet/Desktop2026/bin/Release/net8.0-windows/KHCA-2026.exe').Path
           $out = Join-Path $PWD 'artifacts/unsignalized-screen'
+          $clock = [Diagnostics.Stopwatch]::StartNew()
           $process = Start-Process -FilePath $app -ArgumentList '--check-unsignalized', "`"$out`"" -PassThru
-          if (-not $process.WaitForExit(120000)) {
-            $process.Kill()
-            throw '비신호교차로 화면 검증이 2분 안에 끝나지 않았습니다.'
+          $log = Join-Path $out 'log.txt'
+          $last = 0
+          $progress = 0
+          while (-not $process.WaitForExit(5000)) {
+            $elapsed = $clock.Elapsed.TotalSeconds
+            if (Test-Path $log) {
+              $size = (Get-Item $log).Length
+              if ($size -gt $last) { $last = $size; $progress = $elapsed }
+              Get-Content $log -Tail 1
+            }
+            $process.Refresh()
+            "elapsed={0:N1}s cpu={1:N1}s responding={2}" -f $elapsed,$process.CPU,$process.Responding
+            if ($elapsed - $progress -ge 120 -or $elapsed -ge 300) {
+              $process.Kill()
+              Get-Content $log -Tail 15 -ErrorAction SilentlyContinue
+              throw '비신호교차로 화면 검증 중 120초간 진행이 없거나 전체 300초를 넘었습니다.'
+            }
           }
-          Get-Content (Join-Path $out 'log.txt')
+          "비신호 검사 총 시간 {0:N1}s" -f $clock.Elapsed.TotalSeconds
+          Get-Content $log
           if ($process.ExitCode -ne 0) { exit $process.ExitCode }
 
       - name: 비신호교차로 검증 로그와 화면

@@ -16,6 +16,7 @@ internal static class UnsignalizedScreenCheck
     {
         Directory.CreateDirectory(folder);
         using var log = new StreamWriter(Path.Combine(folder, "log.txt")) { AutoFlush = true };
+        var elapsed = System.Diagnostics.Stopwatch.StartNew();
         var messages = new List<(string Text, MessageBoxButtons Buttons)>();
         var originalAnswer = AppMessage.Automatic;
         AppMessage.Automatic = (text, buttons) =>
@@ -29,7 +30,7 @@ internal static class UnsignalizedScreenCheck
             using var context = new AnalysisWindows();
             context.ShowUnsignalized();
             var workspace = (WorkspaceWindow)context.MainForm!;
-            log.WriteLine($"Windows DPI {workspace.DeviceDpi}");
+            log.WriteLine($"[{elapsed.ElapsedMilliseconds}ms] Windows DPI {workspace.DeviceDpi}");
             var junction = (UnsignalizedWindow)workspace.ActiveAnalysis!;
             var fileMenu = workspace.MainMenuStrip!.Items.OfType<ToolStripMenuItem>().Single(item => item.Text == "파일");
             var toolbar = workspace.SnapshotToolbar()!;
@@ -547,7 +548,7 @@ internal static class UnsignalizedScreenCheck
         void Require(bool condition, string description)
         {
             if (!condition) throw new InvalidOperationException(description);
-            log.WriteLine($"통과: {description}");
+            log.WriteLine($"[{elapsed.ElapsedMilliseconds}ms] 통과: {description}");
         }
     }
 
