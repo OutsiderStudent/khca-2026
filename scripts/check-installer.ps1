@@ -44,10 +44,43 @@ function Run-Installer([string] $File, [string[]] $Extra = @()) {
     finally { $process.Dispose() }
 }
 
+# WScript.Shell can return the ANSI target on runners whose code page cannot represent the path.
+Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.ComTypes;
+using System.Text;
+
+public static class InstallerShortcut
+{
+    [ComImport, Guid("000214F9-0000-0000-C000-000000000046"),
+        InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IShellLinkW
+    {
+        void GetPath([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder path,
+            int capacity, IntPtr findData, uint flags);
+    }
+
+    public static string ReadTarget(string shortcut)
+    {
+        object link = Activator.CreateInstance(Type.GetTypeFromCLSID(
+            new Guid("00021401-0000-0000-C000-000000000046")));
+        try
+        {
+            ((IPersistFile)link).Load(shortcut, 0);
+            var target = new StringBuilder(32768);
+            ((IShellLinkW)link).GetPath(target, target.Capacity, IntPtr.Zero, 0);
+            return target.ToString();
+        }
+        finally { Marshal.ReleaseComObject(link); }
+    }
+}
+'@
+
 function Check-Shortcut([string] $Link, [bool] $Expected) {
     if ((Test-Path -LiteralPath $Link) -ne $Expected) { throw "바로가기 상태 불일치: $Link" }
     if ($Expected) {
-        $target = (New-Object -ComObject WScript.Shell).CreateShortcut($Link).TargetPath
+        $target = [InstallerShortcut]::ReadTarget($Link)
         if ($target -ne $app) { throw "바로가기 실행 경로 불일치: $Link · 실제 [$target] · 예상 [$app]" }
     }
 }
