@@ -8,7 +8,7 @@ internal static class TabHeader
         void Fit()
         {
             if (!tabs.IsHandleCreated) return;
-            var height = DesktopTheme.Px(tabs, 36);
+            var height = DesktopTheme.Px(tabs, DesktopTheme.TabHeight);
             if (tabs.TabCount > 0)
             {
                 height = Math.Max(height, tabs.DisplayRectangle.Top);
@@ -26,7 +26,7 @@ internal static class TabHeader
         tabs.ControlRemoved += (_, _) => Fit();
         tabs.HandleCreated += (_, _) => tabs.BeginInvoke(Fit);
         tabs.DpiChangedAfterParent += (_, _) => Fit();
-        tabs.Height = DesktopTheme.Px(tabs, 36);
+        tabs.Height = DesktopTheme.Px(tabs, DesktopTheme.TabHeight);
         Fit();
     }
 }

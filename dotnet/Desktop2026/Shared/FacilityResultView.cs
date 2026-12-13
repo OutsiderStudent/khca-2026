@@ -16,9 +16,22 @@ internal sealed class FacilityResultView : Panel
     };
     private CalculationDialog.Explanation? explanation;
 
-    internal FacilityResultView(Control body)
+    private Func<Control>? pending;
+
+    internal FacilityResultView(Control body) : this(() => body) => EnsureBody();
+
+    internal FacilityResultView(Func<Control> build)
     {
         Dock = DockStyle.Fill;
+        pending = build;
+        VisibleChanged += (_, _) => { if (Visible) EnsureBody(); };
+    }
+
+    private void EnsureBody()
+    {
+        if (pending is not { } create) return;
+        pending = null;
+        var body = create();
         body.TabIndex = 1;
         foreach (var grid in DesktopTheme.Descendants(body).Prepend(body).OfType<PresentationGrid>())
             grid.FacilityResults = true;
@@ -54,6 +67,7 @@ internal sealed class FacilityResultView : Panel
 
     internal void Present(CalculationDialog.Explanation details, params (string Label, string Value)[] figures)
     {
+        EnsureBody();
         Clear();
         figures = figures.Select(figure => (figure.Label, FacilityResultNumbers.Display(figure.Label, figure.Value))).ToArray();
         explanation = details;

@@ -136,6 +136,12 @@ internal static class FacilityInputLayout
         var row = table.Controls.OfType<Label>().Count();
         table.Controls.Add(label, 0, row);
         table.Controls.Add(editor, 1, row);
+        if (editor is CheckBox { Text.Length: > 0 } check)
+        {
+            table.SetColumnSpan(check, 2);
+            check.AutoEllipsis = false;
+            check.AutoSize = true;
+        }
         if (shortCaption != caption) label.AccessibleName = caption;
         label.MouseEnter += (_, _) =>
         {

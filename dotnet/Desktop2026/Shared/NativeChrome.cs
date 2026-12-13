@@ -533,7 +533,7 @@ internal static partial class NativeChrome
 
         private Rectangle PillBounds(Rectangle tab)
         {
-            tab.Inflate(-DesktopTheme.Px(tabs, 3), -DesktopTheme.Px(tabs, 4));
+            tab.Inflate(-DesktopTheme.Px(tabs, 3), -DesktopTheme.Px(tabs, DesktopTheme.TabInset));
             return tab.Width > 0 && tab.Height > 0 ? tab : Rectangle.Empty;
         }
 

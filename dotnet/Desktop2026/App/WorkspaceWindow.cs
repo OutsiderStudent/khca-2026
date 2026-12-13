@@ -1183,7 +1183,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
 
     private void RefreshTabs()
     {
-        if (ActiveAnalysis is { } current) Text = WindowCaption(current);
+        if (!switching && ActiveAnalysis is { } current) Text = WindowCaption(current);
         tabStrip.Visible = currentTool is not null;
         if (currentTool is null) return;
         var forms = DocumentsOf(currentTool);
@@ -1391,7 +1391,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         };
         analysis.TextChanged += (_, _) =>
         {
-            if (ActiveAnalysis == analysis) Text = WindowCaption(analysis);
+            if (!switching && ActiveAnalysis == analysis) Text = WindowCaption(analysis);
         };
         analysis.FormClosed += (_, _) =>
         {
@@ -1428,14 +1428,24 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         RefreshToolBadge(tool);
     }
 
-    internal void ShowAnalysis(Form analysis)
+    internal void ShowAnalysis(Form analysis, long started = 0)
     {
         HideNavigationHint();
         if (unreadDocuments.Remove(analysis)) RefreshToolBadge(analysis.GetType());
         if (ActiveAnalysis == analysis) return;
+        if (started == 0) started = Environment.TickCount64;
         var previous = ActiveAnalysis;
         using var cover = SwitchCover.Hold(this);
         var tool = analysis.GetType();
+        void Progress()
+        {
+            if (Environment.TickCount64 - started < 150 || cover is null || !cover.ShowWaiting()) return;
+            Text = WindowCaption(analysis);
+            UpdateNavigationSelection(tool);
+            navigation.Refresh();
+        }
+        var reuseLayout = analysis.Created && analysis.Bounds == content.ClientRectangle &&
+            analysis.DeviceDpi == content.DeviceDpi;
         switching = true;
         statusHost.SuspendLayout();
         try
@@ -1452,6 +1462,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
                 ActiveAnalysis = analysis;
                 currentTool = tool;
                 lastActive[tool] = analysis;
+                Progress();
                 RefreshTabs();
                 Mount(analysis);
                 var initial = !analysis.Created
@@ -1461,7 +1472,8 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
                 foreach (var child in initial) child.SuspendLayout();
                 try
                 {
-                    analysis.Bounds = content.ClientRectangle;
+                    if (!reuseLayout) analysis.Bounds = content.ClientRectangle;
+                    Progress();
                     // Keep native handles of unselected pages lazy. Reuse the hosted document on return.
                     analysis.Show();
                     SwitchCheckpoint?.Invoke("show");
@@ -1474,7 +1486,8 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
                 {
                     foreach (var child in initial.Reverse())
                         if (!child.IsDisposed) child.ResumeLayout(true);
-                    analysis.ResumeLayout(performLayout: true);
+                    analysis.ResumeLayout(performLayout: !reuseLayout);
+                    Progress();
                 }
             }));
         }
@@ -1484,6 +1497,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
             switching = false;
         }
         UpdateSidebar();
+        Progress();
         Text = WindowCaption(analysis);
         navigation.SelectedNode = navigation.Nodes.Find(tool.Name, searchAllChildren: true)[0];
         UpdateNavigationSelection(tool);

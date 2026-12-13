@@ -27,7 +27,7 @@ internal sealed partial class WorkspaceWindow
                     {
                         SendMessage(handle, 0x000B, new IntPtr(1), IntPtr.Zero);
                         // Queue the final invalid region without a synchronous repaint of every descendant.
-                        Invalidate(true);
+                        Invalidate(false);
                     }
                 }
             }
@@ -87,12 +87,31 @@ internal sealed partial class WorkspaceWindow
             SetStyle(ControlStyles.Opaque, true);
         }
 
+        private bool waiting;
+        internal bool ShowWaiting()
+        {
+            if (waiting) return false;
+            waiting = true;
+            Refresh();
+            return true;
+        }
+
         protected override bool ShowWithoutActivation => true;
         protected override void OnPaint(PaintEventArgs e)
         {
             var dc = e.Graphics.GetHdc();
             try { BitBlt(dc, 0, 0, ClientSize.Width, ClientSize.Height, buffer, 0, 0, CopyPixels); }
             finally { e.Graphics.ReleaseHdc(dc); }
+            if (!waiting) return;
+            using var tint = new SolidBrush(Color.FromArgb(34, Color.Black));
+            e.Graphics.FillRectangle(tint, ClientRectangle);
+            const string message = "불러오는 중…";
+            var size = TextRenderer.MeasureText(message, Font);
+            var rect = new Rectangle((Width - size.Width)/2, (Height - size.Height)/2, size.Width, size.Height);
+            rect.Inflate(DesktopTheme.Px(this, 20), DesktopTheme.Px(this, 10));
+            DesktopTheme.Round(e.Graphics, rect, DesktopTheme.Px(this, 8), DesktopTheme.Surface, DesktopTheme.Border);
+            TextRenderer.DrawText(e.Graphics, message, Font, rect, DesktopTheme.Text,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
         }
 
         protected override void Dispose(bool disposing)

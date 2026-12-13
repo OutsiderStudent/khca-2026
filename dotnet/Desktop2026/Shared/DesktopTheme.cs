@@ -209,6 +209,9 @@ internal static class DesktopTheme
 
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Control, object> Styled = new();
 
+    internal const int TabHeight = 36;
+    internal const int TabInset = 4;
+
     internal static void Apply(Control root)
     {
         // Wrapping a scroll host reparents the entire subtree. Don't bind its events twice.
@@ -244,10 +247,11 @@ internal static class DesktopTheme
                 tabs.SizeMode = TabSizeMode.Normal;
                 void SizeTabs()
                 {
-                    tabs.ItemSize = new Size(0, Px(tabs, 36));
+                    tabs.ItemSize = new Size(0, Px(tabs, TabHeight));
                     tabs.Padding = new Point(Px(tabs, 14), 0);
                 }
                 SizeTabs();
+                tabs.HandleCreated += (_, _) => SizeTabs();
                 tabs.DpiChangedAfterParent += (_, _) => SizeTabs();
                 tabs.GotFocus += Invalidate;
                 tabs.LostFocus += Invalidate;
