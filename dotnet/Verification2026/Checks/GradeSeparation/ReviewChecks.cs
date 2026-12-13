@@ -1,4 +1,4 @@
-using Khcm.Edition2026;
+using SignalTurn = Khcm.Edition2026.SignalTurn;
 using Khcm.Edition2026.GradeSeparation;
 
 internal static partial class GradeChecks

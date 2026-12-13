@@ -1,5 +1,5 @@
 using System.Text.Json;
-using Khcm.Edition2026;
+using SignalTurn = Khcm.Edition2026.SignalTurn;
 using Khcm.Edition2026.GradeSeparation;
 using J = System.Text.Json.JsonElement;
 
