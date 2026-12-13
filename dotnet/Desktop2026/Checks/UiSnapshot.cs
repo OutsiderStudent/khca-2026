@@ -259,7 +259,6 @@ internal static partial class UiSnapshot
                 preview.Save(Path.Combine(folder, name + ".png"));
             }
         }
-        if (tool is null or nameof(GradeWindow)) CheckGradeInputs(folder, log);
         var targets = workspace.SnapshotTargets().Where(target => tool is null || target.Name == tool).ToArray();
         if (targets.Length == 0) throw new ArgumentException($"캡처할 분석 도구를 확인하세요. {tool}");
         log.AppendLine($"DPI {workspace.DeviceDpi}, 화면 {Screen.PrimaryScreen?.Bounds.Size}, 글꼴 {workspace.Font.Name} {workspace.Font.SizeInPoints}pt");
@@ -300,15 +299,7 @@ internal static partial class UiSnapshot
                 if (workflowTabs.TabPages[workflowTabs.TabCount - 1].Text != "분석 결과")
                     throw new InvalidOperationException($"{title}: 마지막 탭에 분석 결과를 배치해야 합니다.");
                 log.AppendLine($"{title}: 마지막 분석 결과 탭 확인");
-                // The second width reuses the document left on the result tab.
-                if (workspace.ActiveAnalysis is GradeWindow && workflowTabs.SelectedIndex != 0)
-                {
-                    workflowTabs.SelectedIndex = 0;
-                    await Task.Yield();
-                }
                 Save(workspace, folder, $"{index++:00}-{name}-{size.Width}-input", log);
-                if (workspace.ActiveAnalysis is GradeWindow grade)
-                    CheckGradeNavigation(workspace, grade, folder, log);
                 // One open drop-down list per analysis at the wide size, to check the list rows.
                 if (size == sizes[0] && workspace.ActiveAnalysis is { } active &&
                     DesktopTheme.Descendants(active).OfType<ComboBox>().FirstOrDefault(box => box.Visible && box.Enabled && box.Items.Count > 1) is { } combo)
@@ -460,7 +451,7 @@ internal static partial class UiSnapshot
     private static async Task CaptureFacilityResults(WorkspaceWindow workspace, string folder, StringBuilder log)
     {
         var targets = workspace.SnapshotTargets().Where(tool =>
-            tool.Name is not (nameof(SignalWindow) or nameof(UnsignalizedWindow) or nameof(RoundaboutWindow) or nameof(GradeWindow))).ToArray();
+            tool.Name is not (nameof(SignalWindow) or nameof(UnsignalizedWindow) or nameof(RoundaboutWindow))).ToArray();
         if (targets.Length != 11) throw new InvalidOperationException("공용 결과 화면 검사 대상은 11개 도구여야 합니다.");
         var desktop = Screen.PrimaryScreen?.WorkingArea.Size ?? Size.Empty;
         var sizes = desktop.Width >= 1280 && desktop.Height >= 800

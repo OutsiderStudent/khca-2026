@@ -1982,8 +1982,8 @@ internal static class SignalPhaseCheck
             var tools = Descendants(dialog).OfType<AnalysisToolDialog.ToolButton>().ToArray();
             check(headers.Select(header => header.Text).SequenceEqual(new[] { "교차로", "고속도로", "일반도로", "기타시설" }) &&
                 tools.Select(button => button.Text).SequenceEqual(expectedTools.Select(tool => tool.Title)),
-                "시작 화면 새 분석 → 아코디언 분류 4개와 도구 15개");
-            check(tools.Length == 15 && tools.Zip(expectedTools).All(pair => pair.First.Glyph is { } glyph && glyph == Glyphs.ForAnalysis(pair.Second.Name)),
+                "시작 화면 새 분석 → 아코디언 분류 4개와 도구 14개");
+            check(tools.Length == 14 && tools.Zip(expectedTools).All(pair => pair.First.Glyph is { } glyph && glyph == Glyphs.ForAnalysis(pair.Second.Name)),
                 "분석 도구 버튼의 픽토그램이 탐색 목록과 일치");
             if (DesktopTheme.CustomColors)
             {

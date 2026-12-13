@@ -5,7 +5,6 @@ internal sealed partial class WorkspaceWindow
     // GS-05. Project save and chart copy/PNG remain independent of report commands.
     private static bool SupportsCommand(Form? tool, string? command) => tool switch
     {
-        GradeWindow => command is not ("분석지 내보내기" or Program.ConvertKhcsCommand or "결과 CSV" or "일괄 분석"),
         _ => true
     };
 

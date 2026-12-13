@@ -6,7 +6,6 @@ internal static partial class VerificationRunner
 {
     internal static int Run(string[] args)
     {
-        if (args is ["--grade-separation"]) return GradeChecks.Run();
         var selected = args.Length > 0 && args[0] == "--only" ? args.ElementAtOrDefault(1) : null;
         if (args.Length > 0 && args[0] == "--only")
         {

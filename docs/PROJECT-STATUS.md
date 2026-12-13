@@ -1,6 +1,6 @@
 # KHCA 2026 현재 상태
 
-최신 배포는 **v0.1.0-beta.64** Windows x64 공개 베타입니다. 사용자 전용 설치 파일과 ZIP의 공개 다운로드 해시와 beta.63의 시작·도움말 [업데이트 인식](https://github.com/OutsiderStudent/khca-2026/actions/runs/49084605123)을 확인했습니다. [다운로드](https://github.com/OutsiderStudent/khca-2026/releases/tag/v0.1.0-beta.64) · [100%·150%·175% 캡처](https://github.com/OutsiderStudent/khca-2026/tree/release-screens/v0.1.0-beta.64)
+최신 배포는 **v0.1.0-beta.65** Windows x64 공개 베타입니다. [다운로드](https://github.com/OutsiderStudent/khca-2026/releases/tag/v0.1.0-beta.65) · [배포 후 CI](https://github.com/OutsiderStudent/khca-2026/actions/runs/49101463632)
 
 | 도구 | 상태 | 검증 근거 |
 | --- | --- | --- |
@@ -11,11 +11,9 @@
 
 사용자 결정으로 Windows x64만 배포합니다. ARM64 빌드·설치 검사는 중단하고 업데이트는 x64 ZIP만 선택합니다.
 
-[도구 전환 측정](PERFORMANCE.md)에서 Windows CI 144 DPI 기준 기존 14개 도구가 같은 러너 대비 첫 열기 +5% 이내, 복귀 100ms 이내였습니다(#149). 첫 열기 400ms는 추적 목표입니다. [입체화검토 3단계](https://github.com/OutsiderStudent/khca-2026/pull/150)는 main 반영 후 미배포입니다. 분석지 없이 화면 요약과 A~D 차트 PNG 저장·복사를 제공합니다.
+[도구 전환 측정](PERFORMANCE.md)에서 Windows CI 144 DPI 기준 기존 14개 도구가 같은 러너 대비 첫 열기 +5% 이내, 복귀 100ms 이내였습니다(#149). 첫 열기 400ms는 추적 목표입니다. 입체화검토는 beta.66부터 독립 프로그램 K-GSS에서 사용합니다.
 
 **#149의 복귀 화면 갱신 결함은 #150에서 수정됨 · #150 이전 main은 배포 금지**
-
-4단계는 DPI·실기기 검증과 beta.65 배포, 5단계는 신호교차로 연동(선택)입니다.
 
 ## 진행 중
 

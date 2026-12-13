@@ -27,8 +27,6 @@ jobs:
           dotnet-version: 8.0.x
       - name: Linux 수치·파일 왕복 검증
         run: dotnet run --project dotnet/Verification2026/Verification2026.csproj -c Release
-      - name: 입체화검토 독립 기준값 대조
-        run: dotnet run --project dotnet/Verification2026 -c Release --no-build -- --grade-separation
 
   windows:
     runs-on: windows-latest

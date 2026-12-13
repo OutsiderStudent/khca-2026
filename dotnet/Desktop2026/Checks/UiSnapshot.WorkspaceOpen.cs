@@ -186,7 +186,7 @@ internal static partial class UiSnapshot
         Require(workspace.SnapshotCompactNavigation && workspace.SnapshotBadgeCounts<SignalWindow>().Open == 13 &&
             groups.All(group => group.IsExpanded && group.FirstNode?.Text.Contains("열린 탭", StringComparison.Ordinal) == true),
             "Icon mode shows all four groups with an open analysis per group");
-        Require(toolRows.Length == 15 && toolList.TopNode == groups[0] &&
+        Require(toolRows.Length == 14 && toolList.TopNode == groups[0] &&
             toolRows.All(row => row.Bounds.Top >= 0 && row.Bounds.Bottom <= toolList.ClientSize.Height),
             "All 15 icons fit without scrolling at 1024×720");
         Require(toolRows.Count(row => row.ToolTipText.Contains("(검증 전)", StringComparison.Ordinal)) == 12,
@@ -233,7 +233,7 @@ internal static partial class UiSnapshot
         Require(navigationPanel.SplitterDistance == DesktopTheme.Px(workspace, DesktopTheme.NavigationWidth),
             $"Repeated workspace resizing restores the original named list width (actual={navigationPanel.SplitterDistance})");
         Save(workspace, folder, "workspace-tool-list-1280x800", log);
-        log.AppendLine("통과 · 아이콘 15개, 창 전환 기준과 여유값, 99+ 배지 위치");
+        log.AppendLine("통과 · 아이콘 14개, 창 전환 기준과 여유값, 99+ 배지 위치");
 
         await Launch(second);
         Require(workspace.SnapshotBadgeCounts<SignalWindow>() == (13, 10) &&
@@ -432,6 +432,30 @@ internal static partial class UiSnapshot
         log.AppendLine("통과 · 여러 탭 저장 확인의 이름·선택 항목 및 취소");
 
         log.AppendLine("통과 · 배지·파일 연결 Windows 검사");
+
+        var retired = Path.Combine(inputs.FullName, "beta65-compat.khca26");
+        var supported = Path.Combine(inputs.FullName, "signal-compat.khca26");
+        var roundtrip = Path.Combine(inputs.FullName, "signal-compat-roundtrip.khca26");
+        File.WriteAllText(retired, """{"standardEdition":2026,"version":1,"facility":"grade-separation","input":{}}""");
+        SignalFiles.Write(supported, example);
+        int retiredNotices = 0;
+        var oldAutomatic = AppMessage.Automatic;
+        try
+        {
+            AppMessage.Automatic = (text, _) =>
+            {
+                Require(text == AnalysisWindows.RetiredProjectMessage, "Expected K-GSS compatibility notice only");
+                retiredNotices++;
+                return DialogResult.OK;
+            };
+            await windows.OpenSelectedProjects(workspace, [retired, supported], _ => { }, CancellationToken.None);
+        }
+        finally { AppMessage.Automatic = oldAutomatic; }
+        Require(retiredNotices == 1 && workspace.FindDocument(retired) is null &&
+            workspace.FindDocument(supported) is SignalWindow, "Retired project skipped and signal project opened");
+        SignalFiles.Write(roundtrip, SignalFiles.ReadForAnalysis(supported));
+        Require(File.ReadAllText(roundtrip) == File.ReadAllText(supported), "Signal project survives mixed-open native roundtrip");
+        log.AppendLine("통과 · 입체화검토 파일 안내 후 건너뛰기와 신호 파일 왕복 1건");
 
         static void Require(bool result, string scenario)
         {

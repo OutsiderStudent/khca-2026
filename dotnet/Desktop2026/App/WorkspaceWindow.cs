@@ -247,8 +247,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         AddGroup("교차로",
             Item<SignalWindow>("신호교차로", () => windows.ShowSignal()),
             Item<UnsignalizedWindow>("비신호교차로", () => windows.ShowUnsignalized()),
-            Item<RoundaboutWindow>("회전교차로", () => windows.ShowRoundabout()),
-            Item<GradeWindow>("입체화검토", () => windows.ShowGrade()));
+            Item<RoundaboutWindow>("회전교차로", () => windows.ShowRoundabout()));
         AddGroup("고속도로",
             Item<HighwayWindow>("고속도로 기본구간", () => windows.ShowHighway()),
             Item<ConnectorWindow>("연결로 접속부", () => windows.ShowConnector()),
@@ -661,7 +660,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
 
     private bool DrawCompactNavigation => compactNavigation || layout.SplitterDistance < DesktopTheme.Px(this, 150);
 
-    private int NavigationRowHeight(bool compact) => DesktopTheme.Px(navigation, compact ? 25 : 31);
+    private int NavigationRowHeight(bool compact) => DesktopTheme.Px(navigation, compact ? 27 : 32);
 
     private int ExpandedNavigationHeight =>
         (navigation.Nodes.Count + navigation.Nodes.Cast<TreeNode>().Sum(group => group.Nodes.Count)) *
@@ -802,7 +801,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
 
     private static string[] DroppedProjects(IDataObject? data) =>
         data?.GetData(DataFormats.FileDrop) is string[] files ? files.Where(file =>
-            Path.GetExtension(file).ToLowerInvariant() is ".khca26" or ".khcm26" or ".khcs" or ".igr3").ToArray() : [];
+            Path.GetExtension(file).ToLowerInvariant() is ".khca26" or ".khcm26" or ".khcs").ToArray() : [];
 
     private void Mount(Form? analysis)
     {
