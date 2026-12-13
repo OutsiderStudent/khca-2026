@@ -105,12 +105,24 @@ jobs:
         run: |
           $app = (Resolve-Path 'dotnet/Desktop2026/bin/Release/net8.0-windows/KHCA-2026.exe').Path
           $out = Join-Path $PWD 'artifacts/unsignalized-screen'
+          $clock = [Diagnostics.Stopwatch]::StartNew()
           $process = Start-Process -FilePath $app -ArgumentList '--check-unsignalized', "`"$out`"" -PassThru
-          if (-not $process.WaitForExit(120000)) {
-            $process.Kill()
-            throw '비신호교차로 화면 검증이 2분 안에 끝나지 않았습니다.'
+          $log = Join-Path $out 'log.txt'
+          while (-not $process.WaitForExit(5000)) {
+            $elapsed = $clock.Elapsed.TotalSeconds
+            if (Test-Path $log) {
+              Get-Content $log -Tail 1
+            }
+            $process.Refresh()
+            "elapsed={0:N1}s cpu={1:N1}s responding={2}" -f $elapsed,$process.CPU,$process.Responding
+            if ($elapsed -ge 120) {
+              $process.Kill()
+              Get-Content $log -Tail 15 -ErrorAction SilentlyContinue
+              throw '비신호교차로 화면 검증 중 전체 120초를 넘었습니다.'
+            }
           }
-          Get-Content (Join-Path $out 'log.txt')
+          "비신호 검사 총 시간 {0:N1}s" -f $clock.Elapsed.TotalSeconds
+          Get-Content $log
           if ($process.ExitCode -ne 0) { exit $process.ExitCode }
 
       - name: 비신호교차로 검증 로그와 화면

@@ -16,6 +16,7 @@ internal static class UnsignalizedScreenCheck
     {
         Directory.CreateDirectory(folder);
         using var log = new StreamWriter(Path.Combine(folder, "log.txt")) { AutoFlush = true };
+        var elapsed = System.Diagnostics.Stopwatch.StartNew();
         var messages = new List<(string Text, MessageBoxButtons Buttons)>();
         var originalAnswer = AppMessage.Automatic;
         AppMessage.Automatic = (text, buttons) =>
@@ -29,7 +30,7 @@ internal static class UnsignalizedScreenCheck
             using var context = new AnalysisWindows();
             context.ShowUnsignalized();
             var workspace = (WorkspaceWindow)context.MainForm!;
-            log.WriteLine($"Windows DPI {workspace.DeviceDpi}");
+            log.WriteLine($"[{elapsed.ElapsedMilliseconds}ms] Windows DPI {workspace.DeviceDpi}");
             var junction = (UnsignalizedWindow)workspace.ActiveAnalysis!;
             var fileMenu = workspace.MainMenuStrip!.Items.OfType<ToolStripMenuItem>().Single(item => item.Text == "파일");
             var toolbar = workspace.SnapshotToolbar()!;
@@ -547,7 +548,7 @@ internal static class UnsignalizedScreenCheck
         void Require(bool condition, string description)
         {
             if (!condition) throw new InvalidOperationException(description);
-            log.WriteLine($"통과: {description}");
+            log.WriteLine($"[{elapsed.ElapsedMilliseconds}ms] 통과: {description}");
         }
     }
 
@@ -905,7 +906,33 @@ internal static class UnsignalizedScreenCheck
         layoutCell.Value = editedLayout;
         majorRight.Checked = rightTurnLane;
         sketch.Refresh();
-        var plus = FindPoint(point => addTarget.Invoke(sketch, [point]) is SignalDirection.Westbound);
+        // Recompute button geometry after each lane change. Searching the entire canvas
+        // on every click repeatedly measures all direction labels on the UI thread.
+        Point WestboundButton(bool increase, bool restoreApproach = false)
+        {
+            RectangleF bounds;
+            if (restoreApproach)
+            {
+                var missing = (IEnumerable<(SignalDirection Direction, RectangleF Bounds)>)
+                    typeof(SignalPlanSketch).GetMethod("MissingApproaches", flags)!.Invoke(sketch, null)!;
+                bounds = missing.Single(item => item.Direction == SignalDirection.Westbound).Bounds;
+            }
+            else
+            {
+                var current = (Array)typeof(SignalPlanSketch).GetField("legs", flags)!.GetValue(sketch)!;
+                var leg = current.Cast<object>().Single(item =>
+                    Equals(item.GetType().GetProperty("Direction")!.GetValue(item), SignalDirection.Westbound));
+                var method = increase ? "PlusBounds" : "MinusBounds";
+                bounds = (RectangleF)typeof(SignalPlanSketch).GetMethod(method, flags)!.Invoke(sketch, [leg])!;
+            }
+            var point = Point.Round(new PointF(bounds.Left + bounds.Width / 2, bounds.Top + bounds.Height / 2));
+            var target = increase ? addTarget : minusTarget;
+            require(sketch.ClientRectangle.Contains(point) &&
+                target.Invoke(sketch, [point]) is SignalDirection.Westbound, $"WB 버튼 중앙 클릭 판정 · {target.Name} {point}");
+            return point;
+        }
+
+        var plus = WestboundButton(true);
         Click(plus);
         require(Model().Approaches[1].Lanes == LanePlan.AllExclusive, "도면 + 버튼으로 접근로 차로 추가");
         var cardPlus = DesktopTheme.Descendants(laneCard).OfType<RoundedButton>()
@@ -917,7 +944,7 @@ internal static class UnsignalizedScreenCheck
         for (var count = 4; count < UnsignalizedInput.MaxApproachLanes; count++)
         {
             sketch.Refresh();
-            Click(FindPoint(point => addTarget.Invoke(sketch, [point]) is SignalDirection.Westbound));
+            Click(WestboundButton(true));
         }
         require(countLabel.Text == "10" && !cardPlus.Enabled && Model().Approaches[1].AdditionalLanes == 6,
             "도면에서 접근로별 최대 10차로까지 그리고 차로 구성 카드와 동기화");
@@ -935,7 +962,7 @@ internal static class UnsignalizedScreenCheck
         for (var count = UnsignalizedInput.MaxApproachLanes; count > 4; count--)
         {
             sketch.Refresh();
-            Click(FindPoint(point => minusTarget.Invoke(sketch, [point]) is SignalDirection.Westbound));
+            Click(WestboundButton(false));
         }
         require(countLabel.Text == "4" && Model().Approaches[1].AdditionalLanes == 0, "도면에서 추가 차로를 제거하면 편람 차로 구성으로 복원");
 
@@ -952,11 +979,11 @@ internal static class UnsignalizedScreenCheck
 
         main.DropDownItems[0].PerformClick();
         sketch.Refresh();
-        Click(FindPoint(point => addTarget.Invoke(sketch, [point]) is SignalDirection.Westbound));
+        Click(WestboundButton(true));
         require(Model().TwoLaneMajor && Model().Approaches[1].Lanes == LanePlan.AllExclusive,
             "주도로 3차로에서 + 버튼으로 2×1 전환과 4차로 구성");
         sketch.Refresh();
-        var minus = FindPoint(point => minusTarget.Invoke(sketch, [point]) is SignalDirection.Westbound);
+        var minus = WestboundButton(false);
         Click(minus);
         require(Model().Approaches[1].Lanes is LanePlan.LeftExclusive or LanePlan.RightExclusive, "도면 − 버튼으로 접근로 차로 삭제");
         main.DropDownItems[1].PerformClick();
@@ -966,7 +993,7 @@ internal static class UnsignalizedScreenCheck
         remove.PerformClick();
         require(Model().Missing == Approach.East && !traffic.Rows[1].Visible, "도면 메뉴로 WB 접근로를 삭제해 3지 전환");
         sketch.Refresh();
-        var restore = FindPoint(point => addTarget.Invoke(sketch, [point]) is SignalDirection.Westbound);
+        var restore = WestboundButton(true, restoreApproach: true);
         Click(restore);
         var restored = Model();
         require(restored.Missing is null && traffic.Rows[1].Visible && restored.Approaches[1].Left == original.Approaches[1].Left &&

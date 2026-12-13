@@ -1,10 +1,6 @@
 name: desktop-arm64
 
 on:
-  pull_request:
-    paths:
-      - 'dotnet/**'
-      - '.github/workflows/desktop-arm64.yml'
   workflow_dispatch:
   workflow_call:
     inputs:
@@ -21,6 +17,7 @@ concurrency:
 
 jobs:
   verify:
+    if: ${{ false }} # x64 전용 배포 정책
     runs-on: windows-11-arm
     timeout-minutes: 25
     steps:

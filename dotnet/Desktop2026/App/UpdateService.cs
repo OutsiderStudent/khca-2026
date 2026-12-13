@@ -3,7 +3,6 @@ using System.Diagnostics;
 using System.IO.Compression;
 using System.Net;
 using System.Reflection;
-using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -76,10 +75,7 @@ internal static class UpdateService
                 if (!ReleaseVersion.TryParse(Text(release, "tag_name"), out var version) || version.CompareTo(Current) <= 0) continue;
                 if (best is not null && version.CompareTo(best.Version) <= 0) continue;
                 string? package = null, packageName = null, checksum = null;
-                var nativePackage = RuntimeInformation.OSArchitecture == Architecture.Arm64
-                    ? $"KHCA-2026-{version}-win-arm64.zip"
-                    : $"KHCA-2026-{version}-win-x64.zip";
-                var fallbackPackage = $"KHCA-2026-{version}-win-x64.zip";
+                var x64Package = $"KHCA-2026-{version}-win-x64.zip";
                 if (release.TryGetProperty("assets", out var assets) && assets.ValueKind == JsonValueKind.Array)
                 {
                     foreach (var asset in assets.EnumerateArray())
@@ -87,7 +83,7 @@ internal static class UpdateService
                         var name = Text(asset, "name");
                         var url = Text(asset, "browser_download_url");
                         if (name == ChecksumName) checksum = url;
-                        else if (!string.IsNullOrEmpty(url) && (name == nativePackage || name == fallbackPackage && package is null))
+                        else if (!string.IsNullOrEmpty(url) && name == x64Package)
                         {
                             package = url;
                             packageName = name;
