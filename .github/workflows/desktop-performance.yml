@@ -169,6 +169,7 @@ jobs:
               }
             }
           }
+          $env:KHCA_SWITCH_OMIT_TOOL = "GradeWindow"
           Measure-ToolSwitch metrics
           $suspects = @(python candidate/scripts/compare-switch-times.py metrics --suspects)
           if ($LASTEXITCODE) { exit $LASTEXITCODE }

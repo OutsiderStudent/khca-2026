@@ -88,4 +88,4 @@ python scripts/compare-analysis-reports.py "$KHCS_REFERENCE_ROOT" "$out/export" 
 
 ## 입체화검토 2단계 · #147
 
-상충·보정·파일 대응은 GRADE-SEPARATION-MAP.md에 기록했다. 일반 87건, 복잡형 18건, 파일 왕복 4건은 `dotnet run --project dotnet/Verification2026 -c Release -- --grade-separation`으로 확인한다. 다음 단계는 별도 지시 후 화면 연결이다. .igr3 시간 단위와 도표 전제를 확인한 후에만 변환 결과를 새 문서로 받는다. beta.64 배포 대상에 넣지 않는다.
+입체화검토 구현 기록은 [보관소](archive/GRADE-SEPARATION-MAP.md)에 있습니다. 사용자 결정 GS-06에 따라 K-GSS에서 관리합니다.

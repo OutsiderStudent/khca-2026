@@ -14,9 +14,10 @@ internal static partial class UiSnapshot
             context.Start(null);
             using var host = (WorkspaceWindow)context.MainForm!;
             if (host.DeviceDpi != 144) throw new InvalidOperationException("전환 측정에 144 DPI가 필요합니다.");
-            // Keep the baseline order for all fourteen existing tools.
-            var tools = host.SnapshotTargets().OrderBy(t => t.Name == nameof(GradeWindow)).ToArray();
-            if (tools.Length != 15) throw new InvalidOperationException("도구 15개가 필요합니다.");
+            // The pre-removal baseline has one extra tool. Match the released tool set.
+            var omitted = Environment.GetEnvironmentVariable("KHCA_SWITCH_OMIT_TOOL");
+            var tools = host.SnapshotTargets().Where(t => t.Name != omitted).ToArray();
+            if (tools.Length != 14) throw new InvalidOperationException("도구 14개가 필요합니다.");
             var requested = Environment.GetEnvironmentVariable("KHCA_SWITCH_TOOL");
             var measured = requested is null ? tools : tools.Where(t => t.Name == requested).ToArray();
             if (measured.Length == 0) throw new InvalidOperationException($"전환 측정 도구 없음: {requested}");

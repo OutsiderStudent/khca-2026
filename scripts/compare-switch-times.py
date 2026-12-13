@@ -34,7 +34,7 @@ def slowed(baseline, candidate):
 
 
 def report(root, suspects_only=False):
-    base, pr = read_pair(root, 15)
+    base, pr = read_pair(root, 14)
 
     suspects = [tool for tool, (first, _) in pr.items() if slowed(base[tool][0], first)]
     if suspects_only:

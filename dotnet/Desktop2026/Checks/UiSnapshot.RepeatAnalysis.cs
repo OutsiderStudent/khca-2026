@@ -17,7 +17,7 @@ internal static partial class UiSnapshot
         report.AutoFlush = true;
         report.WriteLine("도구\t입력 항목\t명령 클릭\t키 조합\t편집 입력\t시간(ms)\t결과");
         var scratch = Directory.CreateTempSubdirectory("khca-repeat-");
-        var targets = workspace.SnapshotTargets().Where(target => only is null ? target.Name != nameof(GradeWindow) : target.Name == only).ToArray();
+        var targets = workspace.SnapshotTargets().Where(target => only is null || target.Name == only).ToArray();
         if (targets.Length == 0) throw new ArgumentException("반복 분석 검사 도구를 찾을 수 없습니다.");
         var failures = new List<string>();
         foreach (var target in targets)
