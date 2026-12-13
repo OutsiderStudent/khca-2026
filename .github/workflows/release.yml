@@ -50,10 +50,6 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: release-screens
-          path: screens
       - uses: actions/download-artifact@v4
         with:
           name: desktop-dpi
@@ -62,14 +58,11 @@ jobs:
         env:
           RELEASE_TAG: ${{ github.ref_name }}
           RELEASE_SHA: ${{ github.sha }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9.-]+)?$ ]]
           test -n "$(find captures -maxdepth 1 -name '*.png' -print -quit)"
-          target="screens/$RELEASE_TAG"
-          test ! -e "$target"
-          mkdir "$target"
-          cp captures/*.png "$target/"
-          cat >"$target/README.md" <<EOF
+          cat >captures/README.md <<EOF
           # $RELEASE_TAG Windows 화면 검사
 
           배포 커밋 \`$RELEASE_SHA\`의 Windows x64 캡처입니다. 96·144·168 DPI에서 14개 도구의 입력과 결과를 1280·1024 논리 폭으로 확인합니다. 96 DPI 복원도 포함합니다.
@@ -78,9 +71,9 @@ jobs:
 
           [Windows CI 실행](https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)
           EOF
-          git -C screens -c user.name=github-actions[bot] -c user.email=41898282+github-actions[bot]@users.noreply.github.com add -- "$RELEASE_TAG"
-          git -C screens -c user.name=github-actions[bot] -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -m "Archive $RELEASE_TAG DPI captures"
-          git -C screens push origin HEAD:release-screens
+          asset="KHCA-2026-screens-${RELEASE_TAG#v}.zip"
+          (cd captures && zip -q "../$asset" README.md ./*.png)
+          gh release upload "$RELEASE_TAG" "$asset" --repo "$GITHUB_REPOSITORY"
 
   arm64:
     if: ${{ false }}

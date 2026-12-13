@@ -35,7 +35,22 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  scope:
+    runs-on: ubuntu-latest
+    outputs:
+      common: ${{ steps.plan.outputs.common }}
+      tools: ${{ steps.plan.outputs.tools }}
+      verification: ${{ steps.plan.outputs.verification }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - id: plan
+        run: python3 .github/scripts/review-scope.py
+
   capture:
+    needs: scope
+    if: needs.scope.outputs.common == 'true'
     runs-on: ${{ inputs.runner || 'windows-2025' }}
     timeout-minutes: 18
     steps:

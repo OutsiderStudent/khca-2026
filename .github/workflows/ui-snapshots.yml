@@ -50,6 +50,19 @@ env:
   DOTNET_CLI_TELEMETRY_OPTOUT: true
 
 jobs:
+  scope:
+    runs-on: ubuntu-latest
+    outputs:
+      common: ${{ steps.plan.outputs.common }}
+      tools: ${{ steps.plan.outputs.tools }}
+      verification: ${{ steps.plan.outputs.verification }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - id: plan
+        run: python3 .github/scripts/review-scope.py
+
   numeric-inputs:
     if: github.event_name == 'workflow_dispatch' && inputs.numeric_inputs
     runs-on: windows-2025
@@ -88,7 +101,8 @@ jobs:
           if-no-files-found: ignore
 
   snapshots:
-    if: github.event_name != 'workflow_dispatch' || !inputs.numeric_inputs
+    needs: scope
+    if: needs.scope.outputs.common == 'true' && (github.event_name != 'workflow_dispatch' || !inputs.numeric_inputs)
     runs-on: windows-latest
     timeout-minutes: 25
     steps:

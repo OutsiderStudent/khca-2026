@@ -8,6 +8,9 @@ on:
       - 'dotnet/Desktop2026/Checks/UiSnapshot.FacilityReview.cs'
       - 'dotnet/Desktop2026/Shared/**'
       - 'dotnet/Desktop2026/App/WorkspaceWindow.cs'
+      - 'dotnet/Edition2026/**'
+      - 'dotnet/Desktop2026/App/**'
+      - '.github/scripts/review-scope.py'
       - 'dotnet/Desktop2026/Tools/Highway/**'
       - 'dotnet/Desktop2026/Tools/Weaving/**'
       - 'dotnet/Desktop2026/Tools/Connector/**'
@@ -55,7 +58,22 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  scope:
+    runs-on: ubuntu-latest
+    outputs:
+      common: ${{ steps.plan.outputs.common }}
+      tools: ${{ steps.plan.outputs.tools }}
+      verification: ${{ steps.plan.outputs.verification }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - id: plan
+        run: python3 .github/scripts/review-scope.py
+
   capture:
+    needs: scope
+    if: github.event_name != 'pull_request' || needs.scope.outputs.tools != '[]'
     runs-on: windows-2025
     timeout-minutes: 18
     strategy:
@@ -64,7 +82,7 @@ jobs:
       matrix:
         tool: ${{ fromJSON(inputs.report_tools || inputs.font_probe && '["highway","arterial"]' || inputs.review_tool && inputs.review_tool != '전체' && format('["{0}"]', inputs.review_tool) ||
           inputs.pagination_only && '["highway","weaving","diamond","pedestrian","bicycle"]' ||
-          '["highway","weaving","connector","diamond","corridor","multilane","twolane","arterial","pedestrian","bicycle","transit","signal","unsignalized","roundabout"]') }}
+          needs.scope.outputs.tools) }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -155,7 +173,7 @@ jobs:
           path: artifacts/review/font-probe
 
   render:
-    needs: capture
+    needs: [scope, capture]
     if: always() && !cancelled()
     runs-on: ubuntu-latest
     timeout-minutes: 12
@@ -164,7 +182,7 @@ jobs:
       matrix:
         tool: ${{ fromJSON(inputs.report_tools || inputs.font_probe && '["highway","arterial"]' || inputs.review_tool && inputs.review_tool != '전체' && format('["{0}"]', inputs.review_tool) ||
           inputs.pagination_only && '["highway","weaving","diamond","pedestrian","bicycle"]' ||
-          '["highway","weaving","connector","diamond","corridor","multilane","twolane","arterial","pedestrian","bicycle","transit","signal","unsignalized","roundabout"]') }}
+          needs.scope.outputs.tools) }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4

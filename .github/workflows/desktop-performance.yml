@@ -15,6 +15,20 @@ permissions:
   contents: read
 
 jobs:
+  scope:
+    runs-on: ubuntu-latest
+    outputs:
+      common: ${{ steps.plan.outputs.common }}
+      tools: ${{ steps.plan.outputs.tools }}
+      verification: ${{ steps.plan.outputs.verification }}
+      enforce: ${{ steps.plan.outputs.enforce }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - id: plan
+        run: python3 .github/scripts/review-scope.py
+
   measure:
     if: github.head_ref == 'codex/overnight-integration' || github.head_ref == 'codex/b61' || github.head_ref == 'codex/b62' || github.head_ref == 'codex/b63' || github.head_ref == 'codex/b64' || github.head_ref == 'codex/switch-speed'
     runs-on: windows-2025
@@ -56,6 +70,8 @@ jobs:
           Publish-App candidate ready @('-p:PublishReadyToRun=true')
       - name: Measure startup and package inventory
         shell: pwsh
+        env:
+          ENFORCE: ${{ needs.scope.outputs.enforce }}
         run: |
           $ErrorActionPreference = 'Stop'
           & ./candidate/scripts/set-check-desktop.ps1 -MinWidth 1280 -MinHeight 850
@@ -133,6 +149,8 @@ jobs:
             metrics/workspace-*/*.txt
 
   tool-switch:
+    needs: scope
+    if: needs.scope.outputs.common == 'true'
     runs-on: windows-2025
     timeout-minutes: 60
     steps:
@@ -148,6 +166,8 @@ jobs:
           dotnet-version: 8.0.x
       - name: 144 DPI · 동일 러너에서 main과 후보 7회 교대 측정
         shell: pwsh
+        env:
+          ENFORCE: ${{ needs.scope.outputs.enforce }}
         run: |
           $ErrorActionPreference = 'Stop'
           & ./candidate/scripts/set-check-desktop.ps1 -LargestAvailable
@@ -178,7 +198,9 @@ jobs:
             Measure-ToolSwitch "metrics/recheck/$tool"
           }
           Remove-Item Env:KHCA_SWITCH_TOOL -ErrorAction SilentlyContinue
-          python candidate/scripts/compare-switch-times.py metrics
+          $policy = @()
+          if ($env:ENFORCE -ne 'true') { $policy += '--report-only' }
+          python candidate/scripts/compare-switch-times.py metrics @policy
       - uses: actions/upload-artifact@v4
         if: always()
         with:

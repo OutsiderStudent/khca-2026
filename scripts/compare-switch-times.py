@@ -33,7 +33,7 @@ def slowed(baseline, candidate):
     return candidate > baseline * 1.05 and round(candidate - baseline, 1) >= 20
 
 
-def report(root, suspects_only=False):
+def report(root, suspects_only=False, report_only=False):
     base, pr = read_pair(root, 14)
 
     suspects = [tool for tool, (first, _) in pr.items() if slowed(base[tool][0], first)]
@@ -77,9 +77,9 @@ def report(root, suspects_only=False):
     performance = Path(__file__).resolve().parents[1] / "docs" / "PERFORMANCE.md"
     (root / "PERFORMANCE.md").write_text(performance.read_text(encoding="utf-8") +
         "\n## 이번 실행 · " + os.environ.get("GITHUB_SHA", "local") + "\n\n" + table, encoding="utf-8")
-    if failed:
+    if failed and not report_only:
         raise SystemExit("전환 기준 미달 " + ", ".join(failed))
 
 
 if __name__ == "__main__":
-    report(Path(sys.argv[1]), "--suspects" in sys.argv[2:])
+    report(Path(sys.argv[1]), "--suspects" in sys.argv[2:], "--report-only" in sys.argv[2:])
