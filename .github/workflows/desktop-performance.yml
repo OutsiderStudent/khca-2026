@@ -15,7 +15,7 @@ permissions:
 
 jobs:
   measure:
-    if: github.head_ref == 'codex/overnight-integration' || github.head_ref == 'codex/b61' || github.head_ref == 'codex/b62' || github.head_ref == 'codex/b63'
+    if: github.head_ref == 'codex/overnight-integration' || github.head_ref == 'codex/b61' || github.head_ref == 'codex/b62' || github.head_ref == 'codex/b63' || github.head_ref == 'codex/b64'
     runs-on: windows-2025
     timeout-minutes: 25
     steps:

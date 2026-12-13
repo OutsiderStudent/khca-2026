@@ -151,7 +151,12 @@ internal static class DesktopTheme
             graphics.FillRectangle(fill, group.ClientRectangle);
         // The card stays inside the group box, so its light shadow takes the bottom few pixels.
         var card = new Rectangle(1, 0, group.Width - 3, group.Height - 1 - Px(group, 3));
+        // The opaque card covers the centre of all four shadow layers.
+        var state = graphics.Save();
+        var inner = Rectangle.Inflate(card, -Px(group, Radius), -Px(group, Radius));
+        if (inner.Width > 0 && inner.Height > 0) graphics.ExcludeClip(inner);
         DrawShadow(graphics, card, Px(group, Radius), Px(group, 3), Px(group, 1), Text, 22);
+        graphics.Restore(state);
         var enabled = group.Enabled && group is not RoundedGroupBox { Dimmed: true };
         Round(graphics, card, Px(group, Radius), enabled ? Surface : DisabledFill, Border);
         if (group.Text.Length == 0) return;
@@ -202,9 +207,36 @@ internal static class DesktopTheme
         foreach (Control child in root.Controls) StretchFieldGrids(child);
     }
 
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Control, object> Styled = new();
+
     internal static void Apply(Control root)
     {
-        if (!CustomColors) return;
+        // Wrapping a scroll host reparents the entire subtree. Don't bind its events twice.
+        if (!CustomColors || Styled.TryGetValue(root, out _)) return;
+        Styled.Add(root, root);
+        if (root is TabPage page && page.Parent is TabControl tabs && tabs.SelectedTab != page)
+        {
+            void OnSelected(object? sender, EventArgs e)
+            {
+                if (!page.Visible && tabs.SelectedTab != page) return;
+                page.VisibleChanged -= OnSelected;
+                ApplyNow(page);
+            }
+            page.VisibleChanged += OnSelected;
+            return;
+        }
+        ApplyNow(root);
+    }
+
+    private static void ApplyNow(Control root)
+    {
+        root.SuspendLayout();
+        try { StyleTree(root); }
+        finally { root.ResumeLayout(true); }
+    }
+
+    private static void StyleTree(Control root)
+    {
         switch (root)
         {
             case TabControl tabs:

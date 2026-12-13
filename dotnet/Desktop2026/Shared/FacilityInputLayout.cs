@@ -53,7 +53,7 @@ internal static class FacilityInputLayout
     {
         diagram.Dock = DockStyle.Fill;
         diagram.Margin = Padding.Empty;
-        var card = new RoundedGroupBox { Text = "시설 개요", Dock = DockStyle.Top, Height = 176,
+        var card = new RoundedGroupBox { Text = "시설 개요", Margin = Padding.Empty, Dock = DockStyle.Top, Height = 176,
             MinimumSize = new Size(0, 176), Padding = new Padding(10, 12, 10, 4), Controls = { diagram } };
         void Fit()
         {
@@ -90,7 +90,24 @@ internal static class FacilityInputLayout
         Text = title, Dock = DockStyle.Fill, Padding = new Padding(12, 10, 12, 3), Controls = { grid },
     };
 
-    internal static TableLayoutPanel FormRows() => new()
+    internal sealed class FieldRows : TableLayoutPanel
+    {
+        protected override void OnLayout(LayoutEventArgs args)
+        {
+            base.OnLayout(args);
+            if (!IsHandleCreated || !Visible || ColumnCount < 2) return;
+            // Native combo boxes snap to their actual list font height after table measurement.
+            foreach (Control item in Controls)
+            {
+                if (item is not FieldLabel { Visible: true, Editor: { Visible: true } editor } label ||
+                    editor.Parent != this) continue;
+                int y = editor.Top + editor.Height / 2 - label.Height / 2;
+                if (Math.Abs(y - label.Top) > 1) label.Top = y;
+            }
+        }
+    }
+
+    internal static TableLayoutPanel FormRows() => new FieldRows()
     {
         AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, ColumnCount = 3, Dock = DockStyle.Top,
         Padding = new Padding(3),
@@ -110,7 +127,7 @@ internal static class FacilityInputLayout
         };
         var label = new FieldLabel
         {
-            Text = shortCaption, Anchor = AnchorStyles.Left, AutoSize = true, AutoEllipsis = true, Margin = new Padding(3, 5, 8, 5),
+            Editor = editor, Text = shortCaption, TextAlign = ContentAlignment.MiddleLeft, Anchor = AnchorStyles.Left, AutoSize = true, AutoEllipsis = true, Margin = new Padding(3, 5, 8, 5),
             UseMnemonic = false, MinimumSize = editor is NumericUpDown or ComboBox ? new Size(0, DesktopTheme.Px(table, 32)) : Size.Empty,
         };
         editor.AccessibleName = caption;
@@ -147,7 +164,9 @@ internal static class FacilityInputLayout
     internal static RoundedGroupBox Fields(string title, params (string Label, Control Editor)[] items)
     {
         var rows = FormRows();
+        rows.SuspendLayout();
         foreach (var (label, editor) in items) AddField(rows, label, editor);
+        rows.ResumeLayout(true);
         var card = FormCard(title, rows);
         card.Dock = DockStyle.Top;
         return card;
@@ -163,17 +182,19 @@ internal static class FacilityInputLayout
 
     private sealed class FieldLabel : Label
     {
+        internal required Control Editor { get; init; }
         private string? caption;
-        private TableLayoutPanel? host;
-        private bool fullWidth;
+        private readonly Dictionary<Size, Size> preferred = new();
 
-        internal void UseFullWidth()
+        public override Size GetPreferredSize(Size proposedSize)
         {
-            fullWidth = true;
-            Margin = new Padding(3, 3, 3, 0);
-            Fit();
+            if (preferred.TryGetValue(proposedSize, out var size)) return size;
+            if (preferred.Count >= 12) preferred.Clear();
+            return preferred[proposedSize] = base.GetPreferredSize(proposedSize);
         }
 
+        private (string Caption, Font Font, int Width, int Dpi)? measured;
+        private TableLayoutPanel? host;
         [System.Diagnostics.CodeAnalysis.AllowNull]
         public override string Text
         {
@@ -187,9 +208,9 @@ internal static class FacilityInputLayout
 
         protected override void OnParentChanged(EventArgs e)
         {
-            if (host is not null) host.SizeChanged -= HostSizeChanged;
+            if (host is not null) { host.SizeChanged -= HostSizeChanged; }
             host = Parent as TableLayoutPanel;
-            if (host is not null) host.SizeChanged += HostSizeChanged;
+            if (host is not null) { host.SizeChanged += HostSizeChanged; }
             base.OnParentChanged(e);
             Fit();
         }
@@ -207,13 +228,19 @@ internal static class FacilityInputLayout
             var text = caption ?? "";
             if (host is not { ClientSize.Width: > 0 } rows)
             {
+                preferred.Clear();
+                measured = null;
                 base.Text = text;
                 return;
             }
             // Wrap at word boundaries, keeping the parenthesized unit together.
             var available = rows.ClientSize.Width - rows.Padding.Horizontal;
-            var width = Math.Max(1, (fullWidth ? available : (int)((available - DesktopTheme.Px(rows, 32)) * .49))
+            var width = Math.Max(1, (int)((available - DesktopTheme.Px(rows, 32)) * .49)
                 - Margin.Horizontal);
+            var key = (text, Font, width, DeviceDpi);
+            if (measured == key) return;
+            measured = key;
+            preferred.Clear();
             var unit = text.EndsWith(')') ? text.LastIndexOf(" (", StringComparison.Ordinal) : -1;
             var words = (unit < 0 ? text : text[..unit]).Split(' ', StringSplitOptions.RemoveEmptyEntries).ToList();
             if (unit >= 0) words.Add(text[(unit + 1)..]);
@@ -241,7 +268,10 @@ internal static class FacilityInputLayout
     {
         var tip = new MotionToolTip();
         root.Disposed += (_, _) => tip.Dispose();
-        foreach (var editor in DesktopTheme.Descendants(root).OfType<NumericUpDown>().ToArray())
+        var editors = DesktopTheme.Descendants(root).OfType<NumericUpDown>().ToArray();
+        var tables = editors.Select(c => c.Parent).OfType<TableLayoutPanel>().Distinct().ToArray();
+        foreach (var table in tables) table.SuspendLayout();
+        foreach (var editor in editors)
         {
             if (editor.Parent is not TableLayoutPanel rows || rows.ColumnCount != 3 ||
                 rows.GetColumn(editor) != 1 || rows.GetControlFromPosition(0, rows.GetRow(editor)) is not Label) continue;
@@ -319,6 +349,7 @@ internal static class FacilityInputLayout
             editor.EnabledChanged += (_, _) => Update();
             Update();
         }
+        foreach (var table in tables) table.ResumeLayout(true);
     }
 
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<DataGridView, object> InputGrids = new();
@@ -335,14 +366,14 @@ internal static class FacilityInputLayout
 
     internal static void PrepareInputs(Control tool)
     {
-        ExpandNameFields(tool);
+        NameHints(tool);
         foreach (var grid in DesktopTheme.Descendants(tool).OfType<DataGridView>().Where(grid => !grid.ReadOnly))
             InputGrid(grid);
         foreach (var number in DesktopTheme.Descendants(tool).OfType<NumericUpDown>())
             NativeChrome.MarkFacilityNumber(number);
     }
 
-    private static void ExpandNameFields(Control tool)
+    private static void NameHints(Control tool)
     {
         var names = DesktopTheme.Descendants(tool).OfType<TextBox>()
             .Where(box => box.AccessibleName is "노선명" or "결합부 명칭" or "구간명" or "시설 명칭" or "도로명")
@@ -354,58 +385,68 @@ internal static class FacilityInputLayout
         {
             name.MouseEnter += (_, _) => tooltip.SetToolTip(name,
                 TextRenderer.MeasureText(name.Text, name.Font).Width > name.ClientSize.Width ? name.Text : null);
-            if (name.Parent is not TableLayoutPanel { ColumnCount: 3 } rows || rows.GetColumn(name) != 1) continue;
-            var row = rows.GetRow(name);
-            var label = rows.Controls.OfType<FieldLabel>().SingleOrDefault(control => rows.GetRow(control) == row && rows.GetColumn(control) == 0);
-            if (label is null) continue;
-            rows.SuspendLayout();
-            foreach (var control in rows.Controls.Cast<Control>().Where(control => rows.GetRow(control) > row)
-                .OrderByDescending(rows.GetRow))
-                rows.SetRow(control, rows.GetRow(control) + 1);
-            rows.SetColumnSpan(label, 3);
-            label.UseFullWidth();
-            rows.SetCellPosition(name, new TableLayoutPanelCellPosition(0, row + 1));
-            rows.SetColumnSpan(name, 3);
-            rows.ResumeLayout();
         }
     }
 
     internal static Panel Cards(params Control[] cards) =>
         new() { Dock = DockStyle.Fill, AutoScroll = true, Controls = { CardFlow(cards) } };
 
-    internal static FlowLayoutPanel CardFlow(params Control[] cards)
+    internal static Panel CardFlow(params Control[] cards)
     {
-        var flow = new FlowLayoutPanel
-        {
-            Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            Padding = new Padding(8), WrapContents = true,
-        };
+        var flow = new CardColumns { Dock = DockStyle.Top, Margin = Padding.Empty };
+        flow.SuspendLayout();
         foreach (var card in cards)
         {
             card.Dock = DockStyle.None;
-            card.Margin = new Padding(4);
+            card.Margin = Padding.Empty;
             flow.Controls.Add(card);
         }
-
-        void Fit()
-        {
-            // Reserve the scrollbar gutter at every width so wrapped rows stay stable as cards change.
-            var available = flow.ClientSize.Width - flow.Padding.Horizontal - SystemInformation.VerticalScrollBarWidth;
-            if (available <= 0) return;
-            var columns = Math.Clamp(available / DesktopTheme.Px(flow, 302), 1, 3);
-            foreach (var card in cards)
-            {
-                var width = Math.Max(1, available / columns - card.Margin.Horizontal);
-                if (width == card.MinimumSize.Width) continue;
-                card.MinimumSize = Size.Empty;
-                card.MaximumSize = new Size(width, 0);
-                card.MinimumSize = new Size(width, 0);
-                card.Width = width;
-            }
-        }
-        flow.ClientSizeChanged += (_, _) => Fit();
-        Fit();
+        flow.ResumeLayout();
         return flow;
+    }
+
+    // Keep creation and tab order while stacking the next card in the shortest column.
+    internal sealed class CardColumns : Panel
+    {
+        private bool arranging;
+
+        protected override void OnLayout(LayoutEventArgs e)
+        {
+            if (arranging) return;
+            arranging = true;
+            try
+            {
+                base.OnLayout(e);
+                if (!Visible || ClientSize.Width < 1) return;
+                var cards = Controls.Cast<Control>().Where(c => c.Visible).ToArray();
+                if (cards.Length == 0) { Height = 0; return; }
+                var gap = DesktopTheme.Px(this, 8);
+                int columns = Math.Clamp(ClientSize.Width / DesktopTheme.Px(this, 302), 1, Math.Min(3, cards.Length));
+                var bottoms = new int[columns];
+                foreach (var card in cards)
+                {
+                    int column = Array.IndexOf(bottoms, bottoms.Min());
+                    int Edge(int n) => n * (ClientSize.Width + gap) / columns;
+                    int width = Edge(column + 1) - Edge(column) - gap;
+                    if (card.MinimumSize.Width != width)
+                    {
+                        card.MinimumSize = Size.Empty;
+                        card.MaximumSize = new Size(width, 0);
+                        card.MinimumSize = new Size(width, 0);
+                    }
+                    card.SetBounds(Edge(column), bottoms[column], width, card.GetPreferredSize(new Size(width, 0)).Height);
+                    bottoms[column] = card.Bottom + gap;
+                }
+                Height = bottoms.Max() - gap;
+            }
+            finally { arranging = false; }
+        }
+
+        protected override void OnVisibleChanged(EventArgs e)
+        {
+            base.OnVisibleChanged(e);
+            if (Visible) PerformLayout();
+        }
     }
 }
 

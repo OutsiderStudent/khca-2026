@@ -61,8 +61,8 @@ internal sealed class DisclosureHeader : Control
         var titleWidth = TextRenderer.MeasureText(Text, Font, Size.Empty, TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix).Width;
         var reserved = Math.Max(DesktopTheme.Px(this, 106), titleWidth + DesktopTheme.Px(this, 28));
         var right = Math.Max(0, ClientSize.Width - DesktopTheme.Px(this, 10));
-        var width = Math.Min(Math.Max(0, right - reserved), summary.GetPreferredSize(Size.Empty).Width);
-        var height = Math.Min(ClientSize.Height, summary.Font.Height + DesktopTheme.Px(this, 3));
+        var width = Math.Min(Math.Max(0, right - reserved), TextRenderer.MeasureText(summary.Text, summary.Font, Size.Empty, TextFormatFlags.SingleLine).Width);
+        var height = Math.Max(0, ClientSize.Height - 2 * DesktopTheme.Px(this, 2));
         summary.Bounds = new Rectangle(right - width, (ClientSize.Height - height) / 2, width, height);
     }
 
@@ -108,7 +108,7 @@ internal sealed class DisclosureHeader : Control
         e.Graphics.Restore(state);
         if (Summary is { } summary) summary.BackColor = fill;
         var label = Rectangle.FromLTRB(DesktopTheme.Px(this, 21), 0, Summary?.Left ?? Width - 2, Height);
-        TextRenderer.DrawText(e.Graphics, Text, Font, label, ink, TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+        TextRenderer.DrawText(e.Graphics, Text, Font, label, ink, TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
     }
 
     protected override void Dispose(bool disposing)

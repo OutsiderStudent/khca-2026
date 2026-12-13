@@ -2547,7 +2547,7 @@ internal static class SignalPhaseCheck
             hourField.PerformLayout();
             Pump();
             check(hours.Height > hours.Parent!.ClientSize.Height - DesktopTheme.Px(hours, 6) && ComboPreservesFrame(hours),
-                "드롭다운 창이 테두리의 안쪽 높이보다 클 때도 테두리 보존");
+                $"드롭다운 창이 테두리의 안쪽 높이보다 클 때도 테두리 보존 · 콤보 {hours.Bounds}, 프레임 {hours.Parent.ClientSize}, 안쪽 보존 {ComboPreservesFrame(hours)}");
             hourField.RowStyles[1].Height = height;
             hourField.PerformLayout();
             Pump();

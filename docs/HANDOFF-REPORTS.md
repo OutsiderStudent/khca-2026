@@ -1,3 +1,9 @@
+# beta.64 화면 · #146
+
+- 기준 main 609a466a에서 분리했다. 입체화검토 #147은 별도 병합한 09b1080c이고 이번 배포에서 제외한다. 태그 대상은 화면 PR의 마지막 검사 통과 SHA다.
+- Linux 기본 1,726줄 바이트 일치, 기존 13개 도구 분석지 54건 엄격 비교 수정 대상 0, 두 형식 왕복 108건. Windows 144 DPI 전환 측정은 PERFORMANCE.md에 기록했다.
+- 이어서 #146의 최신 필수 검사, 특히 신호 현시의 좁은 콤보·5지와 6지, ui-snapshots의 불완전 프레임, 배율별 정렬과 전환 시간, x64 리허설을 확인한다. 전부 통과한 뒤에만 병합 및 태그 게시, release-screens와 공개 업데이트 검사를 진행한다. Surface 실측은 Claude 확인 대상이다.
+
 # beta.63 배포 완료
 
 [개발 #142](https://github.com/OutsiderStudent/khca-2026/pull/142)와 [x64 단일 배포·검사 수정 #143](https://github.com/OutsiderStudent/khca-2026/pull/143)을 병합했다. 미게시 태그를 f2547720에서 직계 후속 c07719ca로 삭제·강제 갱신 없이 옮겼다. [태그 빌드](https://github.com/OutsiderStudent/khca-2026/actions/runs/49070795533)와 [공개 릴리스](https://github.com/OutsiderStudent/khca-2026/releases/tag/v0.1.0-beta.63)는 x64 전용이다.

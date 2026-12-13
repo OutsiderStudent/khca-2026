@@ -5,7 +5,7 @@ internal sealed class ReferenceField : TableLayoutPanel
     private static readonly HashSet<string> Units = new(StringComparer.Ordinal)
         { "m", "km", "km/h", "%", "초", "대/시", "면", "인", "분", "㎡", "차로", "시간" };
 
-    private readonly Label caption = new() { Dock = DockStyle.Fill, AutoSize = true, UseMnemonic = false };
+    private readonly Label caption = new() { TextAlign = ContentAlignment.BottomLeft, Dock = DockStyle.Fill, AutoSize = true, UseMnemonic = false };
     private readonly FieldFrame frame;
     private readonly Control editor;
     private Label? validationHint;
@@ -17,10 +17,12 @@ internal sealed class ReferenceField : TableLayoutPanel
         Dock = DockStyle.Fill;
         AutoSize = true;
         ColumnCount = 1;
-        RowCount = 2;
+        RowCount = 3;
         Margin = new Padding(0, 0, 12, 12);
-        RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         RowStyles.Add(new RowStyle(SizeType.Absolute, DesktopTheme.Px(this, 34)));
+        // The final row absorbs any rounding remainder, away from the native combo frame.
+        RowStyles.Add(new RowStyle(SizeType.AutoSize));
         caption.Margin = new Padding(1, 0, 0, 4);
         caption.Paint += (_, e) =>
         {
@@ -37,6 +39,27 @@ internal sealed class ReferenceField : TableLayoutPanel
         // Row height is applied by NativeChrome after that handle exists.
         if (DesktopTheme.CustomColors && editor is ComboBox { DropDownStyle: not ComboBoxStyle.Simple })
             NativeChrome.Attach(editor);
+    }
+
+    protected override void OnLayout(LayoutEventArgs args)
+    {
+        base.OnLayout(args);
+        if (frame is null || RowStyles.Count < 2) return;
+        // The native editor may be taller than the allotted row. Do not let
+        // AutoSize transfer spare caption space into its clipping rectangle.
+        int limit = (int)RowStyles[1].Height;
+        if (limit > 0 && frame.Height > limit) frame.Height = limit;
+    }
+
+    // The editor has a fixed-height frame. Measuring the nested editor tree on
+    // every pass through an auto-sized table does not change the row height.
+    public override Size GetPreferredSize(Size proposedSize)
+    {
+        if (Parent is not TableLayoutPanel || frame == null || validationHint != null || proposedSize.Width <= 1 || proposedSize.Width >= 32767)
+            return base.GetPreferredSize(proposedSize);
+        int width = Math.Max(1, proposedSize.Width - caption.Margin.Horizontal);
+        int height = caption.GetPreferredSize(new Size(width, 0)).Height + caption.Margin.Vertical;
+        return new Size(proposedSize.Width, height + (int)RowStyles[1].Height);
     }
 
     // The label as given ("폭 (m)") and the editor, for the generic analysis sheet (GenericAnalysisSheet).
@@ -57,8 +80,6 @@ internal sealed class ReferenceField : TableLayoutPanel
                 ForeColor = DesktopTheme.CustomColors ? Color.Firebrick : SystemColors.WindowText,
                 AccessibleRole = AccessibleRole.Alert,
             };
-            RowCount = 3;
-            RowStyles.Add(new RowStyle(SizeType.AutoSize));
             Controls.Add(validationHint, 0, 2);
             void Fit() => validationHint.MaximumSize = new Size(Math.Max(1, Width - validationHint.Margin.Horizontal), 0);
             SizeChanged += (_, _) => Fit();
@@ -151,6 +172,20 @@ internal sealed class ReferenceField : TableLayoutPanel
             Invalidate();
         }
 
+        protected override void OnSizeChanged(EventArgs e)
+        {
+            base.OnSizeChanged(e);
+            // During a suspended parent layout a smaller row can arrive without
+            // another layout pass on the native child.
+            if (IsHandleCreated && DesktopTheme.CustomColors &&
+                editor is ComboBox { IsHandleCreated: true, DropDownStyle: not ComboBoxStyle.Simple } &&
+                ClientSize.Height < editor.Height)
+            {
+                editor.Top = (ClientSize.Height - editor.Height) / 2;
+                FitComboClip();
+            }
+        }
+
         protected override void OnLayout(LayoutEventArgs levent)
         {
             base.OnLayout(levent);
@@ -174,7 +209,17 @@ internal sealed class ReferenceField : TableLayoutPanel
                 Math.Clamp((Height - height) / 2 + nudge, 0, Math.Max(0, Height - height));
             if (Grouped) width = Math.Max(1, Width - (unitSize.IsEmpty ? 0 : unitSize.Width + DesktopTheme.Px(this, 14)));
             editor.SetBounds(left, top, width, Math.Max(1, height));
-            if (framedCombo) FitComboClip();
+            if (framedCombo)
+            {
+                // Owner-drawn combo boxes can reject the requested height. Centre the
+                // actual native box before converting the frame clip to child coordinates.
+                if (ClientSize.Height < editor.Height)
+                {
+                    int actualTop = (ClientSize.Height - editor.Height) / 2;
+                    if (editor.Top != actualTop) editor.Top = actualTop;
+                }
+                FitComboClip();
+            }
             else if (comboClip is not null)
             {
                 comboClip = null;
@@ -191,7 +236,8 @@ internal sealed class ReferenceField : TableLayoutPanel
             // Clip the closed child window inside the outline. Its popup is a separate native window.
             var bounds = Rectangle.Inflate(FrameBounds, -2, -2);
             bounds.Offset(-editor.Left, -editor.Top);
-            var radius = Math.Max(1, DesktopTheme.Px(this, DesktopTheme.Radius) - 2);
+            var radius = Math.Max(1, Math.Min(DesktopTheme.Px(this, DesktopTheme.Radius) - 2,
+                Math.Min(bounds.Width, bounds.Height) / 2));
             if (comboClip == (bounds, radius)) return;
             comboClip = (bounds, radius);
             if (bounds.Width <= 0 || bounds.Height <= 0)

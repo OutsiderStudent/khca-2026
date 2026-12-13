@@ -86,6 +86,7 @@ jobs:
           if ($process.ExitCode -ne 0) { exit $process.ExitCode }
 
       - name: 자동 보행녹색 검증 캡처와 로그
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: auto-pedestrian

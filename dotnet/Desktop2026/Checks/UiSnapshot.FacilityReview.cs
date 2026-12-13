@@ -992,8 +992,8 @@ internal static partial class UiSnapshot
             foreach (var name in controls.OfType<TextBox>().Where(box => box.AccessibleName is
                 "노선명" or "결합부 명칭" or "구간명" or "시설 명칭" or "도로명"))
                 if (name.Parent is TableLayoutPanel { ColumnCount: 3 } rows &&
-                    rows.GetColumnSpan(name) != rows.ColumnCount)
-                    throw new FacilityReviewFailure($"이름 칸이 카드 폭을 사용하지 않습니다 · {name.AccessibleName}");
+                    (rows.GetColumnSpan(name) != 1 || rows.GetPositionFromControl(name).Column != 1))
+                    throw new FacilityReviewFailure($"이름 칸이 공통 입력 열에 정렬되지 않았습니다 · {name.AccessibleName}");
             foreach (var card in controls.OfType<RoundedGroupBox>().Where(card => card.AccessibleRole == AccessibleRole.Grouping))
                 if (!DesktopTheme.Descendants(card).Any(control => control.Visible && control is not Panel and not Label))
                     note($"캡처 중 관찰 · 빈 입력 카드 {card.Text} ({title})");

@@ -44,7 +44,7 @@ internal sealed class WeavingWindow : Form, IAnalysisDocument, IAnalysisSheetSou
     private readonly ToolStripStatusLabel status = new();
     private readonly ToolStripButton export = new("결과 CSV") { Enabled = false };
     private readonly WeavingSketch sketch;
-    private FlowLayoutPanel inputCards = null!;
+    private Panel inputCards = null!;
     private WeavingResult? result;
 
     AnalysisSheet IAnalysisSheetSource.BuildAnalysisSheet() =>

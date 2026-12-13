@@ -784,10 +784,15 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
     {
         if (control.Parent is TableLayoutPanel table)
         {
+            // WinForms treats Row with an unset Column as auto-placement. Pin both
+            // coordinates before extracting chrome so the editor stays in the percent row.
+            if (table.ColumnCount == 1 && table.RowCount < table.RowStyles.Count)
+                table.RowCount = table.RowStyles.Count;
             for (var index = 0; index < table.Controls.Count; index++)
             {
                 var sibling = table.Controls[index];
                 if (table.GetRow(sibling) < 0) table.SetRow(sibling, index);
+                if (table.ColumnCount == 1 && table.GetColumn(sibling) < 0) table.SetColumn(sibling, 0);
             }
         }
         control.Parent?.Controls.Remove(control);
@@ -1114,6 +1119,8 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
     // Current: the tool's last shown analysis (a new one when it has none). Fresh: always a new tab.
     internal enum DocumentReuse { Current, Fresh }
 
+    internal Action<string>? SwitchCheckpoint { get; set; }
+
     internal T GetAnalysis<T>(Func<T> create, DocumentReuse reuse = DocumentReuse.Current) where T : Form
     {
         factories[typeof(T)] = () => create();
@@ -1121,7 +1128,17 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         if (current is T existing && reuse == DocumentReuse.Current)
             return existing;
         var analysis = create();
-        Adopt(analysis);
+        SwitchCheckpoint?.Invoke("create");
+        var containers = DesktopTheme.Descendants(analysis).Prepend(analysis)
+            .Where(c => c is Form or Panel or TabControl or GroupBox or ToolStrip).ToArray();
+        foreach (var c in containers) c.SuspendLayout();
+        try { analysis.Font = Font; Adopt(analysis); }
+        finally
+        {
+            foreach (var c in containers.Reverse())
+                if (!c.IsDisposed) c.ResumeLayout(true);
+        }
+        SwitchCheckpoint?.Invoke("adopt");
         return analysis;
     }
 
@@ -1202,7 +1219,9 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         }
         if (!factories.TryGetValue(currentTool, out var create)) return;
         var analysis = create();
-        Adopt(analysis);
+        analysis.SuspendLayout();
+        try { analysis.Font = Font; Adopt(analysis); }
+        finally { analysis.ResumeLayout(false); }
         ShowAnalysis(analysis);
         ShowValidationNotice(analysis.GetType());
     }
@@ -1267,8 +1286,10 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         var buttons = new FlowLayoutPanel { AutoSize = true, Anchor = AnchorStyles.None, WrapContents = false, Margin = new Padding(0, 16, 0, 0) };
         var start = new RoundedButton { Text = "새 분석 (Ctrl+N)", AutoSize = true, Margin = new Padding(0, 0, 10, 0) };
         start.Click += (_, _) => NewDocument();
-        var open = new RoundedButton { Text = "파일 열기 (Ctrl+O)", AutoSize = true };
+        var open = new RoundedButton { Text = "파일 열기 (Ctrl+O)", AutoSize = true, Margin = Padding.Empty };
         open.Click += (_, _) => OpenDocument();
+        var buttonHeight = Math.Max(start.PreferredSize.Height, open.PreferredSize.Height);
+        start.MinimumSize = open.MinimumSize = new Size(0, buttonHeight);
         buttons.Controls.Add(start);
         buttons.Controls.Add(open);
         table.Controls.Add(buttons, 0, 2);
@@ -1331,7 +1352,9 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         }
         if (analysis is not (SignalWindow or UnsignalizedWindow or RoundaboutWindow))
             FacilityInputLayout.PrepareInputs(analysis);
+        SwitchCheckpoint?.Invoke("prepare");
         DesktopTheme.Apply(analysis);
+        SwitchCheckpoint?.Invoke("theme");
         if (analysis is SignalWindow or UnsignalizedWindow or RoundaboutWindow) DefaultHints.Record(analysis);
         DesktopTheme.StretchFieldGrids(analysis);
         AutoHideScroll.Wrap(analysis);
@@ -1393,7 +1416,9 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
             else ShowToolEmpty(tool);
         };
         list.Add(analysis);
+        SwitchCheckpoint?.Invoke("chrome");
         content.Controls.Add(analysis);
+        SwitchCheckpoint?.Invoke("parent");
         if (OpenInBackground)
         {
             unreadDocuments.Add(analysis);
@@ -1409,6 +1434,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         if (unreadDocuments.Remove(analysis)) RefreshToolBadge(analysis.GetType());
         if (ActiveAnalysis == analysis) return;
         var previous = ActiveAnalysis;
+        using var cover = SwitchCover.Hold(this);
         var tool = analysis.GetType();
         switching = true;
         statusHost.SuspendLayout();
@@ -1428,17 +1454,28 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
                 lastActive[tool] = analysis;
                 RefreshTabs();
                 Mount(analysis);
+                var initial = !analysis.Created
+                    ? DesktopTheme.Descendants(analysis).Where(c => c is Panel or GroupBox or TabControl).ToArray()
+                    : Array.Empty<Control>();
                 analysis.SuspendLayout();
+                foreach (var child in initial) child.SuspendLayout();
                 try
                 {
                     analysis.Bounds = content.ClientRectangle;
+                    // Keep native handles of unselected pages lazy. Reuse the hosted document on return.
                     analysis.Show();
+                    SwitchCheckpoint?.Invoke("show");
                     analysis.BringToFront();
                     previous?.Hide();
                     emptyPage.Hide();
                     toolEmpty.Hide();
                 }
-                finally { analysis.ResumeLayout(performLayout: true); }
+                finally
+                {
+                    foreach (var child in initial.Reverse())
+                        if (!child.IsDisposed) child.ResumeLayout(true);
+                    analysis.ResumeLayout(performLayout: true);
+                }
             }));
         }
         finally
@@ -1451,6 +1488,11 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         navigation.SelectedNode = navigation.Nodes.Find(tool.Name, searchAllChildren: true)[0];
         UpdateNavigationSelection(tool);
         navigation.Invalidate();
+        if (cover != null)
+        {
+            // Flush only outstanding paint regions under the cover.
+            FlushPendingPaint(Handle, IntPtr.Zero, IntPtr.Zero, 0x0180);
+        }
     }
 
     // The result export of a tool: its 분석지 (결과 CSV was replaced by the 분석지, user decision 2026-12-01).

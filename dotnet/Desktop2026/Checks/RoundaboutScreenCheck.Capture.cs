@@ -273,7 +273,7 @@ internal static partial class RoundaboutScreenCheck
                     var viewport = (Panel)strip.Parent!;
                     var editor = toggle.Parent!;
                     require(viewport.ClientSize.Width >= strip.Width && !viewport.HorizontalScroll.Visible &&
-                        editor.Right <= strip.Width && type.Right <= editor.ClientSize.Width,
+                        editor.Right <= strip.Width && type.Right <= editor.ClientSize.Width && type.Bottom <= editor.ClientSize.Height,
                         $"{size.Width}px 차로 구성 가로 스크롤 없음·양보형 선택 전체 표시 · " +
                         $"보기 {viewport.ClientSize.Width}, 카드 {strip.Width}, 편집기 {editor.Right}, 선택 {type.Right}/{editor.ClientSize.Width}");
                     type.SelectedIndex = 1;
@@ -294,8 +294,13 @@ internal static partial class RoundaboutScreenCheck
                         applied.Los == expected.Item3, FormattableString.Invariant(
                         $"우회로 끔 beta.49 기준 · {name} · {applied.Volume}대/시 · {applied.Delay:F10}초/대 {applied.Los}"));
                     var savedMoves = input.Approaches[bypassApproach].Movements.Where(move => move.Bypass).ToArray();
+                    var original = input.Approaches[bypassApproach].Movements;
+                    var exit = (bypassApproach + input.Approaches.Count() - 1) % input.Approaches.Count();
+                    IEnumerable<RoundaboutMovement> Expected(bool on) => original.Select(move =>
+                        move.Destination == exit && original.Count(m => m.Destination == exit) == 1
+                            ? move with { Bypass = on } : move);
                     require(disabled.Bypass == RoundaboutBypass.None &&
-                        disabled.Movements.Where(move => move.Bypass).SequenceEqual(savedMoves) && (savedMoves.Length == 0 || offWarning),
+                        disabled.Movements.SequenceEqual(Expected(false)) && (savedMoves.Length == 0 || offWarning),
                         "우회로를 꺼도 교통량 보존 및 회전부 합산 안내");
                     junction.Open(file);
                     workspace.SnapshotCommand("분석 실행")!.PerformClick();
@@ -305,22 +310,26 @@ internal static partial class RoundaboutScreenCheck
                     var resultsWhileOff = DesktopTheme.Descendants(tabs.TabPages[1]).ToArray();
                     var info = resultsWhileOff.OfType<Label>().Single(label => label.AccessibleName == "계산 조건 안내");
                     var notes = resultsWhileOff.OfType<Label>().Single(label => label.AccessibleName == "계산 조건 상세 주석");
-                    require(info.Visible && info.Text.Contains("우회로 교통량 합산", StringComparison.Ordinal) &&
-                        notes.Text.Contains("에 우회로 교통량이 있어 KHCS 베타 비교를 할 수 없습니다.", StringComparison.Ordinal),
-                        "요약 정보 띠와 KHCS 베타 비교 불가 상세 안내");
-                    Capture("05b-bypass-off-result");
-                    resultsWhileOff.OfType<RoundedButton>().Single(button => button.Text == "자세히").PerformClick();
-                    var scrollWhileOff = resultsWhileOff.OfType<Panel>().Single(panel => panel.AutoScroll);
-                    require(scrollWhileOff.RectangleToScreen(scrollWhileOff.ClientRectangle).IntersectsWith(
-                        notes.RectangleToScreen(notes.ClientRectangle)), "자세히 버튼으로 계산 조건 상세 주석에 이동");
-                    Capture("05c-bypass-off-notes");
+                    if (disabled.Movements.Any(move => move.Bypass))
+                    {
+                        require(info.Visible && info.Text.Contains("우회로 교통량 합산", StringComparison.Ordinal) &&
+                            notes.Text.Contains("에 우회로 교통량이 있어 KHCS 베타 비교를 할 수 없습니다.", StringComparison.Ordinal),
+                            "요약 정보 띠와 KHCS 베타 비교 불가 상세 안내");
+                        Capture("05b-bypass-off-result");
+                        resultsWhileOff.OfType<RoundedButton>().Single(button => button.Text == "자세히").PerformClick();
+                        var scrollWhileOff = resultsWhileOff.OfType<Panel>().Single(panel => panel.AutoScroll);
+                        require(scrollWhileOff.RectangleToScreen(scrollWhileOff.ClientRectangle).IntersectsWith(
+                            notes.RectangleToScreen(notes.ClientRectangle)), "자세히 버튼으로 계산 조건 상세 주석에 이동");
+                        Capture("05c-bypass-off-notes");
+                    }
+                    else require(!info.Text.Contains("우회로 교통량 합산", StringComparison.Ordinal), "단일 경로 이동 후 중복 합산 없음");
                     tabs.SelectedTab = tabs.TabPages[0];
                     card.SelectedIndex = bypassApproach;
                     toggle.Checked = true;
                     workspace.SnapshotCommand("저장")!.PerformClick();
                     junction.Open(file);
                     var enabled = RoundaboutFiles.Read(file).Approaches[bypassApproach];
-                    require(enabled.Bypass == RoundaboutBypass.Yield && enabled.Movements.Where(move => move.Bypass).SequenceEqual(savedMoves),
+                    require(enabled.Bypass == RoundaboutBypass.Yield && enabled.Movements.SequenceEqual(Expected(true)),
                         "우회로를 다시 켜고 저장·열기 후 교통량 보존");
                 }
                 finally { AppMessage.Automatic = old; }
@@ -436,8 +445,10 @@ internal static partial class RoundaboutScreenCheck
                             PressDialogKey(dialog, Keys.Enter);
                             return dialog.DialogResult == DialogResult.Yes;
                         });
-                        require(!toggle.Checked && EastOnLane(1).Value is true && EastOnLane(0).Value is false && !warning.Visible,
-                            "권장 선택 후 남측 2차로 동쪽 진출 반영과 차로 경고 제거");
+                        require(!toggle.Checked && EastOnLane(1).Value is true && EastOnLane(0).Value is false &&
+                            warning.Visible && warning.Text.Contains("식 11-13·11-17", StringComparison.Ordinal) &&
+                            !warning.Text.Contains("받을 차로가 없습니다", StringComparison.Ordinal),
+                            "권장 선택 후 남측 2차로 동쪽 진출 반영, 차로 경고 해제와 복수 경로 안내 유지");
                         workspace.SnapshotCommand("분석 실행")!.PerformClick();
                         UiSnapshot.WaitForAnalysisCommand(workspace.SnapshotCommand("분석 실행")!);
                         require(!ResultInfo().Text.Contains("기본 차로 배분", StringComparison.Ordinal), "다시 분석하면 기본 차로 배분 안내 제거");

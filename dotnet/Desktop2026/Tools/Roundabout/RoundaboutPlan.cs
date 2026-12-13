@@ -200,6 +200,8 @@ internal sealed class RoundaboutPlan : Control
             return (new RoadArm(i, leg.EntryLanes, leg.ExitLanes, Beside(center, outward, -half), w, ring, length, outward),
                 new RoadArm(i, leg.EntryLanes, leg.ExitLanes, Beside(center, outward, half), w, ring, length, outward), leg);
         }).ToArray();
+        using var strip = Shoulder(w);
+        graphics.DrawEllipse(strip, center.X - ring, center.Y - ring, ring * 2, ring * 2);
         var yieldMarkings = new List<ChannelizedTurn>();
 
         // Right-turn bypass lanes (2013 RightTurn slip lane and island); a free bypass merges with an added lane.
@@ -252,6 +254,7 @@ internal sealed class RoundaboutPlan : Control
         }
         using (var kerb = new Pen(Color.WhiteSmoke, 1.2f))
         {
+            graphics.DrawEllipse(strip, center.X - inner, center.Y - inner, inner * 2, inner * 2);
             if (shape.Mini)
             {
                 // 소형: a traversable painted island.
@@ -370,6 +373,9 @@ internal sealed class RoundaboutPlan : Control
         }
     }
 
+    private static Pen Shoulder(float width) =>
+        new(Color.FromArgb(127, 142, 146), Math.Max(3.4f, width * .31f)) { LineJoin = LineJoin.Round };
+
     private void DrawLeg(Graphics graphics, RoadArm entry, RoadArm exit, Leg leg, float gap, float offset)
     {
         var w = entry.LaneWidth;
@@ -384,8 +390,27 @@ internal sealed class RoundaboutPlan : Control
             (entry.Center.X + exit.Center.X) / 2 - entry.Outward.X * offset,
             (entry.Center.Y + exit.Center.Y) / 2 - entry.Outward.Y * offset);
         graphics.MultiplyTransform(transform);
-        using (var background = new SolidBrush(isSelected ? SelectedRoad : Asphalt))
-            graphics.FillRectangle(background, left, far, right - left, near - far);
+        using var strip = Shoulder(w);
+        using var background = new SolidBrush(isSelected ? SelectedRoad : Asphalt);
+        foreach (var x in new[] { left, right })
+        {
+            // Tangent fillet between the straight edge and the outside of the ring.
+            var r = w * .45f;
+            var radius = entry.Junction + r;
+            var cx = Math.Abs(x) + r;
+            if (cx >= radius) continue;
+            var cy = -MathF.Sqrt(radius * radius - cx * cx);
+            var saved = graphics.Save();
+            if (x < 0) graphics.ScaleTransform(-1, 1);
+            using var path = new GraphicsPath();
+            path.AddLine(Math.Abs(x), far, Math.Abs(x), cy);
+            path.AddArc(cx - r, cy - r, 2 * r, 2 * r, 180, -MathF.Atan2(-cy, cx) * 180 / MathF.PI);
+            graphics.DrawPath(strip, path);
+            path.AddLine(path.GetLastPoint(), new PointF(Math.Abs(x), near));
+            graphics.FillPath(background, path);
+            graphics.Restore(saved);
+        }
+        graphics.FillRectangle(background, left, far, right - left, near - far);
         using var edge = new Pen(isSelected ? Color.LightSkyBlue : Color.FromArgb(222, 227, 231), 1.2f);
         graphics.DrawLine(edge, left, far, left, near);
         graphics.DrawLine(edge, right, far, right, near);
@@ -446,7 +471,7 @@ internal sealed class RoundaboutPlan : Control
 
     // Figure 3-57 shows the other exits without a U-turn hook on shared lanes.
     internal static SignalTurn DiagramMarking(SignalTurn turns) =>
-        turns == SignalTurn.UTurn ? turns : turns & ~SignalTurn.UTurn;
+        turns & ~SignalTurn.UTurn;
 
     // Lane marking from the exits a lane may use, by the angle between the legs.
     internal static SignalTurn TurnForExit(int source, int destination, int count)

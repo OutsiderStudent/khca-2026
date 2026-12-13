@@ -150,8 +150,17 @@ internal sealed class RoundedGroupBox : GroupBox
 {
     private const TextFormatFlags TitleFlags = TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix;
     private int TitleWidth => Math.Max(1, ClientSize.Width - 2 * LogicalToDeviceUnits(10));
-    private int TitleHeight => Math.Min(2 * Font.Height,
-        TextRenderer.MeasureText(Text, Font, new Size(TitleWidth, int.MaxValue), TitleFlags).Height);
+    private (int Width, string Caption, Font Font, int Dpi) lastTitle;
+    private int titleExtra;
+
+    private int ExtraHeight()
+    {
+        var key = (TitleWidth, Text, Font, DeviceDpi);
+        if (key == lastTitle) return titleExtra;
+        lastTitle = key;
+        var measured = TextRenderer.MeasureText(Text, Font, new Size(TitleWidth, int.MaxValue), TitleFlags).Height;
+        return titleExtra = Math.Clamp(measured - Font.Height, 0, Font.Height);
+    }
 
     public override Rectangle DisplayRectangle
     {
@@ -159,7 +168,7 @@ internal sealed class RoundedGroupBox : GroupBox
         {
             var bounds = base.DisplayRectangle;
             if (SystemInformation.HighContrast || Text.Length == 0) return bounds;
-            var extraHeight = Math.Max(0, TitleHeight - Font.Height);
+            var extraHeight = ExtraHeight();
             return new Rectangle(bounds.X, bounds.Y + extraHeight, bounds.Width, Math.Max(0, bounds.Height - extraHeight));
         }
     }
@@ -191,7 +200,7 @@ internal sealed class RoundedGroupBox : GroupBox
         }
         var outline = Rectangle.FromLTRB(0, Font.Height / 2, Width, Height);
         RoundedChrome.Draw(e.Graphics, outline, DeviceDpi, BackColor, Color.FromArgb(201, 211, 221));
-        var title = new Rectangle(LogicalToDeviceUnits(10), 0, TitleWidth, TitleHeight);
+        var title = new Rectangle(LogicalToDeviceUnits(10), 0, TitleWidth, Font.Height + ExtraHeight());
         TextRenderer.DrawText(e.Graphics, Text, Font, title, ForeColor, BackColor, TitleFlags);
     }
 }

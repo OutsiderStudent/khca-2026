@@ -17,10 +17,16 @@ internal sealed class ToggleSwitch : CheckBox
             ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.Opaque, true);
     }
 
+    private (string Caption, Font Font, int Dpi) lastCaption;
+    private Size preferred;
+
     public override Size GetPreferredSize(Size proposedSize)
     {
+        var key = (Text, Font, DeviceDpi);
+        if (key == lastCaption) return preferred;
+        lastCaption = key;
         var caption = TextRenderer.MeasureText(Text, Font, Size.Empty, CaptionFlags);
-        return new Size(DesktopTheme.Px(this, 44) + caption.Width, Math.Max(caption.Height, DesktopTheme.Px(this, 22)));
+        return preferred = new Size(DesktopTheme.Px(this, 44) + caption.Width, Math.Max(caption.Height, DesktopTheme.Px(this, 22)));
     }
 
     protected override void OnCheckedChanged(EventArgs e)

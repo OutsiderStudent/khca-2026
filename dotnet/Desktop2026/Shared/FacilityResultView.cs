@@ -36,12 +36,16 @@ internal sealed class FacilityResultView : Panel
         explanationButton.BringToFront();
         void Fit()
         {
+            // Asking a detached TabControl for its display rectangle creates all
+            // native windows before the strip style and its final DPI are known.
+            if (!tabs.IsHandleCreated) return;
             var width = DesktopTheme.Px(host, 104);
             var height = Math.Max(DesktopTheme.Px(host, 22), tabs.DisplayRectangle.Top - DesktopTheme.Px(host, 4));
             explanationButton.SetBounds(Math.Max(0, host.ClientSize.Width - width - DesktopTheme.Px(host, 5)),
                 DesktopTheme.Px(host, 2), width, height);
             explanationButton.Visible = tabs.SelectedTab?.Contains(this) == true;
         }
+        tabs.HandleCreated += (_, _) => Fit();
         host.Layout += (_, _) => Fit();
         tabs.SelectedIndexChanged += (_, _) => Fit();
         tabs.DpiChangedAfterParent += (_, _) => Fit();

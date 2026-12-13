@@ -113,13 +113,17 @@ internal sealed partial class RoundaboutWindow
             var bypassEnabled = !Equals(geometry.Rows[origin].Cells[4].Value, BypassTypes[0]);
             foreach (var destination in Enumerable.Range(0, count).Where(destination => destination != origin)
                          .OrderBy(destination => MovementColumn(origin, destination).Order).ThenBy(destination => BearingAt(destination)))
-                Add(destination, false);
+            {
+                var routes = entries.Where(move => move.Destination == destination).ToArray();
+                var diverted = destination == bypassExit &&
+                    (routes.Length == 0 ? bypassEnabled : routes.All(move => move.Bypass));
+                Add(destination, diverted);
+                if (!diverted && routes.Any(move => move.Bypass)) Add(destination, true);
+            }
             if (LanesFor(origin).Any(lane => lane.Cells[3].Value is true) ||
                 entries.Any(move => move.Destination == origin && !move.Bypass))
                 Add(origin, false);
-            foreach (var destination in entries.Where(move => move.Bypass).Select(move => move.Destination)
-                         .Concat(bypassEnabled ? [bypassExit] : Array.Empty<int>()).Distinct())
-                Add(destination, true);
+            if (entries.Any(move => move.Bypass && move.Destination == origin)) Add(origin, true);
 
             traffic.Rows.Add(2);
             traffic.Rows[0].HeaderCell.Value = "승용차";
@@ -144,7 +148,8 @@ internal sealed partial class RoundaboutWindow
                 var excluded = MovementExcluded(origin, destination);
                 var reason = excluded ? "분석 제외" : bypass && !bypassEnabled
                     ? "우회로 꺼짐 · 같은 진출로의 회전부 교통량에 합산" : "";
-                var label = bypass ? "우회로" : MovementColumn(origin, destination).Title;
+                var label = bypass ? "우회전(우회로)" : destination == bypassExit && entries.Any(m => m.Destination == destination && m.Bypass)
+                    ? "우회전(회전부)" : MovementColumn(origin, destination).Title;
                 var tooltip = $"{label} · {BearingMeaning(BearingAt(destination))}";
                 if (reason.Length > 0) tooltip += $" · {reason}";
                 var column = new DataGridViewTextBoxColumn

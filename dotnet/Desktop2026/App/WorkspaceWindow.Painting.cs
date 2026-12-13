@@ -12,18 +12,6 @@ internal sealed partial class WorkspaceWindow
                 ControlStyles.ResizeRedraw, true);
         }
 
-        protected override CreateParams CreateParams
-        {
-            get
-            {
-                // Buffer the embedded form and its native descendants as one frame.
-                const int composited = 0x02000000;
-                var parameters = base.CreateParams;
-                parameters.ExStyle |= composited;
-                return parameters;
-            }
-        }
-
         internal void Present(Action change)
         {
             var handle = IsHandleCreated && Visible ? Handle : IntPtr.Zero;
@@ -38,18 +26,112 @@ internal sealed partial class WorkspaceWindow
                     if (handle != IntPtr.Zero && IsHandleCreated)
                     {
                         SendMessage(handle, 0x000B, new IntPtr(1), IntPtr.Zero);
-                        const uint redrawDescendantsNow = 0x0001 | 0x0004 | 0x0080 | 0x0100;
-                        RedrawWindow(handle, IntPtr.Zero, IntPtr.Zero, redrawDescendantsNow);
+                        // Queue the final invalid region without a synchronous repaint of every descendant.
+                        Invalidate(true);
                     }
                 }
             }
         }
 
         [DllImport("user32.dll")]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        private static extern bool RedrawWindow(IntPtr window, IntPtr rect, IntPtr region, uint flags);
-
-        [DllImport("user32.dll")]
         private static extern IntPtr SendMessage(IntPtr window, int message, IntPtr wparam, IntPtr lparam);
+    }
+}
+
+internal sealed partial class WorkspaceWindow
+{
+    // Hold just the last visible toolbar and page until the new controls have painted.
+    // No permanent compositing, input hooks or saved screenshots.
+    [DllImport("user32.dll", EntryPoint = "RedrawWindow")]
+    private static extern bool FlushPendingPaint(IntPtr hwnd, IntPtr rect, IntPtr region, uint flags);
+
+    private sealed class SwitchCover : Form
+    {
+        // Keep the old pixels in a device-dependent bitmap. Converting a full
+        // high-DPI frame to GDI+ ARGB and back would block every tool change.
+        private const uint CopyPixels = 0x00CC0020;
+        private IntPtr buffer, image, previous;
+        [DllImport("user32.dll")] private static extern IntPtr GetDC(IntPtr hwnd);
+        [DllImport("user32.dll")] private static extern int ReleaseDC(IntPtr hwnd, IntPtr dc);
+        [DllImport("gdi32.dll")] private static extern IntPtr CreateCompatibleDC(IntPtr dc);
+        [DllImport("gdi32.dll")] private static extern IntPtr CreateCompatibleBitmap(IntPtr dc, int width, int height);
+        [DllImport("gdi32.dll")] private static extern IntPtr SelectObject(IntPtr dc, IntPtr item);
+        [DllImport("gdi32.dll")] private static extern bool DeleteObject(IntPtr item);
+        [DllImport("gdi32.dll")] private static extern bool DeleteDC(IntPtr dc);
+        [DllImport("gdi32.dll")] private static extern bool BitBlt(IntPtr dest, int x, int y,
+            int width, int height, IntPtr src, int left, int top, uint operation);
+
+        private bool CapturePixels(Rectangle area)
+        {
+            var screen = GetDC(IntPtr.Zero);
+            if (screen == IntPtr.Zero) return false;
+            try
+            {
+                buffer = CreateCompatibleDC(screen);
+                image = CreateCompatibleBitmap(screen, area.Width, area.Height);
+                if (buffer == IntPtr.Zero || image == IntPtr.Zero) return false;
+                previous = SelectObject(buffer, image);
+                return previous != IntPtr.Zero && BitBlt(buffer, 0, 0, area.Width, area.Height,
+                    screen, area.Left, area.Top, CopyPixels);
+            }
+            finally { ReleaseDC(IntPtr.Zero, screen); }
+        }
+
+        private SwitchCover(Rectangle bounds)
+        {
+            FormBorderStyle = FormBorderStyle.None;
+            ShowInTaskbar = false;
+            StartPosition = FormStartPosition.Manual;
+            AutoScaleMode = AutoScaleMode.None;
+            Bounds = bounds;
+            SetStyle(ControlStyles.Opaque, true);
+        }
+
+        protected override bool ShowWithoutActivation => true;
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var dc = e.Graphics.GetHdc();
+            try { BitBlt(dc, 0, 0, ClientSize.Width, ClientSize.Height, buffer, 0, 0, CopyPixels); }
+            finally { e.Graphics.ReleaseHdc(dc); }
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                if (previous != IntPtr.Zero) SelectObject(buffer, previous);
+                if (image != IntPtr.Zero) DeleteObject(image);
+                if (buffer != IntPtr.Zero) DeleteDC(buffer);
+                previous = image = buffer = IntPtr.Zero;
+            }
+            base.Dispose(disposing);
+        }
+
+        internal static SwitchCover? Hold(WorkspaceWindow host)
+        {
+            if (host.ActiveAnalysis == null || !host.ContainsFocus || host.WindowState == FormWindowState.Minimized)
+                return null;
+            var area = Rectangle.Intersect(SystemInformation.VirtualScreen, Rectangle.Union(
+                host.content.RectangleToScreen(host.content.ClientRectangle),
+                host.toolsHost.RectangleToScreen(host.toolsHost.ClientRectangle)));
+            if (area.Width <= 0 || area.Height <= 0) return null;
+            var cover = new SwitchCover(area);
+            try
+            {
+                if (!cover.CapturePixels(area))
+                {
+                    cover.Dispose();
+                    return null;
+                }
+                cover.Show(host);
+                cover.Update();
+                return cover;
+            }
+            catch (System.ComponentModel.Win32Exception)
+            {
+                cover.Dispose();
+                return null;
+            }
+        }
     }
 }

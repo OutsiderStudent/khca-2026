@@ -160,6 +160,14 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnaly
         geometry.CellValueChanged += (_, e) =>
         {
             plan.Invalidate();
+            if (!loadingInput && e.ColumnIndex == 4 && e.RowIndex >= 0 && e.RowIndex < movements.Count)
+            {
+                var moves = movements[e.RowIndex];
+                var exit = (e.RowIndex + geometry.Rows.Count - 1) % geometry.Rows.Count;
+                var index = moves.FindIndex(move => move.Destination == exit);
+                if (index >= 0 && moves.Count(move => move.Destination == exit) == 1)
+                    moves[index] = moves[index] with { Bypass = !Equals(geometry[4, e.RowIndex].Value, BypassTypes[0]) };
+            }
             if (!loadingInput && e.ColumnIndex is 0 or 4 or 5) RefreshApproachEditors();
             else if (!loadingInput && e.ColumnIndex == 3) UpdateRoadCard();
             resultPlan?.Invalidate();

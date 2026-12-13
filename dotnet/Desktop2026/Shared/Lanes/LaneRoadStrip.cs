@@ -151,7 +151,7 @@ internal sealed class LaneRoadStrip : Control
     }
 
     internal int HeaderHeight => DesktopTheme.Px(this, RoadAreaHeight);
-    internal int InputRowHeight => Math.Max(DesktopTheme.Px(this, 24), Font.Height + DesktopTheme.Px(this, 8));
+    internal int InputRowHeight => Math.Max(DesktopTheme.Px(this, ReflowBypass ? 34 : 24), Font.Height + DesktopTheme.Px(this, 8));
     internal bool ShowsLaneInputs { get; }
     internal bool HasQueueInput => ShowsLaneInputs && (rows.Length == 0 || queueColumn >= 0);
     internal bool HasThroughInput => hasThrough;
@@ -162,7 +162,7 @@ internal sealed class LaneRoadStrip : Control
         : 0;
 
     private bool BypassBelow => ReflowBypass &&
-        Width < BypassEditorWidth + DesktopTheme.Px(this, 74 * (lanes.Length + (BypassCaption is null ? 0 : 1)) + 16);
+        Width < BypassEditorWidth + DesktopTheme.Px(this, 74 * lanes.Length + 16);
 
     private int RowTop(int row) => HeaderHeight + row * InputRowHeight;
 

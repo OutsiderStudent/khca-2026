@@ -26,6 +26,10 @@ internal static partial class UiSnapshot
                 completed = true;
                 return;
             }
+            // Use a fresh shell, not a session already holding 14 example documents and their rendered reports.
+            await SetDpi(144);
+            await MeasureToolSwitches(folder, log, errors);
+            workspace.Activate();
             await CaptureAt(96, "before");
             await CaptureAt(144, "runtime");
             await CaptureAt(highDpi, "large");
@@ -60,6 +64,13 @@ internal static partial class UiSnapshot
         async Task CaptureAt(int dpi, string stage)
         {
             await SetDpi(dpi);
+            using (var emptyContext = new AnalysisWindows())
+            {
+                emptyContext.Start(null);
+                using var empty = (WorkspaceWindow)emptyContext.MainForm!;
+                empty.CheckEmptyButtons(errors);
+            }
+            workspace.Activate();
             var area = Screen.FromControl(workspace).WorkingArea;
             workspace.WindowState = FormWindowState.Normal;
             workspace.Location = area.Location;
@@ -79,6 +90,7 @@ internal static partial class UiSnapshot
                     var active = workspace.ActiveAnalysis ?? throw new InvalidOperationException(target.Title);
                     if (active.DeviceDpi != dpi)
                         throw new InvalidOperationException($"{target.Title}의 컨트롤이 {dpi} DPI에 맞춰 배치되지 않았습니다.");
+
                     if (stage == "before" && width == 1280 && workspace.SnapshotCommand("편람 예제") is ToolStripDropDownItem { DropDownItems.Count: > 0 } handbook)
                         handbook.DropDownItems[0].PerformClick();
                     active = workspace.ActiveAnalysis ?? throw new InvalidOperationException(target.Title);
@@ -122,6 +134,8 @@ internal static partial class UiSnapshot
 
                     void Measure(string page)
                     {
+                        workspace.CheckWorkspaceAlignment(errors);
+                        CheckAlignment(active, target.Title + page, errors);
                         var heading = DesktopTheme.Descendants(active).OfType<Label>()
                             .FirstOrDefault(label => label.Visible && label.Text.Contains("2026 도로용량편람 제"));
                         if (heading != null)

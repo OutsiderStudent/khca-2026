@@ -114,6 +114,8 @@ internal sealed class DiamondWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         var geometryRows = FacilityInputLayout.FormRows();
         var operation = FacilityInputLayout.FormRows();
         var flow = FacilityInputLayout.FormRows();
+        var inputTables = new[] { identity, geometryRows, operation, flow };
+        foreach (var table in inputTables) table.SuspendLayout();
         void Field(TableLayoutPanel rows, string label, string key)
         {
             var box = new TextBox { Width = 130, AccessibleName = label };
@@ -140,6 +142,7 @@ internal sealed class DiamondWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         Field(geometryRows, "하류 순행속도 (m/초)", "downSpeed");
         Field(flow, "상류 포화교통류율 (대/초)", "upFlow");
         Field(flow, "하류 포화교통류율 (대/초)", "downFlow");
+        foreach (var table in inputTables) table.ResumeLayout(true);
         var basicCards = FacilityInputLayout.CardFlow(FacilityInputLayout.FormCard("기본 정보", identity),
             FacilityInputLayout.FormCard("교차로 연결 조건", geometryRows));
         var trafficCard = FacilityInputLayout.CardFlow(FacilityInputLayout.FormCard("교통량 공통 조건", flow));

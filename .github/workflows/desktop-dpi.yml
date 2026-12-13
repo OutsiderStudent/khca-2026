@@ -13,6 +13,10 @@ on:
         options: [windows-2025, windows-11-arm]
         default: windows-2025
         description: 실제 배율 변경을 지원하는 Windows 러너
+      profile_switch:
+        type: boolean
+        default: false
+        description: 첫 화면 병목 진단을 별도 러너에서 실행
       probe:
         type: boolean
         default: false
@@ -111,3 +115,80 @@ jobs:
         with:
           name: dpi-preview
           path: artifacts/preview/
+
+  switch-profile:
+    if: github.event_name == 'workflow_dispatch' && inputs.profile_switch
+    runs-on: windows-2025
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: 첫 화면 전환 병목 진단 (합격 시간 측정과 격리)
+        shell: pwsh
+        run: |
+          & ./scripts/set-check-desktop.ps1 -LargestAvailable
+          dotnet tool install dotnet-trace --tool-path ./diagnostics --version '8.*'
+          dotnet build dotnet/Desktop2026 -c Release -o artifacts/profile
+          $folder = Join-Path $PWD 'artifacts/profiling'
+          ./diagnostics/dotnet-trace collect --profile cpu-sampling --duration 00:00:00:42 -o tool.nettrace -- artifacts/profile/KHCA-2026.exe --ui-snapshot $folder dpi-layout
+          ./diagnostics/dotnet-trace report tool.nettrace topN -n 35
+          ./diagnostics/dotnet-trace convert tool.nettrace --format Speedscope
+          @'
+          import json, collections
+          doc=json.load(open("tool.speedscope.json",encoding="utf-8-sig"))
+          names=[item["name"] for item in doc["shared"]["frames"]]
+          costs=collections.Counter()
+          for profile in doc["profiles"]:
+              stack=[]
+              for evt in profile.get("events",[]):
+                  name=names[evt["frame"]]
+                  if evt["type"]=="O":
+                      stack.append((name,evt["at"],0))
+                  else:
+                      _,start,nested=stack.pop()
+                      duration=evt["at"]-start
+                      if stack:
+                          a,b,c=stack[-1]
+                          stack[-1]=(a,b,c+duration)
+                      callers=[x[0].split("(")[0] for x in stack if "Khcm.Desktop" in x[0]]
+                      if callers: costs[callers[-1],name.split("(")[0]]+=duration-nested
+          for pair,n in costs.most_common(30): print(round(n),*pair)
+          '@ | python
+
+  beta63-switch-baseline:
+    if: github.head_ref == 'codex/b64'
+    runs-on: windows-2025
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: candidate
+      - uses: actions/checkout@v4
+        with:
+          ref: v0.1.0-beta.63
+          path: previous
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: beta.63의 같은 배율·같은 14개 도구 첫 열기 및 복귀 측정
+        shell: pwsh
+        run: |
+          & ./candidate/scripts/set-check-desktop.ps1 -LargestAvailable
+          $checks = 'dotnet/Desktop2026/Checks'
+          $test = "$checks/UiSnapshot.SwitchTimes.cs"
+          Get-Content "candidate/$test" | Where-Object { $_ -notmatch 'host.SwitchCheckpoint' } | Set-Content "previous/$test"
+          $entry = "previous/$checks/UiSnapshot.DisplayScale.cs"
+          $code = Get-Content $entry -Raw
+          $start = $code.IndexOf('            await CaptureAt(96, "before");')
+          $finish = $code.IndexOf('            completed = true;', $start)
+          if ($start -lt 0 -or $finish -lt 0) { throw 'beta.63 검사 진입점 확인 필요' }
+          $code = $code.Substring(0,$start) + "            await SetDpi(144);`n            await MeasureToolSwitches(folder, log, errors);`n" + $code.Substring($finish)
+          Set-Content $entry $code
+          dotnet build previous/dotnet/Desktop2026 -c Release -o artifacts/previous
+          $folder = Join-Path $PWD 'artifacts/baseline'
+          $process = Start-Process artifacts/previous/KHCA-2026.exe -ArgumentList '--ui-snapshot', ('"{0}"' -f $folder), 'dpi-layout' -PassThru
+          if (-not $process.WaitForExit(420000)) { $process.Kill(); throw 'beta.63 측정 시간 초과' }
+          Get-Content "$folder/log.txt"
+          if ($process.ExitCode -ne 0 -or (Get-Content "$folder/switch-times.csv").Count -ne 15) { throw 'beta.63 측정 실패' }
