@@ -7,6 +7,13 @@ namespace Khcm.Desktop;
 
 internal static partial class UiSnapshot
 {
+    // Motion samples repeatedly reset the same editor instances while watching their paint events.
+    private static void ResetMotionFixture(ToolStripDropDownItem examples)
+    {
+        var item = examples.DropDownItems[0];
+        (item.Tag as ToolStripMenuItem ?? item).PerformClick();
+    }
+
     private static async Task CaptureMotionReview(WorkspaceWindow workspace, string folder, StringBuilder log)
     {
         workspace.WindowState = FormWindowState.Normal;
@@ -77,7 +84,7 @@ internal static partial class UiSnapshot
             foreach (var reduced in new[] { false, true })
             {
                 AppSettings.ReduceMotion = reduced;
-                examples.DropDownItems[0].PerformClick();
+                ResetMotionFixture(examples);
                 var document = (IAnalysisDocument)active;
                 if (document.IsDirty) throw new InvalidOperationException("편람 예제의 시작 탭에 저장 표시가 없어야 합니다.");
                 await WaitForTabMark(false);
@@ -95,7 +102,7 @@ internal static partial class UiSnapshot
                 }
                 MotionClock.ElapsedMillisecondsForCheck = null;
             }
-            examples.DropDownItems[0].PerformClick();
+            ResetMotionFixture(examples);
             log.AppendLine("통과 · 변경 탭 별표 페이드와 모션 줄이기 즉시 표시");
 
             foreach (var reduced in new[] { false, true })
@@ -270,7 +277,7 @@ internal static partial class UiSnapshot
             {
                 AppSettings.ReduceMotion = reduced;
                 var mode = reduced ? "reduced" : "default";
-                examples.DropDownItems[0].PerformClick();
+                ResetMotionFixture(examples);
                 var startingVersion = AnalysisPresentation.Get(active)?.ResultVersion ?? 0;
                 await ClickAnalysisCommand(run);
                 if ((AnalysisPresentation.Get(active)?.ResultVersion ?? 0) <= startingVersion)
@@ -745,7 +752,7 @@ internal static partial class UiSnapshot
             {
                 AppSettings.ReduceMotion = reduced;
                 var mode = reduced ? "reduced" : "default";
-                roundExamples.DropDownItems[0].PerformClick();
+                ResetMotionFixture(roundExamples);
                 roundTabs.SelectedIndex = 0;
                 foreach (var (stage, delay) in new[] { ("start", 0), ("middle", 55), ("end", 240) })
                 {
@@ -769,7 +776,7 @@ internal static partial class UiSnapshot
                     if (delay > 0) await Task.Delay(delay);
                     SaveFrame($"roundabout-bypass-{mode}-{stage}", timer);
                 }
-                roundExamples.DropDownItems[0].PerformClick();
+                ResetMotionFixture(roundExamples);
                 foreach (DataGridViewRow row in geometry.Rows) row.Cells[4].Value = "없음";
                 roundPlan.Refresh();
                 while (geometry.Rows.Count < 6)
@@ -800,7 +807,7 @@ internal static partial class UiSnapshot
             {
                 AppSettings.ReduceMotion = reduced;
                 var mode = reduced ? "reduced" : "default";
-                roundExamples.DropDownItems[0].PerformClick();
+                ResetMotionFixture(roundExamples);
                 await ClickAnalysisCommand(roundRun);
                 var cell = traffic.Rows.Cast<DataGridViewRow>().SelectMany(row => row.Cells.Cast<DataGridViewCell>())
                     .First(item => !item.ReadOnly && int.TryParse(Convert.ToString(item.Value), out var volume) && volume > 0);
@@ -891,7 +898,7 @@ internal static partial class UiSnapshot
             {
                 AppSettings.ReduceMotion = reduced;
                 var mode = reduced ? "reduced" : "default";
-                roundExamples.DropDownItems[0].PerformClick();
+                ResetMotionFixture(roundExamples);
                 roundTabs.SelectedIndex = 0;
                 Member<TabControl>(roundabout, "approachTabs").SelectedIndex = 0;
                 var warning = DesktopTheme.Descendants(roundabout).OfType<Label>()
@@ -1646,7 +1653,7 @@ internal static partial class UiSnapshot
                 foreach (var reduced in new[] { false, true })
                 {
                     AppSettings.ReduceMotion = reduced;
-                    examples.DropDownItems[0].PerformClick();
+                    ResetMotionFixture(examples);
                     workspace.Activate();
                     MotionClock.ElapsedMillisecondsForCheck = 0;
                     var time = Stopwatch.StartNew();
@@ -1681,7 +1688,7 @@ internal static partial class UiSnapshot
 
         async Task CaptureResultPlanMotion(RoundaboutWindow tool, ToolStripDropDownItem examples, ToolStripItem runAnalysis)
         {
-            examples.DropDownItems[0].PerformClick();
+            ResetMotionFixture(examples);
             AnalysisRunButton.RunImmediately(runAnalysis);
             var plan = Member<RoundaboutPlan>(tool, "resultPlan");
             var drawingClip = plan.Parent!;

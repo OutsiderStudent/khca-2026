@@ -1316,7 +1316,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         {
             if (examples.DropDownItems[i] is not ToolStripMenuItem original || original.HasDropDownItems) continue;
             var index = i;
-            var proxy = new ToolStripMenuItem(original.Text) { ToolTipText = original.ToolTipText };
+            var proxy = new ToolStripMenuItem(original.Text) { ToolTipText = original.ToolTipText, Tag = original };
             examples.DropDownItems.RemoveAt(i);
             examples.DropDownItems.Insert(i, proxy);
             proxy.Disposed += (_, _) => original.Dispose();

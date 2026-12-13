@@ -79,6 +79,9 @@ internal static partial class UiSnapshot
                     var active = workspace.ActiveAnalysis ?? throw new InvalidOperationException(target.Title);
                     if (active.DeviceDpi != dpi)
                         throw new InvalidOperationException($"{target.Title}의 컨트롤이 {dpi} DPI에 맞춰 배치되지 않았습니다.");
+                    if (stage == "before" && width == 1280 && workspace.SnapshotCommand("편람 예제") is ToolStripDropDownItem { DropDownItems.Count: > 0 } handbook)
+                        handbook.DropDownItems[0].PerformClick();
+                    active = workspace.ActiveAnalysis ?? throw new InvalidOperationException(target.Title);
                     var mainTabs = DesktopTheme.Descendants(active).OfType<TabControl>()
                         .FirstOrDefault(tabs => tabs.TabCount > 1 && tabs.TabPages[0].Text == "입력");
                     if (mainTabs is not null)
@@ -99,9 +102,6 @@ internal static partial class UiSnapshot
                     Measure("입력");
                     await CaptureWindow($"dpi-{dpi}-{stage}-{width}-{target.Name}-input", area);
 
-                    if (stage == "before" && width == 1280 && workspace.SnapshotCommand("편람 예제") is ToolStripDropDownItem { DropDownItems.Count: > 0 } handbook)
-                        handbook.DropDownItems[0].PerformClick();
-                    active = workspace.ActiveAnalysis ?? throw new InvalidOperationException(target.Title);
                     if (workspace.SnapshotCommand("분석 실행") is not { Enabled: true } run) continue;
                     await ClickAnalysisCommand(run);
                     foreach (var grid in DesktopTheme.Descendants(active).OfType<DataGridView>()
@@ -123,7 +123,7 @@ internal static partial class UiSnapshot
                             .FirstOrDefault(label => label.Visible && label.Text.Contains("2026 도로용량편람 제"));
                         if (heading != null)
                         {
-                            var offset = active.PointToClient(heading.PointToScreen(heading.DisplayRectangle.Location)).Y;
+                            var offset = active.PointToClient(heading.PointToScreen(new Point(heading.Padding.Left, heading.Padding.Top))).Y;
                             if (Math.Abs(offset - active.LogicalToDeviceUnits(12)) > active.LogicalToDeviceUnits(3))
                                 errors.Add($"{dpi} {target.Name}/{width}/{page} 제목 위치 {offset}");
                         }
