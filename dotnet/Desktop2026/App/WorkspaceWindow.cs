@@ -1507,6 +1507,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
 
     private void AddGenericSheet(Form analysis, ToolStrip toolbar)
     {
+        if (analysis is GradeWindow) return; // No worksheet until the report stage.
         if (toolbar.Items.Cast<ToolStripItem>().Any(item => (item.Text ?? "").Contains("분석지"))) return;
         var csv = toolbar.Items.Cast<ToolStripItem>().FirstOrDefault(item => item is ToolStripButton && (item.Text ?? "").Contains("CSV"));
         var run = FindAnalysisCommand(toolbar);

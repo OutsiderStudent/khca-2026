@@ -136,6 +136,9 @@ internal sealed partial class GradeWindow
     private void EditLane(Bearing b, int index)
     {
         var row = Row(b)!;
+        if (!traffic.EndEdit() || !int.TryParse(row.Cells[1].Value?.ToString(),out var lanesCount) ||
+            lanesCount < 1 || lanesCount > 100 || index >= lanesCount)
+            throw new ArgumentException("차로 편집은 1~100차로에서 지원합니다.");
         var arm = (Approach)row.Tag!;
         if (row.Cells[8].Value?.ToString() == "직접") throw new ArgumentException("차로별 보정은 자동 또는 보호좌회전 방식을 선택하세요.");
         using var dialog = new Form { Text = $"{b} 차로별 이동량 · 통행하지 않는 방향은 0 입력", Size = new(680, 360),
@@ -143,7 +146,7 @@ internal sealed partial class GradeWindow
         var lanes = Grid();
         Columns(lanes, "차로", "좌 승용", "좌 중차량", "직 승용", "직 중차량", "우 승용", "우 중차량");
         lanes.Columns[0].ReadOnly = true;
-        for (int i = 0; i < diagram.Arms[b]; i++)
+        for (int i = 0; i < lanesCount; i++)
         {
             var t = i < arm.LaneFlows.Length ? arm.LaneFlows[i] : new Turns(new(0), new(0), new(0));
             lanes.Rows.Add(i+1, t.Left.Vehicles-t.Left.Heavy, t.Left.Heavy, t.Through.Vehicles-t.Through.Heavy,
@@ -157,6 +160,8 @@ internal sealed partial class GradeWindow
             var flows = lanes.Rows.Cast<DataGridViewRow>().Select(r => Volumes(r, 1)).ToArray();
             Flow Total(Func<Turns,Flow> get) => new(flows.Sum(t => get(t).Vehicles), flows.Sum(t => get(t).Heavy));
             var totals = new Turns(Total(t => t.Left), Total(t => t.Through), Total(t => t.Right));
+            if (totals.Q != Volumes(row,2).Q && MessageBox.Show(dialog, "차로별 합계로 접근로 교통량을 바꿀까요?", "교통량 변경",
+                MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
             row.Tag = new Approach(b, flows.Length, totals, arm.Factors.DirectProduct == null ? arm.Factors : Correction.Automatic("차로별 입력"), flows);
             for (int i = 1; i <= 6; i++) row.Cells[i+1].Value = lanes.Rows.Cast<DataGridViewRow>().Sum(r => Number(r, i));
             Changed();

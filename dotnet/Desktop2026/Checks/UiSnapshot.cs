@@ -77,7 +77,7 @@ internal static partial class UiSnapshot
                 else if (tool == "full-review") await Capture(workspace, folder, log, null, fullReview: true, dialogCloser: closer);
                 else if (tool is "dpi-layout" or "dpi-probe")
                     await CaptureDisplayScale(workspace, folder, log, probe: tool == "dpi-probe",
-                        highDpi: args.Contains("--192-dpi") ? 192 : 168);
+                        highDpi: args.Contains("--192-dpi") ? 192 : 168, switchesOnly: args.Contains("--switch-times"));
                 else if (tool == "tool-switch") await CaptureToolSwitch(workspace, folder, log);
                 else if (tool == "workspace-open") await CaptureWorkspaceOpen(windows, workspace, folder, log);
                 else if (tool == "marking-cards") MarkingCardScreenCheck.Capture(workspace, folder);
@@ -259,7 +259,7 @@ internal static partial class UiSnapshot
                 preview.Save(Path.Combine(folder, name + ".png"));
             }
         }
-        if (tool is null) CheckGradeInputs(workspace, folder, log);
+        if (tool is null or nameof(GradeWindow)) CheckGradeInputs(folder, log);
         var targets = workspace.SnapshotTargets().Where(target => tool is null || target.Name == tool).ToArray();
         if (targets.Length == 0) throw new ArgumentException($"캡처할 분석 도구를 확인하세요. {tool}");
         log.AppendLine($"DPI {workspace.DeviceDpi}, 화면 {Screen.PrimaryScreen?.Bounds.Size}, 글꼴 {workspace.Font.Name} {workspace.Font.SizeInPoints}pt");

@@ -6,7 +6,7 @@ namespace Khcm.Desktop;
 
 internal static partial class UiSnapshot
 {
-    private static void CheckGradeInputs(WorkspaceWindow workspace, string folder, StringBuilder log)
+    private static void CheckGradeInputs(string folder, StringBuilder log)
     {
         var path = Path.Combine("dotnet", "Verification2026", "Checks", "GradeSeparation", "Fixtures", "review.json");
         if (!File.Exists(path)) throw new FileNotFoundException("입체화검토 화면 검사용 합성 입력", path);

@@ -5,7 +5,7 @@ namespace Khcm.Desktop;
 
 internal static partial class UiSnapshot
 {
-    private static async Task CaptureDisplayScale(WorkspaceWindow workspace, string folder, StringBuilder log, bool probe, int highDpi)
+    private static async Task CaptureDisplayScale(WorkspaceWindow workspace, string folder, StringBuilder log, bool probe, int highDpi, bool switchesOnly)
     {
         if (Screen.AllScreens.Length != 1)
             throw new InvalidOperationException("배율 검사는 CI의 단일 모니터에서 실행하세요.");
@@ -26,9 +26,17 @@ internal static partial class UiSnapshot
                 completed = true;
                 return;
             }
-            // Use a fresh shell, not a session already holding 14 example documents and their rendered reports.
+            if (switchesOnly)
+            {
+                await SetDpi(144);
+                await MeasureToolSwitches(folder, log, errors);
+                File.WriteAllLines(Path.Combine(folder, "ratios.txt"), errors);
+                if (errors.Count > 0) throw new InvalidOperationException(string.Join(Environment.NewLine, errors));
+                completed = true;
+                return;
+            }
+            // Exercise the same live transition before the capture sequence.
             await SetDpi(144);
-            await MeasureToolSwitches(folder, log, errors);
             workspace.Activate();
             await CaptureAt(96, "before");
             await CaptureAt(144, "runtime");

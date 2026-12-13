@@ -17,7 +17,7 @@ internal sealed partial class GradeWindow : Form, IAnalysisDocument
     private readonly GradePlot plot = new();
     private readonly Panel cards = new() { AutoSize = true, Dock = DockStyle.Top };
     private readonly Label reason = new() { AutoSize = true, Dock = DockStyle.Top };
-    private readonly AnalysisWindows windows;
+
     private GradeProject? original;
     private bool loading;
     public string? DocumentPath { get; private set; }
@@ -42,11 +42,11 @@ internal sealed partial class GradeWindow : Form, IAnalysisDocument
 
     internal GradeWindow(AnalysisWindows windows)
     {
-        this.windows = windows;
+
         Text = "입체화검토";
         var tools = new ToolStrip();
         ToolStripButton Command(string label, Action action) => new(label, null, (_, _) => action());
-        var examples = new ToolStripDropDownButton("편람 예제");
+        var examples = AnalysisToolbarRenderer.HandbookExamples();
         examples.DropDownItems.Add("정형 4지 · 합성 검산", null, (_, _) => LoadModel(Example(true), null, true));
         tools.Items.AddRange(new ToolStripItem[] {
             Command("새 분석", () => windows.ShowGrade()), Command("파일 열기", () => Open(null)),
@@ -72,6 +72,21 @@ internal sealed partial class GradeWindow : Form, IAnalysisDocument
         Columns(traffic, "차로폭 (m)", "경사 (%)", "좌회전 반경 (m)", "직접 보정곱", "출처");
         var row = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Top };
         row.Controls.AddRange(conditions);
+        var code = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = DesktopTheme.Px(this, 82),
+            AccessibleName = "편집 방위", DataSource = Enum.GetValues<Bearing>() };
+        row.Controls.Add(code);
+        void Edit(string name, Action<Bearing> action)
+        {
+            var button = new RoundedButton { Text = name, AutoSize = true };
+            button.Click += (_, _) => Guard(() => action((Bearing)code.SelectedItem!));
+            row.Controls.Add(button);
+        }
+        Edit("방향 추가·제외", b => ChangeArm(b, 0));
+        Edit("차로별 이동량", b =>
+        {
+            if (Row(b) == null) throw new ArgumentException("접근로를 먼저 추가하세요.");
+            EditLane(b, 0);
+        });
         diagram.Change = (code, delta) => Guard(() => ChangeArm(code, delta));
         diagram.Lane = (code, lane) => Guard(() => EditLane(code, lane));
         road.Controls.AddRange([traffic, diagram, row]);
@@ -103,13 +118,16 @@ internal sealed partial class GradeWindow : Form, IAnalysisDocument
             bitmap.Save(dialog.FileName, System.Drawing.Imaging.ImageFormat.Png);
             SaveLocation.RememberFile(dialog.FileName);
         });
+        buttons.Visible = false;
         plot.VisibleChanged += (_, _) => buttons.Visible = plot.Visible;
+        reason.SizeChanged += (_, _) => reason.Invalidate();
+        output.SizeChanged += (_, _) => reason.MaximumSize = new Size(Math.Max(100,output.ClientSize.Width-10), 0);
         output.Controls.AddRange([results, plot, buttons, reason, cards]);
         Controls.AddRange([tabs, tools, bar]);
         foreach (var check in conditions) check.CheckedChanged += (_, _) => Changed();
         basis.TextChanged += (_, _) => Changed();
         evidence.TextChanged += (_, _) => { Changed(); ReviewConflicts(); };
-        traffic.CellValueChanged += (_, e) => { Changed(); if (e.ColumnIndex == 1) DrawArms(); };
+        traffic.CellValueChanged += (_, e) => { Changed(); if (e.ColumnIndex == 1 && !loading) DrawArms(); };
         settings.CellValueChanged += (_, e) =>
         {
             if (loading || e.ColumnIndex != 1 || e.RowIndex < 0) return;

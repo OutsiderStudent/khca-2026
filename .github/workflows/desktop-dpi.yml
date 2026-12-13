@@ -132,7 +132,7 @@ jobs:
           dotnet tool install dotnet-trace --tool-path ./diagnostics --version '8.*'
           dotnet build dotnet/Desktop2026 -c Release -o artifacts/profile
           $folder = Join-Path $PWD 'artifacts/profiling'
-          ./diagnostics/dotnet-trace collect --profile cpu-sampling --duration 00:00:00:42 -o tool.nettrace -- artifacts/profile/KHCA-2026.exe --ui-snapshot $folder dpi-layout
+          ./diagnostics/dotnet-trace collect --profile cpu-sampling --duration 00:00:00:42 -o tool.nettrace -- artifacts/profile/KHCA-2026.exe --ui-snapshot $folder dpi-layout --switch-times
           ./diagnostics/dotnet-trace report tool.nettrace topN -n 35
           ./diagnostics/dotnet-trace convert tool.nettrace --format Speedscope
           @'
