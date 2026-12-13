@@ -16,7 +16,14 @@ internal static class AnalysisResultTable
         // A second line in a cell is a small, muted note under the value (보정교통량 under 교통량, user request 2026-11-30).
         if (rows.Any(row => row.Any(cell => cell.Contains('\n'))))
         {
-            grid.RowTemplate.Height = (int)(grid.Font.Height * 2.4);
+            void FitLines()
+            {
+                grid.RowTemplate.Height = grid.Font.Height * 2 + DesktopTheme.Px(grid, 12);
+                foreach (DataGridViewRow row in grid.Rows) row.Height = grid.RowTemplate.Height;
+            }
+            FitLines();
+            grid.FontChanged += (_, _) => FitLines();
+            grid.DpiChangedAfterParent += (_, _) => FitLines();
             grid.CellPainting += (_, e) =>
             {
                 if (e.RowIndex < 0 || e.ColumnIndex < 0 || e.Graphics is null || e.FormattedValue is not string text || !text.Contains('\n')) return;
@@ -51,9 +58,12 @@ internal static class AnalysisResultTable
         var grid = (PresentationGrid)Grid(headers, rows, hoverOnly: facility);
         grid.FacilityResults = facility;
         grid.Dock = DockStyle.Top;
-        grid.ScrollBars = ScrollBars.None;
+        grid.ScrollBars = ScrollBars.Horizontal;
         grid.BorderStyle = BorderStyle.None;
-        void Fit() => grid.Height = grid.ColumnHeadersHeight + grid.Rows.GetRowsHeight(DataGridViewElementStates.Visible) + 3;
+        void Fit() => grid.Height = grid.ColumnHeadersHeight + grid.Rows.GetRowsHeight(DataGridViewElementStates.Visible) + 3 +
+            (grid.Columns.GetColumnsWidth(DataGridViewElementStates.Visible) > grid.ClientSize.Width ? SystemInformation.HorizontalScrollBarHeight : 0);
+        grid.SizeChanged += (_, _) => Fit();
+        grid.ColumnWidthChanged += (_, _) => Fit();
         grid.ColumnHeadersHeightChanged += (_, _) => Fit();
         if (wrapColumn is int column)
         {

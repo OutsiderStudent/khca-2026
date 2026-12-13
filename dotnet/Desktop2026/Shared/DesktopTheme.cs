@@ -246,9 +246,16 @@ internal static class DesktopTheme
                 // Table look (user request 2026-11-29): taller rows, centred values, headers that break before
                 // their unit, flat row numbers, drop-down cells without the boxed Windows button.
                 FitDataRows(grid);
+                if (grid.ReadOnly)
+                {
+                    grid.VisibleChanged += (_, _) => FitNumbers(grid);
+                    grid.RowsAdded += (_, _) => QueueNumberFit(grid);
+                    grid.CellValueChanged += (_, _) => QueueNumberFit(grid);
+                }
                 grid.DpiChangedAfterParent += (_, _) =>
                 {
                     FitDataRows(grid);
+                    QueueNumberFit(grid);
                     FitHeaderHeight(grid);
                 };
                 foreach (DataGridViewColumn column in grid.Columns) StyleColumn(grid, column);
@@ -462,6 +469,39 @@ internal static class DesktopTheme
         owner.Disposed += Reset;
         return font;
     });
+
+    private static readonly HashSet<DataGridView> PendingFits = [];
+
+    private static void QueueNumberFit(DataGridView grid)
+    {
+        if (!grid.Visible || !grid.IsHandleCreated || !PendingFits.Add(grid)) return;
+        grid.BeginInvoke(() =>
+        {
+            PendingFits.Remove(grid);
+            if (!grid.IsDisposed) FitNumbers(grid);
+        });
+    }
+
+    internal static int NumberWidth(DataGridViewCell cell)
+    {
+        var value = cell.FormattedValue?.ToString() ?? "";
+        if (!double.TryParse(value.Split('\n')[0], out _)) return 0;
+        var style = cell.InheritedStyle;
+        return value.Split('\n').Max(line => TextRenderer.MeasureText(line, style.Font).Width)
+            + style.Padding.Horizontal + Px(cell.DataGridView!, 6);
+    }
+
+    private static void FitNumbers(DataGridView grid)
+    {
+        if (!grid.Visible || !grid.ReadOnly || grid.RowCount == 0) return;
+        foreach (DataGridViewColumn column in grid.Columns)
+        {
+            if (!column.Visible) continue;
+            var width = grid.Rows.Cast<DataGridViewRow>().Max(row => NumberWidth(row.Cells[column.Index]));
+            if (width > column.MinimumWidth) column.MinimumWidth = width;
+        }
+        if (grid.ScrollBars == ScrollBars.Vertical) grid.ScrollBars = ScrollBars.Both;
+    }
 
     private static void FitDataRows(DataGridView grid)
     {

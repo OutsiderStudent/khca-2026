@@ -27,10 +27,8 @@ internal sealed partial class RoundaboutWindow
         period.PlaceholderText = $"{defaults.Period:0.00} (기본값)";
         phf.PlaceholderText = $"{defaults.PeakHourFactor:0.00} (기본값)";
         equivalent.PlaceholderText = $"{defaults.HeavyEquivalent:0.00} (기본값)";
-        var coefficients = BuildFields(3, ("PHF", phf), ("중차량 환산계수", equivalent), ("회전차로 수\n(기록)", circulation));
-        coefficients.ColumnStyles[0].Width = 23;
-        coefficients.ColumnStyles[1].Width = 33;
-        coefficients.ColumnStyles[2].Width = 44;
+        var coefficients = BuildFields(2, ("PHF", phf), ("중차량\n환산계수", equivalent), ("회전차로 수\n(기록)", circulation));
+        coefficients.SetColumnSpan(ReferenceField.Of(circulation), 2);
         circulation.AccessibleName = "회전차로 수 (기록)";
         fields.Controls.Add(new RoundedGroupBox
         {
