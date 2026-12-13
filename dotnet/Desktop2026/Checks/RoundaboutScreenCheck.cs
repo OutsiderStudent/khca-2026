@@ -365,8 +365,8 @@ internal static partial class RoundaboutScreenCheck
         var junction = (RoundaboutWindow)workspace.ActiveAnalysis!;
         var controls = DesktopTheme.Descendants(junction).ToArray();
         var phfEditor = controls.OfType<TextBox>().Single(editor => editor.AccessibleName == "PHF");
-        var from = controls.OfType<TextBox>().Single(editor => editor.AccessibleName == "출발 지점");
-        require(phfEditor.Visible && phfEditor.Text == "0.87" && from.Visible && from.Text == "시청",
+        var overview = controls.OfType<DataGridView>().Single(grid => grid.AccessibleName == "전체 접근로");
+        require(phfEditor.Visible && phfEditor.Text == "0.87" && overview.Columns[6].DisplayIndex == 1 && Equals(overview[6, 0].Value, "시청") && Equals(overview[7, 0].Value, "역"),
             "분석 계수와 접근로 제원에 기존 값 표시");
         workspace.SnapshotCommand("저장")!.PerformClick();
         var saved = RoundaboutFiles.Read(file);

@@ -26,6 +26,23 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnaly
     private bool loadingInput;
     private readonly TextBox name = new() { Width = 125 };
     private readonly ComboBox kind = new() { Width = 91, DropDownStyle = ComboBoxStyle.DropDownList };
+    private readonly Label laneWarning = new() { AutoSize = true, ForeColor = Color.Firebrick, Visible = false };
+    private bool implicitCirculation;
+    private int TypeLanes => kind.SelectedIndex == 2 ? 2 : 1;
+
+    private void CheckLaneRules()
+    {
+        var mismatches = geometry.Rows.Cast<DataGridViewRow>().Where(row =>
+        {
+            var entry = Convert.ToInt32(row.Cells[1].Value);
+            var conflict = Convert.ToInt32(row.Cells[2].Value);
+            return entry > TypeLanes || (entry == 1 && conflict != TypeLanes);
+        }).Select(row => DirectionAt(row.Index)).ToList();
+        if (circulation.SelectedIndex != TypeLanes) mismatches.Insert(0, "회전차로 수");
+        laneWarning.Text = $"편람 표 11-3과 다름 · {string.Join(", ", mismatches)}";
+        laneWarning.Visible = mismatches.Count != 0;
+    }
+
     private readonly ComboBox circulation = new() { Width = 87, DropDownStyle = ComboBoxStyle.DropDownList };
     private readonly TextBox diameter = new() { Width = 52 };
     private readonly TextBox phf = new() { Width = 52 };
@@ -98,6 +115,7 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnaly
             bypassEditors.Last().Toggle.Focus();
         };
         plan.TrafficMovement = SelectedMovement;
+        plan.MovementTitle = (origin, destination) => MovementColumn(origin, destination).Title;
         traffic.CurrentCellChanged += (_, _) => plan.Invalidate();
         traffic.Enter += (_, _) => plan.Invalidate();
         traffic.Leave += (_, _) => plan.Invalidate();
@@ -150,7 +168,15 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnaly
         geometry.RowsRemoved += (_, _) => plan.Invalidate();
         kind.SelectedIndexChanged += (_, _) => plan.Invalidate();
         circulation.SelectedIndexChanged += (_, _) => plan.Invalidate();
-        kind.SelectedIndexChanged += (_, _) => UpdateRoadCard();
+        kind.SelectedIndexChanged += (_, _) =>
+        {
+            if (loadingInput) return;
+            circulation.SelectedIndex = TypeLanes;
+            foreach (DataGridViewRow row in geometry.Rows)
+                if (Convert.ToInt32(row.Cells[1].Value) == 1) row.Cells[2].Value = TypeLanes;
+            CheckLaneRules();
+            UpdateRoadCard();
+        };
         inputPage.Controls.Add(BuildInput(plan));
         resultPage.Controls.Add(BuildResultPlan());
         tabs.TabPages.AddRange([inputPage, resultPage]);
@@ -248,14 +274,15 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnaly
         path = source;
         surveyDate.SetDate(input.SurveyDate);
         surveyTime.Text = SurveyTimeEditor.Display(input.SurveyTime);
-        circulation.SelectedIndex = input.CirculatingLanes ?? 0;
+        loadingInput = true;
+        implicitCirculation = input.CirculatingLanes is null;
+        circulation.SelectedIndex = input.CirculatingLanes ?? (input.Form == RoundaboutForm.TwoLanes ? 2 : 1);
         name.Text = input.Name;
         kind.SelectedIndex = (int)input.Form;
         diameter.Text = input.Diameter.ToString(CultureInfo.CurrentCulture);
         phf.Text = input.PeakHourFactor.ToString(CultureInfo.CurrentCulture);
         equivalent.Text = input.HeavyEquivalent.ToString(CultureInfo.CurrentCulture);
         period.Text = input.Period.ToString(CultureInfo.CurrentCulture);
-        loadingInput = true;
         try
         {
             geometry.Rows.Clear();
@@ -277,6 +304,7 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnaly
         }
         finally { loadingInput = false; }
         RefreshApproachEditors();
+        CheckLaneRules();
         if (!preserveUndo)
         {
             ClearResultCards();
@@ -327,7 +355,7 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnaly
         return new()
         {
             SurveyDate = day, SurveyTime = time, Name = name.Text, Form = (RoundaboutForm)kind.SelectedIndex,
-            CirculatingLanes = circulation.SelectedIndex > 0 ? circulation.SelectedIndex : null,
+            CirculatingLanes = implicitCirculation ? null : circulation.SelectedIndex,
             Diameter = Number(diameter.Text, "내접원"), PeakHourFactor = Number(phf.Text, "PHF"),
             HeavyEquivalent = Number(equivalent.Text, "중차량 환산계수"), Period = Number(period.Text, "분석기간"),
             Approaches = road.Select((row, i) =>

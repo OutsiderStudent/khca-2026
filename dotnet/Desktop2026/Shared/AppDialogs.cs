@@ -72,6 +72,7 @@ internal partial class ThemedDialog : Form
         header.Padding = new Padding(44, 0, 6, 0);
         header.BackColor = DesktopTheme.Surface;
         title.Text = caption;
+        TextChanged += (_, _) => title.Text = Text;
         title.ForeColor = DesktopTheme.Muted;
         close.Width = 40;
         close.Click += (_, _) => { DialogResult = CancelButton is System.Windows.Forms.Button cancel ? cancel.DialogResult : DialogResult.Cancel; Close(); };

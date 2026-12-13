@@ -38,6 +38,7 @@ internal sealed class RoundaboutPlan : Control
     internal Func<IEnumerable<RoundaboutBearing>>? AddableBearings { get; set; }
     internal event Action<RoundaboutBearing>? BearingRequested;
     internal event Action<int?, Point>? LegMenuRequested;
+    internal Func<int, int, string>? MovementTitle { get; set; }
     internal string PlanHint { get; set; } = "접근로 선택 · 차로 클릭 시 노면표시 · 우클릭으로 편집";
     internal Func<int, string?>? BadgeValue { get; set; }
     internal Func<int, Color?>? BadgeFill { get; set; }
@@ -176,8 +177,8 @@ internal sealed class RoundaboutPlan : Control
         var rows = shape.Legs;
         var movement = interactive ? TrafficMovement?.Invoke() : null;
         var hint = movement is { } move
-            ? $"{DirectionLabel(BearingAt(rows, move.Origin))}→" +
-                $"{DirectionLabel(BearingAt(rows, move.Destination))}{(move.Bypass ? " (우회로)" : "")} · {move.Volume:#,0.##} 대/시"
+            ? $"{DirectionLabel(BearingAt(rows, move.Origin))} " +
+                $"{(move.Bypass ? "우회로" : MovementTitle?.Invoke(move.Origin, move.Destination))} · {move.Volume:#,0.##} 대/시"
             : PlanHint;
         var textBounds = new Rectangle(DesktopTheme.Px(this, 8), DesktopTheme.Px(this, 4),
             Math.Max(0, ClientSize.Width - DesktopTheme.Px(this, 16)), Font.Height + 2);

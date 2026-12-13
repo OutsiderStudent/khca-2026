@@ -23,6 +23,7 @@ internal sealed class LaneMarkingDialog : ThemedDialog
     private readonly Func<int, SignalTurn> current;
     private readonly Action<int, SignalTurn> apply;
     private readonly Func<int, SignalTurn, bool>? canApply;
+    private readonly bool compact;
     private readonly string? instructions;
     private readonly LaneHeading heading = new() { AutoSize = true, Margin = new Padding(0, 0, 0, 4) };
     private readonly Label progress = new() { AutoSize = true, Margin = new Padding(0, 0, 0, 12), ForeColor = DesktopTheme.Muted };
@@ -34,9 +35,10 @@ internal sealed class LaneMarkingDialog : ThemedDialog
 
     internal LaneMarkingDialog(string approach, int count, int start, bool batch, SignalTurn[] choices,
         Func<int, SignalTurn> current, Action<int, SignalTurn> apply, string? instructions = null, int columns = 5,
-        RoadMarkingStyle style = RoadMarkingStyle.General, Func<int, SignalTurn, bool>? canApply = null)
+        RoadMarkingStyle style = RoadMarkingStyle.General, Func<int, SignalTurn, bool>? canApply = null, bool compact = false)
         : base(batch ? "노면표시 일괄 수정" : "차로 노면표시")
     {
+        this.compact = compact;
         this.approach = approach;
         this.count = count;
         this.batch = batch;
@@ -51,6 +53,7 @@ internal sealed class LaneMarkingDialog : ThemedDialog
         ShowClose = true;
         Body.Controls.Add(heading);
         Body.Controls.Add(progress);
+        if (compact) heading.Visible = progress.Visible = false;
         Body.Controls.Add(tiles);
         var close = DialogButton("닫기", DialogResult.Cancel);
         Buttons.Controls.Add(close);
@@ -76,7 +79,7 @@ internal sealed class LaneMarkingDialog : ThemedDialog
     protected override void OnShown(EventArgs e)
     {
         base.OnShown(e);
-        if (style == RoadMarkingStyle.Roundabout) FocusCurrent();
+        if (compact || style == RoadMarkingStyle.Roundabout) FocusCurrent();
     }
 
     private void FitToCards()
@@ -144,6 +147,7 @@ internal sealed class LaneMarkingDialog : ThemedDialog
             }
             tiles.ResumeLayout();
         }
+        if (compact) Text = $"차로 노면표시 · {approach} 접근로 {Lane + 1}차로";
         heading.ShowLane(Lane, $"{approach} 접근로 · {Lane + 1}차로 노면표시");
         var shortcuts = choices.Length switch
         {

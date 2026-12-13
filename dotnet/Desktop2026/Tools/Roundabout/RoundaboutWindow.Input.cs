@@ -30,6 +30,8 @@ internal sealed partial class RoundaboutWindow
         var coefficients = BuildFields(2, ("PHF", phf), ("중차량\n환산계수", equivalent), ("회전차로 수\n(기록)", circulation));
         coefficients.SetColumnSpan(ReferenceField.Of(circulation), 2);
         circulation.AccessibleName = "회전차로 수 (기록)";
+        circulation.Enabled = false;
+        fields.Controls.Add(laneWarning);
         fields.Controls.Add(new RoundedGroupBox
         {
             Text = "분석 계수", Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(9, 5, 9, 4), Margin = new Padding(0, 0, 12, 0),
@@ -66,7 +68,7 @@ internal sealed partial class RoundaboutWindow
 
         ConfigureInputGrid(geometry, "전체 접근로");
         foreach (DataGridViewColumn column in geometry.Columns)
-            column.ReadOnly = column.Index is not (0 or 3 or 4 or 5);
+            column.ReadOnly = column.Index is not (0 or 3 or 4 or 5 or 6 or 7);
         geometry.SelectionMode = DataGridViewSelectionMode.CellSelect;
         geometry.CellValidating += (_, e) =>
         {
@@ -81,7 +83,17 @@ internal sealed partial class RoundaboutWindow
                 e.Cancel = !ConfirmBypassOff(e.RowIndex);
         };
         geometry.MultiSelect = false;
-        foreach (var column in new[] { 2, 6, 7, ApproachWidthColumn, SplitterIslandColumn }) geometry.Columns[column].Visible = false;
+        geometry.Columns[6].DisplayIndex = 1;
+        geometry.Columns[7].DisplayIndex = 2;
+        geometry.ScrollBars = ScrollBars.Horizontal;
+        foreach (DataGridViewColumn column in geometry.Columns)
+            if (column.Visible) column.MinimumWidth = DesktopTheme.Px(geometry, 94);
+        geometry.CellClick += (_, e) =>
+        {
+            if (e.RowIndex >= 0 && e.ColumnIndex is 4 or 5 && geometry.CurrentCell == geometry[e.ColumnIndex, e.RowIndex]
+                && geometry.BeginEdit(true) && geometry.EditingControl is ComboBox list) list.DroppedDown = true;
+        };
+        foreach (var column in new[] { 2, ApproachWidthColumn, SplitterIslandColumn }) geometry.Columns[column].Visible = false;
         var overview = Accordion("전체 접근로 보기", TightGrid(geometry));
 
         var body = InputStack();
@@ -106,17 +118,15 @@ internal sealed partial class RoundaboutWindow
         var pedestrian = new TextBox();
         var operation = Choice(Operations);
         var conflict = Choice(["1", "2"]);
-        var from = new TextBox();
-        var to = new TextBox();
         var width = new TextBox();
         var island = new ToggleSwitch { Text = "분리섬 있음", AutoSize = true };
         foreach (var (column, editor) in new (int, Control)[] { (0, roadName), (2, conflict), (3, pedestrian),
-            (5, operation), (6, from), (7, to), (8, width), (9, island) })
+            (5, operation), (8, width), (9, island) })
             BindRoadEditor(column, editor);
         var contents = InputStack();
         contents.Padding = new Padding(8);
         contents.Controls.Add(BuildFields(3, ("접근로명", roadName), ("운영 방식", ChoiceCards("운영 방식", operation)),
-            ("횡단보행자 (인/시)", pedestrian), ("상충 차로", conflict), ("출발 지점", from), ("도착 지점", to),
+            ("횡단보행자 (인/시)", pedestrian), ("상충 차로", conflict),
             ("접근로 폭 (m)", width), ("분리섬", island)));
         contents.Controls.Add(new Label { Text = "선택한 접근로의 운영 방식과 도로 제원을 입력하세요.", AutoSize = true });
         return new RoundedGroupBox { Text = "도로 조건", Dock = DockStyle.Top, AutoSize = true, Controls = { contents } };
@@ -197,6 +207,7 @@ internal sealed partial class RoundaboutWindow
                 if (editor is CheckBox flag) flag.Checked = value is true;
                 else if (editor.Text != Convert.ToString(value)) editor.Text = Convert.ToString(value) ?? "";
             }
+            roadEditors[2].Enabled = kind.SelectedIndex == 2 && Convert.ToInt32(row.Cells[1].Value) == 2;
             UpdateLaneCard();
         }
         finally { syncingRoad = false; }
@@ -273,7 +284,8 @@ internal sealed partial class RoundaboutWindow
     private static Control TightGrid(DataGridView grid)
     {
         void Fit() => grid.Height = grid.ColumnHeadersHeight +
-            grid.Rows.GetRowsHeight(DataGridViewElementStates.Visible) + 2;
+            grid.Rows.GetRowsHeight(DataGridViewElementStates.Visible) + 2 +
+            (grid.ScrollBars == ScrollBars.Horizontal ? SystemInformation.HorizontalScrollBarHeight : 0);
         grid.RowsAdded += (_, _) => Fit();
         grid.RowsRemoved += (_, _) => Fit();
         grid.RowHeightChanged += (_, _) => Fit();
