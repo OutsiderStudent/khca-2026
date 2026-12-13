@@ -1,6 +1,6 @@
 # KHCA 2026 현재 상태
 
-최신 배포는 **v0.1.0-beta.63** Windows x64 공개 베타입니다. 사용자 전용 설치 파일과 ZIP의 공개 다운로드 해시와 beta.62의 시작·도움말 [업데이트 인식](https://github.com/OutsiderStudent/khca-2026/actions/runs/49072561266)을 확인했습니다. [다운로드](https://github.com/OutsiderStudent/khca-2026/releases/tag/v0.1.0-beta.63) · [100%·150%·175% 캡처](https://github.com/OutsiderStudent/khca-2026/tree/release-screens/v0.1.0-beta.63)
+최신 배포는 **v0.1.0-beta.64** Windows x64 공개 베타입니다. 사용자 전용 설치 파일과 ZIP의 공개 다운로드 해시와 beta.63의 시작·도움말 [업데이트 인식](https://github.com/OutsiderStudent/khca-2026/actions/runs/49084605123)을 확인했습니다. [다운로드](https://github.com/OutsiderStudent/khca-2026/releases/tag/v0.1.0-beta.64) · [100%·150%·175% 캡처](https://github.com/OutsiderStudent/khca-2026/tree/release-screens/v0.1.0-beta.64)
 
 | 도구 | 상태 | 검증 근거 |
 | --- | --- | --- |
@@ -10,6 +10,8 @@
 | 고속도로·일반도로·기타시설 11개 도구 | KHCS 1.1 대조 완료 · 실무 사용성 확인 전 | [도구별 비교](OTHER-TOOLS-READINESS.md). KHCA 전용 고속도로 종합분석은 편람 예제로 검증 |
 
 사용자 결정으로 Windows x64만 배포합니다. ARM64 빌드·설치 검사는 중단하고 업데이트는 x64 ZIP만 선택합니다.
+
+[도구 전환 측정](PERFORMANCE.md)에서 Windows CI 144 DPI 기준 14개 도구가 첫 열기 1초, 복귀 300ms 이내였습니다. 입체화검토 2단계는 main에만 반영했습니다.
 
 ## 진행 중
 
@@ -27,9 +29,9 @@ beta.61의 교차로·시설 13개 도구가 Excel 엄격 동일화 기준을 �
 
 ## 최종 검증 단계
 
-실제 Windows 125%·150%와 Surface 200%, Microsoft Excel 인쇄 PDF는 실기기 확인 항목입니다. beta.63의 Surface 200% 재확인(Claude)과 Microsoft Excel 인쇄 PDF(사용자)는 미실행입니다.
+실제 Windows 125%·150%와 Surface 200%, Microsoft Excel 인쇄 PDF는 실기기 확인 항목입니다. beta.64의 Surface 200%와 도구 전환 실측(Claude)과 Microsoft Excel 인쇄 PDF(사용자)는 미실행입니다.
 
 ## 참조
 
 - [문서 목록](README.md) · [사용자 결정](DECISIONS.md) · [배포 절차](RELEASING.md) · [저작권 점검](COPYRIGHT-REVIEW.md)
-- 최근 릴리스 노트 [beta.63](release-notes/0.1.0-beta.63.md) · [beta.62](release-notes/0.1.0-beta.62.md) · [beta.61](release-notes/0.1.0-beta.61.md) · [beta.59](release-notes/0.1.0-beta.59.md) · [beta.58](release-notes/0.1.0-beta.58.md)
+- 최근 릴리스 노트 [beta.64](release-notes/0.1.0-beta.64.md) · [beta.63](release-notes/0.1.0-beta.63.md) · [beta.62](release-notes/0.1.0-beta.62.md) · [beta.61](release-notes/0.1.0-beta.61.md) · [beta.59](release-notes/0.1.0-beta.59.md) · [beta.58](release-notes/0.1.0-beta.58.md)

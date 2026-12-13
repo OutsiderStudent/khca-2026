@@ -1,8 +1,9 @@
-# beta.64 화면 · #146
+# beta.64 배포 완료
 
-- 기준 main 609a466a에서 분리했다. 입체화검토 #147은 별도 병합한 09b1080c이고 이번 배포에서 제외한다. 태그 대상은 화면 PR의 마지막 검사 통과 SHA다.
-- Linux 기본 1,726줄 바이트 일치, 기존 13개 도구 분석지 54건 엄격 비교 수정 대상 0, 두 형식 왕복 108건. Windows 144 DPI 전환 측정은 PERFORMANCE.md에 기록했다.
-- 이어서 #146의 최신 필수 검사, 특히 신호 현시의 좁은 콤보·5지와 6지, ui-snapshots의 불완전 프레임, 배율별 정렬과 전환 시간, x64 리허설을 확인한다. 전부 통과한 뒤에만 병합 및 태그 게시, release-screens와 공개 업데이트 검사를 진행한다. Surface 실측은 Claude 확인 대상이다.
+- [화면 #146](https://github.com/OutsiderStudent/khca-2026/pull/146) 병합 e64dda6f. 독립된 입체화검토 [#147](https://github.com/OutsiderStudent/khca-2026/pull/147) 병합 09b1080c를 배포에서 제외하기 위해 화면 검사 통과 커밋 814500ce로 [x64 태그 빌드](https://github.com/OutsiderStudent/khca-2026/actions/runs/49083316770)를 진행했다. 두 작업 브랜치를 보존했다.
+- Linux 기본 출력 1,726줄 바이트 일치. 13개 도구 Excel 54건 엄격 비교 수정 대상 0, 두 형식 108건 왕복 일치. Windows [전환 측정](PERFORMANCE.md) 14종 기준 통과, 불완전 프레임 0/12.
+- [세 배율과 복원 캡처](https://github.com/OutsiderStudent/khca-2026/tree/release-screens/v0.1.0-beta.64) 224장. [공개 설치 파일·ZIP 해시와 beta.63 업데이트 인식](https://github.com/OutsiderStudent/khca-2026/actions/runs/49084605123) 확인.
+- 다음 확인은 Claude의 Surface 200%·전환 실측과 사용자 PC의 Excel 인쇄 PDF다. 모두 미실행이다. 입체화검토 화면은 별도 지시 후 진행한다.
 
 # beta.63 배포 완료
 
