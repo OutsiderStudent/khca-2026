@@ -1,9 +1,26 @@
 # beta.63 작업 인계
 
-[PR #142](https://github.com/OutsiderStudent/khca-2026/pull/142) · `codex/b63`. 다음 작업은 최신 커밋의 필수 CI 및 수동 release 리허설 확인이다. 통과 전에는 병합하거나 태그를 만들지 않는다.
+[PR #142](https://github.com/OutsiderStudent/khca-2026/pull/142) · 검증 헤드 `44528377`. 필수 9종 통과 후 `f2547720`으로 병합하고 v0.1.0-beta.63 태그를 생성했다. codex/b63은 유지했다. 공개 릴리스는 beta.62다.
+
+## beta.63 태그 빌드 중단
+
+[릴리스 실행 49067646633의 Windows 작업](https://github.com/OutsiderStudent/khca-2026/actions/runs/49067646633/job/150933634895)에서 비신호교차로 화면 검사가 120초 안에 종료되지 않아 워크플로가 프로세스를 종료했다. UTC 04:40:39 시작, 04:42:40 실패. 같은 커밋의 [main 빌드](https://github.com/OutsiderStudent/khca-2026/actions/runs/49067642949)는 해당 단계를 통과했다. PR에서도 같은 제한에 한 번 걸린 뒤 변경 없이 통과했으므로 지연 원인은 미확정이다. 실패 시 log.txt 출력보다 먼저 throw하여 마지막 동작은 콘솔에서 확인되지 않는다.
+
+Windows 재현은 태그 v0.1.0-beta.63의 저장소 루트에서 PowerShell로 실행한다.
+
+```powershell
+dotnet build dotnet/Desktop2026/Desktop2026.csproj -c Release
+$app = (Resolve-Path 'dotnet/Desktop2026/bin/Release/net8.0-windows/KHCA-2026.exe').Path
+$out = Join-Path $env:TEMP ([guid]::NewGuid().ToString())
+$p = Start-Process -FilePath $app -ArgumentList '--check-unsignalized', $out -PassThru
+$p.WaitForExit(120000)
+Get-Content (Join-Path $out 'log.txt') -Tail 20
+```
+
+다음 첫 작업은 해당 실행의 unsignalized-screen 아티팩트에서 마지막 로그와 캡처를 확인하고, 같은 입력을 반복해 지연 구간을 계측하는 것이다. 저장된 새 예제 탭 수에 따른 누적 비용과 이벤트 처리 지연을 구분한다. 태그의 필수 검사가 통과하기 전까지 게시하지 않는다. 설치 파일·ZIP 공개 해시, 업데이트 인식, release-screens 보관, PROJECT-STATUS 배포 상태 갱신은 미실행이다.
 
 - Linux에서 beta.62와 Verification2026 1,726줄 바이트 일치. Excel 엄격 비교 시설 43건 및 교차로 11건 미분류 0, 두 형식 왕복 108건.
-- [Windows DPI 중간 검사](https://github.com/OutsiderStudent/khca-2026/actions/runs/49064742786)에서 96→144→168→96, 두 폭의 224장 통과. 비신호 검사는 동일한 예제를 재선택하면 새 탭 번호가 생기는 동작에 맞춰 수정했다. 재현은 Windows 앱의 `--check-unsignalized <새 폴더>`.
+- [Windows DPI 최종 검사](https://github.com/OutsiderStudent/khca-2026/actions/runs/49066293706)에서 96→144→168→96, 두 폭의 224장 통과. 비신호 검사는 동일한 예제를 재선택하면 새 탭 번호가 생기는 동작에 맞춰 수정했다. 재현은 Windows 앱의 `--check-unsignalized <새 폴더>`.
 - ARM64는 네이티브 설치까지 통과한 경우에만 포함한다. 배포 후 release-screens 워크플로에 태그와 최종 desktop-dpi 실행 번호를 전달한다. Surface 200% 재확인과 Microsoft Excel 인쇄는 미실행이다.
 
 # beta.62 통합 작업 인계
