@@ -127,7 +127,7 @@ internal static class FacilityInputLayout
         };
         var label = new FieldLabel
         {
-            Editor = editor, Text = shortCaption, TextAlign = ContentAlignment.MiddleLeft, Anchor = AnchorStyles.Left, AutoSize = true, AutoEllipsis = true, Margin = new Padding(3, 5, 8, 5),
+            Editor = editor, Text = shortCaption, TextAlign = ContentAlignment.MiddleLeft, Anchor = AnchorStyles.Left | AnchorStyles.Right, AutoSize = false, AutoEllipsis = false, Margin = new Padding(3, 5, 8, 5),
             UseMnemonic = false, MinimumSize = editor is NumericUpDown or ComboBox ? new Size(0, DesktopTheme.Px(table, 32)) : Size.Empty,
         };
         editor.AccessibleName = caption;
@@ -192,23 +192,16 @@ internal static class FacilityInputLayout
     {
         internal required Control Editor { get; init; }
         private string? caption;
-        private static readonly Dictionary<(string, Font, int), int> widths = new();
+        // Fixed percentage columns supply the width. Only the line count drives height.
+        // Store metrics, never a reference to the editor or its disposable Font.
+        private static readonly Dictionary<(string, string, float, FontStyle, int), int> widths = new();
         private int Measure(string value)
         {
-            var key = (value, Font, DeviceDpi);
+            var key = (value, Font.Name, Font.SizeInPoints, Font.Style, DeviceDpi);
             if (widths.TryGetValue(key, out var width)) return width;
             if (widths.Count >= 2048) widths.Clear();
-            return widths[key] = TextRenderer.MeasureText(value, Font).Width;
-        }
-
-        private readonly Dictionary<Size, Size> preferred = new();
-
-        public override Size GetPreferredSize(Size proposedSize)
-        {
-            if (preferred.TryGetValue(proposedSize, out var size)) return size;
-            if (preferred.Count >= 12) preferred.Clear();
             var start = System.Diagnostics.Stopwatch.GetTimestamp();
-            var result = preferred[proposedSize] = base.GetPreferredSize(proposedSize);
+            var result = widths[key] = TextRenderer.MeasureText(value, Font).Width;
             LabelTicks += System.Diagnostics.Stopwatch.GetTimestamp() - start;
             return result;
         }
@@ -248,7 +241,6 @@ internal static class FacilityInputLayout
             var text = caption ?? "";
             if (host is not { ClientSize.Width: > 0 } rows)
             {
-                preferred.Clear();
                 measured = null;
                 base.Text = text;
                 return;
@@ -260,7 +252,6 @@ internal static class FacilityInputLayout
             var key = (text, Font, width, DeviceDpi);
             if (measured == key) return;
             measured = key;
-            preferred.Clear();
             var unit = text.EndsWith(')') ? text.LastIndexOf(" (", StringComparison.Ordinal) : -1;
             var words = (unit < 0 ? text : text[..unit]).Split(' ', StringSplitOptions.RemoveEmptyEntries).ToList();
             if (unit >= 0) words.Add(text[(unit + 1)..]);
@@ -280,6 +271,8 @@ internal static class FacilityInputLayout
             var layout = string.Join("\n", lines);
             var maximum = new Size(width, Math.Max(MinimumSize.Height, Math.Max(2, lines.Count) * Font.Height + 4));
             if (MaximumSize != maximum) MaximumSize = maximum;
+            var needed = Math.Max(MinimumSize.Height, Math.Max(1, lines.Count) * Font.Height + 2);
+            if (Height != needed) Height = needed;
             if (base.Text != layout) base.Text = layout;
         }
     }

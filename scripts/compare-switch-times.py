@@ -47,6 +47,9 @@ def report(root):
     if "GITHUB_STEP_SUMMARY" in os.environ:
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
             f.write(table)
+    performance = Path(__file__).resolve().parents[1] / "docs" / "PERFORMANCE.md"
+    (root / "PERFORMANCE.md").write_text(performance.read_text(encoding="utf-8") +
+        "\n## 이번 실행 · " + os.environ.get("GITHUB_SHA", "local") + "\n\n" + table, encoding="utf-8")
     if failed:
         raise SystemExit("전환 기준 미달 " + ", ".join(failed))
 

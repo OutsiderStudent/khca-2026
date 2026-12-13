@@ -1444,7 +1444,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         cover.Disposed += (_, _) => openingTool = null;
         Text = $"{ToolTitle(tool)} · {Program.ProductName} · 불러오는 중…";
         UpdateNavigationSelection(tool);
-        navigation.Refresh();
+        navigation.Update();
         if (cover.WaitingPainted) SwitchCheckpoint?.Invoke("waiting");
         return cover;
     }
@@ -1464,7 +1464,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
             if (Environment.TickCount64 - started < 150 || cover is null || !cover.ShowWaiting()) return;
             Text = WindowCaption(analysis);
             UpdateNavigationSelection(tool);
-            navigation.Refresh();
+            navigation.Update();
         }
         var reuseLayout = analysis.Created && analysis.Bounds == content.ClientRectangle &&
             analysis.DeviceDpi == content.DeviceDpi;
