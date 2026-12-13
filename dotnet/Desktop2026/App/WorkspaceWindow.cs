@@ -1130,7 +1130,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         var analysis = create();
         SwitchCheckpoint?.Invoke("create");
         var containers = DesktopTheme.Descendants(analysis).Prepend(analysis)
-            .Where(c => c is Form or Panel or TabControl or GroupBox).ToArray();
+            .Where(c => c is Form or Panel or TabControl or GroupBox or ToolStrip).ToArray();
         foreach (var c in containers) c.SuspendLayout();
         try { analysis.Font = Font; Adopt(analysis); }
         finally

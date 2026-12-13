@@ -219,14 +219,20 @@ internal sealed partial class SignalWindow
         var note = Note(text);
         note.AutoSize = false;
         note.Dock = DockStyle.Top;
+        (int Width, Font Font, string Text, int Dpi) last = default;
         void Fit()
         {
+            if (!note.Visible) return;
+            var key = (note.Width, note.Font, note.Text, note.DeviceDpi);
+            if (last == key) return;
+            last = key;
             var size = TextRenderer.MeasureText(note.Text, note.Font, new Size(Math.Max(1, note.Width - note.Padding.Horizontal), 0), TextFormatFlags.WordBreak);
             note.Height = size.Height + note.Padding.Vertical;
         }
         note.SizeChanged += (_, _) => Fit();
         note.FontChanged += (_, _) => Fit();
         note.TextChanged += (_, _) => Fit();
+        note.VisibleChanged += (_, _) => Fit();
         return note;
     }
 

@@ -55,7 +55,7 @@ internal sealed partial class WorkspaceWindow
             StartPosition = FormStartPosition.Manual;
             AutoScaleMode = AutoScaleMode.None;
             Bounds = bounds;
-            frame = new Bitmap(bounds.Width, bounds.Height);
+            frame = new Bitmap(bounds.Width, bounds.Height, System.Drawing.Imaging.PixelFormat.Format32bppRgb);
             SetStyle(ControlStyles.Opaque, true);
         }
 
