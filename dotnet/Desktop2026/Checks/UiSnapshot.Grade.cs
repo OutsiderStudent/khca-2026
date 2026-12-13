@@ -6,6 +6,29 @@ namespace Khcm.Desktop;
 
 internal static partial class UiSnapshot
 {
+    private static void CheckGradeNavigation(WorkspaceWindow host, GradeWindow form, string folder, StringBuilder log)
+    {
+        var previous = AppSettings.ReduceMotion;
+        try
+        {
+            AppSettings.ReduceMotion = true;
+            var arm = DesktopTheme.Descendants(form).Single(c => c.AccessibleName == "편집 방위");
+            var row = arm.Parent!;
+            var expected = row.Controls.Cast<Control>().Where(c => c.TabStop).ToList();
+            if (expected.Count != 7 || expected[4] != arm || !expected[0].Focus())
+                throw new InvalidOperationException("입체화검토 전제 4개와 방위·편집 버튼의 포커스 확인");
+            for (int i = 1; i < expected.Count; i++)
+                if (!row.SelectNextControl(expected[i - 1], true, true, false, false) || !expected[i].ContainsFocus)
+                    throw new InvalidOperationException($"입체화검토 Tab 순서 {i + 1}번째 항목");
+            if (!form.SelectNextControl(expected[^1], true, true, true, false) ||
+                !DesktopTheme.Descendants(form).OfType<DataGridView>().Any(g => g.Visible && g.ContainsFocus))
+                throw new InvalidOperationException("입체화검토 교통량 표로 Tab 이동");
+            Save(host, folder, $"grade-keyboard-reduced-{host.Width}", log);
+            log.AppendLine($"입체화검토 {host.Width} · 전제 → 방위 → 편집 버튼 → 교통량 표 포커스, 모션 줄이기");
+        }
+        finally { AppSettings.ReduceMotion = previous; }
+    }
+
     private static void CheckGradeInputs(string folder, StringBuilder log)
     {
         var path = Path.Combine("dotnet", "Verification2026", "Checks", "GradeSeparation", "Fixtures", "review.json");
@@ -31,6 +54,12 @@ internal static partial class UiSnapshot
             if (chart.Grade.ToString()!=c.GetProperty("grade").GetString() ||
                 Math.Abs(chart.F-c.GetProperty("F").GetDouble())>1e-8 ||
                 Math.Abs(chart.H-c.GetProperty("H").GetDouble())>1e-8) throw new InvalidOperationException(id);
+            var plot = DesktopTheme.Descendants(form).OfType<GradePlot>().Single();
+            plot.Pair = chart.Governing.OrderByDescending(p => p.H).First();
+            using var bitmap = plot.Export();
+            if (bitmap.Size != new Size(839,839) || Math.Abs(bitmap.HorizontalResolution - 300) > .1 ||
+                Math.Abs(bitmap.VerticalResolution - 300) > .1)
+                throw new InvalidOperationException($"도표 내보내기 규격 {id}");
             count++;
         }
         if (count != 15) throw new InvalidOperationException($"입체화검토 화면 검산 수 {count}");

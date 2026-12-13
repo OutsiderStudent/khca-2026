@@ -116,6 +116,7 @@ internal sealed class GradePlot : Control
         var q = At(a.Q,b.Q);
         g.FillEllipse(Brushes.MidnightBlue,q.X-5,q.Y-5,10,10);
         g.DrawString($"{b.Code} ↑  {b.Q:N0}    {a.Code} →  {a.Q:N0}    {Pair.Grade}",font,Brushes.Black,22,10);
-        g.DrawString("A · F ≤ 1    B · H ≤ 1    C · H > 1    D · q > C",font,Brushes.Black,12,271);
+        g.DrawString("A · F ≤ 1     B · H ≤ 1",font,Brushes.Black,38,262);
+        g.DrawString("C · H > 1     D · q > C",font,Brushes.Black,38,279);
     }
 }

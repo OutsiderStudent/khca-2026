@@ -661,7 +661,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
 
     private bool DrawCompactNavigation => compactNavigation || layout.SplitterDistance < DesktopTheme.Px(this, 150);
 
-    private int NavigationRowHeight(bool compact) => DesktopTheme.Px(navigation, compact ? 25 : 32);
+    private int NavigationRowHeight(bool compact) => DesktopTheme.Px(navigation, compact ? 25 : 31);
 
     private int ExpandedNavigationHeight =>
         (navigation.Nodes.Count + navigation.Nodes.Cast<TreeNode>().Sum(group => group.Nodes.Count)) *
@@ -677,7 +677,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
             var fullSizeNotebook = WindowState == FormWindowState.Maximized &&
                 Width >= DesktopTheme.Px(this, 950) && Height >= DesktopTheme.Px(this, 800);
             var compact = DesktopTheme.CustomColors && !fullSizeNotebook &&
-                (Width <= DesktopTheme.Px(this, 950) + margin || layout.ClientSize.Height < ExpandedNavigationHeight + margin);
+                (Width <= DesktopTheme.Px(this, 950) + margin || layout.ClientSize.Height < ExpandedNavigationHeight + (compactNavigation ? DesktopTheme.Px(this, 8) : 0));
             if (compact == compactNavigation)
             {
                 var minimum = DesktopTheme.Px(this, compact ? 76 : 150);
