@@ -167,6 +167,7 @@ jobs:
       - name: 144 DPI · 동일 러너에서 main과 후보 7회 교대 측정
         shell: pwsh
         env:
+          PACKAGED: ${{ github.head_ref == 'codex/startup-speed' }}
           ENFORCE: ${{ needs.scope.outputs.enforce }}
         run: |
           $ErrorActionPreference = 'Stop'
@@ -175,8 +176,30 @@ jobs:
           # Run the same measurement harness against both application builds.
           Copy-Item "candidate/$checks/UiSnapshot.SwitchTimes.cs" "baseline/$checks"
           foreach ($source in 'baseline','candidate') {
-            dotnet build "$source/dotnet/Desktop2026" -c Release -o "builds/$source"
-            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            if ($env:PACKAGED -eq 'true') {
+              $r2r = ($source -eq 'candidate').ToString().ToLowerInvariant()
+              $version = '0.1.0-dev'
+              dotnet publish "$source/dotnet/Desktop2026" -c Release -r win-x64 --self-contained true "-p:PublishReadyToRun=$r2r" "-p:Version=$version" -p:DebugType=none -o "$source/artifacts/publish"
+              if ($LASTEXITCODE) { exit $LASTEXITCODE }
+              Push-Location $source
+              try {
+                ./scripts/build-installer.ps1 -Version $version
+                Compress-Archive artifacts/publish/* artifacts/size-comparison.zip
+                $zip = (Get-Item artifacts/size-comparison.zip).Length
+                $installer = (Get-Item "artifacts/KHCA-2026-Setup-$version.exe").Length
+                "$source,$zip,$installer" | Out-File ../package-sizes.csv -Append
+              } finally { Pop-Location }
+              New-Item -ItemType Directory -Path builds -Force | Out-Null
+              Move-Item "$source/artifacts/publish" "builds/$source"
+            } else {
+              dotnet build "$source/dotnet/Desktop2026" -c Release -o "builds/$source"
+              if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            }
+          }
+          if ($env:PACKAGED -eq 'true') {
+            New-Item -ItemType Directory -Path metrics -Force | Out-Null
+            Move-Item package-sizes.csv metrics/
+            Get-Content metrics/package-sizes.csv
           }
           function Measure-ToolSwitch([string]$root) {
             foreach ($trial in 1..7) {
@@ -188,6 +211,21 @@ jobs:
                 if ($p.ExitCode -ne 0 -or (Get-Content "$folder/dpi-result.txt" -Raw) -ne 'PASS') { throw "전환 측정 실패 $folder" }
               }
             }
+          }
+          if ($env:PACKAGED -eq 'true') {
+            $samples = foreach ($trial in 1..5) {
+              foreach ($source in 'baseline','candidate') {
+                $sample = & ./candidate/scripts/measure-desktop-startup.ps1 -App "builds/$source/KHCA-2026.exe" -Repeats 1 | ConvertFrom-Json
+                [pscustomobject]@{
+                  Source = $source
+                  Trial = $trial
+                  InputIdleMs = $sample.inputIdleMs
+                  WorkspaceTitleMs = $sample.workspaceTitleMs
+                }
+              }
+            }
+            $samples | Export-Csv metrics/workspace-startup.csv -NoTypeInformation
+            Get-Content metrics/workspace-startup.csv
           }
           $env:KHCA_SWITCH_OMIT_TOOL = "GradeWindow"
           Measure-ToolSwitch metrics

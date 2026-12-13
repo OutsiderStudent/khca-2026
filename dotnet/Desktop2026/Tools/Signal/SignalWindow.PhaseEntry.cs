@@ -8,6 +8,7 @@ namespace Khcm.Desktop;
 internal sealed partial class SignalWindow
 {
     private TableLayoutPanel? cardinalPhaseLayout;
+    private bool movementEditorBuilt;
 
     private Control BuildPhases()
     {
@@ -45,15 +46,29 @@ internal sealed partial class SignalWindow
         timingSection.Margin = new Padding(0, 0, 0, 10);
         cards.Dock = DockStyle.Top;
         timingSection.Controls.AddRange([actions, cards]);
-        var editor = PairMovementCard(BuildMovementPanel(), phaseSketch);
         view.Controls.Add(timingSection, 0, 0);
-        view.Controls.Add(editor, 0, 1);
+        // The hidden grid above still owns the project state; the editing surface
+        // is created on the first visit to the cardinal phase page.
+        phasePage.VisibleChanged += (_, _) => EnsureCardinalMovementEditor();
+        view.VisibleChanged += (_, _) => EnsureCardinalMovementEditor();
         phaseCards.HeaderHeightChanged += UpdatePhaseScrollHeight;
         // Scroll short windows rather than squeezing the phase cards or movement rows.
         phasePage.AutoScroll = true;
         phasePage.ClientSizeChanged += (_, _) => UpdatePhaseScrollHeight();
         UpdatePhaseScrollHeight();
         return view;
+    }
+
+    private void EnsureCardinalMovementEditor()
+    {
+        if (movementEditorBuilt || fiveLegTemplate is not null || !phasePage.Visible ||
+            cardinalPhaseLayout is not { Visible: true } layout) return;
+        movementEditorBuilt = true;
+        var editor = PairMovementCard(BuildMovementPanel(), phaseSketch);
+        DesktopTheme.Apply(editor);
+        layout.Controls.Add(editor, 0, 1);
+        RefreshMovementTable();
+        UpdatePhaseScrollHeight();
     }
 
     private void UpdatePhaseScrollHeight()
