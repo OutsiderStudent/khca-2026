@@ -13,6 +13,10 @@ on:
         options: [windows-2025, windows-11-arm]
         default: windows-2025
         description: 실제 배율 변경을 지원하는 Windows 러너
+      profile_switch:
+        type: boolean
+        default: false
+        description: 첫 화면 병목 진단을 별도 러너에서 실행
       probe:
         type: boolean
         default: false
@@ -113,7 +117,7 @@ jobs:
           path: artifacts/preview/
 
   switch-profile:
-    if: github.head_ref == 'codex/b64'
+    if: github.event_name == 'workflow_dispatch' && inputs.profile_switch
     runs-on: windows-2025
     timeout-minutes: 8
     steps:
