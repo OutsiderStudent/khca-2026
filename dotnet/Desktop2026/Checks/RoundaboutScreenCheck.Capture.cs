@@ -554,7 +554,10 @@ internal static partial class RoundaboutScreenCheck
     private static void CaptureDesktop(Form workspace, string folder, Size size, string name, string state, bool enabled, Form? expectedDialog = null)
     {
         if (!enabled) return;
+        using var trace = new StreamWriter(Path.Combine(folder, "capture-progress.txt"), append: true) { AutoFlush = true };
+        trace.WriteLine($"{DateTime.UtcNow:O} {name}/{state} 대기");
         for (var i = 0; i < 4; i++) { Application.DoEvents(); Thread.Sleep(24); }
+        trace.WriteLine($"{DateTime.UtcNow:O} {name}/{state} 창 확인");
         var bounds = workspace.Bounds;
         if (bounds.Size != size || !Screen.FromControl(workspace).WorkingArea.Contains(bounds))
             throw new InvalidOperationException($"캡처 범위: {bounds} / {size}");
@@ -563,6 +566,7 @@ internal static partial class RoundaboutScreenCheck
         using var bitmap = new Bitmap(bounds.Width, bounds.Height);
         using var graphics = Graphics.FromImage(bitmap);
         ScreenCaptureGuard.RequireNoUnexpectedDialog(bounds, expectedDialog);
+        trace.WriteLine($"{DateTime.UtcNow:O} {name}/{state} 픽셀 복사");
         graphics.CopyFromScreen(bounds.Location, Point.Empty, bounds.Size);
         bitmap.Save(Path.Combine(destination, state + ".png"), System.Drawing.Imaging.ImageFormat.Png);
     }
