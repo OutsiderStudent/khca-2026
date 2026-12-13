@@ -49,7 +49,15 @@ public static class GradeFiles
             g.Flows.Select(m => new Movement(m.From, m.To, m.Turn, m.Hourly, m.Saturation, m.Phf, m.ProtectedLeft)),
             g.Phases)), Source, ConcurrentEvidence, Conflicts ?? throw new InvalidDataException("상충 확인 누락"));
     }
-    private sealed record Data(bool LegacyBasis, Arm[] Arms, Preconditions Conditions, Assumptions Settings, Plan? Plan);
+    private sealed record Parameters(string Source, double Cycle, double FirstGreen, double SecondGreen,
+        double PerLane, double RightPerGreenHour, double LeftPerCycle, double Use)
+    {
+        internal static Parameters From(Assumptions a) => new(a.Source, a.Cycle, a.FirstGreen, a.SecondGreen,
+            a.PerLane, a.RightPerGreenHour, a.LeftPerCycle, a.Use);
+        internal Assumptions Restore() => new(Source, Cycle, FirstGreen, SecondGreen, PerLane,
+            RightPerGreenHour, LeftPerCycle, Use);
+    }
+    private sealed record Data(bool LegacyBasis, Arm[] Arms, Preconditions Conditions, Parameters Settings, Plan? Plan);
 
     private static readonly JsonSerializerOptions Options = CreateOptions();
     private static JsonSerializerOptions CreateOptions()
@@ -72,7 +80,7 @@ public static class GradeFiles
         if (!Path.GetExtension(path).Equals(".khca26", StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException(".khca26 사본으로 저장하십시오.");
         var i = project.Input;
-        var data = new Data(project.LegacyBasis, i.Arms.Select(Arm.From).ToArray(), i.Conditions, i.Settings, Plan.From(i.Plan));
+        var data = new Data(project.LegacyBasis, i.Arms.Select(Arm.From).ToArray(), i.Conditions, Parameters.From(i.Settings), Plan.From(i.Plan));
         FacilityProject.Write(path, Facility, JsonSerializer.SerializeToNode(data, Options)!);
     }
 
@@ -84,7 +92,7 @@ public static class GradeFiles
             var data = node.Deserialize<Data>(Options) ?? throw new InvalidDataException("입력 누락");
             var arms = data.Arms.Select(a => a.Restore()).ToArray();
             return new(new Intersection(arms.Select(a => a.Code), arms, data.Conditions,
-                data.Settings ?? throw new InvalidDataException("가정 누락"), data.Plan?.Restore()), data.LegacyBasis);
+                data.Settings.Restore(), data.Plan?.Restore()), data.LegacyBasis);
         }
         catch (Exception e) when (e is JsonException or ArgumentException or NullReferenceException or InvalidOperationException)
         {

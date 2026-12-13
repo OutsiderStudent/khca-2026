@@ -163,6 +163,7 @@ internal static partial class GradeChecks
         Require((regular, complex, groups, flows) == (87, 18, 75, 177), "S1 집계");
         Console.WriteLine($"S1 일반 {regular}, 상세 차로 {lanes}, 복잡형 {complex} ({groups}군 {flows}이동류), 보류 0");
         CheckReview();
+        CheckProjects();
         foreach (var radius in new[] { 13, 16, 19, 20 })
             Near(Correction.ProtectedLeft(radius), Khcm.Edition2026.SignalAnalysis.LeftTurnEquivalent(new() { LeftRadius = radius }, 1));
         var rt = Khcm.Edition2026.SignalRightTurn.EvaluateBetaEmptyRight(80, new(10, 10, 40, 20), 1800);
