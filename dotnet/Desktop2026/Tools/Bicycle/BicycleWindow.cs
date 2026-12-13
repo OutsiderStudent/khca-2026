@@ -459,3 +459,4 @@ internal sealed class BicycleWindow : Form, IAnalysisDocument, IAnalysisSheetSou
 
     private bool Guard(Action action) => AppMessage.TryInputAction(this, action);
 }
+
