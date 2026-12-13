@@ -273,7 +273,7 @@ internal static partial class RoundaboutScreenCheck
                     var viewport = (Panel)strip.Parent!;
                     var editor = toggle.Parent!;
                     require(viewport.ClientSize.Width >= strip.Width && !viewport.HorizontalScroll.Visible &&
-                        editor.Right <= strip.Width && type.Right <= editor.ClientSize.Width,
+                        editor.Right <= strip.Width && type.Right <= editor.ClientSize.Width && type.Bottom <= editor.ClientSize.Height,
                         $"{size.Width}px 차로 구성 가로 스크롤 없음·양보형 선택 전체 표시 · " +
                         $"보기 {viewport.ClientSize.Width}, 카드 {strip.Width}, 편집기 {editor.Right}, 선택 {type.Right}/{editor.ClientSize.Width}");
                     type.SelectedIndex = 1;

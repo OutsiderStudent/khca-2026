@@ -81,6 +81,7 @@ internal static partial class UiSnapshot
                     var active = workspace.ActiveAnalysis ?? throw new InvalidOperationException(target.Title);
                     if (active.DeviceDpi != dpi)
                         throw new InvalidOperationException($"{target.Title}의 컨트롤이 {dpi} DPI에 맞춰 배치되지 않았습니다.");
+                    workspace.CheckEmptyButtons(target.Title, errors);
                     if (stage == "before" && width == 1280 && workspace.SnapshotCommand("편람 예제") is ToolStripDropDownItem { DropDownItems.Count: > 0 } handbook)
                         handbook.DropDownItems[0].PerformClick();
                     active = workspace.ActiveAnalysis ?? throw new InvalidOperationException(target.Title);
@@ -124,6 +125,7 @@ internal static partial class UiSnapshot
 
                     void Measure(string page)
                     {
+                        CheckAlignment(active, target.Title + page, errors);
                         var heading = DesktopTheme.Descendants(active).OfType<Label>()
                             .FirstOrDefault(label => label.Visible && label.Text.Contains("2026 도로용량편람 제"));
                         if (heading != null)
