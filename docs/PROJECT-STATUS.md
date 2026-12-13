@@ -11,7 +11,7 @@
 
 사용자 결정으로 Windows x64만 배포합니다. ARM64 빌드·설치 검사는 중단하고 업데이트는 x64 ZIP만 선택합니다.
 
-[도구 전환 측정](PERFORMANCE.md)에서 Windows CI 144 DPI 기준 14개 도구가 첫 열기 1초, 복귀 300ms 이내였습니다. 입체화검토 2단계는 main에 반영했고 [3단계 화면](https://github.com/OutsiderStudent/khca-2026/pull/150)은 검증 중입니다. 모두 미배포입니다. 4단계에서 분석지와 DPI 검증 후 beta.65로 묶고, 5단계에서 신호교차로를 연결합니다.
+[도구 전환 측정](PERFORMANCE.md)에서 Windows CI 144 DPI 기준 기존 14개 도구가 같은 러너 대비 첫 열기 +5% 이내, 복귀 100ms 이내였습니다(#149). 첫 열기 400ms는 추적 목표입니다. 입체화검토 2단계는 main에 반영했고 [3단계 화면](https://github.com/OutsiderStudent/khca-2026/pull/150)은 검증 중입니다. 모두 미배포입니다. 4단계에서 분석지와 DPI 검증 후 beta.65로 묶고, 5단계에서 신호교차로를 연결합니다.
 
 ## 진행 중
 

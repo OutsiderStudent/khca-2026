@@ -13,8 +13,11 @@ internal sealed partial class GradeWindow : Form, IAnalysisDocument
         .Select(t => new CheckBox { Text = t, AutoSize = true }).ToArray();
     private readonly TextBox evidence = new() { Width = 260, PlaceholderText = "동시 통행·합류 허용 근거", AccessibleName = "동시 통행·합류 허용 근거" };
     private readonly TextBox basis = new() { Width = 240, PlaceholderText = "사업별 가정 출처", AccessibleName = "사업별 가정 출처" };
-    private readonly GradeDiagram diagram = new();
-    private readonly GradePlot plot = new();
+    private readonly GradeIntersectionView diagram = new();
+    private readonly GradeChart plot = new() { Dock = DockStyle.Fill };
+    private readonly GradeIntersectionView decisive = new() { Dock = DockStyle.Left, Width = 230 };
+    private readonly Panel illustrations = new() { Dock = DockStyle.Top, Visible = false };
+    private readonly Label correction = new() { Dock = DockStyle.Top, AutoSize = true };
     private readonly Panel cards = new() { AutoSize = true, Dock = DockStyle.Top };
     private readonly Label reason = new() { AutoSize = true, Dock = DockStyle.Top };
 
@@ -70,6 +73,27 @@ internal sealed partial class GradeWindow : Form, IAnalysisDocument
         traffic.Columns[0].Frozen = true;
         traffic.Columns.Add(new DataGridViewComboBoxColumn { HeaderText = "보정", Items = { "자동", "직접", "보호좌회전", "저장 보정" } });
         Columns(traffic, "차로폭 (m)", "경사 (%)", "좌회전 반경 (m)", "직접 보정곱", "출처");
+        traffic.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.None;
+        foreach (var (label, position) in new[] { ("−",1), ("+",3), ("차로별 상세",4) })
+        {
+            var button = new DataGridViewButtonColumn
+            {
+                HeaderText = label, Text = label, UseColumnTextForButtonValue = true,
+                Width = DesktopTheme.Px(traffic,position == 4 ? 108 : 42)
+            };
+            traffic.Columns.Add(button);
+            button.DisplayIndex = position;
+        }
+        traffic.CellContentClick += (_, e) =>
+        {
+            if (e.RowIndex < 0 || e.ColumnIndex < 14 || !traffic.EndEdit()) return;
+            var arm = (Bearing)traffic.Rows[e.RowIndex].Cells[0].Value!;
+            Guard(() =>
+            {
+                if (e.ColumnIndex == 16) EditLane(arm,0);
+                else ChangeArm(arm, e.ColumnIndex == 14 ? -1 : 1);
+            });
+        };
         var row = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Top };
         row.Controls.AddRange(conditions);
         var code = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = DesktopTheme.Px(this, 82),
@@ -82,17 +106,18 @@ internal sealed partial class GradeWindow : Form, IAnalysisDocument
             row.Controls.Add(button);
         }
         Edit("방향 추가·제외", b => ChangeArm(b, 0));
-        Edit("차로별 이동량", b =>
-        {
-            if (Row(b) == null) throw new ArgumentException("접근로를 먼저 추가하세요.");
-            EditLane(b, 0);
-        });
+        var defaults = new ContextMenuStrip();
+        foreach (var count in new[] { 3,4,5,6 })
+            defaults.Items.Add($"{count}지 기본 배치",null,(_,_) => Guard(() => SelectCount(count)));
+        Edit("기본 배치", _ => defaults.Show(row,0,row.Height));
+        Disposed += (_,_) => defaults.Dispose();
         diagram.Change = (code, delta) => Guard(() => ChangeArm(code, delta));
-        diagram.Lane = (code, lane) => Guard(() => EditLane(code, lane));
+        correction.MaximumSize = new Size(600,0);
+        road.SizeChanged += (_,_) => correction.MaximumSize = new Size(Math.Max(100,road.ClientSize.Width-12),0);
         row.TabIndex = 0;
         diagram.TabStop = false;
         traffic.TabIndex = 1;
-        road.Controls.AddRange([traffic, diagram, row]);
+        road.Controls.AddRange([traffic, correction, diagram, row]);
         Columns(settings, "항목", "값", "구분");
         settings.Columns[0].ReadOnly = settings.Columns[2].ReadOnly = true;
         var parameters = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true };
@@ -125,16 +150,36 @@ internal sealed partial class GradeWindow : Form, IAnalysisDocument
             bitmap.Save(dialog.FileName, System.Drawing.Imaging.ImageFormat.Png);
             SaveLocation.RememberFile(dialog.FileName);
         });
+        Add("상세 차트", () =>
+        {
+            using var bitmap = plot.Export(true);
+            using var dialog = new Form { Text = "상세 차트 · 1800px", StartPosition = FormStartPosition.CenterParent,
+                Size = new Size(760,760), AutoScroll = true };
+            dialog.Controls.Add(new PictureBox { SizeMode = PictureBoxSizeMode.AutoSize, Image = bitmap });
+            dialog.ShowDialog(ThemedDialog.TopLevelOwner(this));
+        });
+        illustrations.Controls.AddRange([plot, decisive]);
+        illustrations.Height = DesktopTheme.Px(this,260);
+        decisive.Width = DesktopTheme.Px(this,230);
         buttons.Visible = false;
-        plot.VisibleChanged += (_, _) => buttons.Visible = plot.Visible;
+        illustrations.VisibleChanged += (_, _) => buttons.Visible = illustrations.Visible;
         reason.SizeChanged += (_, _) => reason.Invalidate();
         output.SizeChanged += (_, _) => reason.MaximumSize = new Size(Math.Max(100,output.ClientSize.Width-10), 0);
-        output.Controls.AddRange([results, plot, buttons, reason, cards]);
+        output.AutoScroll = true;
+        results.Dock = DockStyle.Top;
+        results.Height = DesktopTheme.Px(this,210);
+        output.Controls.AddRange([results, illustrations, buttons, reason, cards]);
         Controls.AddRange([tabs, tools, bar]);
         foreach (var check in conditions) check.CheckedChanged += (_, _) => Changed();
         basis.TextChanged += (_, _) => Changed();
         evidence.TextChanged += (_, _) => { Changed(); ReviewConflicts(); };
-        traffic.CellValueChanged += (_, e) => { Changed(); if (e.ColumnIndex == 1 && !loading) DrawArms(); };
+        traffic.CellValueChanged += (_, e) =>
+        {
+            if (loading || e.RowIndex < 0) return;
+            Changed();
+            if (e.ColumnIndex == 1) DrawArms();
+            if (e.ColumnIndex is 8 or 11 or 12) ShowCorrection();
+        };
         settings.CellValueChanged += (_, e) =>
         {
             if (loading || e.ColumnIndex != 1 || e.RowIndex < 0) return;

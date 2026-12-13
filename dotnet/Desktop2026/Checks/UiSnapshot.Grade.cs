@@ -34,6 +34,7 @@ internal static partial class UiSnapshot
         var path = Path.Combine("dotnet", "Verification2026", "Checks", "GradeSeparation", "Fixtures", "review.json");
         if (!File.Exists(path)) throw new FileNotFoundException("입체화검토 화면 검사용 합성 입력", path);
         using var json = JsonDocument.Parse(File.ReadAllText(path));
+        using var coords = JsonDocument.Parse(File.ReadAllText(Path.Combine("dotnet","Desktop2026","Checks","GradeSeparationCoordinates.json")));
         using var windows = new AnalysisWindows();
         using var form = new GradeWindow(windows);
         var count = 0;
@@ -54,12 +55,28 @@ internal static partial class UiSnapshot
             if (chart.Grade.ToString()!=c.GetProperty("grade").GetString() ||
                 Math.Abs(chart.F-c.GetProperty("F").GetDouble())>1e-8 ||
                 Math.Abs(chart.H-c.GetProperty("H").GetDouble())>1e-8) throw new InvalidOperationException(id);
-            var plot = DesktopTheme.Descendants(form).OfType<GradePlot>().Single();
+            var plot = DesktopTheme.Descendants(form).OfType<GradeChart>().Single();
             plot.Pair = chart.Governing.OrderByDescending(p => p.H).First();
             using var bitmap = plot.Export();
             if (bitmap.Size != new Size(839,839) || Math.Abs(bitmap.HorizontalResolution - 300) > .1 ||
                 Math.Abs(bitmap.VerticalResolution - 300) > .1)
                 throw new InvalidOperationException($"도표 내보내기 규격 {id}");
+            foreach (var side in new[] { 839, 1800 })
+            {
+                var projection = new GradeDrawing(plot.Pair!,side == 1800);
+                var reference = coords.RootElement.GetProperty(id).GetProperty(side.ToString()).EnumerateArray()
+                    .Select(x => x.GetDouble()).ToArray();
+                var actual = projection.Coordinates(side).ToArray();
+                if (actual.Length != reference.Length || actual.Zip(reference).Any(t => Math.Abs(t.First - t.Second) > 1) ||
+                    Enumerable.Range(0,6).Any(i => projection.Tick(i) != (int)(reference[0] * i / 5)))
+                    throw new InvalidOperationException($"{id} · {side} 차트 눈금·경계·분석점·문자 위치");
+                if (side == 1800)
+                {
+                    using var detailed = plot.Export(true);
+                    if (detailed.Width != side) throw new InvalidOperationException("상세 차트 크기");
+                }
+            }
+            bitmap.Save(Path.Combine(folder, $"grade-{id}.png"), System.Drawing.Imaging.ImageFormat.Png);
             count++;
         }
         if (count != 15) throw new InvalidOperationException($"입체화검토 화면 검산 수 {count}");

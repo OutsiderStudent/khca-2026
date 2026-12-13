@@ -48,6 +48,7 @@ internal sealed partial class GradeWindow
             foreach (var n in Values(data.Settings)) Mark(settings.Rows.Add(labels[settings.Rows.Count], n));
             tabs.SelectedIndex = 0;
             DrawArms();
+            ShowCorrection();
             ReviewConflicts();
             Text = "입체화검토 · " + (path == null ? "새 분석" : Path.GetFileName(path)) + (modified ? " *" : "");
             IsDirty = modified;
@@ -104,6 +105,35 @@ internal sealed partial class GradeWindow
         double.TryParse(r.Cells[col].Value?.ToString(), out var value) && double.IsFinite(value) ? value :
             throw new ArgumentException("경사 (%)를 입력하세요.");
 
+    private void SelectCount(int count)
+    {
+        if (original?.Input.Plan != null) throw new ArgumentException("신호계획의 접근로 구성은 원본에서 변경해 주세요.");
+        if (MessageBox.Show(this, "기본 배치로 바꾸면 현재 접근로별 교통량과 보정값을 초기화합니다. 계속할까요?",
+            "기본 배치", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
+        var codes = GradeIntersectionView.Defaults(count).Order().ToArray();
+        var model = ReadModel();
+        var approaches = codes.Select(code => new Approach(code,2,new(new(0),new(0),new(0)),
+            Correction.Automatic("도로용량편람 2026")));
+        LoadModel(new(new(codes, approaches, new(false,false,false,false), model.Input.Settings),model.LegacyBasis),DocumentPath,true);
+    }
+
+    private void ShowCorrection()
+    {
+        var groups = traffic.Rows.Cast<DataGridViewRow>()
+            .Where(row => row.Tag is Approach)
+            .Select(r => (Code: r.Cells[0].Value!.ToString(), Mode: r.Cells[8].Value?.ToString(), Value: r.Cells[12].Value))
+            .ToArray();
+        var items = groups.Select(x => x.Mode switch
+        {
+            "직접" => $"{x.Code} 직접 입력 보정곱 " + (double.TryParse(x.Value?.ToString(),out var n) ? n.ToString("0.000") : "미입력"),
+            "보호좌회전" => $"{x.Code} 보호좌회전(반경 적용)",
+            "저장 보정" => $"{x.Code} 저장 보정",
+            _ => $"{x.Code} 자동"
+        });
+        var auto = groups.Any(x => x.Mode == "자동") ? "2026 편람 자동 보정 (차로폭·경사·좌회전 1.08·우회전 1.2·중차량) · " : "";
+        correction.Text = (groups.Select(x => x.Mode).Distinct().Count() > 1 ? "혼합 · " : "") + auto + string.Join(" · ",items);
+    }
+
     private void DrawArms()
     {
         diagram.Arms = traffic.Rows.Cast<DataGridViewRow>().Where(r => r.Tag is Approach)
@@ -118,19 +148,20 @@ internal sealed partial class GradeWindow
         if (original?.Input.Plan != null) throw new ArgumentException("신호계획의 접근로 구성은 원본에서 변경해 주세요.");
         if (Row(b) is not { } row)
         {
-            if (traffic.Rows.Count >= 6) throw new ArgumentException("접근로는 최대 6개입니다.");
+            if (traffic.Rows.Count >= 6) throw new ArgumentException("최대 6개 접근로까지 선택할 수 있습니다.");
             var i = traffic.Rows.Add(b, 1, 0, 0, 0, 0, 0, 0, "자동", 3, 0, "", "", "도로용량편람 2026");
             traffic.Rows[i].Tag = new Approach(b, 1, new(new(0), new(0), new(0)), Correction.Automatic("도로용량편람 2026"));
         }
         else if (delta == 0)
         {
-            if (traffic.Rows.Count <= 3) throw new ArgumentException("접근로는 최소 3개입니다.");
+            if (traffic.Rows.Count <= 3) throw new ArgumentException("교차로는 최소 3개 접근로가 필요합니다.");
             if (MessageBox.Show(this, $"{b} 접근로 입력을 제외할까요?", "접근로", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
             traffic.Rows.Remove(row);
         }
         else row.Cells[1].Value = Math.Max(1, diagram.Arms[b] + delta);
         Changed();
         DrawArms();
+        ShowCorrection();
     }
 
     private void EditLane(Bearing b, int index)

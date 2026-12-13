@@ -38,8 +38,20 @@ K-GSS v5.1.0 dcaa0be의 src/interchange_review와 Edition2026/GradeSeparation을
 
 |화면|Tools/GradeSeparation 구현과 계산|
 |---|---|
-|도면·차로별 이동량|GradeDiagram → EditLane → Approach.LaneFlows|
+|도면·차로별 이동량|GradeIntersectionView · 교통량 행 → EditLane → Approach.LaneFlows|
 |교통량·보정·전제|GradeWindow.ReadModel → Turns, Correction, Assumptions, Preconditions|
 |상충 확인|ReviewConflicts → SignalPlan.Crosses, 합류 및 공유 끝점 표시. 최종 판정은 Screening.Calculate에서 HoldReason을 거친다.|
-|도표·차로군|Analyze → Screening.Calculate, LaneCheck.Calculate 및 GradePlot|
+|도표·차로군|Analyze → Screening.Calculate, LaneCheck.Calculate 및 GradeChart|
 |프로젝트|Open, SaveProject → IgrImport.Read, GradeFiles.Read·Write|
+
+### GS-04 화면 대응 (dcaa0be)
+
+|src/interchange_review|Desktop2026/Tools/GradeSeparation|
+|---|---|
+|app.py IntersectionPreview._geometry, select_count, mousePressEvent, paintEvent|GradeIntersectionView의 Geometry, Defaults, OnMouseDown, OnPaint|
+|LaneStepper, LanePanel|GradeWindow 교통량 행의 −/+와 차로별 상세, ChangeArm, EditLane|
+|chart.py _nice_max, render_pair_chart|GradeDrawing 좌표와 눈금, GradeChart의 화면·상세·저장 렌더|
+|CapacityChart|GradeChart.OnPaint에서 최초 표시 때 이미지 생성|
+|app.py AREA_STYLE|Edition2026/GradeSeparation/Screening.cs의 영역별 안내와 공통 단서|
+
+Checks/GradeSeparationCoordinates.json은 review.json의 각 ID별로 839·1800 크기의 눈금 상한, C·B·A 경계 꼭짓점, 분석점 및 영역 문자 좌표를 순서대로 둔다. 눈금 6개는 정확히, 각 축의 좌표는 1px 이내로 비교한다.

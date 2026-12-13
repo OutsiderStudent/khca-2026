@@ -25,11 +25,15 @@ internal sealed partial class GradeWindow
         };
         while (cards.Controls.Count > 0) cards.Controls[0].Dispose();
         cards.Controls.Add(AnalysisPresentation.Cards(metrics));
+        ShowCorrection();
         reason.Text = string.Join(" · ", new[] { result.Kind == Decision.Deferred ? "전제 미확인 — 판정 보류" : "",
-            result.Reason, model.Notice, string.Join(" · ", result.Warnings) }.Where(x => !string.IsNullOrEmpty(x)));
+            result.Reason, correction.Text, model.Notice, string.Join(" · ", result.Warnings) }.Where(x => !string.IsNullOrEmpty(x)));
         reason.MaximumSize = new Size(Math.Max(100, tabs.ClientSize.Width - 30), 0);
         plot.Pair = chart?.Governing.OrderByDescending(p => p.H).First();
-        plot.Visible = chart != null;
+        decisive.Arms = new(diagram.Arms);
+        decisive.Highlight = plot.Pair is { } pair ? [pair.First.Code,pair.Second.Code] : [];
+        decisive.Invalidate();
+        illustrations.Visible = chart != null;
         plot.Invalidate();
         results.Rows.Clear();
         results.Columns.Clear();

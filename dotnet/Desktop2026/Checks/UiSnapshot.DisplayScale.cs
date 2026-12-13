@@ -82,7 +82,7 @@ internal static partial class UiSnapshot
             var area = Screen.FromControl(workspace).WorkingArea;
             workspace.WindowState = FormWindowState.Normal;
             workspace.Location = area.Location;
-            foreach (var width in new[] { 1280, 1024 })
+            foreach (var width in new[] { 1280, 1024, 900 })
             {
                 var size = new Size(workspace.LogicalToDeviceUnits(width), workspace.LogicalToDeviceUnits(780));
                 bounds.Resize(size);
@@ -92,6 +92,7 @@ internal static partial class UiSnapshot
                     log.AppendLine($"데스크톱 {area.Size}에서 {size} 창을 구역별로 캡처합니다. 배율은 {dpi} DPI입니다.");
                 foreach (var target in workspace.SnapshotTargets())
                 {
+                    if (width == 900 && target.Name != nameof(GradeWindow)) continue;
                     target.Open();
                     workspace.Activate();
                     await Task.Delay(70);
@@ -124,6 +125,31 @@ internal static partial class UiSnapshot
                             throw new InvalidOperationException($"{target.Title}의 체크박스 {check.Size}.");
                     Measure("입력");
                     await CaptureWindow($"dpi-{dpi}-{stage}-{width}-{target.Name}-input", area);
+
+                    if (active is GradeWindow grade && stage != "restored")
+                    {
+                        var preview = DesktopTheme.Descendants(grade).OfType<GradeIntersectionView>().Single(c => c.Visible);
+                        var savedArms = preview.Arms;
+                        try
+                        {
+                            foreach (var count in new[] { 3,4,5,6 })
+                            {
+                                preview.Arms = GradeIntersectionView.Defaults(count).ToDictionary(code => code, _ => count);
+                                preview.Refresh();
+                                using var font = new Font(preview.Font.FontFamily,10,FontStyle.Bold);
+                                foreach (var (code,box) in preview.Labels())
+                                {
+                                    var extent = TextRenderer.MeasureText(code.ToString(),font,Size.Empty,TextFormatFlags.NoPadding);
+                                    var text = new Rectangle(box.X+(box.Width-extent.Width)/2,box.Y+(box.Height-extent.Height)/2,
+                                        extent.Width,extent.Height);
+                                    if (!preview.ClientRectangle.Contains(text))
+                                        errors.Add($"입체화검토 {dpi} {width} {count}지 {code} 이름 잘림 {text}");
+                                }
+                                await CaptureWindow($"grade-{dpi}-{width}-{count}-legs",area);
+                            }
+                        }
+                        finally { preview.Arms = savedArms; preview.Refresh(); }
+                    }
 
                     if (workspace.SnapshotCommand("분석 실행") is not { Enabled: true } run) continue;
                     await ClickAnalysisCommand(run);
