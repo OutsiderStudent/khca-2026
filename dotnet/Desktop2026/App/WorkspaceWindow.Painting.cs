@@ -12,9 +12,9 @@ internal sealed partial class WorkspaceWindow
                 ControlStyles.ResizeRedraw, true);
         }
 
-        internal void Present(Action change)
+        internal void Present(Action change, bool coveredReturn = false)
         {
-            var handle = IsHandleCreated && Visible ? Handle : IntPtr.Zero;
+            var handle = !coveredReturn && IsHandleCreated && Visible ? Handle : IntPtr.Zero;
             SuspendLayout();
             if (handle != IntPtr.Zero) SendMessage(handle, 0x000B, IntPtr.Zero, IntPtr.Zero); // WM_SETREDRAW
             try { change(); }

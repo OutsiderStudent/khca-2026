@@ -1406,7 +1406,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
                     SwitchCheckpoint?.Invoke("layout");
                     Progress();
                 }
-            }));
+            }, coveredReturn: returning != null), coveredReturn: returning != null);
         }
         finally
         {
@@ -1424,15 +1424,9 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
             // Flush only outstanding paint regions under the cover.
             SwitchCheckpoint?.Invoke("before-paint");
             FlushPendingPaint(Handle, IntPtr.Zero, IntPtr.Zero, 0x0180);
-            // WM_SETREDRAW suppressed the returning child HWNDs' show paints.
-            // Invalidate the visible page, not the full workspace or hidden tabs.
-            if (returning != null)
-            {
-                const uint invalidateChildrenNow = 0x0001 | 0x0080 | 0x0100;
-                FlushPendingPaint(analysis.Handle, IntPtr.Zero, IntPtr.Zero, invalidateChildrenNow);
-                FlushPendingPaint(toolsHost.Handle, IntPtr.Zero, IntPtr.Zero, invalidateChildrenNow);
-                GdiFlush();
-            }
+            // On covered returns, show/hide kept native invalidation enabled.
+            // Flush the queued paints without invalidating the visible subtree again.
+            if (returning != null) GdiFlush();
             SwitchCheckpoint?.Invoke("painted");
         }
     }

@@ -17,10 +17,18 @@ internal static partial class UiSnapshot
             // Keep the baseline order for all fourteen existing tools.
             var tools = host.SnapshotTargets().OrderBy(t => t.Name == nameof(GradeWindow)).ToArray();
             if (tools.Length != 15) throw new InvalidOperationException("도구 15개가 필요합니다.");
+            var requested = Environment.GetEnvironmentVariable("KHCA_SWITCH_TOOL");
+            var measured = requested is null ? tools : tools.Where(t => t.Name == requested).ToArray();
+            if (measured.Length == 0) throw new InvalidOperationException($"전환 측정 도구 없음: {requested}");
             var cached = new Dictionary<string, Form>();
             foreach (var repeat in new[] { false, true })
-            foreach (var target in tools)
+            foreach (var target in measured)
             {
+                if (repeat && requested is not null)
+                {
+                    tools.First(t => t.Name != requested).Open();
+                    Application.DoEvents();
+                }
                 await Task.Yield();
                 log.AppendLine($"{target.Name} {(repeat ? "복귀" : "첫 열기")}");
                 var labelTicks = FacilityInputLayout.LabelTicks;
@@ -51,7 +59,7 @@ internal static partial class UiSnapshot
             var row = FormattableString.Invariant($"{name},{first:F1},{back:F1}");
             rows.Add(row);
             log.AppendLine(row);
-            // The paired runner checks the five samples after both binaries finish.
+            // The paired runner checks the seven samples after both binaries finish.
         }
         File.WriteAllLines(Path.Combine(folder, "switch-times.csv"), rows);
     }
