@@ -9,6 +9,7 @@ from pathlib import Path, PurePosixPath
 ROOT_FILES = {
     ".gitattributes",
     ".gitignore",
+    ".rgignore",
     "AGENTS.md",
     "CLAUDE.md",
     "HANDOFF.md",

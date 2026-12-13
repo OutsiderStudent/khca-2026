@@ -21,7 +21,7 @@ KHCA 2026 실행파일은 저장소에 커밋하지 않습니다. 이 저장소 
 
 4. `release` 워크플로가 전체 화면·수치·파일 왕복 검증을 먼저 실행합니다. 통과하면 자체 포함 게시(win-x64), ZIP, 설치 파일과 `SHA256SUMS.txt` 생성, 아티팩트 업로드를 하고, 워크플로의 기본 토큰으로 이 저장소에 릴리스를 만듭니다. 별도 비밀값은 필요 없습니다. ARM64 빌드와 설치 검사는 필수 검사와 게시 절차에서 제외합니다.
 
-5. 배포 확인 후 아래 정리 체크리스트를 완료합니다. 화면 기록은 `release-screens`에서 일반 커밋으로 갱신합니다.
+5. 배포 확인 후 아래 정리 체크리스트를 완료합니다. 화면 기록은 README 한 개가 든 `KHCA-2026-screens-<버전>.zip`으로 릴리스에 첨부합니다.
 
 수동 실행(`workflow_dispatch`)은 빌드와 아티팩트만 만들고 릴리스는 올리지 않습니다. 시험용 빌드를 받을 때 씁니다. 이미 공개된 두 버전 사이의 업데이트 알림만 확인하려면 `release.yml`을 수동 실행하면서 `previous_version`과 대상 `version`을 입력합니다(예: `0.1.0-beta.48`, `0.1.0-beta.49`). Windows Server 2025에서 이전 ZIP의 해시를 확인하고 시작과 도움말 메뉴를 각각 실행합니다. 캡처는 워크플로 아티팩트에 저장합니다.
 
@@ -42,11 +42,12 @@ KHCA 2026 실행파일은 저장소에 커밋하지 않습니다. 이 저장소 
 
 ## 배포 정리 체크리스트
 
-- [ ] `delete_branch_on_merge`가 켜져 있고 병합이 끝난 원격 작업 브랜치가 0개입니다. `main`, `release-screens`, 열린 PR 브랜치를 유지합니다. 수동 삭제 전에는 [브랜치 기록](archive/BRANCHES-2026-12-07.md)에 이름, 마지막 SHA와 근거를 남깁니다.
+- [ ] 병합된 작업 브랜치를 확인해 정리합니다. `main`, `release-screens`, 열린 PR 브랜치를 유지합니다. 수동 삭제 전에는 [브랜치 기록](archive/BRANCHES-2026-12-07.md)에 이름, 마지막 SHA와 근거를 남깁니다.
 - [ ] [현재 상태](PROJECT-STATUS.md)는 3,000자 이내입니다.
 - [ ] 새 문서를 [문서 목록](README.md)에 등록했습니다.
 - [ ] 지난 문서와 검증 기록을 [보관소](archive/)로 옮겼습니다.
-- [ ] `release-screens`에서 최신 버전 폴더 3개와 `baselines/`의 신호·비신호·회전교차로 기준 캡처 각 1세트를 보존합니다. 그보다 오래된 버전은 버전과 해당 경로를 마지막으로 바꾼 커밋 SHA를 `archive-index.md`에 기록한 뒤 폴더를 삭제합니다. 목록의 SHA에서 원본을 복원할 수 있습니다. 버전과 무관한 리뷰 자료의 상태는 별도로 유지합니다. 검토가 끝난 자료를 제거할 때는 폴더 경로와 마지막 커밋 SHA를 복원 목록에 기록합니다. [캡처 보존 현황](https://github.com/OutsiderStudent/khca-2026/tree/release-screens) · [복원 목록](https://github.com/OutsiderStudent/khca-2026/blob/release-screens/archive-index.md)
+- [ ] 96·144·168 DPI 화면 ZIP과 README를 릴리스에서 확인합니다. 이전 release-screens 브랜치는 기록으로 보존합니다. 이전 조사에서 PNG가 1.37GB를 차지했습니다. beta.65 이후 브랜치 현재 트리의 PNG 합계는 2,016,398,975바이트(21,151개)였습니다.
+
 
 로컬에서는 `python3 scripts/check-repository-hygiene.py`로 문서 길이와 목록 등록, 루트 파일 허용 목록을 검사합니다. 새 파일은 Git에 추가한 뒤 확인합니다.
 

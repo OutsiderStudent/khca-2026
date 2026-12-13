@@ -1,6 +1,6 @@
 # KHCA 2026 현재 상태
 
-최신 배포는 **v0.1.0-beta.65** Windows x64 공개 베타입니다. [다운로드](https://github.com/OutsiderStudent/khca-2026/releases/tag/v0.1.0-beta.65) · [배포 후 CI](https://github.com/OutsiderStudent/khca-2026/actions/runs/49101463632)
+최신 배포는 **v0.1.0-beta.66** Windows x64 공개 베타입니다. [다운로드](https://github.com/OutsiderStudent/khca-2026/releases/tag/v0.1.0-beta.66) · [공개 해시와 beta.65 업데이트 확인](https://github.com/OutsiderStudent/khca-2026/actions/runs/49110262645) · [Windows 배율 캡처](https://github.com/OutsiderStudent/khca-2026/tree/release-screens/v0.1.0-beta.66)
 
 | 도구 | 상태 | 검증 근거 |
 | --- | --- | --- |
@@ -11,7 +11,7 @@
 
 사용자 결정으로 Windows x64만 배포합니다. ARM64 빌드·설치 검사는 중단하고 업데이트는 x64 ZIP만 선택합니다.
 
-[도구 전환 측정](PERFORMANCE.md)에서 Windows CI 144 DPI 기준 기존 14개 도구가 같은 러너 대비 첫 열기 +5% 이내, 복귀 100ms 이내였습니다(#149). 첫 열기 400ms는 추적 목표입니다. 입체화검토는 beta.66부터 독립 프로그램 K-GSS에서 사용합니다.
+[도구 전환 측정](PERFORMANCE.md)에서 14개 도구 복귀가 100ms 이내였습니다. 입체화검토는 독립 프로그램 K-GSS에서 사용합니다.
 
 **#149의 복귀 화면 갱신 결함은 #150에서 수정됨 · #150 이전 main은 배포 금지**
 
@@ -31,9 +31,9 @@ beta.61의 교차로·시설 13개 도구가 Excel 엄격 동일화 기준을 �
 
 ## 최종 검증 단계
 
-실제 Windows 125%·150%와 Surface 200%, Microsoft Excel 인쇄 PDF는 실기기 확인 항목입니다. beta.64의 Surface 200%와 도구 전환 실측(Claude)과 Microsoft Excel 인쇄 PDF(사용자)는 미실행입니다.
+beta.66 설치 후 Claude의 Surface 100·150·200% 실기기 확인 대기. Microsoft Excel 인쇄 PDF는 미실행입니다.
 
 ## 참조
 
 - [문서 목록](README.md) · [사용자 결정](DECISIONS.md) · [배포 절차](RELEASING.md) · [저작권 점검](COPYRIGHT-REVIEW.md)
-- 최근 릴리스 노트 [beta.64](release-notes/0.1.0-beta.64.md) · [beta.63](release-notes/0.1.0-beta.63.md) · [beta.62](release-notes/0.1.0-beta.62.md) · [beta.61](release-notes/0.1.0-beta.61.md) · [beta.59](release-notes/0.1.0-beta.59.md) · [beta.58](release-notes/0.1.0-beta.58.md)
+- 최근 릴리스 노트 [beta.66](release-notes/0.1.0-beta.66.md) · [beta.65](release-notes/0.1.0-beta.65.md) · [beta.64](release-notes/0.1.0-beta.64.md) · [beta.63](release-notes/0.1.0-beta.63.md) · [beta.62](release-notes/0.1.0-beta.62.md) · [beta.61](release-notes/0.1.0-beta.61.md) · [beta.59](release-notes/0.1.0-beta.59.md) · [beta.58](release-notes/0.1.0-beta.58.md)

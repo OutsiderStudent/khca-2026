@@ -17,7 +17,22 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  scope:
+    runs-on: ubuntu-latest
+    outputs:
+      common: ${{ steps.plan.outputs.common }}
+      tools: ${{ steps.plan.outputs.tools }}
+      verification: ${{ steps.plan.outputs.verification }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - id: plan
+        run: python3 .github/scripts/review-scope.py
+
   verification-linux:
+    needs: scope
+    if: needs.scope.outputs.common == 'true' || needs.scope.outputs.verification != '[]'
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
@@ -26,9 +41,22 @@ jobs:
         with:
           dotnet-version: 8.0.x
       - name: Linux 수치·파일 왕복 검증
-        run: dotnet run --project dotnet/Verification2026/Verification2026.csproj -c Release
+        env:
+          COMMON: ${{ needs.scope.outputs.common }}
+          TOOLS: ${{ needs.scope.outputs.verification }}
+        run: |
+          if [[ "$COMMON" == true ]]; then
+            dotnet run --project dotnet/Verification2026 -c Release
+          else
+            dotnet build dotnet/Verification2026 -c Release
+            for tool in $(jq -r '.[]' <<< "$TOOLS"); do
+              dotnet run --project dotnet/Verification2026 -c Release --no-build -- --only "$tool"
+            done
+          fi
 
   windows:
+    needs: scope
+    if: needs.scope.outputs.common == 'true'
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
@@ -198,7 +226,18 @@ jobs:
 
       - name: Windows 수치·파일 왕복 검증
         if: steps.scope.outputs.all == 'true'
-        run: dotnet run --project dotnet/Verification2026/Verification2026.csproj -c Release
+        env:
+          COMMON: ${{ needs.scope.outputs.common }}
+          TOOLS: ${{ needs.scope.outputs.verification }}
+        run: |
+          if [[ "$COMMON" == true ]]; then
+            dotnet run --project dotnet/Verification2026 -c Release
+          else
+            dotnet build dotnet/Verification2026 -c Release
+            for tool in $(jq -r '.[]' <<< "$TOOLS"); do
+              dotnet run --project dotnet/Verification2026 -c Release --no-build -- --only "$tool"
+            done
+          fi
 
       - name: 툴바 넘침 검증과 Windows 직접 캡처
         if: steps.scope.outputs.toolbar == 'true'
