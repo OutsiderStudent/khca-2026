@@ -1,0 +1,50 @@
+using System.Diagnostics;
+using System.Text;
+
+namespace Khcm.Desktop;
+
+internal static partial class UiSnapshot
+{
+    private static async Task MeasureToolSwitches(string folder, StringBuilder log, List<string> errors)
+    {
+        var samples = new Dictionary<(string Name, bool Return), List<double>>();
+        for (int trial = 0; trial < 3; trial++)
+        {
+            using var context = new AnalysisWindows();
+            context.Start(null);
+            using var host = (WorkspaceWindow)context.MainForm!;
+            if (host.DeviceDpi != 144) throw new InvalidOperationException("전환 측정에 144 DPI가 필요합니다.");
+            var tools = host.SnapshotTargets().ToArray();
+            if (tools.Length != 14) throw new InvalidOperationException("도구 14개가 필요합니다.");
+            var cached = new Dictionary<string, Form>();
+            foreach (var repeat in new[] { false, true })
+            foreach (var target in tools)
+            {
+                await Task.Yield();
+                var timer = Stopwatch.StartNew();
+                target.Open(); // Same action as the navigation node.
+                Application.DoEvents();
+                timer.Stop();
+                var active = host.ActiveAnalysis ?? throw new InvalidOperationException(target.Title);
+                if (active.GetType().Name != target.Name || !active.Visible ||
+                    (repeat && active != cached[target.Name]))
+                    throw new InvalidOperationException($"{target.Title} 전환 또는 재사용 실패");
+                cached[target.Name] = active;
+                var key = (target.Name, repeat);
+                if (!samples.ContainsKey(key)) samples.Add(key, []);
+                samples[key].Add(timer.Elapsed.TotalMilliseconds);
+            }
+        }
+        var rows = new List<string> { "tool,first_ms,return_ms" };
+        foreach (var name in samples.Keys.Select(k => k.Name).Distinct())
+        {
+            var first = samples[(name, false)].Order().ElementAt(1);
+            var back = samples[(name, true)].Order().ElementAt(1);
+            var row = FormattableString.Invariant($"{name},{first:F1},{back:F1}");
+            rows.Add(row);
+            log.AppendLine(row);
+            if (first > 1000 || back > 300) errors.Add($"144 DPI 전환 중앙값 초과 {row}");
+        }
+        File.WriteAllLines(Path.Combine(folder, "switch-times.csv"), rows);
+    }
+}

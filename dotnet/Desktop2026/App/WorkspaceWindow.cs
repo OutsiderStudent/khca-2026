@@ -1121,7 +1121,9 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         if (current is T existing && reuse == DocumentReuse.Current)
             return existing;
         var analysis = create();
-        Adopt(analysis);
+        analysis.SuspendLayout();
+        try { Adopt(analysis); }
+        finally { analysis.ResumeLayout(false); }
         return analysis;
     }
 
@@ -1202,7 +1204,9 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         }
         if (!factories.TryGetValue(currentTool, out var create)) return;
         var analysis = create();
-        Adopt(analysis);
+        analysis.SuspendLayout();
+        try { Adopt(analysis); }
+        finally { analysis.ResumeLayout(false); }
         ShowAnalysis(analysis);
         ShowValidationNotice(analysis.GetType());
     }
@@ -1432,6 +1436,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
                 try
                 {
                     analysis.Bounds = content.ClientRectangle;
+                    // Keep native handles of unselected pages lazy. Reuse the hosted document on return.
                     analysis.Show();
                     analysis.BringToFront();
                     previous?.Hide();

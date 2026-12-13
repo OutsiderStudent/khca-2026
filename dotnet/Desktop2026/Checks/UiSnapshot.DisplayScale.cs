@@ -28,6 +28,8 @@ internal static partial class UiSnapshot
             }
             await CaptureAt(96, "before");
             await CaptureAt(144, "runtime");
+            await MeasureToolSwitches(folder, log, errors);
+            workspace.Activate();
             await CaptureAt(highDpi, "large");
             await CaptureAt(96, "restored");
             File.WriteAllLines(Path.Combine(folder, "ratios.txt"), errors);
