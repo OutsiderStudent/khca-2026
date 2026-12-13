@@ -111,3 +111,39 @@ jobs:
         with:
           name: dpi-preview
           path: artifacts/preview/
+
+  beta63-switch-baseline:
+    if: github.head_ref == 'codex/b64'
+    runs-on: windows-2025
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: candidate
+      - uses: actions/checkout@v4
+        with:
+          ref: v0.1.0-beta.63
+          path: previous
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: beta.63의 같은 배율·같은 14개 도구 첫 열기 및 복귀 측정
+        shell: pwsh
+        run: |
+          & ./candidate/scripts/set-check-desktop.ps1 -LargestAvailable
+          $checks = 'dotnet/Desktop2026/Checks'
+          $test = "$checks/UiSnapshot.SwitchTimes.cs"
+          Get-Content "candidate/$test" | Where-Object { $_ -notmatch 'host.SwitchCheckpoint' } | Set-Content "previous/$test"
+          $entry = "previous/$checks/UiSnapshot.DisplayScale.cs"
+          $code = Get-Content $entry -Raw
+          $start = $code.IndexOf('            await CaptureAt(96, "before");')
+          $finish = $code.IndexOf('            completed = true;', $start)
+          if ($start -lt 0 -or $finish -lt 0) { throw 'beta.63 검사 진입점 확인 필요' }
+          $code = $code.Substring(0,$start) + "            await SetDpi(144);`n            await MeasureToolSwitches(folder, log, errors);`n" + $code.Substring($finish)
+          Set-Content $entry $code
+          dotnet build previous/dotnet/Desktop2026 -c Release -o artifacts/previous
+          $folder = Join-Path $PWD 'artifacts/baseline'
+          $process = Start-Process artifacts/previous/KHCA-2026.exe -ArgumentList '--ui-snapshot', ('"{0}"' -f $folder), 'dpi-layout' -PassThru
+          if (-not $process.WaitForExit(420000)) { $process.Kill(); throw 'beta.63 측정 시간 초과' }
+          Get-Content "$folder/log.txt"
+          if ($process.ExitCode -ne 0 -or (Get-Content "$folder/switch-times.csv").Count -ne 15) { throw 'beta.63 측정 실패' }
