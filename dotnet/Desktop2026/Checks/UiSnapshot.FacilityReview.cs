@@ -460,9 +460,23 @@ internal static partial class UiSnapshot
                 log.AppendLine($"{tool.Name}/{mode}/{variant} · {PdfSheetWriter.PageCount(report)}쪽");
             }
             var automatic = AppMessage.Automatic;
-            try { AppMessage.Automatic = (_, _) => DialogResult.No; analysis.Close(); }
+            try
+            {
+                AppMessage.Automatic = (_, _) => DialogResult.No;
+                CloseExampleTabs(workspace, analysis);
+            }
             finally { AppMessage.Automatic = automatic; }
         }
+    }
+
+    // A subsequent example opens a new tab. Close the background examples first so
+    // the next width starts on the empty input page rather than a previous result.
+    internal static void CloseExampleTabs(WorkspaceWindow workspace, Form active)
+    {
+        var documents = Member<Dictionary<Type, List<Form>>>(workspace, "documents");
+        foreach (var tab in documents[active.GetType()].ToArray())
+            if (tab != active) tab.Close();
+        active.Close();
     }
 
     private static string CaptureTransitSupplement(Control active, AnalysisSheet sheet, string folder,

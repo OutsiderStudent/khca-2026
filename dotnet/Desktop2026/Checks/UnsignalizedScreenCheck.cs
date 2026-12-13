@@ -456,7 +456,7 @@ internal static class UnsignalizedScreenCheck
             }
             approachTabs.ItemSize = normalItemSize;
             workspace.WindowState = FormWindowState.Normal;
-            junction.Close();
+            UiSnapshot.CloseExampleTabs(workspace, junction);
             Application.DoEvents();
             Require(DesktopTheme.Descendants(workspace).OfType<Label>().Any(label =>
                 label.Visible && label.Text == "비신호교차로 · 새 분석 또는 파일 열기"),
