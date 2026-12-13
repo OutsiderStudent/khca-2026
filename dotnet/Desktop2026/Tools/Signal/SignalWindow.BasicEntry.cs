@@ -10,8 +10,10 @@ internal sealed partial class SignalWindow
     private Control BuildBasic()
     {
         var panel = Stack();
+        panel.SuspendLayout();
         panel.Padding = new Padding(12);
         var fields = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 3, Padding = new Padding(10, 7, 0, 0) };
+        fields.SuspendLayout();
         for (var col = 0; col < fields.ColumnCount; col++)
             fields.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / fields.ColumnCount));
         var surveyTimes = new TableLayoutPanel { AutoSize = true, ColumnCount = 5, RowCount = 1, Margin = Padding.Empty };
@@ -43,6 +45,7 @@ internal sealed partial class SignalWindow
         walkingSpeed.SelectedIndexChanged += (_, _) => Changed();
         fields.Controls.Add(new ReferenceField("보행속도", walkingSpeed, inputs.Length + 1), 2, 3);
         walkingSpeed.AccessibleDescription = "보행녹색 추정에 사용합니다. 7초에 횡단보도 길이를 보행속도로 나눈 시간을 더합니다.";
+        fields.ResumeLayout(true);
         panel.Controls.Add(new RoundedGroupBox { Text = "교차로 기본 정보", Dock = DockStyle.Top, AutoSize = true, Controls = { fields } });
         panel.Controls.Add(singlePointSurveyNote);
         var specialRows = Specials.Select(special =>
@@ -62,6 +65,7 @@ internal sealed partial class SignalWindow
             ("분석 실행", "F5"),
             ("분석 결과", "용량 · 평균접근지체\n서비스수준"));
         panel.Controls.Add(new RoundedGroupBox { Text = "분석 순서", Dock = DockStyle.Top, AutoSize = true, Controls = { flow } });
+        panel.ResumeLayout(true);
         return panel;
     }
 

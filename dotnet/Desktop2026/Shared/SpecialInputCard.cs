@@ -2,6 +2,27 @@ namespace Khcm.Desktop;
 
 internal static class SpecialInputCard
 {
+    // These captions are immutable. The guide asks for the same wrapped text
+    // several times while measuring its parent card and the scrolling page.
+    private sealed class Description : Label
+    {
+        private (Size Maximum, Font Font, int Dpi) context;
+        private readonly Dictionary<Size, Size> measures = new();
+
+        public override Size GetPreferredSize(Size proposedSize)
+        {
+            var current = (MaximumSize, Font, DeviceDpi);
+            if (context != current)
+            {
+                measures.Clear();
+                context = current;
+            }
+            if (measures.TryGetValue(proposedSize, out var size)) return size;
+            if (measures.Count >= 8) measures.Clear();
+            return measures[proposedSize] = base.GetPreferredSize(proposedSize);
+        }
+    }
+
     internal static RoundedGroupBox Build(Font font, (ToggleSwitch Switch, string When)[] rows)
     {
         var guide = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 2, Padding = new Padding(8, 2, 8, 2) };
@@ -11,6 +32,7 @@ internal static class SpecialInputCard
         var descriptions = new List<Label>(rows.Length);
         var switchFont = new Font(font, FontStyle.Bold);
         guide.Disposed += (_, _) => switchFont.Dispose();
+        guide.SuspendLayout();
         foreach (var (toggle, when) in rows)
         {
             toggle.AutoSize = true;
@@ -18,7 +40,7 @@ internal static class SpecialInputCard
             toggle.Anchor = AnchorStyles.Left;
             toggle.AccessibleDescription = when;
             toggle.Margin = new Padding(4, DesktopTheme.Px(guide, 8), DesktopTheme.Px(guide, 18), DesktopTheme.Px(guide, 8));
-            var description = new Label
+            var description = new Description
             {
                 Text = when, AutoSize = true, MaximumSize = new Size(DesktopTheme.Px(guide, 680), 0), Anchor = AnchorStyles.Left,
                 Margin = new Padding(0, DesktopTheme.Px(guide, 8), 0, DesktopTheme.Px(guide, 8)),
@@ -41,6 +63,7 @@ internal static class SpecialInputCard
                 guide.Invalidate();
             });
         }
+        guide.ResumeLayout(true);
         guide.CellPaint += (_, e) =>
         {
             var row = e.Row;
@@ -59,8 +82,13 @@ internal static class SpecialInputCard
             var width = Math.Max(DesktopTheme.Px(guide, 100), widths[^1] - 2);
             if (descriptions.All(label => label.MaximumSize.Width == width)) return;
             wrapping = true;
+            guide.SuspendLayout();
             try { foreach (var label in descriptions) label.MaximumSize = new Size(width, 0); }
-            finally { wrapping = false; }
+            finally
+            {
+                guide.ResumeLayout(true);
+                wrapping = false;
+            }
         }
         guide.SizeChanged += (_, _) => FitDescriptions();
         guide.Layout += (_, _) => FitDescriptions();
