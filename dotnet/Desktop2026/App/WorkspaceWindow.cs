@@ -1534,6 +1534,13 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
             // Flush only outstanding paint regions under the cover.
             SwitchCheckpoint?.Invoke("before-paint");
             FlushPendingPaint(Handle, IntPtr.Zero, IntPtr.Zero, 0x0180);
+            // Finish the returning page's GDI batch and let the compositor
+            // present the covered surface before disposing the owned window.
+            if (returning != null)
+            {
+                GdiFlush();
+                DwmFlush();
+            }
             SwitchCheckpoint?.Invoke("painted");
         }
     }

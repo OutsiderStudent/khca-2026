@@ -45,6 +45,12 @@ internal sealed partial class WorkspaceWindow
     [DllImport("user32.dll", EntryPoint = "RedrawWindow")]
     private static extern bool FlushPendingPaint(IntPtr hwnd, IntPtr rect, IntPtr region, uint flags);
 
+    [DllImport("gdi32.dll")]
+    private static extern bool GdiFlush();
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmFlush();
+
     internal sealed class SwitchCover : Form
     {
         // Keep the old pixels in a device-dependent bitmap. Converting a full
