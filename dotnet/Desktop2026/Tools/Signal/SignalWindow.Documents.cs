@@ -84,6 +84,7 @@ internal sealed partial class SignalWindow
             cardinal.Visible = !multiLeg;
             multi.Visible = multiLeg;
         }
+        EnsureCardinalMovementEditor();
     }
 
     private void ApplyInput(SignalInput input, string? file, TabPage selectedPage)

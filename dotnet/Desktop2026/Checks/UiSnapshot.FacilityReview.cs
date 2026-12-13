@@ -490,48 +490,6 @@ internal static partial class UiSnapshot
         return $"{mode} 정류장별 결과\t정류장별 결과\n";
     }
 
-    private static void VerifyTransitStopSupplement(Control active, AnalysisSheet sheet, string workbook, string pdf)
-    {
-        var expected = sheet.StopResultsSupplement?.Worksheet?.Rows.Skip(5).ToArray()
-            ?? throw new FacilityReviewFailure("정류장별 분석지의 표가 없습니다.");
-        var grid = DesktopTheme.Descendants(active).OfType<DataGridView>()
-            .Single(candidate => candidate.Columns.Count == TransitFieldSheet.StopHeaders.Length &&
-                candidate.Columns[1].HeaderText == "정류장명");
-        var displayed = grid.Rows.Cast<DataGridViewRow>().Where(row => !row.IsNewRow).ToArray();
-        if (expected.Length != displayed.Length || expected.Length == 0 ||
-            !expected.Zip(displayed).All(pair => pair.First.Select(cell => cell.DisplayText(grouped: true))
-                .SequenceEqual(pair.Second.Cells.Cast<DataGridViewCell>().Select(cell => Convert.ToString(cell.Value,
-                    System.Globalization.CultureInfo.CurrentCulture) ?? ""))))
-            throw new FacilityReviewFailure("정류장별 분석지의 값이 화면과 다릅니다.");
-        using var archive = System.IO.Compression.ZipFile.OpenRead(AnalysisSheetExport.SupplementPath(workbook));
-        using var xml = archive.GetEntry("xl/worksheets/sheet1.xml")!.Open();
-        var sheetXml = System.Xml.Linq.XDocument.Load(xml);
-        if (sheetXml.Descendants().Count(element => element.Name.LocalName == "row") != expected.Length + 5 ||
-            !File.Exists(AnalysisSheetExport.SupplementPath(pdf)))
-            throw new FacilityReviewFailure("정류장별 Excel 또는 PDF 출력이 불완전합니다.");
-    }
-
-    private static void VerifyPedestrianResultDisplay(PedestrianWindow window, string mode, string variant, StringBuilder log)
-    {
-        var (item, sheetLabel, value, format, unit, grade) = mode switch
-        {
-            "waiting-operation" => ("점유공간", "점유공간", 0.26, "F2", "㎡/인", "E"),
-            "walkway-operation" => ("유효폭", "유효보도폭", 3.6, "F1", "m", "C"),
-            _ => ("유효폭", "유효계단폭", 3.0, "F1", "m", "C"),
-        };
-        var expected = value.ToString(format, System.Globalization.CultureInfo.CurrentCulture);
-        var rows = Member<DataGridView>(window, "results").Rows.Cast<DataGridViewRow>();
-        var valueCell = rows.Single(row => Equals(row.Cells[0].Value, item)).Cells[1];
-        var (input, result) = Member<(PedestrianInput Input, PedestrianResult Result)?>(window, "analyzed")!.Value;
-        var step = OtherFacilityReports.Pedestrian(input, result).Explain().Steps.Single(step => step.Quantity == item);
-        var sheet = ((IAnalysisSheetSource)window).BuildAnalysisSheet();
-        var workbookCell = sheet.Worksheet!.Rows.Single(row => row.Count >= 2 && row[0].Text == sheetLabel)[1];
-        if (result.Los != grade || !Equals(valueCell.Value, expected) || step.Result != $"{expected} {unit}" ||
-            workbookCell.Text != value.ToString(format, System.Globalization.CultureInfo.InvariantCulture))
-            throw new FacilityReviewFailure($"{mode}/{variant} · {item}은 결과 표·계산 설명·분석지에서 {expected} {unit}로 표시해야 합니다.");
-        log.AppendLine($"{mode}/{variant} · 결과 표·계산 설명·분석지 {item} {expected} {unit} · LOS {grade}");
-    }
-
     private static void CheckIntegerDisplay(string label, string value, string unit, string surface)
     {
         if (FacilityResultNumbers.HasDecimalInteger(label, value, unit))
@@ -714,83 +672,6 @@ internal static partial class UiSnapshot
         }
     }
 
-    private static void VerifyDiamondGreenLoss(AnalysisSheet sheet, string mode, string variant, StringBuilder log)
-    {
-        var book = sheet.Worksheet?.Rows ?? throw new FacilityReviewFailure("결합부 분석지 표가 없습니다.");
-        var printed = sheet.ForPrint().Blocks.OfType<SheetNote>().Select(note => note.Text);
-        foreach (var content in new[] { book.Select(row => row.FirstOrDefault()?.Text ?? ""), printed })
-        {
-            var lines = content.ToArray();
-            if (!lines.Any(line => line.StartsWith("QL = QV × lQ", StringComparison.Ordinal)) ||
-                !lines.Any(line => line.Contains("추가녹색손실시간 없음", StringComparison.Ordinal)) ||
-                !lines.Any(line => line.StartsWith("LDS =", StringComparison.Ordinal) && line.Contains("식 9-6", StringComparison.Ordinal)) ||
-                (mode == "example-1" && !lines.Any(line => line.Contains("2.60 초      〈식 9-1〉", StringComparison.Ordinal))) ||
-                (mode == "example-2" && !lines.Any(line => line.EndsWith("23.96 초      〈식 9-6〉", StringComparison.Ordinal))))
-                throw new FacilityReviewFailure($"결합부 {mode} · 분석지 추가녹색손실의 대입·결과 누락");
-            if (mode == "example-2" && (!ShowsSharedRight("EB-TR", "122.4", "446.8") ||
-                !ShowsSharedRight("WB-TR", "73.8", "355.2")))
-                throw new FacilityReviewFailure("결합부 예제 2 · 실질전용 판정에 사용한 VRF·VSTR 값이 다릅니다.");
-
-            bool ShowsSharedRight(string lane, string filtered, string remaining) =>
-                lines.Any(line => line.Contains(lane, StringComparison.Ordinal) && line.Contains(filtered, StringComparison.Ordinal) &&
-                    line.Contains(remaining, StringComparison.Ordinal) && line.EndsWith("직진-우회전 공용", StringComparison.Ordinal));
-        }
-        log.AppendLine($"PASS diamond/{mode}/{variant} · 내부링크 대기행렬과 미사용 녹색의 분석지 대입");
-    }
-
-    private static void VerifyBicycleCrossingReport(StringBuilder log)
-    {
-        var signal = new BicycleSignal(40, 100, Pedestrian: true, Crossing: 30, Width: 0, Bikes: 150);
-        var input = new BicycleInput { Mode = BicycleMode.Signal, Width = 2.4, Bikes = 120, Pmd = 50, Signals = [signal] };
-        var local = BicycleAnalysis.Calculate(input).Signals!.Single();
-        var localSheet = BicycleSignalSheet.Build(input, local);
-        RequireReport(localSheet, "150 대/h", "0 대/h", "150 대/h", "18.5/3.6 × 150 + 22/3.6 × 0");
-
-        var defaultInput = input with { Signals = [signal with { Bikes = 0, Pmd = 0 }] };
-        var defaults = BicycleAnalysis.Calculate(defaultInput).Signals!.Single();
-        RequireReport(BicycleSignalSheet.Build(defaultInput, defaults), "120 대/h", "50 대/h", "170 대/h", "18.5/3.6 × 120 + 22/3.6 × 50");
-        log.AppendLine("PASS bicycle/signal-5 · 횡단속도 대입과 입력 폭·교통량의 실제 적용값");
-
-        static void RequireReport(AnalysisSheet sheet, string bicycles, string pmds, string total, string terms)
-        {
-            var rows = sheet.Worksheet?.Rows ?? throw new FacilityReviewFailure("자전거 신호교차로 분석지 표가 없습니다.");
-            var fields = rows.SelectMany(row => row).Select(cell => cell.Text).ToArray();
-            var printed = sheet.ForPrint().Blocks.OfType<SheetNote>().Select(note => note.Text);
-            var traffic = Array.IndexOf(fields, "일반 자전거 교통량");
-            if (!fields.Contains("2.40 m") || traffic < 0 || traffic + 5 >= fields.Length ||
-                fields[traffic + 1] != bicycles || fields[traffic + 3] != pmds || fields[traffic + 5] != total ||
-                !fields.Any(line => line.Contains(terms, StringComparison.Ordinal)) || !printed.Any(line => line.Contains(terms, StringComparison.Ordinal)))
-                throw new FacilityReviewFailure("자전거 횡단속도에 사용한 도로 폭·교통량과 분석지 대입값이 다릅니다.");
-        }
-    }
-
-    private static void VerifyMultilaneFormulaRuns(AnalysisSheet sheet, string workbookPath, string mode, StringBuilder log)
-    {
-        var (coordinate, marker, script, prefix) = mode == "type-i-operation"
-            ? ("A15", "HV", SheetScript.Subscript, "fHV = 1 /")
-            : ("A27", "3", SheetScript.Superscript, "S = Sf /");
-        using var archive = ZipFile.OpenRead(workbookPath);
-        using var worksheet = archive.GetEntry("xl/worksheets/sheet1.xml")!.Open();
-        var xml = XDocument.Load(worksheet);
-        var ns = xml.Root!.Name.Namespace;
-        var formulaCell = xml.Descendants(ns + "c").SingleOrDefault(cell => (string?)cell.Attribute("r") == coordinate);
-        var align = script == SheetScript.Subscript ? "subscript" : "superscript";
-        var workbookHasScript = formulaCell?.Descendants(ns + "r").Any(run =>
-            (string?)run.Element(ns + "rPr")?.Element(ns + "vertAlign")?.Attribute("val") == align &&
-            (string?)run.Element(ns + "t") == marker) == true;
-        var printable = sheet.ForPrint();
-        var printHasScript = printable.Blocks.OfType<SheetNote>().Any(note =>
-            note.Formula is { } formula && note.Text.StartsWith(prefix, StringComparison.Ordinal) &&
-            formula.Runs.Any(run => run.Script == script && run.Text == marker));
-        using var fonts = new SheetFonts(printable);
-        var canvas = new FieldPdfStyleCheck();
-        foreach (var item in SheetPages.Layout(printable, fonts).SelectMany(page => page.Items))
-            item.Draw(canvas, fonts);
-        if (!workbookHasScript || !printHasScript || !canvas.ScriptRuns.Contains(marker))
-            throw new FacilityReviewFailure($"다차로도로 {mode} 산식의 첨자가 분석지에서 누락됐습니다.");
-        log.AppendLine($"PASS multilane/{mode} · Excel과 PDF 인쇄 정의의 첨자");
-    }
-
     private static void VerifyGridHeaderWrapping(Font font, StringBuilder log)
     {
         if (!DesktopTheme.GridHeaderLines("번호", font, 5).SequenceEqual(new[] { "번호" }) ||
@@ -799,46 +680,6 @@ internal static partial class UiSnapshot
             !DesktopTheme.GridHeaderLines("개별 밀도 (승용차/km/차로)", font, 500).SequenceEqual(new[] { "개별 밀도", "(승용차/km/차로)" }))
             throw new FacilityReviewFailure("표 머리글이 단어 또는 단위 괄호 안에서 나뉩니다.");
         log.AppendLine("PASS diamond · 표 머리글 단어와 괄호 단위 보존");
-    }
-
-    private static void VerifyPedestrianQuantityEntry(Form active, StringBuilder log)
-    {
-        var editor = Member<(Label Caption, TextBox Box)>(active, "people").Box;
-        var next = Member<ComboBox>(active, "peak");
-        var original = editor.Text;
-        if (!editor.Focus()) throw new FacilityReviewFailure("보행량 입력칸에 포커스를 줄 수 없습니다.");
-        editor.Text = "2187";
-        if (!next.Focus() || editor.Text != 2187.ToString("N0", System.Globalization.CultureInfo.CurrentCulture))
-            throw new FacilityReviewFailure("보행량 입력을 마친 뒤 천 단위 구분이 표시되지 않습니다.");
-        editor.Text = original;
-        Member<DocumentEdits>(active, "edits").Reset();
-        log.AppendLine("PASS pedestrian · 보행량 입력에서 포커스를 옮길 때 천 단위 표시");
-    }
-
-    private static void VerifyEmptyDiamondRoutes(Form active, AnalysisSheet sheet, StringBuilder log)
-    {
-        var example = DiamondAnalysis.Calculate(DiamondExamples.Load(2));
-        var zero = example.Routes.Where(route => route.Demand == 0).Select(route => route.Code).ToHashSet();
-        var computed = example.Routes.Where(route => route.Demand > 0 && route.Delay.HasValue).ToArray();
-        var total = computed.Sum(route => route.Demand);
-        var delay = computed.Sum(route => route.Demand * route.Delay!.Value) / total;
-        var screen = Member<DataGridView>(active, "routes");
-        var table = sheet.Blocks.OfType<SheetTable>().SingleOrDefault(block =>
-            block.Rows[0][0].Text == "기종점 이동류") ??
-            throw new FacilityReviewFailure("분석지에서 기종점 이동류 표를 찾지 못했습니다.");
-        if (!table.Rows.Any(row => row[0].Text == "A  교차로2 남측(NB 유출) 연결로 → 서측 일반도로") ||
-            !table.Rows.Any(row => row[0].Text == "E  서측 일반도로 → 교차로2 북측(진출) 연결로"))
-            throw new FacilityReviewFailure("기종점 이동류의 연결로 위치와 진출·유출 표기가 다릅니다.");
-        static bool ShowsNoDemand(IReadOnlyList<SheetCell> row, string code) =>
-            row.Count == 4 && row[0].Text.StartsWith(code + "  ", StringComparison.Ordinal) &&
-            row[1].Text == "0" && row[2].Text == "-" && row[3].Text == "-";
-        if (zero.Count == 0 || total != example.Demand || Math.Abs(example.Delay - delay) > 1e-8 ||
-            !zero.All(code => table.Rows.Any(row => ShowsNoDemand(row, code)) &&
-                sheet.Worksheet?.Rows.Any(row => ShowsNoDemand(row, code)) == true &&
-                screen.Rows.Cast<DataGridViewRow>().Any(row => Equals(row.Cells[0].Value, code) &&
-                    row.Cells.Cast<DataGridViewCell>().Skip(1).Take(3).All(cell => Equals(cell.Value, "—")))))
-            throw new FacilityReviewFailure("무수요 기종점 행의 화면·분석지 또는 원래 가중 지체가 다릅니다.");
-        log.AppendLine($"다이아몬드 예제 2 · 무수요 {string.Join(" ", zero.Order())} 화면 — · 분석지 0 / - / - · 교통량 {total:F4} · 지체 {delay:F8}");
     }
 
     private static void WatchFacilityTabOrder(Control root, StringBuilder log, string scenario)
@@ -939,35 +780,6 @@ internal static partial class UiSnapshot
         if (!actual.SequenceEqual(expected))
             throw new InvalidOperationException($"{key}/{mode} 입력 탭 불일치 · {string.Join(" / ", actual)}");
         log.AppendLine($"{key}/{mode} 입력 탭 확인 · {string.Join(" / ", actual)}");
-    }
-
-    private static void CheckBicycleHiddenInputs(Form window, string folder, StringBuilder log)
-    {
-        var method = typeof(BicycleWindow).GetMethod("ReadInput", BindingFlags.Instance | BindingFlags.NonPublic)!;
-        BicycleInput Read(bool all) => (BicycleInput)method.Invoke(window, [all])!;
-        var mode = Member<ComboBox>(window, "mode");
-        var traffic = Member<DataGridView>(window, "traffic");
-        var original = traffic.Rows[0].Cells[3].Value;
-        var path = Path.Combine(folder, "bicycle-hidden-input-test.khca26");
-        try
-        {
-            traffic.Rows[0].Cells[3].Value = 123;
-            var urban = Read(true);
-            mode.SelectedIndex = 0;
-            BicycleFiles.Write(path, Read(true));
-            var reopened = BicycleFiles.Read(path);
-            if (reopened.Mode != BicycleMode.Basic || reopened.Forward[0].Volume != 123 ||
-                !reopened.Segments.SequenceEqual(urban.Segments) ||
-                !reopened.Signals.SequenceEqual(urban.Signals) || Read(false).Signals.Count != 0)
-                throw new InvalidOperationException("자전거 분석 유형 변경 후 숨긴 입력의 자체 파일 왕복 불일치");
-            log.AppendLine("자전거 · 유형 전환 후 숨긴 신호·부분 구간의 자체 파일 왕복 확인");
-        }
-        finally
-        {
-            mode.SelectedIndex = 2;
-            traffic.Rows[0].Cells[3].Value = original;
-            File.Delete(path);
-        }
     }
 
     private static void CaptureScroll(Control root, string kind, string title, Action<string, string, Form?> photo, Action<string> note)
@@ -1071,19 +883,6 @@ internal static partial class UiSnapshot
             }
             grid.HorizontalScrollingOffset = offset;
         }
-    }
-
-    private static bool ApplyArterialBoundary(Form active)
-    {
-        var input = ArterialExamples.Load(1);
-        var result = ArterialAnalysis.Calculate(input);
-        var boundary = result.SpeedBoundaries[2];
-        var speed = Math.Ceiling(boundary * 100) / 100 + .001;
-        if (ResultNumber.PreserveBand(speed, 1, result.SpeedBoundaries, ResultMeasure.HigherInclusive).Digits <= 1) return false;
-        var grid = Member<DataGridView>(active, "samples");
-        foreach (DataGridViewRow row in grid.Rows)
-            if (!row.IsNewRow) { row.Cells[1].Value = 3.6 * result.Length / speed; row.Cells[2].Value = null; }
-        return true;
     }
 
     private static (string Label, Action Restore)? MakeInvalid(string key, Form active)

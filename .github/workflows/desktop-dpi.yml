@@ -204,7 +204,7 @@ jobs:
           for pair,n in costs.most_common(30): print(round(n),*pair)
           '@ | python
 
-  beta63-switch-baseline:
+  published-switch-baseline:
     if: github.head_ref == 'codex/b64'
     runs-on: windows-2025
     timeout-minutes: 12

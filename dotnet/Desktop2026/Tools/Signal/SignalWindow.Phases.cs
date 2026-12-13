@@ -324,6 +324,7 @@ internal sealed partial class SignalWindow
     // Both axes name physical legs clockwise from the north. U-turns keep their editor in a separate row.
     private void RefreshMovementTable()
     {
+        if (!movementEditorBuilt) return;
         var geometry = Geometry();
         var sources = Directions.Where(geometry.ContainsKey).OrderBy(SignalDrawingMap.CardinalClock).ToArray();
         var index = SelectedPhase;

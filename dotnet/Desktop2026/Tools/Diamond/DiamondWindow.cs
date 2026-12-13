@@ -245,8 +245,25 @@ internal sealed class DiamondWindow : Form, IAnalysisDocument, IAnalysisSheetSou
                 || decimal.TryParse(value?.ToString(), out var number) && number == 0)).ToArray();
         var survey = new FacilityDetails("diamond", "approachSurvey", surveyGrid, surveyFields, title: "접근로 조사 자료");
         details.CellValueChanged += (_, _) => survey.UpdateSummary();
-        var trafficTab = InputPage("교통량", trafficCard, formulaNote, GridSection("교통량 및 보정계수", traffic, 265), useOriginDestination,
+        var trafficTab = InputPage("교통량", trafficCard, formulaNote, traffic, useOriginDestination,
             GridSection("기종점 교통량", originDestinationLayout, 322), survey);
+        var trafficStack = (TableLayoutPanel)traffic.Parent!;
+        traffic.Visible = false;
+        trafficTab.VisibleChanged += (_, _) =>
+        {
+            if (!trafficTab.Visible || traffic.Parent != trafficStack) return;
+            var index = trafficStack.Controls.GetChildIndex(traffic);
+            trafficStack.SuspendLayout();
+            try
+            {
+                var card = GridSection("교통량 및 보정계수", traffic, 265);
+                DesktopTheme.Apply(card);
+                trafficStack.Controls.Add(card);
+                trafficStack.Controls.SetChildIndex(card, index);
+                traffic.Visible = true;
+            }
+            finally { trafficStack.ResumeLayout(performLayout: true); }
+        };
         var signalTab = InputPage("신호조건", operationCard, GridSection("차로군 신호조건", timings, 300));
         tabs.TabPages.AddRange([InputPage("기본·연결", FacilityInputLayout.DiagramCard(linkDiagram), basicCards, independentInputs), geometryTab, trafficTab, signalTab, resultPage]);
         tabs.Selecting += (_, e) =>
