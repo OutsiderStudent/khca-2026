@@ -130,7 +130,28 @@ jobs:
           $folder = Join-Path $PWD 'artifacts/profiling'
           ./diagnostics/dotnet-trace collect --profile cpu-sampling --duration 00:00:00:42 -o tool.nettrace -- artifacts/profile/KHCA-2026.exe --ui-snapshot $folder dpi-layout
           ./diagnostics/dotnet-trace report tool.nettrace topN -n 35
-          ./diagnostics/dotnet-trace report tool.nettrace topN -n 55 --inclusive
+          ./diagnostics/dotnet-trace convert tool.nettrace --format Speedscope
+          @'
+          import json, collections
+          doc=json.load(open("tool.speedscope.json",encoding="utf-8-sig"))
+          names=[item["name"] for item in doc["shared"]["frames"]]
+          costs=collections.Counter()
+          for profile in doc["profiles"]:
+              stack=[]
+              for evt in profile.get("events",[]):
+                  name=names[evt["frame"]]
+                  if evt["type"]=="O":
+                      stack.append((name,evt["at"],0))
+                  else:
+                      _,start,nested=stack.pop()
+                      duration=evt["at"]-start
+                      if stack:
+                          a,b,c=stack[-1]
+                          stack[-1]=(a,b,c+duration)
+                      callers=[x[0].split("(")[0] for x in stack if "Khcm.Desktop" in x[0]]
+                      if callers: costs[callers[-1],name.split("(")[0]]+=duration-nested
+          for pair,n in costs.most_common(30): print(round(n),*pair)
+          '@ | python
 
   beta63-switch-baseline:
     if: github.head_ref == 'codex/b64'

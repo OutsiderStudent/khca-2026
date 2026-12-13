@@ -95,12 +95,12 @@ internal static class FacilityInputLayout
         protected override void OnLayout(LayoutEventArgs args)
         {
             base.OnLayout(args);
-            if (!Visible || ColumnCount < 2) return;
+            if (!IsHandleCreated || !Visible || ColumnCount < 2) return;
             // Native combo boxes snap to their actual list font height after table measurement.
             foreach (Control item in Controls)
             {
-                if (item is not FieldLabel { Visible: true } label ||
-                    GetControlFromPosition(1, GetRow(label)) is not { Visible: true } editor) continue;
+                if (item is not FieldLabel { Visible: true, Editor: { Visible: true } editor } label ||
+                    editor.Parent != this) continue;
                 int y = editor.Top + editor.Height / 2 - label.Height / 2;
                 if (Math.Abs(y - label.Top) > 1) label.Top = y;
             }
@@ -127,7 +127,7 @@ internal static class FacilityInputLayout
         };
         var label = new FieldLabel
         {
-            Text = shortCaption, TextAlign = ContentAlignment.MiddleLeft, Anchor = AnchorStyles.Left, AutoSize = true, AutoEllipsis = true, Margin = new Padding(3, 5, 8, 5),
+            Editor = editor, Text = shortCaption, TextAlign = ContentAlignment.MiddleLeft, Anchor = AnchorStyles.Left, AutoSize = true, AutoEllipsis = true, Margin = new Padding(3, 5, 8, 5),
             UseMnemonic = false, MinimumSize = editor is NumericUpDown or ComboBox ? new Size(0, DesktopTheme.Px(table, 32)) : Size.Empty,
         };
         editor.AccessibleName = caption;
@@ -182,7 +182,17 @@ internal static class FacilityInputLayout
 
     private sealed class FieldLabel : Label
     {
+        internal required Control Editor { get; init; }
         private string? caption;
+        private readonly Dictionary<Size, Size> preferred = new();
+
+        public override Size GetPreferredSize(Size proposedSize)
+        {
+            if (preferred.TryGetValue(proposedSize, out var size)) return size;
+            if (preferred.Count >= 12) preferred.Clear();
+            return preferred[proposedSize] = base.GetPreferredSize(proposedSize);
+        }
+
         private (string Caption, Font Font, int Width, int Dpi)? measured;
         private TableLayoutPanel? host;
         [System.Diagnostics.CodeAnalysis.AllowNull]
@@ -218,6 +228,8 @@ internal static class FacilityInputLayout
             var text = caption ?? "";
             if (host is not { ClientSize.Width: > 0 } rows)
             {
+                preferred.Clear();
+                measured = null;
                 base.Text = text;
                 return;
             }
@@ -228,6 +240,7 @@ internal static class FacilityInputLayout
             var key = (text, Font, width, DeviceDpi);
             if (measured == key) return;
             measured = key;
+            preferred.Clear();
             var unit = text.EndsWith(')') ? text.LastIndexOf(" (", StringComparison.Ordinal) : -1;
             var words = (unit < 0 ? text : text[..unit]).Split(' ', StringSplitOptions.RemoveEmptyEntries).ToList();
             if (unit >= 0) words.Add(text[(unit + 1)..]);

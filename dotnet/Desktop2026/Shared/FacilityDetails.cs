@@ -260,15 +260,20 @@ internal sealed class FacilityDetails : TableLayoutPanel
     internal static FacilityDetails Fields(string tool, string section, TableLayoutPanel source, params Control[] editors)
     {
         var advanced = FacilityInputLayout.FormRows();
+        var captions = editors.Select(editor => (Label)source.GetControlFromPosition(0, source.GetRow(editor))!).ToArray();
+        source.SuspendLayout();
+        advanced.SuspendLayout();
+        int next = 0;
         foreach (var editor in editors)
         {
-            var row = source.GetRow(editor);
-            var label = (Label)source.GetControlFromPosition(0, row)!;
+            var label = captions[next++];
             source.Controls.Remove(label);
             source.Controls.Remove(editor);
             advanced.Controls.Add(label, 0, advanced.Controls.Count / 2);
             advanced.Controls.Add(editor, 1, (advanced.Controls.Count - 1) / 2);
         }
+        source.ResumeLayout(true);
+        advanced.ResumeLayout(true);
         var result = new FacilityDetails(tool, section, advanced, editors.Select(Inspect).ToArray());
         foreach (var editor in editors) result.Observe(editor);
         return result;
