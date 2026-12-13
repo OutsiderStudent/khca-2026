@@ -17,10 +17,12 @@ internal sealed class ReferenceField : TableLayoutPanel
         Dock = DockStyle.Fill;
         AutoSize = true;
         ColumnCount = 1;
-        RowCount = 2;
+        RowCount = 3;
         Margin = new Padding(0, 0, 12, 12);
         RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         RowStyles.Add(new RowStyle(SizeType.Absolute, DesktopTheme.Px(this, 34)));
+        // The final row absorbs any rounding remainder, away from the native combo frame.
+        RowStyles.Add(new RowStyle(SizeType.AutoSize));
         caption.Margin = new Padding(1, 0, 0, 4);
         caption.Paint += (_, e) =>
         {
@@ -43,7 +45,7 @@ internal sealed class ReferenceField : TableLayoutPanel
     // every pass through an auto-sized table does not change the row height.
     public override Size GetPreferredSize(Size proposedSize)
     {
-        if (frame == null || validationHint != null || proposedSize.Width <= 1 || proposedSize.Width >= 32767)
+        if (Parent is not TableLayoutPanel || frame == null || validationHint != null || proposedSize.Width <= 1 || proposedSize.Width >= 32767)
             return base.GetPreferredSize(proposedSize);
         int width = Math.Max(1, proposedSize.Width - caption.Margin.Horizontal);
         int height = caption.GetPreferredSize(new Size(width, 0)).Height + caption.Margin.Vertical;
@@ -68,8 +70,6 @@ internal sealed class ReferenceField : TableLayoutPanel
                 ForeColor = DesktopTheme.CustomColors ? Color.Firebrick : SystemColors.WindowText,
                 AccessibleRole = AccessibleRole.Alert,
             };
-            RowCount = 3;
-            RowStyles.Add(new RowStyle(SizeType.AutoSize));
             Controls.Add(validationHint, 0, 2);
             void Fit() => validationHint.MaximumSize = new Size(Math.Max(1, Width - validationHint.Margin.Horizontal), 0);
             SizeChanged += (_, _) => Fit();
