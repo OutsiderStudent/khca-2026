@@ -41,6 +41,16 @@ internal sealed class ReferenceField : TableLayoutPanel
             NativeChrome.Attach(editor);
     }
 
+    protected override void OnLayout(LayoutEventArgs args)
+    {
+        base.OnLayout(args);
+        if (frame is null || RowStyles.Count < 2) return;
+        // The native editor may be taller than the allotted row. Do not let
+        // AutoSize transfer spare caption space into its clipping rectangle.
+        int limit = (int)RowStyles[1].Height;
+        if (limit > 0 && frame.Height > limit) frame.Height = limit;
+    }
+
     // The editor has a fixed-height frame. Measuring the nested editor tree on
     // every pass through an auto-sized table does not change the row height.
     public override Size GetPreferredSize(Size proposedSize)
@@ -202,7 +212,8 @@ internal sealed class ReferenceField : TableLayoutPanel
             // Clip the closed child window inside the outline. Its popup is a separate native window.
             var bounds = Rectangle.Inflate(FrameBounds, -2, -2);
             bounds.Offset(-editor.Left, -editor.Top);
-            var radius = Math.Max(1, DesktopTheme.Px(this, DesktopTheme.Radius) - 2);
+            var radius = Math.Max(1, Math.Min(DesktopTheme.Px(this, DesktopTheme.Radius) - 2,
+                Math.Min(bounds.Width, bounds.Height) / 2));
             if (comboClip == (bounds, radius)) return;
             comboClip = (bounds, radius);
             if (bounds.Width <= 0 || bounds.Height <= 0)

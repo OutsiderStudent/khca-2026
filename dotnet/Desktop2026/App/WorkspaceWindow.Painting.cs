@@ -47,7 +47,36 @@ internal sealed partial class WorkspaceWindow
 
     private sealed class SwitchCover : Form
     {
-        private readonly Bitmap frame;
+        // Keep the old pixels in a device-dependent bitmap. Converting a full
+        // high-DPI frame to GDI+ ARGB and back would block every tool change.
+        private const uint CopyPixels = 0x00CC0020;
+        private IntPtr buffer, image, previous;
+        [DllImport("user32.dll")] private static extern IntPtr GetDC(IntPtr hwnd);
+        [DllImport("user32.dll")] private static extern int ReleaseDC(IntPtr hwnd, IntPtr dc);
+        [DllImport("gdi32.dll")] private static extern IntPtr CreateCompatibleDC(IntPtr dc);
+        [DllImport("gdi32.dll")] private static extern IntPtr CreateCompatibleBitmap(IntPtr dc, int width, int height);
+        [DllImport("gdi32.dll")] private static extern IntPtr SelectObject(IntPtr dc, IntPtr item);
+        [DllImport("gdi32.dll")] private static extern bool DeleteObject(IntPtr item);
+        [DllImport("gdi32.dll")] private static extern bool DeleteDC(IntPtr dc);
+        [DllImport("gdi32.dll")] private static extern bool BitBlt(IntPtr dest, int x, int y,
+            int width, int height, IntPtr src, int left, int top, uint operation);
+
+        private bool CapturePixels(Rectangle area)
+        {
+            var screen = GetDC(IntPtr.Zero);
+            if (screen == IntPtr.Zero) return false;
+            try
+            {
+                buffer = CreateCompatibleDC(screen);
+                image = CreateCompatibleBitmap(screen, area.Width, area.Height);
+                if (buffer == IntPtr.Zero || image == IntPtr.Zero) return false;
+                previous = SelectObject(buffer, image);
+                return previous != IntPtr.Zero && BitBlt(buffer, 0, 0, area.Width, area.Height,
+                    screen, area.Left, area.Top, CopyPixels);
+            }
+            finally { ReleaseDC(IntPtr.Zero, screen); }
+        }
+
         private SwitchCover(Rectangle bounds)
         {
             FormBorderStyle = FormBorderStyle.None;
@@ -55,15 +84,26 @@ internal sealed partial class WorkspaceWindow
             StartPosition = FormStartPosition.Manual;
             AutoScaleMode = AutoScaleMode.None;
             Bounds = bounds;
-            frame = new Bitmap(bounds.Width, bounds.Height, System.Drawing.Imaging.PixelFormat.Format32bppRgb);
             SetStyle(ControlStyles.Opaque, true);
         }
 
         protected override bool ShowWithoutActivation => true;
-        protected override void OnPaint(PaintEventArgs e) => e.Graphics.DrawImageUnscaled(frame, 0, 0);
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var dc = e.Graphics.GetHdc();
+            try { BitBlt(dc, 0, 0, ClientSize.Width, ClientSize.Height, buffer, 0, 0, CopyPixels); }
+            finally { e.Graphics.ReleaseHdc(dc); }
+        }
+
         protected override void Dispose(bool disposing)
         {
-            if (disposing) frame.Dispose();
+            if (disposing)
+            {
+                if (previous != IntPtr.Zero) SelectObject(buffer, previous);
+                if (image != IntPtr.Zero) DeleteObject(image);
+                if (buffer != IntPtr.Zero) DeleteDC(buffer);
+                previous = image = buffer = IntPtr.Zero;
+            }
             base.Dispose(disposing);
         }
 
@@ -78,8 +118,11 @@ internal sealed partial class WorkspaceWindow
             var cover = new SwitchCover(area);
             try
             {
-                using (var g = Graphics.FromImage(cover.frame))
-                    g.CopyFromScreen(area.Location, Point.Empty, area.Size);
+                if (!cover.CapturePixels(area))
+                {
+                    cover.Dispose();
+                    return null;
+                }
                 cover.Show(host);
                 cover.Update();
                 return cover;
