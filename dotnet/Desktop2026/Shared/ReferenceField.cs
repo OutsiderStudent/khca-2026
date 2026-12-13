@@ -5,7 +5,7 @@ internal sealed class ReferenceField : TableLayoutPanel
     private static readonly HashSet<string> Units = new(StringComparer.Ordinal)
         { "m", "km", "km/h", "%", "초", "대/시", "면", "인", "분", "㎡", "차로", "시간" };
 
-    private readonly Label caption = new() { Dock = DockStyle.Fill, AutoSize = true, UseMnemonic = false };
+    private readonly Label caption = new() { TextAlign = ContentAlignment.BottomLeft, Dock = DockStyle.Fill, AutoSize = true, UseMnemonic = false };
     private readonly FieldFrame frame;
     private readonly Control editor;
     private Label? validationHint;
@@ -19,7 +19,7 @@ internal sealed class ReferenceField : TableLayoutPanel
         ColumnCount = 1;
         RowCount = 2;
         Margin = new Padding(0, 0, 12, 12);
-        RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         RowStyles.Add(new RowStyle(SizeType.Absolute, DesktopTheme.Px(this, 34)));
         caption.Margin = new Padding(1, 0, 0, 4);
         caption.Paint += (_, e) =>

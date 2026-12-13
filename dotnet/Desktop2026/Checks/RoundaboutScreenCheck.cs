@@ -21,7 +21,7 @@ internal static partial class RoundaboutScreenCheck
             require(RoundaboutPlan.DiagramMarking(directions) == directions,
                 $"회전교차로 도면의 일반 방향 유지 · {RoadMarkings.Directions(directions)}");
         }
-        require(RoundaboutPlan.DiagramMarking(SignalTurn.UTurn) == SignalTurn.UTurn, "회전교차로 도면의 유턴 단독 유지");
+        require(RoundaboutPlan.DiagramMarking(SignalTurn.UTurn) == SignalTurn.None, "회전교차로 도면의 유턴 단독 생략");
         require(RoundaboutPlan.DiagramMarking(SignalTurn.None) == SignalTurn.None, "회전교차로 도면의 미지정 차로 유지");
     }
 

@@ -70,11 +70,11 @@ internal sealed partial class RoundaboutWindow
         type.Visible = false;
         bypassEditors.Add((toggle, type));
         var panel = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false, Margin = Padding.Empty,
-            FlowDirection = FlowDirection.LeftToRight, Controls = { toggle, type } };
+            FlowDirection = FlowDirection.LeftToRight, Controls = { type, toggle } };
         if (compact)
         {
             panel.Dock = DockStyle.None;
-            toggle.Margin = new Padding(0, 0, 4, 0);
+            toggle.Margin = new Padding(4, 0, 0, 0);
             type.Margin = Padding.Empty;
             type.Width = DesktopTheme.Px(this, 86);
         }
@@ -181,7 +181,7 @@ internal sealed partial class RoundaboutWindow
             }
             var rows = LanesFor(index);
             UpdateLaneTrafficWarning(index, bypass > 0, rows);
-            var settings = rows.Select(row => LaneMarking(index, row)).ToArray();
+            var settings = rows.Select(row => RoundaboutPlan.DiagramMarking(LaneMarking(index, row))).ToArray();
             var selected = lanes.Visible && lanes.CurrentRow?.Tag is (DataGridViewRow parent, int rowIndex) && parent.Index == index
                 ? rowIndex : displayedLaneApproach == index ? strip.SelectedIndex : 0;
             displayedLaneApproach = index;
