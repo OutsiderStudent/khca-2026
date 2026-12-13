@@ -77,6 +77,8 @@ internal sealed class WeavingSketch : Control
         using var dimensions = new Pen(Color.FromArgb(48, 107, 136), 1.1f);
 
         const int outer = 20;
+        var drawing = g.Save();
+        g.ScaleTransform(1, Height / 155f);
         const int top = 41;
         const int middle = 65;
         const int bottom = 105;
@@ -100,10 +102,13 @@ internal sealed class WeavingSketch : Control
             $"본선 상류 {input.MainUp}차로  →  하류 {input.MainDown}차로";
         var lower = input.IsRampRamp ? $"연결로 2 교통량 {input.RampTwo:N0}대/시" :
             $"합류 {input.RampUp}차로  →  분류 {input.RampDown}차로";
+        g.Restore(drawing);
         g.DrawString(upper, Font, title, outer, 12);
         var lowerLabel = g.MeasureString(lower, Font);
         g.DrawString(lower, Font, title, Width - outer - lowerLabel.Width, 12);
 
+        drawing = g.Save();
+        g.ScaleTransform(1, Height / 155f);
         if (!input.IsRampRamp)
         {
             g.DrawLine(straight, outer + 12, top + 9, left - 14, top + 9);
@@ -115,14 +120,15 @@ internal sealed class WeavingSketch : Control
         g.DrawLine(dimensions, left, bottom + 8, right, bottom + 8);
         g.DrawLine(dimensions, left, bottom + 3, left, bottom + 13);
         g.DrawLine(dimensions, right, bottom + 3, right, bottom + 13);
+        g.Restore(drawing);
         var span = input.IsDesign ? $"검토 범위 {input.Minimum:0.##}~{input.Maximum:0.##}m" : $"엇갈림 길이 {input.Length:0.##}m";
         var label = g.MeasureString(span, Font);
-        g.DrawString(span, Font, title, (Width - label.Width) / 2, bottom + 16);
+        g.DrawString(span, Font, title, (Width - label.Width) / 2, Height * .78f);
         if (!input.IsRampRamp)
         {
-            g.DrawString("MI · 연결로 → 본선", Font, title, outer, bottom + 21);
+            g.DrawString("MI · 연결로 → 본선", Font, title, outer, Height * .81f);
             const string text = "MO · 본선 → 연결로";
-            g.DrawString(text, Font, title, Width - outer - g.MeasureString(text, Font).Width, bottom + 21);
+            g.DrawString(text, Font, title, Width - outer - g.MeasureString(text, Font).Width, Height * .81f);
         }
     }
 }

@@ -696,7 +696,9 @@ internal sealed class TwoLaneSketch : Control
         using var dashed = new Pen(stripe.Color, 2) { DashStyle = DashStyle.Dash };
         using var tip = new AdjustableArrowCap(3, 4);
         using var arrow = new Pen(Color.White, 2) { CustomEndCap = tip };
-        const int left = 18, top = 32, lane = 25;
+        const int left = 18;
+        var top = Font.Height + DesktopTheme.Px(this, 14);
+        var lane = Math.Max(1, (Height - top - Font.Height - DesktopTheme.Px(this, 12)) / 2);
         var right = Width - left;
         var span = right - left;
         g.DrawString(grade() ? "경사지 · 선택 방향 오르막" : "평지 · 양방향 2차로", Font, ink, left, 8);
@@ -706,10 +708,10 @@ internal sealed class TwoLaneSketch : Control
         g.DrawLine(dashed, left, top + lane, left + allowed, top + lane);
         g.DrawLine(stripe, left + allowed, top + lane, right, top + lane);
         var middle = Width / 2;
-        g.DrawLine(arrow, middle + 36, top + 12, middle - 36, top + 12);
-        g.DrawLine(arrow, middle - 36, top + 37, middle + 36, top + 37);
+        g.DrawLine(arrow, middle + 36, top + lane / 2, middle - 36, top + lane / 2);
+        g.DrawLine(arrow, middle - 36, top + 3 * lane / 2, middle + 36, top + 3 * lane / 2);
         var label = string.IsNullOrWhiteSpace(direction()) ? "분석 방향 →" : $"분석 방향 → {direction()}";
-        TextRenderer.DrawText(g, label, Font, new Rectangle(left, 85, span, 20), ink.Color,
+        TextRenderer.DrawText(g, label, Font, new Rectangle(left, top + 2 * lane + 2, span, Font.Height + 4), ink.Color,
             TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
     }
 }
