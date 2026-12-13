@@ -70,24 +70,40 @@ public sealed class SignalPlan
         var routes = Groups.SelectMany(g => g.Flows).Select(m => new Route(m.From, m.To)).ToHashSet();
         if (Conflicts.Any(x => x.First == x.Second || !routes.Contains(x.First) || !routes.Contains(x.Second)))
             throw new ArgumentException("상충 이동류의 진입·진출 방위를 확인하십시오.");
-        if (Groups.Any(g => g.Flows.Any(m => m.Turn == null)) && conflicts == null)
-            throw new ArgumentException("기종점만 입력할 때는 상충쌍 검토 자료가 필요합니다.");
+    }
+
+    // Eight clockwise bearings, independent of which legs are absent.
+    internal static bool Crosses(Route a, Route b)
+    {
+        if (a.From == a.To || b.From == b.To || a.From == b.From || a.From == b.To ||
+            a.To == b.From || a.To == b.To) return false;
+        var lo = Math.Min((int)a.From, (int)a.To);
+        var hi = Math.Max((int)a.From, (int)a.To);
+        bool Inside(Bearing x) => (int)x > lo && (int)x < hi;
+        return Inside(b.From) != Inside(b.To);
     }
 
     internal string? HoldReason()
     {
-        if (string.IsNullOrWhiteSpace(ConcurrentEvidence)) return "동시 통행 근거 미확인";
+        var undocumented = string.IsNullOrWhiteSpace(ConcurrentEvidence);
         foreach (var phase in Groups.SelectMany(g => g.Phases).Distinct())
         {
-            var flows = Groups.Where(g => g.Phases.Contains(phase)).SelectMany(g => g.Flows).Where(m => m.Q > 0).ToArray();
+            var flows = Groups.Where(g => g.Phases.Contains(phase)).SelectMany(g => g.Flows).ToArray();
             var active = flows.Select(m => new Route(m.From, m.To)).ToHashSet();
+            foreach (var a in active)
+            foreach (var b in active)
+            {
+                if (Crosses(a, b)) return $"현시 {phase + 1} 교차 이동류 시간 분리 필요";
+                if (a.From != b.From && a.To == b.To && undocumented)
+                    return $"현시 {phase + 1} {a.To} 합류 허용 근거 미확인";
+            }
             if (Conflicts.Any(x => active.Contains(x.First) && active.Contains(x.Second)))
                 return $"현시 {phase + 1} 상충 이동류의 시간 분리 확인 필요";
             if (flows.Any(a => a.ProtectedLeft && flows.Any(b => b.Turn == SignalTurn.Through &&
                 Math.Abs((int)a.From - (int)b.From) == 4)))
                 return $"현시 {phase + 1} 보호좌회전과 대향 직진의 시간 분리 확인 필요";
         }
-        return null;
+        return undocumented ? "동시 통행 근거 미확인" : null;
     }
 
     internal PlanReview Review()

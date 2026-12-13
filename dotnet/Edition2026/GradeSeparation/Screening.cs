@@ -35,7 +35,10 @@ public sealed class Intersection
     }
 }
 
-public sealed record Supply(Bearing Code, double Q, double C, double P, double PPrime);
+public sealed record Supply(Bearing Code, double Q, double C, double P, double PPrime)
+{
+    public string DisplayP => Q == 0 ? "—" : Math.Floor(P).ToString("N0");
+}
 public sealed record Pair(Supply First, Supply Second)
 {
     public double F => First.Q / First.P + Second.Q / Second.P;
