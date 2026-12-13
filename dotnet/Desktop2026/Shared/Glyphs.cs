@@ -37,6 +37,8 @@ internal static class Glyphs
         // 신호교차로 is the main analysis (user request 2026-11-30, after the one-colour request earlier that day).
         ["signal"] = p => { p.StartFigure(); p.AddArc(7.5f, 2, 9, 9, 180, 180); p.AddLine(16.5f, 6.5f, 16.5f, 17.5f); p.AddArc(7.5f, 13, 9, 9, 0, 180); p.CloseFigure(); },
         ["stop"] = p => { Poly(p, true, 8, 3, 16, 3, 21, 8, 21, 16, 16, 21, 8, 21, 3, 16, 3, 8); Line(p, 8, 12, 16, 12); },
+        ["bridge"] = p => { Line(p, 3, 9, 21, 9); Line(p, 3, 15, 21, 15);
+            foreach (var x in new[] { 9, 15 }) { Line(p, x, 3, x, 6); Line(p, x, 18, x, 21); } },
         ["roundabout"] = p => { Dot(p, 12, 12, 8.5f); Dot(p, 12, 12, 3.5f); },
         ["highway"] = p => { Line(p, 7, 21, 10.5f, 3); Line(p, 17, 21, 13.5f, 3); Line(p, 12, 6, 12, 8.5f); Line(p, 12, 12, 12, 15); Line(p, 12, 18.5f, 12, 21); },
         ["ramp"] = p => { Line(p, 9, 21, 9, 3); p.StartFigure(); p.AddBezier(19, 21, 19, 14, 9, 14, 9, 8); },
@@ -65,7 +67,7 @@ internal static class Glyphs
 
     private static readonly Dictionary<string, string> Analyses = new()
     {
-        [nameof(SignalWindow)] = "signal", [nameof(UnsignalizedWindow)] = "stop", [nameof(RoundaboutWindow)] = "roundabout",
+        [nameof(SignalWindow)] = "signal", [nameof(UnsignalizedWindow)] = "stop", [nameof(RoundaboutWindow)] = "roundabout", [nameof(GradeWindow)] = "bridge",
         [nameof(HighwayWindow)] = "highway", [nameof(ConnectorWindow)] = "ramp", [nameof(WeavingWindow)] = "weave",
         [nameof(CorridorWindow)] = "corridor", [nameof(MultilaneWindow)] = "lanes", [nameof(TwoLaneWindow)] = "twolane",
         [nameof(ArterialWindow)] = "arterial", [nameof(DiamondWindow)] = "diamond", [nameof(TransitWindow)] = "bus",

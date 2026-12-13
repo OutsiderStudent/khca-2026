@@ -33,3 +33,25 @@ K-GSS v5.1.0 dcaa0be의 src/interchange_review와 Edition2026/GradeSeparation을
 |합성 5·6지|명시 상충쌍 없이 교차 검출, 합류 근거가 없는 경우 보류|
 
 2013 계산·업데이트·GUI 상태는 각각 현행 편람 적용, 별도 앱 관리, 새 문서 생성 원칙에 따라 제외한다. 기하 조건이 확인되지 않은 입력에 도표 전제를 자동 부여하지 않는다. 스키마 4만 지원하며 시간 단위가 생략된 파일은 호출 측에서 확인한 단위를 제공해야 한다. 차로 상세 묶음이 비어 있지 않거나 별도 유턴 신호 행이 있으면 재입력을 요구한다. 합성 파일은 공개 가능한 별도 전달본을 받지 못해 위 버전의 app.project_data와 phase_review 필드를 기준으로 KHCA 쪽에서 직접 작성했다.
+
+## 3단계 화면 대응
+
+|화면|Tools/GradeSeparation 구현과 계산|
+|---|---|
+|도면·차로별 이동량|GradeIntersectionView · 교통량 행 → EditLane → Approach.LaneFlows|
+|교통량·보정·전제|GradeWindow.ReadModel → Turns, Correction, Assumptions, Preconditions|
+|상충 확인|ReviewConflicts → SignalPlan.Crosses, 합류 및 공유 끝점 표시. 최종 판정은 Screening.Calculate에서 HoldReason을 거친다.|
+|도표·차로군|Analyze → Screening.Calculate, LaneCheck.Calculate 및 GradeChart|
+|프로젝트|Open, SaveProject → IgrImport.Read, GradeFiles.Read·Write|
+
+### GS-04 화면 대응 (dcaa0be)
+
+|src/interchange_review|Desktop2026/Tools/GradeSeparation|
+|---|---|
+|app.py IntersectionPreview._geometry, select_count, mousePressEvent, paintEvent|GradeIntersectionView의 Geometry, Defaults, OnMouseDown, OnPaint|
+|LaneStepper, LanePanel|GradeWindow 교통량 행의 −/+와 차로별 상세, ChangeArm, EditLane|
+|chart.py _nice_max, render_pair_chart|GradeDrawing 좌표와 눈금, GradeChart의 화면·상세·저장 렌더|
+|CapacityChart|GradeChart.OnPaint에서 최초 표시 때 이미지 생성|
+|app.py AREA_STYLE|Edition2026/GradeSeparation/Screening.cs의 영역별 안내와 공통 단서|
+
+Checks/GradeSeparationCoordinates.json은 review.json의 각 ID별로 839·1800 크기의 눈금 상한, C·B·A 경계 꼭짓점, 분석점 및 영역 문자 좌표를 순서대로 둔다. 눈금 6개는 정확히, 각 축의 좌표는 1px 이내로 비교한다.

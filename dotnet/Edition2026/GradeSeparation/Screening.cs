@@ -118,7 +118,15 @@ public static class Screening
         var warnings = ImmutableArray.CreateBuilder<string>();
         if (alternative != null && !main.Pairs.SequenceEqual(alternative.Pairs))
             warnings.Add("접근로 집계와 차로별 보정 결과가 다릅니다.");
-        warnings.Add(main.Grade <= 'B' ? "실제 신호처리 가능을 보증하지 않습니다." : "추가 검토 필요 · 입체화 의무가 아닙니다.");
+        var guidance = main.Grade switch
+        {
+            'A' => "회전차로 부가 없이 신호처리가 가능합니다.",
+            'B' => "회전차로를 부가하면 평면 신호처리가 가능합니다.",
+            'C' => "직진 부가차로 설치 또는 입체교차 처리가 필요합니다.",
+            'D' => "단로부 용량 초과 — 단로부 확폭 또는 추가 도로계획이 필요합니다.",
+            _ => throw new InvalidOperationException("도표 영역을 확인하세요.")
+        };
+        warnings.Add(guidance + " 기본계획 단계 개략 판정 · 상세설계는 신호교차로 분석(KHCA 신호교차로)으로 확인 (지침 235·239쪽)");
         return new(new(Decision.Chart, "정형 4지 도표 전제 확인", main, alternative, null, s,
             [s.Source, .. arms.Select(a => $"{a.Code} {a.Factors.Source}")], warnings.ToImmutable()), [], null);
     }

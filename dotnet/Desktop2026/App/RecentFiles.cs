@@ -63,7 +63,7 @@ internal static class RecentFiles
             var extension = Path.GetExtension(full);
             return extension.Equals(".khca26", StringComparison.OrdinalIgnoreCase) ||
                 extension.Equals(".khcm26", StringComparison.OrdinalIgnoreCase) ||
-                extension.Equals(".khcs", StringComparison.OrdinalIgnoreCase) ? full : null;
+                extension.Equals(".igr3", StringComparison.OrdinalIgnoreCase) || extension.Equals(".khcs", StringComparison.OrdinalIgnoreCase) ? full : null;
         }
         catch (Exception error) when (error is ArgumentException or NotSupportedException or PathTooLongException)
         {

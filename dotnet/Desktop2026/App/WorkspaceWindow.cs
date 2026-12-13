@@ -247,7 +247,8 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         AddGroup("교차로",
             Item<SignalWindow>("신호교차로", () => windows.ShowSignal()),
             Item<UnsignalizedWindow>("비신호교차로", () => windows.ShowUnsignalized()),
-            Item<RoundaboutWindow>("회전교차로", () => windows.ShowRoundabout()));
+            Item<RoundaboutWindow>("회전교차로", () => windows.ShowRoundabout()),
+            Item<GradeWindow>("입체화검토", () => windows.ShowGrade()));
         AddGroup("고속도로",
             Item<HighwayWindow>("고속도로 기본구간", () => windows.ShowHighway()),
             Item<ConnectorWindow>("연결로 접속부", () => windows.ShowConnector()),
@@ -660,7 +661,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
 
     private bool DrawCompactNavigation => compactNavigation || layout.SplitterDistance < DesktopTheme.Px(this, 150);
 
-    private int NavigationRowHeight(bool compact) => DesktopTheme.Px(navigation, compact ? 27 : 32);
+    private int NavigationRowHeight(bool compact) => DesktopTheme.Px(navigation, compact ? 25 : 31);
 
     private int ExpandedNavigationHeight =>
         (navigation.Nodes.Count + navigation.Nodes.Cast<TreeNode>().Sum(group => group.Nodes.Count)) *
@@ -676,7 +677,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
             var fullSizeNotebook = WindowState == FormWindowState.Maximized &&
                 Width >= DesktopTheme.Px(this, 950) && Height >= DesktopTheme.Px(this, 800);
             var compact = DesktopTheme.CustomColors && !fullSizeNotebook &&
-                (Width <= DesktopTheme.Px(this, 950) + margin || layout.ClientSize.Height < ExpandedNavigationHeight + margin);
+                (Width <= DesktopTheme.Px(this, 950) + margin || layout.ClientSize.Height < ExpandedNavigationHeight + (compactNavigation ? DesktopTheme.Px(this, 8) : 0));
             if (compact == compactNavigation)
             {
                 var minimum = DesktopTheme.Px(this, compact ? 76 : 150);
@@ -913,7 +914,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
 
     private static string[] DroppedProjects(IDataObject? data) =>
         data?.GetData(DataFormats.FileDrop) is string[] files ? files.Where(file =>
-            Path.GetExtension(file).ToLowerInvariant() is ".khca26" or ".khcm26" or ".khcs").ToArray() : [];
+            Path.GetExtension(file).ToLowerInvariant() is ".khca26" or ".khcm26" or ".khcs" or ".igr3").ToArray() : [];
 
     private void Mount(Form? analysis)
     {
@@ -1533,6 +1534,15 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
             // Flush only outstanding paint regions under the cover.
             SwitchCheckpoint?.Invoke("before-paint");
             FlushPendingPaint(Handle, IntPtr.Zero, IntPtr.Zero, 0x0180);
+            // WM_SETREDRAW suppressed the returning child HWNDs' show paints.
+            // Invalidate the visible page, not the full workspace or hidden tabs.
+            if (returning != null)
+            {
+                const uint invalidateChildrenNow = 0x0001 | 0x0080 | 0x0100;
+                FlushPendingPaint(analysis.Handle, IntPtr.Zero, IntPtr.Zero, invalidateChildrenNow);
+                FlushPendingPaint(toolsHost.Handle, IntPtr.Zero, IntPtr.Zero, invalidateChildrenNow);
+                GdiFlush();
+            }
             SwitchCheckpoint?.Invoke("painted");
         }
     }
@@ -1548,6 +1558,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
 
     private void AddGenericSheet(Form analysis, ToolStrip toolbar)
     {
+        if (analysis is GradeWindow) return; // No worksheet until the report stage.
         if (toolbar.Items.Cast<ToolStripItem>().Any(item => (item.Text ?? "").Contains("분석지"))) return;
         var csv = toolbar.Items.Cast<ToolStripItem>().FirstOrDefault(item => item is ToolStripButton && (item.Text ?? "").Contains("CSV"));
         var run = FindAnalysisCommand(toolbar);

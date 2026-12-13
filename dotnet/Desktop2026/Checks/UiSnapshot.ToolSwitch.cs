@@ -95,7 +95,9 @@ internal static partial class UiSnapshot
             throw new InvalidOperationException("전환 시작 전 프레임을 캡처하지 못했습니다.");
         var clock = Stopwatch.StartNew();
         second.Open();
-        workspace.Refresh();
+        // A navigation click does not invalidate every child again after uncovering.
+        // Paint outstanding regions only. The capture thread spans the entire switch.
+        workspace.Update();
         clock.Stop();
         switchFinished.Set();
         var distances = await frames;

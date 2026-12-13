@@ -237,6 +237,38 @@ jobs:
           Get-Content (Join-Path $folder 'log.txt') -ErrorAction SilentlyContinue
           if ($process.ExitCode -ne 0) { exit $process.ExitCode }
 
+      - name: 입체화검토 비교 원본 (읽기 전용)
+        if: always() && !cancelled() && github.head_ref == 'codex/gs-ui'
+        uses: actions/checkout@v4
+        with:
+          repository: OutsiderStudent/korean-guidelines-grade-separation-screening
+          ref: dcaa0be58b1d740c938d039a63eab923a505d45f
+          path: reference-grade
+          persist-credentials: false
+          sparse-checkout: src/interchange_review
+
+      - uses: actions/setup-python@v5
+        if: always() && !cancelled() && github.head_ref == 'codex/gs-ui'
+        with:
+          python-version: '3.12'
+
+      - name: K-GSS와 KHCA 차트 15건 및 도면 4건 나란히 렌더
+        if: always() && !cancelled() && github.head_ref == 'codex/gs-ui'
+        env:
+          QT_QPA_PLATFORM: offscreen
+          QT_SCALE_FACTOR: '1'
+          PYTHONPATH: reference-grade/src
+        run: |
+          python -m pip install PySide6-Essentials==6.8.3
+          python scripts/compare-grade-views.py
+
+      - uses: actions/upload-artifact@v4
+        if: always() && !cancelled() && github.head_ref == 'codex/gs-ui'
+        with:
+          name: grade-comparison
+          path: artifacts/grade-comparison
+          if-no-files-found: error
+
       - name: 검증 로그와 화면 저장
         if: always()
         uses: actions/upload-artifact@v4
