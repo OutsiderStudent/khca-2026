@@ -74,6 +74,8 @@ internal sealed partial class GradeWindow : Form, IAnalysisDocument
         traffic.Columns.Add(new DataGridViewComboBoxColumn { HeaderText = "보정", Items = { "자동", "직접", "보호좌회전", "저장 보정" } });
         Columns(traffic, "차로폭 (m)", "경사 (%)", "좌회전 반경 (m)", "직접 보정곱", "출처");
         traffic.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.None;
+        foreach (DataGridViewColumn col in traffic.Columns)
+            col.Width = DesktopTheme.Px(traffic, col.Index switch { 0 or 1 => 74, 8 or 11 or 12 => 138, 13 => 190, _ => 106 });
         foreach (var (label, position) in new[] { ("−",1), ("+",3), ("차로별 상세",4) })
         {
             var button = new DataGridViewButtonColumn

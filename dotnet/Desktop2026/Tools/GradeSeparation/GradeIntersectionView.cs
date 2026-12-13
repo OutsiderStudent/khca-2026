@@ -31,6 +31,7 @@ internal sealed class GradeIntersectionView : Control
         DoubleBuffered = ResizeRedraw = true;
         Dock = DockStyle.Top;
         Height = DesktopTheme.Px(this,255);
+        DpiChangedAfterParent += (_,_) => { if (Dock == DockStyle.Top) Height = Px(255); };
         TabStop = false;
         AccessibleName = "교차로 접근로 구성";
     }
@@ -77,6 +78,7 @@ internal sealed class GradeIntersectionView : Control
         const TextFormatFlags flags = TextFormatFlags.NoPadding | TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter;
         foreach (var (code,box) in Labels())
         {
+            if (Change == null && !Arms.ContainsKey(code)) continue;
             var v=Vectors[code];
             var outer=new PointF(center.X+v.X*radius,center.Y+v.Y*radius);
             bool active=Arms.TryGetValue(code,out int count);

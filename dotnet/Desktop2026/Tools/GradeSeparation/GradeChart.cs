@@ -47,12 +47,6 @@ internal sealed class GradeChart : Control
 
     internal Bitmap Export(bool detailed = false)
     {
-        var surface = Render(detailed);
-        return surface;
-    }
-
-    private Bitmap Render(bool detailed)
-    {
         var data = Pair ?? throw new ArgumentException("도표 판정이 필요합니다.");
         var model = new GradeDrawing(data, detailed);
         int size = detailed ? GradeDrawing.DetailSide : GradeDrawing.PrintSide;
@@ -102,6 +96,7 @@ internal sealed class GradeChart : Control
         Area(model.Basic,"C9F2DD",HatchStyle.Horizontal,Color.FromArgb(25,34,110,74));
         g.Restore(saved);
 
+        var letterBounds = new List<RectangleF>();
         void TextBox(string text, RectangleF box, int pixels, string color, bool bold = false,
             StringAlignment align = StringAlignment.Center)
         {
@@ -115,6 +110,16 @@ internal sealed class GradeChart : Control
                 using var font = new Font(Font.FontFamily,height,bold ? FontStyle.Bold : FontStyle.Regular,GraphicsUnit.Pixel);
                 var extent = g.MeasureString(text,font,10000,format);
                 if (extent.Width > box.Width || extent.Height > box.Height) continue;
+                float left = align switch
+                {
+                    StringAlignment.Near => box.Left,
+                    StringAlignment.Far => box.Right - extent.Width,
+                    _ => box.Left + (box.Width - extent.Width) / 2
+                };
+                var bounds = new RectangleF(left,box.Top + (box.Height - extent.Height) / 2,extent.Width,extent.Height);
+                if (color == "C9363E" && (bounds.Left < 0 || bounds.Right > GradeDrawing.PrintSide)) continue;
+                if (color == "4A5565") letterBounds.Add(bounds);
+                if (color == "C9363E" && height > 9 && letterBounds.Any(r => r.IntersectsWith(bounds))) continue;
                 g.DrawString(text,font,brush,box,format);
                 return;
             }

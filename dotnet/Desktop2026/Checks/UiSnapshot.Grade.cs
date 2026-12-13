@@ -37,6 +37,14 @@ internal static partial class UiSnapshot
         using var coords = JsonDocument.Parse(File.ReadAllText(Path.Combine("dotnet","Desktop2026","Checks","GradeSeparationCoordinates.json")));
         using var windows = new AnalysisWindows();
         using var form = new GradeWindow(windows);
+        using var preview = new GradeIntersectionView { Size = new Size(600,300), Change = (_,_) => { } };
+        foreach (int n in new[] { 3,4,5,6 })
+        {
+            preview.Arms = GradeIntersectionView.Defaults(n).ToDictionary(code => code, _ => n);
+            using var image = new Bitmap(preview.Width,preview.Height);
+            preview.DrawToBitmap(image,preview.ClientRectangle);
+            image.Save(Path.Combine(folder,$"grade-{n}-legs.png"),System.Drawing.Imaging.ImageFormat.Png);
+        }
         var count = 0;
         foreach (var c in json.RootElement.GetProperty("charts").EnumerateArray())
         {
