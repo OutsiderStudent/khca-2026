@@ -99,19 +99,34 @@ internal static partial class UiSnapshot
                     Measure("입력");
                     await CaptureWindow($"dpi-{dpi}-{stage}-{width}-{target.Name}-input", area);
 
-                    if (workspace.SnapshotCommand("편람 예제") is ToolStripDropDownItem { DropDownItems.Count: > 0 } handbook)
+                    if (stage == "before" && width == 1280 && workspace.SnapshotCommand("편람 예제") is ToolStripDropDownItem { DropDownItems.Count: > 0 } handbook)
                         handbook.DropDownItems[0].PerformClick();
+                    active = workspace.ActiveAnalysis ?? throw new InvalidOperationException(target.Title);
                     if (workspace.SnapshotCommand("분석 실행") is not { Enabled: true } run) continue;
                     await ClickAnalysisCommand(run);
                     foreach (var grid in DesktopTheme.Descendants(active).OfType<DataGridView>()
                                  .Where(control => control.Visible && control.ReadOnly))
+                    {
+                        foreach (DataGridViewRow row in grid.Rows)
+                            foreach (DataGridViewCell cell in row.Cells)
+                                if (cell.Visible && DesktopTheme.NumberWidth(cell) > cell.OwningColumn!.Width)
+                                    errors.Add($"{dpi} {target.Name} 숫자 폭 {cell.ColumnIndex}/{row.Index}");
                         if (grid.Rows.Cast<DataGridViewRow>().Any(row => row.Visible && row.Height < grid.Font.Height))
                             throw new InvalidOperationException($"{target.Title} 결과 행이 글자보다 낮습니다.");
+                    }
                     Measure("결과");
                     await CaptureWindow($"dpi-{dpi}-{stage}-{width}-{target.Name}-result", area);
 
                     void Measure(string page)
                     {
+                        var heading = DesktopTheme.Descendants(active).OfType<Label>()
+                            .FirstOrDefault(label => label.Visible && label.Text.Contains("2026 도로용량편람 제"));
+                        if (heading != null)
+                        {
+                            var offset = active.PointToClient(heading.PointToScreen(heading.DisplayRectangle.Location)).Y;
+                            if (Math.Abs(offset - active.LogicalToDeviceUnits(12)) > active.LogicalToDeviceUnits(3))
+                                errors.Add($"{dpi} {target.Name}/{width}/{page} 제목 위치 {offset}");
+                        }
                         var seen = new HashSet<string>();
                         foreach (var c in DesktopTheme.Descendants(active).Where(c => c.Visible))
                         {

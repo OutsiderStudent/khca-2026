@@ -246,6 +246,8 @@ internal static class DesktopTheme
                 // Table look (user request 2026-11-29): taller rows, centred values, headers that break before
                 // their unit, flat row numbers, drop-down cells without the boxed Windows button.
                 FitDataRows(grid);
+                grid.HandleCreated += (_, _) => FitDataRows(grid);
+                grid.VisibleChanged += (_, _) => { if (grid.Visible) FitDataRows(grid); };
                 if (grid.ReadOnly)
                 {
                     grid.VisibleChanged += (_, _) => FitNumbers(grid);
@@ -285,8 +287,8 @@ internal static class DesktopTheme
             // (user request 2026-11-30).
             case Label heading when heading.Font.Bold && heading.Text.Contains("2026 도로용량편람", StringComparison.Ordinal):
                 heading.ForeColor = AccentText;
-                heading.Margin = new Padding(heading.Margin.Left, Math.Max(heading.Margin.Top, Px(heading, 14)), heading.Margin.Right,
-                    Math.Max(heading.Margin.Bottom, Px(heading, 6)));
+                heading.Margin = Padding.Empty;
+                heading.Padding = new Padding(Px(heading, 14), Px(heading, 12), Px(heading, 8), Px(heading, 6));
                 break;
             case Label label when label.Font.Bold && (label.ForeColor == Text || label.ForeColor == SystemColors.ControlText ||
                 label.ForeColor == Color.Black || label.ForeColor == SystemColors.WindowText):
@@ -331,6 +333,12 @@ internal static class DesktopTheme
 
         }
 
+        if (root is Button { AutoSize: true } button && button.Image == null)
+        {
+            void FitButton() => button.MinimumSize = new Size(button.MinimumSize.Width, Px(button, 32));
+            FitButton();
+            button.DpiChangedAfterParent += (_, _) => FitButton();
+        }
         NativeChrome.Attach(root);
         foreach (Control child in root.Controls) Apply(child);
         // Result tables and field collections can be rebuilt when an analysis runs.
@@ -510,19 +518,19 @@ internal static class DesktopTheme
         {
             var padding = new Padding(Px(grid, 4), Px(grid, 3), Px(grid, 4), Px(grid, 3));
             grid.DefaultCellStyle.Padding = padding;
-            grid.RowTemplate.MinimumHeight = height;
-            grid.RowTemplate.Height = Math.Max(grid.RowTemplate.Height, height);
-            foreach (DataGridViewRow row in grid.Rows)
-            {
-                row.MinimumHeight = height;
-                row.Height = Math.Max(row.Height, height);
-            }
         }
-        else
+        // A nested grid can acquire its monitor DPI only when its HWND is created.
+        // Recompute from the logical size on both increase and decrease, including recycled rows.
+        grid.RowTemplate.MinimumHeight = height;
+        grid.RowTemplate.Height = height;
+        foreach (DataGridViewRow row in grid.Rows)
         {
-            grid.RowTemplate.Height = Math.Max(grid.RowTemplate.Height, height);
-            foreach (DataGridViewRow row in grid.Rows)
-                if (row.Height < height) row.Height = height;
+            var multiline = grid.ReadOnly && row.Cells.Cast<DataGridViewCell>().Any(cell =>
+                cell.Value is string value && value.Contains('\n'));
+            var minimum = multiline ? Math.Max(height, 2 * grid.Font.Height + Px(grid, 12)) : height;
+            row.MinimumHeight = minimum;
+            if (grid.AutoSizeRowsMode == DataGridViewAutoSizeRowsMode.None && row.Height != minimum)
+                row.Height = minimum;
         }
     }
 

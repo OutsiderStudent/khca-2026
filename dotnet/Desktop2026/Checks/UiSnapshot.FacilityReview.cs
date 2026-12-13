@@ -136,6 +136,8 @@ internal static partial class UiSnapshot
                         .Single(item => item.Text?.Contains("예제", StringComparison.Ordinal) == true && item.HasDropDownItems);
                     selectedExample = examples.DropDownItems[exampleIndex].Text!;
                     examples.DropDownItems[exampleIndex].PerformClick();
+                    active = workspace.ActiveAnalysis ?? throw new FacilityReviewFailure("예제 탭이 열리지 않았습니다.");
+                    tabs = DesktopTheme.Descendants(active).OfType<TabControl>().First(control => control.Visible);
                     if (active is TwoLaneWindow)
                     {
                         var designSpeed = Member<NumericUpDown>(active, "design");
@@ -444,7 +446,8 @@ internal static partial class UiSnapshot
             for (var i = 0; i < tool.Modes.Length; i++)
             {
                 var mode = tool.Modes[i];
-                choices[i].PerformClick();
+                ((ToolStripDropDownItem)workspace.SnapshotCommand("편람 예제")!).DropDownItems[i].PerformClick();
+                analysis = workspace.ActiveAnalysis ?? throw new FacilityReviewFailure("예제 탭이 열리지 않았습니다.");
                 await Task.Delay(300);
                 var report = (analysis is SignalWindow signal ? signal.AnalyzeForExport() : workspace.AnalyzeForExport(analysis))
                     ?? throw new FacilityReviewFailure($"{tool.Name}/{mode}/{variant} 분석지 생성 실패");
