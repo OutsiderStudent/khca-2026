@@ -1418,6 +1418,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         if (unreadDocuments.Remove(analysis)) RefreshToolBadge(analysis.GetType());
         if (ActiveAnalysis == analysis) return;
         var previous = ActiveAnalysis;
+        using var cover = SwitchCover.Hold(this);
         var tool = analysis.GetType();
         switching = true;
         statusHost.SuspendLayout();
@@ -1461,6 +1462,11 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         navigation.SelectedNode = navigation.Nodes.Find(tool.Name, searchAllChildren: true)[0];
         UpdateNavigationSelection(tool);
         navigation.Invalidate();
+        if (cover != null)
+        {
+            // Flush only outstanding paint regions under the cover.
+            FlushPendingPaint(Handle, IntPtr.Zero, IntPtr.Zero, 0x0180);
+        }
     }
 
     // The result export of a tool: its 분석지 (결과 CSV was replaced by the 분석지, user decision 2026-12-01).
