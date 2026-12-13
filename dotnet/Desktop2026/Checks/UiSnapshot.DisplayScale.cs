@@ -26,10 +26,12 @@ internal static partial class UiSnapshot
                 completed = true;
                 return;
             }
-            await CaptureAt(96, "before");
-            await CaptureAt(144, "runtime");
+            // Use a fresh shell, not a session already holding 14 example documents and their rendered reports.
+            await SetDpi(144);
             await MeasureToolSwitches(folder, log, errors);
             workspace.Activate();
+            await CaptureAt(96, "before");
+            await CaptureAt(144, "runtime");
             await CaptureAt(highDpi, "large");
             await CaptureAt(96, "restored");
             File.WriteAllLines(Path.Combine(folder, "ratios.txt"), errors);

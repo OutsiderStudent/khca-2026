@@ -1124,9 +1124,16 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
             return existing;
         var analysis = create();
         SwitchCheckpoint?.Invoke("create");
-        analysis.SuspendLayout();
-        try { Adopt(analysis); SwitchCheckpoint?.Invoke("adopt"); }
-        finally { analysis.ResumeLayout(false); }
+        var containers = DesktopTheme.Descendants(analysis).Prepend(analysis)
+            .Where(c => c is Form or Panel or TabControl or GroupBox).ToArray();
+        foreach (var c in containers) c.SuspendLayout();
+        try { Adopt(analysis); }
+        finally
+        {
+            foreach (var c in containers.Reverse())
+                if (!c.IsDisposed) c.ResumeLayout(c != analysis);
+        }
+        SwitchCheckpoint?.Invoke("adopt");
         return analysis;
     }
 
@@ -1340,7 +1347,9 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         }
         if (analysis is not (SignalWindow or UnsignalizedWindow or RoundaboutWindow))
             FacilityInputLayout.PrepareInputs(analysis);
+        SwitchCheckpoint?.Invoke("prepare");
         DesktopTheme.Apply(analysis);
+        SwitchCheckpoint?.Invoke("theme");
         if (analysis is SignalWindow or UnsignalizedWindow or RoundaboutWindow) DefaultHints.Record(analysis);
         DesktopTheme.StretchFieldGrids(analysis);
         AutoHideScroll.Wrap(analysis);
@@ -1402,7 +1411,9 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
             else ShowToolEmpty(tool);
         };
         list.Add(analysis);
+        SwitchCheckpoint?.Invoke("chrome");
         content.Controls.Add(analysis);
+        SwitchCheckpoint?.Invoke("parent");
         if (OpenInBackground)
         {
             unreadDocuments.Add(analysis);
@@ -1444,6 +1455,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
                     analysis.Bounds = content.ClientRectangle;
                     // Keep native handles of unselected pages lazy. Reuse the hosted document on return.
                     analysis.Show();
+                    SwitchCheckpoint?.Invoke("show");
                     analysis.BringToFront();
                     previous?.Hide();
                     emptyPage.Hide();

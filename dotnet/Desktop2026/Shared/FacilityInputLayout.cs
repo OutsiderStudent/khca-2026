@@ -166,6 +166,7 @@ internal static class FacilityInputLayout
     private sealed class FieldLabel : Label
     {
         private string? caption;
+        private (string Caption, Font Font, int Width, int Dpi)? measured;
         private TableLayoutPanel? host;
         [System.Diagnostics.CodeAnalysis.AllowNull]
         public override string Text
@@ -180,9 +181,9 @@ internal static class FacilityInputLayout
 
         protected override void OnParentChanged(EventArgs e)
         {
-            if (host is not null) { host.SizeChanged -= HostSizeChanged; host.VisibleChanged -= HostSizeChanged; }
+            if (host is not null) { host.SizeChanged -= HostSizeChanged; }
             host = Parent as TableLayoutPanel;
-            if (host is not null) { host.SizeChanged += HostSizeChanged; host.VisibleChanged += HostSizeChanged; }
+            if (host is not null) { host.SizeChanged += HostSizeChanged; }
             base.OnParentChanged(e);
             Fit();
         }
@@ -198,7 +199,7 @@ internal static class FacilityInputLayout
         private void Fit()
         {
             var text = caption ?? "";
-            if (host is not { ClientSize.Width: > 0 } rows || !rows.Visible)
+            if (host is not { ClientSize.Width: > 0 } rows)
             {
                 base.Text = text;
                 return;
@@ -207,6 +208,9 @@ internal static class FacilityInputLayout
             var available = rows.ClientSize.Width - rows.Padding.Horizontal;
             var width = Math.Max(1, (int)((available - DesktopTheme.Px(rows, 32)) * .49)
                 - Margin.Horizontal);
+            var key = (text, Font, width, DeviceDpi);
+            if (measured == key) return;
+            measured = key;
             var unit = text.EndsWith(')') ? text.LastIndexOf(" (", StringComparison.Ordinal) : -1;
             var words = (unit < 0 ? text : text[..unit]).Split(' ', StringSplitOptions.RemoveEmptyEntries).ToList();
             if (unit >= 0) words.Add(text[(unit + 1)..]);
