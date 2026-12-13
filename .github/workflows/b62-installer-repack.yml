@@ -42,8 +42,9 @@ jobs:
           Expand-Archive $package -DestinationPath artifacts/published
           ./scripts/build-installer.ps1 -Version $env:VERSION -PublishDirectory artifacts/published
           $installer = "artifacts/$env:SETUP_NAME"
-          if ((Get-Item $installer).VersionInfo.ProductVersion -ne $env:VERSION) {
-            throw 'Installer product version mismatch.'
+          $productVersion = (Get-Item $installer).VersionInfo.ProductVersion.Trim([char[]]@(0, 9, 10, 13, 32))
+          if ($productVersion -ne $env:VERSION) {
+            throw "Installer product version mismatch: [$productVersion]"
           }
           $hash = (Get-FileHash $installer -Algorithm SHA256).Hash.ToLowerInvariant()
           "$hash  $env:SETUP_NAME", "$env:ZIP_SHA  $env:ZIP_NAME" |
