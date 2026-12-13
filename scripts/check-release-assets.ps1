@@ -7,8 +7,8 @@ New-Item -ItemType Directory -Path $folder -Force | Out-Null
 $checksums = (Invoke-WebRequest -UseBasicParsing -Uri "$source/SHA256SUMS.txt" -TimeoutSec 30).Content
 if ($checksums -is [byte[]]) { $checksums = [Text.Encoding]::ASCII.GetString($checksums) }
 $names = @("KHCA-2026-Setup-$Version.exe", "KHCA-2026-$Version-win-x64.zip")
-if ($checksums -match '-win-arm64\.(?:zip|exe)') {
-    $names += @("KHCA-2026-Setup-$Version-win-arm64.exe", "KHCA-2026-$Version-win-arm64.zip")
+if (@($checksums -split "\r?\n" | Where-Object { $_.Trim() }).Count -ne $names.Count) {
+    throw "공개 SHA-256 목록에는 x64 설치 파일과 ZIP만 있어야 합니다."
 }
 foreach ($name in $names) {
     $pattern = '(?m)^([a-fA-F0-9]{64})\s+' + [regex]::Escape($name) + '[ \t]*\r?$'
