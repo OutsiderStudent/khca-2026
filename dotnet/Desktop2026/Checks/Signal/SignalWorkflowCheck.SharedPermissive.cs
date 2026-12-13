@@ -157,13 +157,26 @@ internal static partial class SignalWorkflowCheck
                     if (parent is ScrollableControl { AutoScroll: true } scroll) scroll.ScrollControlIntoView(left);
                 workspace.Activate();
                 await Task.Delay(100);
-                var center = left.PointToScreen(new Point(left.Width / 2, left.Height / 2));
-                Cursor.Position = center;
+                Point VisibleCenter()
+                {
+                    var tile = Tile("NB 좌회전");
+                    var area = Screen.FromControl(tile).WorkingArea;
+                    for (Control? parent = tile; parent != null; parent = parent.Parent)
+                        area.Intersect(parent.RectangleToScreen(parent.ClientRectangle));
+                    if (area.Width < 2 || area.Height < 2)
+                        throw new InvalidOperationException($"NB 좌회전 화면 밖 · {tile.RectangleToScreen(tile.ClientRectangle)} / {workspace.Bounds}");
+                    return new Point(area.Left + area.Width / 2, area.Top + area.Height / 2);
+                }
+                Cursor.Position = VisibleCenter();
                 await Task.Delay(80);
-                Cursor.Position = left.PointToScreen(new Point(left.Width / 2, left.Height / 2));
+                Cursor.Position = VisibleCenter();
+                var clicked = false;
+                Tile("NB 좌회전").Click += (_, _) => clicked = true;
                 MouseButton(0x0002, 0, 0, 0, UIntPtr.Zero);
                 MouseButton(0x0004, 0, 0, 0, UIntPtr.Zero);
                 await Task.Delay(150);
+                for (var tick = 0; tick < 20 && !clicked; tick++) await Task.Delay(25);
+                require(clicked, $"NB 좌회전 실제 클릭 전달 · {Cursor.Position}");
                 var stopped = Read();
                 require(stopped.Stages[0].For(nb) == SignalTurn.None && stopped.Stages[0].For(SignalDirection.Southbound) == pair,
                     "좌회전 클릭 · 같은 접근로의 좌·직만 함께 정지");
