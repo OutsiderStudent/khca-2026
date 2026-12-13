@@ -80,7 +80,10 @@ public sealed class SignalPlan
     internal PlanReview Review()
     {
         // 편람 331쪽 식 8-2 역산. 고정 현시 군만으로 구한 하한은 충분조건이 아니다.
-        var times = Groups.Select(g => new GroupTime(g.Id, Cycle * g.Flows.Sum(m => m.Ratio),
+        // 공통 분모를 먼저 묶는다. 예를 들어 90×580/1740은 정확히 30초다.
+        double Required(LaneGroup group) => group.Flows.GroupBy(m => (m.S, m.Phf))
+            .Sum(part => Cycle * part.Sum(m => m.Q) / part.Key.Phf / part.Key.S);
+        var times = Groups.Select(g => new GroupTime(g.Id, Required(g),
             g.Phases.Sum(i => Greens[i]))).ToImmutableArray();
         var lower = Groups.Zip(times).Where(p => p.First.Phases.Length == 1)
             .GroupBy(p => p.First.Phases[0]).Sum(p => p.Max(x => x.Second.Required));
