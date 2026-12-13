@@ -56,6 +56,17 @@ public sealed class Correction
         Right = right;
     }
 
+    internal static Correction Restore(string source, double? direct, double road, double left, double? right)
+    {
+        if (direct.HasValue)
+        {
+            if (road != 1 || left != 1 || right != 1) throw new ArgumentException("보정 경로 중복");
+            return Direct(direct.Value, 1, source);
+        }
+        return new(source, null, Check.Number(road, nameof(road), false, 1), Check.Number(left, nameof(left)),
+            right is double r ? Check.Number(r, nameof(right)) : null);
+    }
+
     public static Correction Direct(double turn, double heavy, string source) =>
         new(source, Check.Number(Check.Number(turn, nameof(turn)) * Check.Number(heavy, nameof(heavy)), "보정곱"), 1, 1, 1);
 
@@ -79,8 +90,8 @@ public sealed class Correction
             RightMode.Red => 2,
             _ => 1.2
         };
-        var fw = Check.Number(Math.Min(1, 1 - .35 * (3 - width)), "차로폭 보정");
-        var fg = Check.Number(Math.Min(1, 1 - .012 * grade), "경사 보정");
+        var fw = Check.Number(SignalAnalysis.SaturationWidthFactor(width), "차로폭 보정");
+        var fg = Check.Number(SignalAnalysis.SaturationGradeFactor(grade), "경사 보정");
         return new(source, null, fw * fg, Check.Number(leftEquivalent, nameof(leftEquivalent)), er);
     }
 
@@ -159,7 +170,7 @@ public sealed record LaneCheck(double Saturation, double Capacity, double Demand
 {
     public static LaneCheck Calculate(Turns turns, Correction automatic, double cycle, double green, double phf)
     {
-        if (automatic.DirectProduct.HasValue || automatic.Right is null || turns.Q == 0)
+        if (automatic.Right is null || turns.Q == 0)
             throw new ArgumentException("차로 수요와 자동 보정 조건을 확인하십시오.");
         var s = Check.Number(2200 * automatic.Factor(turns, true), "차로 포화교통류율");
         var c = Check.Number(s * Check.Number(green, nameof(green), false, cycle) /

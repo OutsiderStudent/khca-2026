@@ -7,6 +7,7 @@
   </PropertyGroup>
   <ItemGroup>
     <None Update="Checks/GradeSeparation/Fixtures/*.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="Checks/GradeSeparation/Fixtures/*.igr3" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="../Edition2026/Edition2026.csproj" />
     <Compile Include="../Desktop2026/Shared/FacilityResultNumbers.cs" Link="Checks/Common/FacilityResultNumbers.cs" />
     <None Update="Fixtures/FiveLeg/**/*" CopyToOutputDirectory="PreserveNewest" />

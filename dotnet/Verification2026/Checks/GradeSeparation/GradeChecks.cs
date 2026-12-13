@@ -53,12 +53,21 @@ internal static partial class GradeChecks
             var factor = factors.ValueKind == JsonValueKind.Array
                 ? Correction.Direct(factors[axis][0].GetDouble() * factors[axis][1].GetDouble(), factors[axis][2].GetDouble(), current)
                 : d.Get("f_external").ValueKind == JsonValueKind.Number ? Correction.Direct(d.N("f_external"), 1, current) : auto;
+            Correction External(J v)
+            {
+                var total = v.EnumerateArray().Sum(x => x.GetDouble());
+                var weighted = v[0].GetDouble() * auto.Left + v[1].GetDouble() + v[2].GetDouble() * auto.Right!.Value;
+                return Correction.Direct(auto.Road * total / weighted, 1 / (1 + hv / 100 * (d.N("E_hv") - 1)),
+                    current + " 외부 EHV 2.1");
+            }
+            bool external = d.N("E_hv", 1.8) != 1.8;
+            if (external) factor = External(row.Get("volume"));
             arms.Add(new(row.Code(), row.Get("lanes").GetInt32(), Volumes(row.Get("volume"), hv), factor));
             if (d.Get("physical_lanes").ValueKind != JsonValueKind.Array) continue;
             foreach (var lane in d.Get("physical_lanes").EnumerateArray())
             {
                 var green = signal.Get("phases").EnumerateArray().Single(x => x.Get("id").ToString() == lane.Get("phase").ToString()).N("effective_s");
-                var check = LaneCheck.Calculate(Volumes(lane.Get("volume"), hv), auto, cycle, green, d.N("phf"));
+                var check = LaneCheck.Calculate(Volumes(lane.Get("volume"), hv), external ? External(lane.Get("volume")) : auto, cycle, green, d.N("phf"));
                 var reference = expected.Get("lanes")[count++];
                 Require(row.Code() == reference.Code(), "차로 방위");
                 Near(green, reference.N("g"));
@@ -81,7 +90,8 @@ internal static partial class GradeChecks
                 var r = expected.Get("rows").Get(s.Code.ToString());
                 Near(s.Q, r.N("q"));
                 Near(s.C, r.N("C"));
-                Near(s.P, r.N("P"));
+                if (s.Q == 0) Require(s.DisplayP == "—", "무수요 P");
+                else Near(s.P, r.N("P"));
                 Near(s.PPrime, r.N("PP"));
             }
         }
@@ -136,11 +146,11 @@ internal static partial class GradeChecks
     internal static int Run()
     {
         int regular = 0, lanes = 0, groups = 0, flows = 0, complex = 0;
-        var held = new List<string>();
+
         foreach (var c in Read("s1").Get("cases").EnumerateArray())
         {
             current = c.Get("id").ToString();
-            if (c.Get("held").GetBoolean()) { held.Add(current); continue; }
+
             var a = c.Get("input");
             if (a.Get("movements").ValueKind == JsonValueKind.Array)
             {
@@ -150,10 +160,32 @@ internal static partial class GradeChecks
             }
             else { lanes += RegularCase(a, c.Get("expected")); regular++; }
         }
-        Require((regular, complex, groups, flows) == (83, 18, 75, 177) &&
-            held.SequenceEqual(["S1-G14", "S1-G15", "S1-X05", "S1-V4"]), "S1 집계");
-        Console.WriteLine($"S1 일반 {regular}, 상세 차로 {lanes}, 복잡형 {complex} ({groups}군 {flows}이동류), 보류 {string.Join(", ", held)}");
+        Require((regular, complex, groups, flows) == (87, 18, 75, 177), "S1 집계");
+        Console.WriteLine($"S1 일반 {regular}, 상세 차로 {lanes}, 복잡형 {complex} ({groups}군 {flows}이동류), 보류 0");
         CheckReview();
+        CheckProjects();
+        Near(Detail.DirectionalDemand(44000, .1, .5), 2200);
+        Near(Detail.PermissiveEquivalent(0, 2), 1.53);
+        Near(Detail.Observed(Straight(400), new Flow(100), Basic, 80, 38, 3, 1, .8).Capacity, 900);
+        foreach (var radius in new[] { 13, 16, 19, 20 })
+            Near(Correction.ProtectedLeft(radius), Khcm.Edition2026.SignalAnalysis.LeftTurnEquivalent(new() { LeftRadius = radius }, 1));
+        var rt = Khcm.Edition2026.SignalRightTurn.EvaluateBetaEmptyRight(80, new(10, 10, 40, 20), 1800);
+        Near(rt.Movements[2].Capacity, 1800 / Basic.Right!.Value * .5);
+        Near(rt.Movements[0].Capacity, 1800 / Correction.Automatic(current, right: RightMode.Red).Right!.Value / 8);
+        foreach (var n in new[] { 5, 6 })
+        {
+            var legs = new[] { Bearing.SB, Bearing.SWB, Bearing.NWB, Bearing.NB, Bearing.NEB, Bearing.SEB }.Take(n).ToArray();
+            Outcome Test(Bearing exit, string? evidence)
+            {
+                var plan = new SignalPlan(80, [30], [
+                    new("A", [new(legs[0], legs[2], null, 100, 1600)], [0]),
+                    new("B", [new(legs[1], exit, null, 100, 1600)], [0])], current, evidence, []);
+                return Screening.Calculate(new(legs, legs.Select((b,i) => new Approach(b, 1, Straight(i < 2 ? 100 : 0), Basic)), Other, plan: plan));
+            }
+            Require(Test(legs[^1], current).Value!.Kind == Decision.Deferred, "자동 교차");
+            Require(Test(legs[2], null).Value!.Reason.Contains("합류"), "합류 근거");
+            Require(Test(legs[2], current).Value!.Kind == Decision.SignalPlan, "합류 검토");
+        }
         return 0;
     }
 }
