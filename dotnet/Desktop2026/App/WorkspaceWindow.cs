@@ -784,10 +784,15 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
     {
         if (control.Parent is TableLayoutPanel table)
         {
+            // WinForms treats Row with an unset Column as auto-placement. Pin both
+            // coordinates before extracting chrome so the editor stays in the percent row.
+            if (table.ColumnCount == 1 && table.RowCount < table.RowStyles.Count)
+                table.RowCount = table.RowStyles.Count;
             for (var index = 0; index < table.Controls.Count; index++)
             {
                 var sibling = table.Controls[index];
                 if (table.GetRow(sibling) < 0) table.SetRow(sibling, index);
+                if (table.ColumnCount == 1 && table.GetColumn(sibling) < 0) table.SetColumn(sibling, 0);
             }
         }
         control.Parent?.Controls.Remove(control);
