@@ -445,8 +445,10 @@ internal static partial class RoundaboutScreenCheck
                             PressDialogKey(dialog, Keys.Enter);
                             return dialog.DialogResult == DialogResult.Yes;
                         });
-                        require(!toggle.Checked && EastOnLane(1).Value is true && EastOnLane(0).Value is false && !warning.Visible,
-                            "권장 선택 후 남측 2차로 동쪽 진출 반영과 차로 경고 제거");
+                        require(!toggle.Checked && EastOnLane(1).Value is true && EastOnLane(0).Value is false &&
+                            warning.Visible && warning.Text.Contains("식 11-13·11-17", StringComparison.Ordinal) &&
+                            !warning.Text.Contains("받을 차로가 없습니다", StringComparison.Ordinal),
+                            "권장 선택 후 남측 2차로 동쪽 진출 반영, 차로 경고 해제와 복수 경로 안내 유지");
                         workspace.SnapshotCommand("분석 실행")!.PerformClick();
                         UiSnapshot.WaitForAnalysisCommand(workspace.SnapshotCommand("분석 실행")!);
                         require(!ResultInfo().Text.Contains("기본 차로 배분", StringComparison.Ordinal), "다시 분석하면 기본 차로 배분 안내 제거");

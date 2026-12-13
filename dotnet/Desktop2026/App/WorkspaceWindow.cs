@@ -1114,6 +1114,8 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
     // Current: the tool's last shown analysis (a new one when it has none). Fresh: always a new tab.
     internal enum DocumentReuse { Current, Fresh }
 
+    internal Action<string>? SwitchCheckpoint { get; set; }
+
     internal T GetAnalysis<T>(Func<T> create, DocumentReuse reuse = DocumentReuse.Current) where T : Form
     {
         factories[typeof(T)] = () => create();
@@ -1121,8 +1123,9 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         if (current is T existing && reuse == DocumentReuse.Current)
             return existing;
         var analysis = create();
+        SwitchCheckpoint?.Invoke("create");
         analysis.SuspendLayout();
-        try { Adopt(analysis); }
+        try { Adopt(analysis); SwitchCheckpoint?.Invoke("adopt"); }
         finally { analysis.ResumeLayout(false); }
         return analysis;
     }

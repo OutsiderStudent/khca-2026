@@ -202,9 +202,36 @@ internal static class DesktopTheme
         foreach (Control child in root.Controls) StretchFieldGrids(child);
     }
 
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Control, object> Styled = new();
+
     internal static void Apply(Control root)
     {
-        if (!CustomColors) return;
+        // Wrapping a scroll host reparents the entire subtree. Don't bind its events twice.
+        if (!CustomColors || Styled.TryGetValue(root, out _)) return;
+        Styled.Add(root, root);
+        if (root is TabPage page && page.Parent is TabControl tabs && tabs.SelectedTab != page)
+        {
+            void OnSelected(object? sender, EventArgs e)
+            {
+                if (!page.Visible && tabs.SelectedTab != page) return;
+                page.VisibleChanged -= OnSelected;
+                ApplyNow(page);
+            }
+            page.VisibleChanged += OnSelected;
+            return;
+        }
+        ApplyNow(root);
+    }
+
+    private static void ApplyNow(Control root)
+    {
+        root.SuspendLayout();
+        try { StyleTree(root); }
+        finally { root.ResumeLayout(true); }
+    }
+
+    private static void StyleTree(Control root)
+    {
         switch (root)
         {
             case TabControl tabs:

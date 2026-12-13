@@ -147,7 +147,9 @@ internal static class FacilityInputLayout
     internal static RoundedGroupBox Fields(string title, params (string Label, Control Editor)[] items)
     {
         var rows = FormRows();
+        rows.SuspendLayout();
         foreach (var (label, editor) in items) AddField(rows, label, editor);
+        rows.ResumeLayout(true);
         var card = FormCard(title, rows);
         card.Dock = DockStyle.Top;
         return card;
@@ -178,9 +180,9 @@ internal static class FacilityInputLayout
 
         protected override void OnParentChanged(EventArgs e)
         {
-            if (host is not null) host.SizeChanged -= HostSizeChanged;
+            if (host is not null) { host.SizeChanged -= HostSizeChanged; host.VisibleChanged -= HostSizeChanged; }
             host = Parent as TableLayoutPanel;
-            if (host is not null) host.SizeChanged += HostSizeChanged;
+            if (host is not null) { host.SizeChanged += HostSizeChanged; host.VisibleChanged += HostSizeChanged; }
             base.OnParentChanged(e);
             Fit();
         }
@@ -196,7 +198,7 @@ internal static class FacilityInputLayout
         private void Fit()
         {
             var text = caption ?? "";
-            if (host is not { ClientSize.Width: > 0 } rows)
+            if (host is not { ClientSize.Width: > 0 } rows || !rows.Visible)
             {
                 base.Text = text;
                 return;

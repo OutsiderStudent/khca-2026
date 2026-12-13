@@ -153,9 +153,14 @@ internal static partial class SignalWorkflowCheck
                 require(workspace.Size == size, $"비보호·PHF 캡처 {size.Width}×{size.Height}");
                 Capture(workspace.Bounds, Path.Combine(gallery, "01-permissive-before.png"));
                 var left = Tile("NB 좌회전");
+                for (Control? parent = left.Parent; parent != null; parent = parent.Parent)
+                    if (parent is ScrollableControl { AutoScroll: true } scroll) scroll.ScrollControlIntoView(left);
+                workspace.Activate();
+                await Task.Delay(100);
                 var center = left.PointToScreen(new Point(left.Width / 2, left.Height / 2));
                 Cursor.Position = center;
                 await Task.Delay(80);
+                Cursor.Position = left.PointToScreen(new Point(left.Width / 2, left.Height / 2));
                 MouseButton(0x0002, 0, 0, 0, UIntPtr.Zero);
                 MouseButton(0x0004, 0, 0, 0, UIntPtr.Zero);
                 await Task.Delay(150);

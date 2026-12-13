@@ -22,9 +22,13 @@ internal static partial class UiSnapshot
             {
                 await Task.Yield();
                 var timer = Stopwatch.StartNew();
+                host.SwitchCheckpoint = step => log.AppendLine($"{target.Name} {step} {timer.ElapsedMilliseconds}");
                 target.Open(); // Same action as the navigation node.
+                var opened = timer.ElapsedMilliseconds;
                 Application.DoEvents();
                 timer.Stop();
+                host.SwitchCheckpoint = null;
+                log.AppendLine($"{target.Name} open {opened} paint {timer.ElapsedMilliseconds - opened}");
                 var active = host.ActiveAnalysis ?? throw new InvalidOperationException(target.Title);
                 if (active.GetType().Name != target.Name || !active.Visible ||
                     (repeat && active != cached[target.Name]))
