@@ -104,7 +104,7 @@ internal sealed partial class RoundaboutWindow
         var bypass = movements[approach].Where(move => move.Bypass).ToArray();
         if (bypass.Length == 0) return true;
         const string caption = "우회전 우회로 끄기";
-        const string explanation = "우회로를 끄면 해당 교통량을 같은 진출로의 회전부 우회전 교통량에 합산합니다. 입력은 프로젝트에 보존되며 다시 켜면 우회로에 적용됩니다. KHCS 변환 또는 베타 비교를 하려면 우회로 행을 지우거나 우회로를 켜세요.";
+        const string explanation = "우회로를 끄면 해당 교통량을 같은 진출로의 회전부 우회전 교통량에 합산합니다. 입력은 프로젝트에 보존되며 다시 켜면 우회로에 적용됩니다.";
         var rows = LanesFor(approach);
         var missing = bypass.Where(move => move.Passenger + move.Heavy > 0 &&
             !AllowsDestination(rows, approach, move.Destination)).Select(move => move.Destination).Distinct().ToArray();
@@ -141,7 +141,10 @@ internal sealed partial class RoundaboutWindow
             .Where(missing => missing.Volume > 0)
             .Select(missing => $"{KoreanParticle.Direction(ApproachLabel(missing.Destination))} 가는 교통량 {missing.Volume:#,##0.##}대/시를 받을 차로가 없습니다")
             .ToArray();
-        showLaneTrafficWarning(messages.Length > 0 ? string.Join(" · ", messages) + " · 기본 차로 배분 적용" : "");
+        var notice = messages.Length > 0 ? string.Join(" · ", messages) + " · 기본 차로 배분 적용" : "";
+        if (movements[approach].GroupBy(m => m.Destination).Any(g => g.Any(m => m.Bypass) && g.Any(m => !m.Bypass)))
+            notice = ("편람은 우회로 설치 시 우회전 전량을 우회교통으로 봄(식 11-13·11-17) " + notice).TrimEnd();
+        showLaneTrafficWarning(notice);
     }
 
     private DataGridViewRow[] LanesFor(int approach) => lanes.Rows.Cast<DataGridViewRow>()
