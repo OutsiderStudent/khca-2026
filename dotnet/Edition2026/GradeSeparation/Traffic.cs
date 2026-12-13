@@ -56,6 +56,17 @@ public sealed class Correction
         Right = right;
     }
 
+    internal static Correction Restore(string source, double? direct, double road, double left, double? right)
+    {
+        if (direct.HasValue)
+        {
+            if (road != 1 || left != 1 || right != 1) throw new ArgumentException("보정 경로 중복");
+            return Direct(direct.Value, 1, source);
+        }
+        return new(source, null, Check.Number(road, nameof(road), false, 1), Check.Number(left, nameof(left)),
+            right is double r ? Check.Number(r, nameof(right)) : null);
+    }
+
     public static Correction Direct(double turn, double heavy, string source) =>
         new(source, Check.Number(Check.Number(turn, nameof(turn)) * Check.Number(heavy, nameof(heavy)), "보정곱"), 1, 1, 1);
 
