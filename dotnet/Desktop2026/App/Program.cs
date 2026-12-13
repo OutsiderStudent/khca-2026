@@ -8,7 +8,7 @@ namespace Khcm.Desktop;
 internal static partial class Program
 {
     internal const string ConvertKhcsCommand = "KHCS 파일로 변환하기";
-    internal const string OpenProjectFilter = "모든 분석 파일|*.khca26;*.khcm26;*.khcs|KHCA 분석 파일 (*.khca26;*.khcm26)|*.khca26;*.khcm26|KHCS 분석 파일 (*.khcs)|*.khcs";
+    internal const string OpenProjectFilter = "모든 분석 파일|*.khca26;*.khcm26;*.khcs;*.igr3|KHCA 분석 파일 (*.khca26;*.khcm26)|*.khca26;*.khcm26|KHCS 분석 파일 (*.khcs)|*.khcs|입체화검토 (*.igr3)|*.igr3";
     internal const string SaveProjectFilter = ProductName + " 분석 프로젝트|*.khca26";
     // Program font (user decision 2026-11-29): NAVER NanumSquare, bundled as "KHCA Square" (Fonts/README.md).
     // If it cannot be loaded, an installed Korean font is used as before.
@@ -224,7 +224,7 @@ internal static partial class Program
             return;
         }
         var files = new List<string>();
-        foreach (var path in args.Where(path => Path.GetExtension(path).ToLowerInvariant() is ".khca26" or ".khcm26" or ".khcs"))
+        foreach (var path in args.Where(path => Path.GetExtension(path).ToLowerInvariant() is ".khca26" or ".khcm26" or ".khcs" or ".igr3"))
         {
             try { files.Add(Path.GetFullPath(path)); }
             catch (Exception error) when (error is ArgumentException or NotSupportedException or IOException)
@@ -253,6 +253,8 @@ internal sealed partial class AnalysisWindows : ApplicationContext
 
     private static readonly FileTool[] FileTools =
     [
+        new(nameof(GradeWindow), Khcm.Edition2026.GradeSeparation.GradeFiles.Facility,
+            path => Path.GetExtension(path).Equals(".igr3", StringComparison.OrdinalIgnoreCase), (windows, path) => windows.ShowGrade(path)),
         new(nameof(RoundaboutWindow), RoundaboutFiles.Facility, RoundaboutFiles.IsRoundabout, (windows, path) => windows.ShowRoundabout(path)),
         new(nameof(BicycleWindow), BicycleFiles.Facility, BicycleFiles.IsBicycle, (windows, path) => windows.ShowBicycle(path)),
         new(nameof(TransitWindow), TransitFiles.Facility, TransitFiles.IsTransit, (windows, path) => windows.ShowTransit(path)),
@@ -338,6 +340,9 @@ internal sealed partial class AnalysisWindows : ApplicationContext
 
     public void ShowBicycle(string? path = null) =>
         ShowAnalysis(() => new BicycleWindow(this), (window, file) => window.Open(file), path);
+
+    internal void ShowGrade(string? path = null) =>
+        ShowAnalysis(() => new GradeWindow(this), (window, file) => window.Open(file), path);
 
     public void ShowRoundabout(string? path = null) =>
         ShowAnalysis(() => new RoundaboutWindow(this), (window, file) => window.Open(file), path);

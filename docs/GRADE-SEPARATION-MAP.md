@@ -33,3 +33,13 @@ K-GSS v5.1.0 dcaa0be의 src/interchange_review와 Edition2026/GradeSeparation을
 |합성 5·6지|명시 상충쌍 없이 교차 검출, 합류 근거가 없는 경우 보류|
 
 2013 계산·업데이트·GUI 상태는 각각 현행 편람 적용, 별도 앱 관리, 새 문서 생성 원칙에 따라 제외한다. 기하 조건이 확인되지 않은 입력에 도표 전제를 자동 부여하지 않는다. 스키마 4만 지원하며 시간 단위가 생략된 파일은 호출 측에서 확인한 단위를 제공해야 한다. 차로 상세 묶음이 비어 있지 않거나 별도 유턴 신호 행이 있으면 재입력을 요구한다. 합성 파일은 공개 가능한 별도 전달본을 받지 못해 위 버전의 app.project_data와 phase_review 필드를 기준으로 KHCA 쪽에서 직접 작성했다.
+
+## 3단계 화면 대응
+
+|화면|Tools/GradeSeparation 구현과 계산|
+|---|---|
+|도면·차로별 이동량|GradeDiagram → EditLane → Approach.LaneFlows|
+|교통량·보정·전제|GradeWindow.ReadModel → Turns, Correction, Assumptions, Preconditions|
+|상충 확인|ReviewConflicts → SignalPlan.Crosses, 합류 및 공유 끝점 표시. 최종 판정은 Screening.Calculate에서 HoldReason을 거친다.|
+|도표·차로군|Analyze → Screening.Calculate, LaneCheck.Calculate 및 GradePlot|
+|프로젝트|Open, SaveProject → IgrImport.Read, GradeFiles.Read·Write|

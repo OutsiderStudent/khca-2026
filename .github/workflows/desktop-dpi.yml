@@ -76,8 +76,8 @@ jobs:
           }
           if ($mode -eq 'dpi-layout') {
             foreach ($capture in @(
-              @{ Prefix = 'dpi-96-before-'; Count = 56 }, @{ Prefix = 'dpi-144-runtime-'; Count = 56 },
-              @{ Prefix = 'dpi-96-restored-'; Count = 56 }, @{ Prefix = "dpi-$highDpi-large-"; Count = 56 }
+              @{ Prefix = 'dpi-96-before-'; Count = 60 }, @{ Prefix = 'dpi-144-runtime-'; Count = 60 },
+              @{ Prefix = 'dpi-96-restored-'; Count = 60 }, @{ Prefix = "dpi-$highDpi-large-"; Count = 60 }
             )) {
               $actual = @(Get-ChildItem $folder -Filter "$($capture.Prefix)*.png").Count
               if ($actual -ne $capture.Count) { throw "필수 캡처 누락: $($capture.Prefix) $actual/$($capture.Count)" }
@@ -97,7 +97,7 @@ jobs:
           foreach ($stage in 'before','runtime','large','restored') {
             foreach ($width in 1024,1280) {
               $files = Get-ChildItem "artifacts/dpi/dpi-*-$stage-$width-*.png" | Sort-Object Name
-              $sheet = [Drawing.Bitmap]::new(1440, 7 * 276)
+              $sheet = [Drawing.Bitmap]::new(1440, 8 * 276)
               $g = [Drawing.Graphics]::FromImage($sheet)
               $g.InterpolationMode = 'HighQualityBicubic'
               for ($i=0; $i -lt $files.Count; $i++) {

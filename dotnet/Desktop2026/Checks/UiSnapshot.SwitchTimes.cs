@@ -15,7 +15,7 @@ internal static partial class UiSnapshot
             using var host = (WorkspaceWindow)context.MainForm!;
             if (host.DeviceDpi != 144) throw new InvalidOperationException("전환 측정에 144 DPI가 필요합니다.");
             var tools = host.SnapshotTargets().ToArray();
-            if (tools.Length != 14) throw new InvalidOperationException("도구 14개가 필요합니다.");
+            if (tools.Length != 15) throw new InvalidOperationException("도구 15개가 필요합니다.");
             var cached = new Dictionary<string, Form>();
             foreach (var repeat in new[] { false, true })
             foreach (var target in tools)
@@ -47,7 +47,7 @@ internal static partial class UiSnapshot
             var row = FormattableString.Invariant($"{name},{first:F1},{back:F1}");
             rows.Add(row);
             log.AppendLine(row);
-            if (first > 1000 || back > 300) errors.Add($"144 DPI 전환 중앙값 초과 {row}");
+            if (first > 400 || back > 100) errors.Add($"144 DPI 전환 중앙값 초과 {row}");
         }
         File.WriteAllLines(Path.Combine(folder, "switch-times.csv"), rows);
     }

@@ -186,10 +186,10 @@ internal static partial class UiSnapshot
         Require(workspace.SnapshotCompactNavigation && workspace.SnapshotBadgeCounts<SignalWindow>().Open == 13 &&
             groups.All(group => group.IsExpanded && group.FirstNode?.Text.Contains("열린 탭", StringComparison.Ordinal) == true),
             "Icon mode shows all four groups with an open analysis per group");
-        Require(toolRows.Length == 14 && toolList.TopNode == groups[0] &&
+        Require(toolRows.Length == 15 && toolList.TopNode == groups[0] &&
             toolRows.All(row => row.Bounds.Top >= 0 && row.Bounds.Bottom <= toolList.ClientSize.Height),
-            "All 14 icons fit without scrolling at 1024×720");
-        Require(toolRows.Count(row => row.ToolTipText.Contains("(검증 전)", StringComparison.Ordinal)) == 11,
+            "All 15 icons fit without scrolling at 1024×720");
+        Require(toolRows.Count(row => row.ToolTipText.Contains("(검증 전)", StringComparison.Ordinal)) == 12,
             "Unverified tool names are available in the native tooltips");
         var (icon, badge) = workspace.SnapshotCompactBadgeBounds("99+");
         Require(badge.Left >= icon.Right && badge.Right <= toolList.ClientSize.Width && badge.Top >= 0,
@@ -233,7 +233,7 @@ internal static partial class UiSnapshot
         Require(navigationPanel.SplitterDistance == DesktopTheme.Px(workspace, DesktopTheme.NavigationWidth),
             $"Repeated workspace resizing restores the original named list width (actual={navigationPanel.SplitterDistance})");
         Save(workspace, folder, "workspace-tool-list-1280x800", log);
-        log.AppendLine("통과 · 아이콘 14개, 창 전환 기준과 여유값, 99+ 배지 위치");
+        log.AppendLine("통과 · 아이콘 15개, 창 전환 기준과 여유값, 99+ 배지 위치");
 
         await Launch(second);
         Require(workspace.SnapshotBadgeCounts<SignalWindow>() == (13, 10) &&
