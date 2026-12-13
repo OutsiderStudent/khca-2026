@@ -107,7 +107,7 @@ internal static partial class GradeChecks
         Near(Assumptions.FromHourlyRight(270, 80, 36), 600);
         var b = Cardinal.Select(d => new Approach(d, 1, new(new(0), new(1100, 220), new(0)), Basic));
         Require(Screening.Calculate(new(Cardinal, b, Regular)).Value!.Aggregate!.Grade == 'B', "B 집계");
-        Near(80 * 2 * new SignalVolume(880, 220).Equivalent(1) / 2200, 92.8);
+        Near(80 * 2 * new Khcm.Edition2026.SignalVolume(880, 220).Equivalent(1) / 2200, 92.8);
         var u = Cardinal.Select(d => new Approach(d, 1, new(new(90), new(800), new(210)), Basic));
         Require(Screening.Calculate(new(Cardinal, u, Regular)).Value!.Aggregate!.Grade == 'B', "U 환산");
         var edge = Cardinal.Select((d, i) => new Approach(d, 1, Straight(new[] { 705, 700, 300, 300 }[i]),
