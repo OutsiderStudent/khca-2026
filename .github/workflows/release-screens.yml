@@ -33,7 +33,13 @@ jobs:
           [[ $TAG =~ ^v0\.1\.0-beta\.[0-9]+$ && $RUN =~ ^[0-9]+$ ]]
           api="repos/$GITHUB_REPOSITORY"
           test "$(gh api "$api/releases/tags/$TAG" --jq .draft)" = false
-          test "$(gh api "$api/commits/$TAG" --jq .sha)" = "$GITHUB_SHA"
+          published=$(gh api "$api/commits/$TAG" --jq .sha)
+          # beta.64 ships the reviewed UI parent only. The other parent includes the independent engine PR.
+          if [[ $TAG == v0.1.0-beta.64 ]]; then
+            test "$published" = "$(git rev-parse HEAD^2)"
+          else
+            test "$published" = "$GITHUB_SHA"
+          fi
           gh api "$api/actions/runs/$RUN" | jq -e --arg sha "$(git rev-parse HEAD^2)" \
             '.head_sha == $sha and .path == ".github/workflows/desktop-dpi.yml" and .conclusion == "success"'
       - uses: actions/checkout@v4
