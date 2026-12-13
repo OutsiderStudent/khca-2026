@@ -82,7 +82,8 @@ internal static partial class UiSnapshot
                     if (stage == "before" && width == 1280 && workspace.SnapshotCommand("편람 예제") is ToolStripDropDownItem { DropDownItems.Count: > 0 } handbook)
                         handbook.DropDownItems[0].PerformClick();
                     active = workspace.ActiveAnalysis ?? throw new InvalidOperationException(target.Title);
-                    var mainTabs = DesktopTheme.Descendants(active).OfType<TabControl>()
+                    var mainTabs = active is SignalWindow ? Member<TabControl>(active, "tabs") :
+                        DesktopTheme.Descendants(active).OfType<TabControl>()
                         .FirstOrDefault(tabs => tabs.TabCount > 1 && tabs.TabPages[0].Text == "입력");
                     if (mainTabs is not null)
                     {
@@ -91,6 +92,8 @@ internal static partial class UiSnapshot
                             mainTabs.Height + active.LogicalToDeviceUnits(125) < active.ClientSize.Height)
                             throw new InvalidOperationException($"{target.Title} · 탭 본문이 {mainTabs.Height}px로 잘렸습니다.");
                     }
+                    if (active is SignalWindow && mainTabs?.SelectedTab?.Text != "기본 정보")
+                        throw new InvalidOperationException("신호교차로 기본 정보 입력 탭이 표시되지 않았습니다.");
                     CheckInputLayout(active, target.Title);
                     foreach (var diagram in DesktopTheme.Descendants(active).Where(control => control.Visible &&
                         control is FacilityPreview or ConnectorSketch or WeavingSketch or TwoLaneSketch))
