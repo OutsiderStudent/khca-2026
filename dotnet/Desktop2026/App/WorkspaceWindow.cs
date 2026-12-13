@@ -1127,7 +1127,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         var containers = DesktopTheme.Descendants(analysis).Prepend(analysis)
             .Where(c => c is Form or Panel or TabControl or GroupBox).ToArray();
         foreach (var c in containers) c.SuspendLayout();
-        try { Adopt(analysis); }
+        try { analysis.Font = Font; Adopt(analysis); }
         finally
         {
             foreach (var c in containers.Reverse())
@@ -1215,7 +1215,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         if (!factories.TryGetValue(currentTool, out var create)) return;
         var analysis = create();
         analysis.SuspendLayout();
-        try { Adopt(analysis); }
+        try { analysis.Font = Font; Adopt(analysis); }
         finally { analysis.ResumeLayout(false); }
         ShowAnalysis(analysis);
         ShowValidationNotice(analysis.GetType());
@@ -1449,7 +1449,11 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
                 lastActive[tool] = analysis;
                 RefreshTabs();
                 Mount(analysis);
+                var initial = !analysis.Created
+                    ? DesktopTheme.Descendants(analysis).Where(c => c is Panel or GroupBox or TabControl).ToArray()
+                    : Array.Empty<Control>();
                 analysis.SuspendLayout();
+                foreach (var child in initial) child.SuspendLayout();
                 try
                 {
                     analysis.Bounds = content.ClientRectangle;
@@ -1461,7 +1465,12 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
                     emptyPage.Hide();
                     toolEmpty.Hide();
                 }
-                finally { analysis.ResumeLayout(performLayout: true); }
+                finally
+                {
+                    foreach (var child in initial.Reverse())
+                        if (!child.IsDisposed) child.ResumeLayout(true);
+                    analysis.ResumeLayout(performLayout: true);
+                }
             }));
         }
         finally

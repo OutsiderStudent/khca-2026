@@ -39,6 +39,17 @@ internal sealed class ReferenceField : TableLayoutPanel
             NativeChrome.Attach(editor);
     }
 
+    // The editor has a fixed-height frame. Measuring the nested editor tree on
+    // every pass through an auto-sized table does not change the row height.
+    public override Size GetPreferredSize(Size proposedSize)
+    {
+        if (frame == null || validationHint != null || proposedSize.Width <= 1 || proposedSize.Width >= 32767)
+            return base.GetPreferredSize(proposedSize);
+        int width = Math.Max(1, proposedSize.Width - caption.Margin.Horizontal);
+        int height = caption.GetPreferredSize(new Size(width, 0)).Height + caption.Margin.Vertical;
+        return new Size(proposedSize.Width, height + (int)RowStyles[1].Height);
+    }
+
     // The label as given ("폭 (m)") and the editor, for the generic analysis sheet (GenericAnalysisSheet).
     internal string FullLabel { get; private set; } = "";
     internal Control EditorControl => editor;

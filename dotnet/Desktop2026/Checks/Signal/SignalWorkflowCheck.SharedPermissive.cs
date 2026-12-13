@@ -157,6 +157,10 @@ internal static partial class SignalWorkflowCheck
                     if (parent is ScrollableControl { AutoScroll: true } scroll) scroll.ScrollControlIntoView(left);
                 workspace.Activate();
                 await Task.Delay(100);
+                // The movement matrix is below the timing cards. Native ScrollControlIntoView
+                // can reset to the focused timing card when the window activates.
+                phase.AutoScrollPosition = new Point(0, phase.DisplayRectangle.Height);
+                await Task.Delay(80);
                 Point VisibleCenter()
                 {
                     var tile = Tile("NB 좌회전");

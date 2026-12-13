@@ -238,7 +238,10 @@ internal static class FacilityInputLayout
     {
         var tip = new MotionToolTip();
         root.Disposed += (_, _) => tip.Dispose();
-        foreach (var editor in DesktopTheme.Descendants(root).OfType<NumericUpDown>().ToArray())
+        var editors = DesktopTheme.Descendants(root).OfType<NumericUpDown>().ToArray();
+        var tables = editors.Select(c => c.Parent).OfType<TableLayoutPanel>().Distinct().ToArray();
+        foreach (var table in tables) table.SuspendLayout();
+        foreach (var editor in editors)
         {
             if (editor.Parent is not TableLayoutPanel rows || rows.ColumnCount != 3 ||
                 rows.GetColumn(editor) != 1 || rows.GetControlFromPosition(0, rows.GetRow(editor)) is not Label) continue;
@@ -316,6 +319,7 @@ internal static class FacilityInputLayout
             editor.EnabledChanged += (_, _) => Update();
             Update();
         }
+        foreach (var table in tables) table.ResumeLayout(true);
     }
 
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<DataGridView, object> InputGrids = new();
