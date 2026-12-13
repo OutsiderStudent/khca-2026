@@ -48,9 +48,6 @@ internal sealed partial class WorkspaceWindow
     [DllImport("gdi32.dll")]
     private static extern bool GdiFlush();
 
-    [DllImport("dwmapi.dll")]
-    private static extern int DwmFlush();
-
     internal sealed class SwitchCover : Form
     {
         // Keep the old pixels in a device-dependent bitmap. Converting a full
