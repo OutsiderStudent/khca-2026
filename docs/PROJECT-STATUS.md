@@ -1,6 +1,6 @@
 # KHCA 2026 현재 상태
 
-최신 배포는 **v0.1.0-beta.62** Windows x64 공개 베타입니다. 사용자 전용 설치 파일과 ZIP의 공개 다운로드 해시와 beta.61의 업데이트 인식을 확인했습니다. [다운로드](https://github.com/OutsiderStudent/khca-2026/releases/tag/v0.1.0-beta.62) · [100%·150%·175% 캡처](https://github.com/OutsiderStudent/khca-2026/tree/release-screens/v0.1.0-beta.62)
+최신 배포는 **v0.1.0-beta.63** Windows x64 공개 베타입니다. 사용자 전용 설치 파일과 ZIP의 공개 다운로드 해시와 beta.62의 시작·도움말 [업데이트 인식](https://github.com/OutsiderStudent/khca-2026/actions/runs/49072561266)을 확인했습니다. [다운로드](https://github.com/OutsiderStudent/khca-2026/releases/tag/v0.1.0-beta.63) · [100%·150%·175% 캡처](https://github.com/OutsiderStudent/khca-2026/tree/release-screens/v0.1.0-beta.63)
 
 | 도구 | 상태 | 검증 근거 |
 | --- | --- | --- |
@@ -27,9 +27,9 @@ beta.61의 교차로·시설 13개 도구가 Excel 엄격 동일화 기준을 �
 
 ## 최종 검증 단계
 
-실제 Windows 125%·150%와 Surface 200%, Microsoft Excel 인쇄 PDF는 실기기 확인 항목입니다. Surface 200%와 Excel 인쇄 PDF는 미실행입니다.
+실제 Windows 125%·150%와 Surface 200%, Microsoft Excel 인쇄 PDF는 실기기 확인 항목입니다. beta.63의 Surface 200% 재확인(Claude)과 Microsoft Excel 인쇄 PDF(사용자)는 미실행입니다.
 
 ## 참조
 
 - [문서 목록](README.md) · [사용자 결정](DECISIONS.md) · [배포 절차](RELEASING.md) · [저작권 점검](COPYRIGHT-REVIEW.md)
-- 최근 릴리스 노트 [beta.62](release-notes/0.1.0-beta.62.md) · [beta.61](release-notes/0.1.0-beta.61.md) · [beta.59](release-notes/0.1.0-beta.59.md) · [beta.58](release-notes/0.1.0-beta.58.md)
+- 최근 릴리스 노트 [beta.63](release-notes/0.1.0-beta.63.md) · [beta.62](release-notes/0.1.0-beta.62.md) · [beta.61](release-notes/0.1.0-beta.61.md) · [beta.59](release-notes/0.1.0-beta.59.md) · [beta.58](release-notes/0.1.0-beta.58.md)

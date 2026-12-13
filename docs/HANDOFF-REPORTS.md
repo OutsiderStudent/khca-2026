@@ -1,10 +1,11 @@
-# beta.63 작업 인계
+# beta.63 배포 완료
 
-[PR #142](https://github.com/OutsiderStudent/khca-2026/pull/142) · `codex/b63`. 다음 작업은 최신 커밋의 필수 CI 및 수동 release 리허설 확인이다. 통과 전에는 병합하거나 태그를 만들지 않는다.
+[개발 #142](https://github.com/OutsiderStudent/khca-2026/pull/142)와 [x64 단일 배포·검사 수정 #143](https://github.com/OutsiderStudent/khca-2026/pull/143)을 병합했다. 미게시 태그를 f2547720에서 직계 후속 c07719ca로 삭제·강제 갱신 없이 옮겼다. [태그 빌드](https://github.com/OutsiderStudent/khca-2026/actions/runs/49070795533)와 [공개 릴리스](https://github.com/OutsiderStudent/khca-2026/releases/tag/v0.1.0-beta.63)는 x64 전용이다.
 
-- Linux에서 beta.62와 Verification2026 1,726줄 바이트 일치. Excel 엄격 비교 시설 43건 및 교차로 11건 미분류 0, 두 형식 왕복 108건.
-- [Windows DPI 중간 검사](https://github.com/OutsiderStudent/khca-2026/actions/runs/49064742786)에서 96→144→168→96, 두 폭의 224장 통과. 비신호 검사는 동일한 예제를 재선택하면 새 탭 번호가 생기는 동작에 맞춰 수정했다. 재현은 Windows 앱의 `--check-unsignalized <새 폴더>`.
-- ARM64는 네이티브 설치까지 통과한 경우에만 포함한다. 배포 후 release-screens 워크플로에 태그와 최종 desktop-dpi 실행 번호를 전달한다. Surface 200% 재확인과 Microsoft Excel 인쇄는 미실행이다.
+- 기존 Linux 대조에서 beta.62 대비 Verification2026 1,726줄 바이트 일치, 시설 43건·교차로 11건의 Excel 엄격 비교 미분류 0, 두 형식 왕복 108건. 후속 변경은 업데이트 선택과 검사·배포 절차에 한정했다.
+- Windows 비신호 검사에서 첫 창 초기화와 두 폭의 차로 편집 시간을 분리했다. [기존 진단](https://github.com/OutsiderStudent/khca-2026/actions/runs/49069443024)에서 초기화 2.347초, 차로 추가부터 4지 복원까지 38.429초, 전체 95.5초였다. [수정 후](https://github.com/OutsiderStudent/khca-2026/actions/runs/49069742406) 각각 2.557초, 0.944초, 56.0초였다. 태그에서는 3.575초, 1.259초, 76.4초로 전체 제한 120초 안에 통과했다.
+- [96→144→168→96 DPI](https://github.com/OutsiderStudent/khca-2026/actions/runs/49069742393) 두 폭의 [224장과 README](https://github.com/OutsiderStudent/khca-2026/tree/release-screens/v0.1.0-beta.63) 확인. [공개 설치 파일·ZIP 해시와 beta.62 시작 및 도움말 업데이트 확인](https://github.com/OutsiderStudent/khca-2026/actions/runs/49072561266)은 Windows PowerShell과 pwsh 모두 통과했다.
+- 다음 단계는 Claude의 Surface 200% 재확인과 사용자의 Microsoft Excel 인쇄 PDF 확인이다. 둘 다 미실행이다.
 
 # beta.62 통합 작업 인계
 
