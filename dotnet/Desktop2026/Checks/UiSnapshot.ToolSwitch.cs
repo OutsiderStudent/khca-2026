@@ -27,7 +27,9 @@ internal static partial class UiSnapshot
         first.Open();
         workspace.Refresh();
         await Task.Delay(150);
-        var bounds = content.RectangleToScreen(content.ClientRectangle);
+        var toolbar = Member<Panel>(workspace, "toolsHost");
+        var bounds = Rectangle.Union(content.RectangleToScreen(content.ClientRectangle),
+            toolbar.RectangleToScreen(toolbar.ClientRectangle));
         if (!Screen.FromControl(workspace).Bounds.Contains(bounds))
             throw new InvalidOperationException($"전환 화면이 CI 데스크톱을 벗어납니다: {bounds}");
         using var before = CaptureRegion();

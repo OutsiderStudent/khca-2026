@@ -22,7 +22,14 @@ internal sealed partial class WorkspaceWindow
             ? new Rectangle(values[0], values[1], values[2], values[3])
             : new Rectangle(area.X + (area.Width - preferred.Width) / 2, area.Y + (area.Height - preferred.Height) / 2,
                 preferred.Width, preferred.Height);
-        area = Screen.FromRectangle(bounds).WorkingArea;
+        var screen = Screen.FromRectangle(bounds).WorkingArea;
+        if (!screen.Contains(bounds) || bounds.Width < MinimumSize.Width || bounds.Height < MinimumSize.Height ||
+            bounds.Width < screen.Width / 2 || bounds.Height < screen.Height / 2)
+        {
+            bounds = new Rectangle(screen.Left + screen.Width / 20, screen.Top + screen.Height / 20,
+                screen.Width * 9 / 10, screen.Height * 9 / 10);
+        }
+        area = screen;
         var size = new Size(Math.Min(bounds.Width, area.Width), Math.Min(bounds.Height, area.Height));
         MinimumSize = new Size(Math.Min(MinimumSize.Width, area.Width), Math.Min(MinimumSize.Height, area.Height));
         size.Width = Math.Max(size.Width, MinimumSize.Width);
