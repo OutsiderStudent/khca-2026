@@ -172,6 +172,20 @@ internal sealed class ReferenceField : TableLayoutPanel
             Invalidate();
         }
 
+        protected override void OnSizeChanged(EventArgs e)
+        {
+            base.OnSizeChanged(e);
+            // During a suspended parent layout a smaller row can arrive without
+            // another layout pass on the native child.
+            if (IsHandleCreated && DesktopTheme.CustomColors &&
+                editor is ComboBox { IsHandleCreated: true, DropDownStyle: not ComboBoxStyle.Simple } &&
+                ClientSize.Height < editor.Height)
+            {
+                editor.Top = (ClientSize.Height - editor.Height) / 2;
+                FitComboClip();
+            }
+        }
+
         protected override void OnLayout(LayoutEventArgs levent)
         {
             base.OnLayout(levent);
@@ -187,15 +201,23 @@ internal sealed class ReferenceField : TableLayoutPanel
             unit.Location = new Point(Width - DesktopTheme.Px(this, 14) - unitSize.Width, (Height - unitSize.Height) / 2 + DesktopTheme.Px(this, 2));
             var width = Math.Max(1, Width - left - inset - (unitSize.IsEmpty ? 0 : unitSize.Width + DesktopTheme.Px(this, 14)));
             var framedCombo = DesktopTheme.CustomColors && editor is ComboBox { DropDownStyle: not ComboBoxStyle.Simple };
-            var height = framedCombo ? ((ComboBox)editor).PreferredHeight :
+            var height = framedCombo ? (editor.IsHandleCreated ? editor.Height : ((ComboBox)editor).PreferredHeight) :
                 Math.Min(Height, editor.GetPreferredSize(new Size(width, Height)).Height);
             // Typed text sits a little above the middle of its line box (measured 1.5–2px); lower it to look centred.
             var nudge = editor is TextBox or UpDownBase or SurveyTimeEditor ? DesktopTheme.Px(this, 2) : editor is DateTimePicker ? DesktopTheme.Px(this, 1) : 0;
-            var top = framedCombo ? (Height - height) / 2 + nudge :
+            var top = framedCombo ? (Height - height) / 2 + (Height >= height ? nudge : 0) :
                 Math.Clamp((Height - height) / 2 + nudge, 0, Math.Max(0, Height - height));
             if (Grouped) width = Math.Max(1, Width - (unitSize.IsEmpty ? 0 : unitSize.Width + DesktopTheme.Px(this, 14)));
             editor.SetBounds(left, top, width, Math.Max(1, height));
-            if (framedCombo) FitComboClip();
+            if (framedCombo)
+            {
+                // Owner-drawn combo boxes can reject the requested height. Centre the
+                // actual native box before converting the frame clip to child coordinates.
+                int actualTop = (ClientSize.Height - editor.Height) / 2;
+                if (ClientSize.Height >= editor.Height) actualTop += nudge;
+                if (editor.Top != actualTop) editor.Top = actualTop;
+                FitComboClip();
+            }
             else if (comboClip is not null)
             {
                 comboClip = null;
