@@ -186,17 +186,31 @@ internal static class FacilityInputLayout
         label.Visible = editor.Visible = visible;
     }
 
+    internal static long LabelTicks;
+
     private sealed class FieldLabel : Label
     {
         internal required Control Editor { get; init; }
         private string? caption;
+        private static readonly Dictionary<(string, Font, int), int> widths = new();
+        private int Measure(string value)
+        {
+            var key = (value, Font, DeviceDpi);
+            if (widths.TryGetValue(key, out var width)) return width;
+            if (widths.Count >= 2048) widths.Clear();
+            return widths[key] = TextRenderer.MeasureText(value, Font).Width;
+        }
+
         private readonly Dictionary<Size, Size> preferred = new();
 
         public override Size GetPreferredSize(Size proposedSize)
         {
             if (preferred.TryGetValue(proposedSize, out var size)) return size;
             if (preferred.Count >= 12) preferred.Clear();
-            return preferred[proposedSize] = base.GetPreferredSize(proposedSize);
+            var start = System.Diagnostics.Stopwatch.GetTimestamp();
+            var result = preferred[proposedSize] = base.GetPreferredSize(proposedSize);
+            LabelTicks += System.Diagnostics.Stopwatch.GetTimestamp() - start;
+            return result;
         }
 
         private (string Caption, Font Font, int Width, int Dpi)? measured;
@@ -255,7 +269,7 @@ internal static class FacilityInputLayout
             foreach (var word in words)
             {
                 var next = line.Length == 0 ? word : line + " " + word;
-                if (line.Length > 0 && TextRenderer.MeasureText(next, Font).Width > width)
+                if (line.Length > 0 && Measure(next) > width)
                 {
                     lines.Add(line);
                     line = word;

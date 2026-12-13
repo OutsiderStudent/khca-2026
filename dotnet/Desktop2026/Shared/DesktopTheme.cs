@@ -283,10 +283,10 @@ internal static class DesktopTheme
                 // their unit, flat row numbers, drop-down cells without the boxed Windows button.
                 FitDataRows(grid);
                 grid.HandleCreated += (_, _) => FitDataRows(grid);
-                grid.VisibleChanged += (_, _) => { if (grid.Visible) FitDataRows(grid); };
+                grid.VisibleChanged += (_, _) => { if (grid.Visible && !WorkspaceWindow.Restoring(grid)) FitDataRows(grid); };
                 if (grid.ReadOnly)
                 {
-                    grid.VisibleChanged += (_, _) => FitNumbers(grid);
+                    grid.VisibleChanged += (_, _) => { if (!WorkspaceWindow.Restoring(grid)) FitNumbers(grid); };
                     grid.RowsAdded += (_, _) => QueueNumberFit(grid);
                     grid.CellValueChanged += (_, _) => QueueNumberFit(grid);
                 }

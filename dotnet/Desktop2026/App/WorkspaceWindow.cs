@@ -1218,11 +1218,14 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
             return;
         }
         if (!factories.TryGetValue(currentTool, out var create)) return;
+        var started = Environment.TickCount64;
+        using var cover = StartOpening(currentTool, true);
         var analysis = create();
         analysis.SuspendLayout();
         try { analysis.Font = Font; Adopt(analysis); }
         finally { analysis.ResumeLayout(false); }
-        ShowAnalysis(analysis);
+        ShowAnalysis(analysis, started, cover);
+        cover?.Hide();
         ShowValidationNotice(analysis.GetType());
     }
 
@@ -1428,14 +1431,30 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         RefreshToolBadge(tool);
     }
 
-    internal void ShowAnalysis(Form analysis, long started = 0)
+    internal bool RestoringLayout { get; private set; }
+    internal static bool Restoring(Control c) => c.TopLevelControl is WorkspaceWindow { RestoringLayout: true };
+
+    internal SwitchCover? StartOpening(Type tool, bool fresh)
+    {
+        if (OpenInBackground || (!fresh && CurrentDocument(tool) != null)) return null;
+        var cover = SwitchCover.Hold(this, true);
+        if (cover == null) return null;
+        Text = $"{ToolTitle(tool)} · {Program.ProductName} · 불러오는 중…";
+        UpdateNavigationSelection(tool);
+        navigation.Refresh();
+        if (cover.WaitingPainted) SwitchCheckpoint?.Invoke("waiting");
+        return cover;
+    }
+
+    internal void ShowAnalysis(Form analysis, long started = 0, SwitchCover? opening = null)
     {
         HideNavigationHint();
         if (unreadDocuments.Remove(analysis)) RefreshToolBadge(analysis.GetType());
         if (ActiveAnalysis == analysis) return;
         if (started == 0) started = Environment.TickCount64;
         var previous = ActiveAnalysis;
-        using var cover = SwitchCover.Hold(this);
+        using var returning = opening == null ? SwitchCover.Hold(this) : null;
+        var cover = opening ?? returning;
         var tool = analysis.GetType();
         void Progress()
         {
@@ -1465,7 +1484,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
                 Progress();
                 RefreshTabs();
                 Mount(analysis);
-                var initial = !analysis.Created
+                var initial = !analysis.Created || reuseLayout
                     ? DesktopTheme.Descendants(analysis).Where(c => c is Panel or GroupBox or TabControl).ToArray()
                     : Array.Empty<Control>();
                 analysis.SuspendLayout();
@@ -1475,6 +1494,8 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
                     if (!reuseLayout) analysis.Bounds = content.ClientRectangle;
                     Progress();
                     // Keep native handles of unselected pages lazy. Reuse the hosted document on return.
+                    RestoringLayout = reuseLayout;
+                    SwitchCheckpoint?.Invoke("before-show");
                     analysis.Show();
                     SwitchCheckpoint?.Invoke("show");
                     analysis.BringToFront();
@@ -1484,9 +1505,11 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
                 }
                 finally
                 {
+                    RestoringLayout = false;
                     foreach (var child in initial.Reverse())
-                        if (!child.IsDisposed) ResumeWhenNeeded(child);
+                        if (!child.IsDisposed) child.ResumeLayout(!reuseLayout);
                     analysis.ResumeLayout(performLayout: !reuseLayout);
+                    SwitchCheckpoint?.Invoke("layout");
                     Progress();
                 }
             }));
@@ -1505,7 +1528,9 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         if (cover != null)
         {
             // Flush only outstanding paint regions under the cover.
+            SwitchCheckpoint?.Invoke("before-paint");
             FlushPendingPaint(Handle, IntPtr.Zero, IntPtr.Zero, 0x0180);
+            SwitchCheckpoint?.Invoke("painted");
         }
     }
 

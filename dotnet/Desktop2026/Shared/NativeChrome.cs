@@ -174,7 +174,7 @@ internal static partial class NativeChrome
         }
         spin.Layout += (sender, _) => Fit(sender, EventArgs.Empty);
         spin.HandleCreated += Fit;
-        spin.VisibleChanged += Fit;
+        spin.VisibleChanged += (sender, e) => { if (!WorkspaceWindow.Restoring(spin)) Fit(sender, e); };
         Fit(spin, EventArgs.Empty);
     }
 

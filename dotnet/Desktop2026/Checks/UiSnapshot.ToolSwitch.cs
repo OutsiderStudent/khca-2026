@@ -33,7 +33,20 @@ internal static partial class UiSnapshot
         if (!Screen.FromControl(workspace).Bounds.Contains(bounds))
             throw new InvalidOperationException($"전환 화면이 CI 데스크톱을 벗어납니다: {bounds}");
         using var before = CaptureRegion();
-        second.Open();
+        var waiting = false;
+        workspace.SwitchCheckpoint = phase =>
+        {
+            if (phase == "waiting")
+            {
+                using var frame = CaptureRegion();
+                frame.Save(Path.Combine(folder, "first-open-waiting.png"));
+                waiting = true;
+            }
+            if (phase == "create" && !waiting) throw new InvalidOperationException("첫 프레임에 불러오는 중 덮개가 없습니다.");
+        };
+        try { second.Open(); }
+        finally { workspace.SwitchCheckpoint = null; }
+        if (!waiting) throw new InvalidOperationException("본문 생성 전에 그린 안내 프레임이 없습니다.");
         workspace.Refresh();
         await Task.Delay(150);
         using var after = CaptureRegion();

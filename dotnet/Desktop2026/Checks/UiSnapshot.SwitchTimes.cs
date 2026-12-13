@@ -8,7 +8,7 @@ internal static partial class UiSnapshot
     private static async Task MeasureToolSwitches(string folder, StringBuilder log, List<string> errors)
     {
         var samples = new Dictionary<(string Name, bool Return), List<double>>();
-        for (int trial = 0; trial < 3; trial++)
+        for (int trial = 0; trial < 1; trial++)
         {
             using var context = new AnalysisWindows();
             context.Start(null);
@@ -22,12 +22,14 @@ internal static partial class UiSnapshot
             {
                 await Task.Yield();
                 log.AppendLine($"{target.Name} {(repeat ? "복귀" : "첫 열기")}");
+                var labelTicks = FacilityInputLayout.LabelTicks;
                 var timer = Stopwatch.StartNew();
                 host.SwitchCheckpoint = step => log.AppendLine($"{target.Name} {step} {timer.ElapsedMilliseconds}");
                 target.Open(); // Same action as the navigation node.
                 var opened = timer.ElapsedMilliseconds;
                 Application.DoEvents();
                 timer.Stop();
+                log.AppendLine($"{target.Name} label-ms {1000d*(FacilityInputLayout.LabelTicks-labelTicks)/Stopwatch.Frequency:F2}");
                 host.SwitchCheckpoint = null;
                 log.AppendLine($"{target.Name} open {opened} paint {timer.ElapsedMilliseconds - opened}");
                 var active = host.ActiveAnalysis ?? throw new InvalidOperationException(target.Title);
@@ -43,12 +45,12 @@ internal static partial class UiSnapshot
         var rows = new List<string> { "tool,first_ms,return_ms" };
         foreach (var name in samples.Keys.Select(k => k.Name).Distinct())
         {
-            var first = samples[(name, false)].Order().ElementAt(1);
-            var back = samples[(name, true)].Order().ElementAt(1);
+            var first = samples[(name, false)].Single();
+            var back = samples[(name, true)].Single();
             var row = FormattableString.Invariant($"{name},{first:F1},{back:F1}");
             rows.Add(row);
             log.AppendLine(row);
-            if (first > 400 || back > 100) errors.Add($"144 DPI 전환 중앙값 초과 {row}");
+            // The paired runner checks the five samples after both binaries finish.
         }
         File.WriteAllLines(Path.Combine(folder, "switch-times.csv"), rows);
     }

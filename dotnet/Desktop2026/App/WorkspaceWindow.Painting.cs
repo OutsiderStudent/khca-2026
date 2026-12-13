@@ -4,19 +4,6 @@ namespace Khcm.Desktop;
 
 internal sealed partial class WorkspaceWindow
 {
-    private static void ResumeWhenNeeded(Control control)
-    {
-        if (control.Visible) { control.ResumeLayout(true); return; }
-        control.ResumeLayout(false);
-        control.VisibleChanged += LayoutOnce;
-        static void LayoutOnce(object? sender, EventArgs args)
-        {
-            if (sender is not Control { Visible: true } c) return;
-            c.VisibleChanged -= LayoutOnce;
-            c.PerformLayout();
-        }
-    }
-
     private sealed class AnalysisHost : Panel
     {
         internal AnalysisHost()
@@ -58,7 +45,7 @@ internal sealed partial class WorkspaceWindow
     [DllImport("user32.dll", EntryPoint = "RedrawWindow")]
     private static extern bool FlushPendingPaint(IntPtr hwnd, IntPtr rect, IntPtr region, uint flags);
 
-    private sealed class SwitchCover : Form
+    internal sealed class SwitchCover : Form
     {
         // Keep the old pixels in a device-dependent bitmap. Converting a full
         // high-DPI frame to GDI+ ARGB and back would block every tool change.
@@ -101,6 +88,7 @@ internal sealed partial class WorkspaceWindow
         }
 
         private bool waiting;
+        internal bool WaitingPainted { get; private set; }
         internal bool ShowWaiting()
         {
             if (waiting) return false;
@@ -118,6 +106,7 @@ internal sealed partial class WorkspaceWindow
             if (!waiting) return;
             using var tint = new SolidBrush(Color.FromArgb(34, Color.Black));
             e.Graphics.FillRectangle(tint, ClientRectangle);
+            WaitingPainted = true;
             const string message = "불러오는 중…";
             var size = TextRenderer.MeasureText(message, Font);
             var rect = new Rectangle((Width - size.Width)/2, (Height - size.Height)/2, size.Width, size.Height);
@@ -139,9 +128,9 @@ internal sealed partial class WorkspaceWindow
             base.Dispose(disposing);
         }
 
-        internal static SwitchCover? Hold(WorkspaceWindow host)
+        internal static SwitchCover? Hold(WorkspaceWindow host, bool immediate = false)
         {
-            if (host.ActiveAnalysis == null || !host.ContainsFocus || host.WindowState == FormWindowState.Minimized)
+            if (!host.Visible || !host.ContainsFocus || host.WindowState == FormWindowState.Minimized)
                 return null;
             var area = Rectangle.Intersect(SystemInformation.VirtualScreen, Rectangle.Union(
                 host.content.RectangleToScreen(host.content.ClientRectangle),
@@ -155,6 +144,8 @@ internal sealed partial class WorkspaceWindow
                     cover.Dispose();
                     return null;
                 }
+                host.SwitchCheckpoint?.Invoke("copy");
+                cover.waiting = immediate;
                 cover.Show(host);
                 cover.Update();
                 return cover;
