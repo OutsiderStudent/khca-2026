@@ -84,3 +84,30 @@ jobs:
         with:
           name: desktop-dpi
           path: artifacts/dpi/
+      - name: 두 창 폭의 입력과 결과 축소본
+        if: success() && !inputs.probe
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          New-Item -ItemType Directory artifacts/preview | Out-Null
+          foreach ($stage in 'before','runtime','large','restored') {
+            foreach ($width in 1024,1280) {
+              $files = Get-ChildItem "artifacts/dpi/dpi-*-$stage-$width-*.png" | Sort-Object Name
+              $sheet = [Drawing.Bitmap]::new(1440, 7 * 276)
+              $g = [Drawing.Graphics]::FromImage($sheet)
+              $g.InterpolationMode = 'HighQualityBicubic'
+              for ($i=0; $i -lt $files.Count; $i++) {
+                $img = [Drawing.Image]::FromFile($files[$i].FullName)
+                try { $g.DrawImage($img, [int](($i % 4)*360), [int]([Math]::Floor($i/4)*276), 360, [int](360*$img.Height/$img.Width)) }
+                finally { $img.Dispose() }
+              }
+              $sheet.Save("$PWD/artifacts/preview/$stage-$width.jpg", [Drawing.Imaging.ImageFormat]::Jpeg)
+              $g.Dispose()
+              $sheet.Dispose()
+            }
+          }
+      - uses: actions/upload-artifact@v4
+        if: success() && !inputs.probe
+        with:
+          name: dpi-preview
+          path: artifacts/preview/

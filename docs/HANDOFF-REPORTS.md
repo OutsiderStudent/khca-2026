@@ -1,3 +1,11 @@
+# beta.63 작업 인계
+
+[PR #142](https://github.com/OutsiderStudent/khca-2026/pull/142) · `codex/b63`. 다음 작업은 최신 커밋의 필수 CI 및 수동 release 리허설 확인이다. 통과 전에는 병합하거나 태그를 만들지 않는다.
+
+- Linux에서 beta.62와 Verification2026 1,726줄 바이트 일치. Excel 엄격 비교 시설 43건 및 교차로 11건 미분류 0, 두 형식 왕복 108건.
+- [Windows DPI 중간 검사](https://github.com/OutsiderStudent/khca-2026/actions/runs/49064742786)에서 96→144→168→96, 두 폭의 224장 통과. 비신호 검사는 동일한 예제를 재선택하면 새 탭 번호가 생기는 동작에 맞춰 수정했다. 재현은 Windows 앱의 `--check-unsignalized <새 폴더>`.
+- ARM64는 네이티브 설치까지 통과한 경우에만 포함한다. 배포 후 release-screens 워크플로에 태그와 최종 desktop-dpi 실행 번호를 전달한다. Surface 200% 재확인과 Microsoft Excel 인쇄는 미실행이다.
+
 # beta.62 통합 작업 인계
 
 [PR #140](https://github.com/OutsiderStudent/khca-2026/pull/140). 검증 헤드 `71cda46a`, main 병합과 v0.1.0-beta.62 태그 `fc358c2f`. `codex/b62`는 병합 후에도 남아 있습니다.
