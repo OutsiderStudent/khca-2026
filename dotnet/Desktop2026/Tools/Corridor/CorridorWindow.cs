@@ -132,29 +132,32 @@ internal sealed class CorridorWindow : Form, IAnalysisDocument, IAnalysisSheetSo
 
     private void BuildResult()
     {
-        var top = new Panel { Dock = DockStyle.Top, AutoScroll = true, TabStop = false };
-        var overview = new TableLayoutPanel { Dock = DockStyle.Top, ColumnCount = 1, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink };
-        overview.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        overview.Controls.Add(sketch);
-        var noteBox = new Panel { Dock = DockStyle.Top, Height = 46, AutoScroll = true };
-        noteBox.Controls.Add(notices);
-        overview.Controls.Add(noteBox);
-        top.Controls.Add(overview);
-        AddColumns(outputTable, Headers);
-        outputTable.Columns[0].FillWeight = 42;
-        outputTable.Columns[1].FillWeight = 117;
-        outputTable.Columns[2].FillWeight = 120;
-        resultPage.Padding = new Padding(7);
-        var body = new Panel { Dock = DockStyle.Fill, Controls = { outputTable, top } };
-        void FitOverview()
+        resultView = new FacilityResultView(() =>
         {
-            var minimumTable = DesktopTheme.Px(body, 136);
-            var available = Math.Max(0, body.ClientSize.Height - minimumTable);
-            top.Height = Math.Min(overview.GetPreferredSize(new Size(top.ClientSize.Width, 0)).Height, available);
-        }
-        body.ClientSizeChanged += (_, _) => FitOverview();
-        overview.SizeChanged += (_, _) => FitOverview();
-        resultView = new FacilityResultView(body);
+            var top = new Panel { Dock = DockStyle.Top, AutoScroll = true, TabStop = false };
+            var overview = new TableLayoutPanel { Dock = DockStyle.Top, ColumnCount = 1, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink };
+            overview.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            overview.Controls.Add(sketch);
+            var noteBox = new Panel { Dock = DockStyle.Top, Height = 46, AutoScroll = true };
+            noteBox.Controls.Add(notices);
+            overview.Controls.Add(noteBox);
+            top.Controls.Add(overview);
+            AddColumns(outputTable, Headers);
+            outputTable.Columns[0].FillWeight = 42;
+            outputTable.Columns[1].FillWeight = 117;
+            outputTable.Columns[2].FillWeight = 120;
+            resultPage.Padding = new Padding(7);
+            var body = new Panel { Dock = DockStyle.Fill, Controls = { outputTable, top } };
+            void FitOverview()
+            {
+                var minimumTable = DesktopTheme.Px(body, 136);
+                var available = Math.Max(0, body.ClientSize.Height - minimumTable);
+                top.Height = Math.Min(overview.GetPreferredSize(new Size(top.ClientSize.Width, 0)).Height, available);
+            }
+            body.ClientSizeChanged += (_, _) => FitOverview();
+            overview.SizeChanged += (_, _) => FitOverview();
+            return body;
+        }, sketch, notices, outputTable);
         resultPage.Controls.Add(resultView);
     }
 

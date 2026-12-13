@@ -18,16 +18,22 @@ internal sealed class FacilityResultView : Panel
 
     private Func<Control>? pending;
 
-    internal FacilityResultView(Control body) : this(() => body) => EnsureBody();
-
-    internal FacilityResultView(Func<Control> build)
+    internal FacilityResultView(Func<Control> build, params Control[] detached)
     {
         Dock = DockStyle.Fill;
         pending = build;
+        // Until the first result these controls have no parent to dispose them.
+        Disposed += (_, _) =>
+        {
+            if (pending == null) return;
+            foreach (var child in detached) child.Dispose();
+            heading.Dispose();
+            waiting.Dispose();
+        };
         VisibleChanged += (_, _) => { if (Visible) EnsureBody(); };
     }
 
-    private void EnsureBody()
+    internal void EnsureBody()
     {
         if (pending is not { } create) return;
         pending = null;

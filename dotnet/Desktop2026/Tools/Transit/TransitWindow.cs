@@ -65,11 +65,14 @@ internal sealed class TransitWindow : Form, IAnalysisDocument, IAnalysisSheetSou
             e.Value = text.PadRight(text.Length + longest - digits, '0');
             e.FormattingApplied = true;
         };
-        resultTabs.TabPages.AddRange([
-            new("요약") { Controls = { summary } },
-            new("정류장별 결과") { Controls = { stopResults } },
-        ]);
-        resultView = new FacilityResultView(resultTabs);
+        resultView = new FacilityResultView(() =>
+        {
+            resultTabs.TabPages.AddRange([
+                new("요약") { Controls = { summary } },
+                new("정류장별 결과") { Controls = { stopResults } },
+            ]);
+            return resultTabs;
+        }, summary, stopResults, resultTabs);
         resultPage.Controls.Add(resultView);
         tabs.TabPages.AddRange([
             new("노선·차량 조건") { Controls = { FacilityInputLayout.Cards(

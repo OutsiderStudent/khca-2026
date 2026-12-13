@@ -166,12 +166,15 @@ internal sealed class DiamondWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         var formulaNote = new Label { AutoSize = true, Padding = new Padding(6),
             Text = "포화교통류율을 비워 두면 포화차두시간의 역수를 사용합니다." };
 
-        resultTabs.TabPages.AddRange([
-            new("요약") { Controls = { FacilityInputLayout.GridCard("차로군별 결과", output), resultSummary } },
-            new("기종점 이동류") { Controls = { FacilityInputLayout.GridCard("기종점 이동류별 결과", routes) } },
-            independentResultPage,
-        ]);
-        resultView = new FacilityResultView(resultTabs);
+        resultView = new FacilityResultView(() =>
+        {
+            resultTabs.TabPages.AddRange([
+                new("요약") { Controls = { FacilityInputLayout.GridCard("차로군별 결과", output), resultSummary } },
+                new("기종점 이동류") { Controls = { FacilityInputLayout.GridCard("기종점 이동류별 결과", routes) } },
+                independentResultPage,
+            ]);
+            return resultTabs;
+        }, resultTabs, output, resultSummary, routes, independentResultPage);
         resultPage.Controls.Add(resultView);
         var independentActions = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(6) };
         for (var number = 1; number <= 2; number++)
@@ -509,6 +512,7 @@ internal sealed class DiamondWindow : Form, IAnalysisDocument, IAnalysisSheetSou
                 independentResults.Rows.Add($"{row.Number} · {row.Name}", row.Result?.Volume.ToString("#,0.#") ?? "—",
                     ResultNumber.Format(row.Result?.Delay, 1, ResultMeasure.LowerInclusive), row.Result?.Los ?? "—", Show(row.Result?.Cycle), row.Issue ?? "분석 완료");
             mainTabs.SelectedTab = resultPage;
+            resultView.EnsureBody();
             resultTabs.SelectedTab = independentResultPage;
             status.Text = independent.All(row => row.Result is not null) ? "두 교차로 독립 분석 완료" : "개별 교차로의 분석 상태를 확인하세요.";
             return;
