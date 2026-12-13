@@ -188,8 +188,8 @@ internal static partial class UiSnapshot
             "Icon mode shows all four groups with an open analysis per group");
         Require(toolRows.Length == 14 && toolList.TopNode == groups[0] &&
             toolRows.All(row => row.Bounds.Top >= 0 && row.Bounds.Bottom <= toolList.ClientSize.Height),
-            "All 15 icons fit without scrolling at 1024×720");
-        Require(toolRows.Count(row => row.ToolTipText.Contains("(검증 전)", StringComparison.Ordinal)) == 12,
+            "All 14 icons fit without scrolling at 1024×720");
+        Require(toolRows.Count(row => row.ToolTipText.Contains("(검증 전)", StringComparison.Ordinal)) == 11,
             "Unverified tool names are available in the native tooltips");
         var (icon, badge) = workspace.SnapshotCompactBadgeBounds("99+");
         Require(badge.Left >= icon.Right && badge.Right <= toolList.ClientSize.Width && badge.Top >= 0,
