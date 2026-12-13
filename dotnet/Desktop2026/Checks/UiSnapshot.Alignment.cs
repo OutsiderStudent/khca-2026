@@ -17,6 +17,12 @@ internal static partial class UiSnapshot
             }
             if (control is TableLayoutPanel table)
             {
+                foreach (var caption in table.Controls.OfType<Label>().Where(l => l.Visible && l.GetType().Name == "FieldLabel"))
+                {
+                    var rowIndex = table.GetPositionFromControl(caption).Row;
+                    if (rowIndex >= 0 && table.GetControlFromPosition(1, rowIndex) is { Visible: true } field)
+                        Equal(caption.Top + caption.Height / 2, field.Top + field.Height / 2, "행 라벨과 편집기 중심");
+                }
                 foreach (var row in table.Controls.OfType<ReferenceField>().Where(f => f.Visible)
                              .GroupBy(f => table.GetPositionFromControl(f).Row))
                 {
@@ -33,6 +39,14 @@ internal static partial class UiSnapshot
             var cards = columns.Controls.Cast<Control>().Where(c => c.Visible).ToArray();
             if (cards.Length == 0) continue;
             var gap = DesktopTheme.Px(columns, 8);
+            if (columns.Parent is { } parent)
+            {
+                foreach (var diagram in parent.Controls.OfType<RoundedGroupBox>().Where(c => c.Visible && c.Text == "시설 개요"))
+                {
+                    Equal(columns.Left, diagram.Left, "도면·조건 왼쪽");
+                    Equal(columns.Right, diagram.Right, "도면·조건 오른쪽");
+                }
+            }
             Equal(cards.Min(c => c.Left), 0, "카드 왼쪽");
             Equal(cards.Max(c => c.Right), columns.ClientSize.Width, "카드 오른쪽");
             var right = -gap;
@@ -55,11 +69,28 @@ internal static partial class UiSnapshot
 
 internal sealed partial class WorkspaceWindow
 {
-    internal void CheckEmptyButtons(string tool, List<string> errors)
+    internal void CheckWorkspaceAlignment(List<string> errors)
     {
-        var buttons = DesktopTheme.Descendants(toolEmpty).OfType<RoundedButton>().ToArray();
-        if (buttons.Length != 2 || Math.Abs(buttons[0].Top - buttons[1].Top) > 1 ||
-            Math.Abs(buttons[0].Bottom - buttons[1].Bottom) > 1 || !buttons[0].Font.Equals(buttons[1].Font))
-            errors.Add($"{DeviceDpi} DPI {tool} 빈 화면 버튼 정렬");
+        if (tabStrip.Visible && Math.Abs(tabStrip.Left - content.Left) > 1)
+            errors.Add($"{DeviceDpi} DPI 탭 구분선 시작 위치");
+        if (sidebar.Visible)
+        {
+            if (!sidebar.AlignedHeader)
+                errors.Add($"{DeviceDpi} DPI 결과 제목과 본문 왼쪽");
+        }
+    }
+
+    internal void CheckEmptyButtons(List<string> errors)
+    {
+        foreach (var target in SnapshotTargets())
+        {
+            var tool = target.Title;
+            ShowToolEmpty(typeof(WorkspaceWindow).Assembly.GetType($"Khcm.Desktop.{target.Name}", true)!);
+            CheckWorkspaceAlignment(errors);
+            var buttons = DesktopTheme.Descendants(toolEmpty).OfType<RoundedButton>().ToArray();
+            if (buttons.Length != 2 || Math.Abs(buttons[0].Top - buttons[1].Top) > 1 ||
+                Math.Abs(buttons[0].Bottom - buttons[1].Bottom) > 1 || !buttons[0].Font.Equals(buttons[1].Font))
+                errors.Add($"{DeviceDpi} DPI {tool} 빈 화면 버튼 정렬");
+        }
     }
 }
