@@ -7,7 +7,7 @@ on:
       - 'scripts/measure-desktop-startup.ps1'
       - 'scripts/check-package-overwrite.ps1'
       - 'dotnet/Desktop2026/App/StartupSplash*.cs'
-      - 'dotnet/Desktop2026/App/WorkspaceWindow*.cs'
+      - 'dotnet/Desktop2026/**'
       - 'dotnet/Desktop2026/Checks/UiSnapshot.ToolSwitch.cs'
 
 permissions:
@@ -130,3 +130,28 @@ jobs:
             metrics/*.txt
             metrics/workspace-*/*.json
             metrics/workspace-*/*.txt
+
+  tool-switch:
+    runs-on: windows-2025
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: 144 DPI 도구별 첫 열기 400ms · 복귀 100ms
+        shell: pwsh
+        run: |
+          & ./scripts/set-check-desktop.ps1 -LargestAvailable
+          dotnet build dotnet/Desktop2026 -c Release -o artifacts/app
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $folder = Join-Path $PWD 'artifacts/switch'
+          $p = Start-Process artifacts/app/KHCA-2026.exe -ArgumentList @('--ui-snapshot', ('"{0}"' -f $folder), 'dpi-layout', '--switch-times') -PassThru
+          if (!$p.WaitForExit(240000)) { throw '전환 검사 종료 시간 초과' }
+          Get-Content "$folder/log.txt"
+          if ($p.ExitCode -ne 0 -or (Get-Content "$folder/dpi-result.txt" -Raw) -ne 'PASS') { throw '전환 기준 미달' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: switch-times
+          path: artifacts/switch/

@@ -4,6 +4,19 @@ namespace Khcm.Desktop;
 
 internal sealed partial class WorkspaceWindow
 {
+    private static void ResumeWhenNeeded(Control control)
+    {
+        if (control.Visible) { control.ResumeLayout(true); return; }
+        control.ResumeLayout(false);
+        control.VisibleChanged += LayoutOnce;
+        static void LayoutOnce(object? sender, EventArgs args)
+        {
+            if (sender is not Control { Visible: true } c) return;
+            c.VisibleChanged -= LayoutOnce;
+            c.PerformLayout();
+        }
+    }
+
     private sealed class AnalysisHost : Panel
     {
         internal AnalysisHost()

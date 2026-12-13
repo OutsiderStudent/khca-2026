@@ -21,6 +21,7 @@ internal static partial class UiSnapshot
             foreach (var target in tools)
             {
                 await Task.Yield();
+                log.AppendLine($"{target.Name} {(repeat ? "복귀" : "첫 열기")}");
                 var timer = Stopwatch.StartNew();
                 host.SwitchCheckpoint = step => log.AppendLine($"{target.Name} {step} {timer.ElapsedMilliseconds}");
                 target.Open(); // Same action as the navigation node.

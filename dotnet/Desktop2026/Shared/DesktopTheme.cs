@@ -251,7 +251,7 @@ internal static class DesktopTheme
                     tabs.Padding = new Point(Px(tabs, 14), 0);
                 }
                 SizeTabs();
-                tabs.HandleCreated += (_, _) => SizeTabs();
+                tabs.VisibleChanged += (_, _) => { if (tabs.Visible && tabs.ItemSize.Height != Px(tabs, TabHeight)) SizeTabs(); };
                 tabs.DpiChangedAfterParent += (_, _) => SizeTabs();
                 tabs.GotFocus += Invalidate;
                 tabs.LostFocus += Invalidate;

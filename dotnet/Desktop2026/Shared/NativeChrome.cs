@@ -155,6 +155,7 @@ internal static partial class NativeChrome
     {
         void Fit(object? sender, EventArgs e)
         {
+            if (!spin.Visible || !spin.IsHandleCreated) return;
             var edit = spin.Controls.OfType<TextBox>().FirstOrDefault();
             if (edit is null) return;
             foreach (Control child in spin.Controls)

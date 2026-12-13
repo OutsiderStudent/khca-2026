@@ -53,12 +53,20 @@ internal sealed class ReferenceField : TableLayoutPanel
 
     // The editor has a fixed-height frame. Measuring the nested editor tree on
     // every pass through an auto-sized table does not change the row height.
+    private (int Width, string Caption, Font Font, Padding Padding, int Dpi) measured;
+    private int measuredHeight;
     public override Size GetPreferredSize(Size proposedSize)
     {
         if (Parent is not TableLayoutPanel || frame == null || validationHint != null || proposedSize.Width <= 1 || proposedSize.Width >= 32767)
             return base.GetPreferredSize(proposedSize);
         int width = Math.Max(1, proposedSize.Width - caption.Margin.Horizontal);
-        int height = caption.GetPreferredSize(new Size(width, 0)).Height + caption.Margin.Vertical;
+        var key = (width, caption.Text, caption.Font, caption.Padding, DeviceDpi);
+        if (key != measured)
+        {
+            measured = key;
+            measuredHeight = caption.GetPreferredSize(new Size(width, 0)).Height;
+        }
+        int height = measuredHeight + caption.Margin.Vertical;
         return new Size(proposedSize.Width, height + (int)RowStyles[1].Height);
     }
 

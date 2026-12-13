@@ -415,6 +415,7 @@ internal static class FacilityInputLayout
     internal sealed class CardColumns : Panel
     {
         private bool arranging;
+        private (int Width, int Dpi) arrangedAt;
 
         protected override void OnLayout(LayoutEventArgs e)
         {
@@ -444,6 +445,7 @@ internal static class FacilityInputLayout
                     bottoms[column] = card.Bottom + gap;
                 }
                 Height = bottoms.Max() - gap;
+                arrangedAt = (ClientSize.Width, DeviceDpi);
             }
             finally { arranging = false; }
         }
@@ -451,7 +453,7 @@ internal static class FacilityInputLayout
         protected override void OnVisibleChanged(EventArgs e)
         {
             base.OnVisibleChanged(e);
-            if (Visible) PerformLayout();
+            if (Visible && arrangedAt != (ClientSize.Width, DeviceDpi)) PerformLayout();
         }
     }
 }

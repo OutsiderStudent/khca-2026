@@ -1136,7 +1136,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         finally
         {
             foreach (var c in containers.Reverse())
-                if (!c.IsDisposed) c.ResumeLayout(true);
+                if (!c.IsDisposed) c.ResumeLayout(c is Form || c.Parent is Form);
         }
         SwitchCheckpoint?.Invoke("adopt");
         return analysis;
@@ -1485,7 +1485,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
                 finally
                 {
                     foreach (var child in initial.Reverse())
-                        if (!child.IsDisposed) child.ResumeLayout(true);
+                        if (!child.IsDisposed) ResumeWhenNeeded(child);
                     analysis.ResumeLayout(performLayout: !reuseLayout);
                     Progress();
                 }
