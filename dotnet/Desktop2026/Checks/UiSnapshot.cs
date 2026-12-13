@@ -300,6 +300,12 @@ internal static partial class UiSnapshot
                 if (workflowTabs.TabPages[workflowTabs.TabCount - 1].Text != "분석 결과")
                     throw new InvalidOperationException($"{title}: 마지막 탭에 분석 결과를 배치해야 합니다.");
                 log.AppendLine($"{title}: 마지막 분석 결과 탭 확인");
+                // The second width reuses the document left on the result tab.
+                if (workspace.ActiveAnalysis is GradeWindow && workflowTabs.SelectedIndex != 0)
+                {
+                    workflowTabs.SelectedIndex = 0;
+                    await Task.Yield();
+                }
                 Save(workspace, folder, $"{index++:00}-{name}-{size.Width}-input", log);
                 if (workspace.ActiveAnalysis is GradeWindow grade)
                     CheckGradeNavigation(workspace, grade, folder, log);
