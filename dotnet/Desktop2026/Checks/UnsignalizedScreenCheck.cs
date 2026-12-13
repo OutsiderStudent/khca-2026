@@ -158,7 +158,9 @@ internal static class UnsignalizedScreenCheck
                 var reflect = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
                 typeof(WorkspaceWindow).GetMethod("RefreshTabs", reflect)!.Invoke(workspace, null);
                 var strip = DesktopTheme.Descendants(workspace).OfType<DocumentTabStrip>().Single();
-                Require(strip.AccessibleDescription!.Contains(tabName + " (선택됨)", StringComparison.Ordinal) &&
+                var openTabs = (DocumentTabStrip.Tab[])typeof(DocumentTabStrip).GetField("tabs", reflect)!.GetValue(strip)!;
+                var position = Array.FindIndex(openTabs, tab => tab.Active && tab.Key == junction);
+                Require(position >= 0 && strip.AccessibleDescription!.Contains($"{tabName} · {position + 1} (선택됨)", StringComparison.Ordinal) &&
                     Equals(typeof(WorkspaceWindow).GetMethod("TabTitle", reflect)!.Invoke(workspace, [junction]), tabName),
                     $"예제 {i + 1}의 문서 탭과 분석지 제안 이름");
                 Require(RunWithF5(junction), $"예제 {i + 1} 분석지 내보내기 전 분석 실행");
