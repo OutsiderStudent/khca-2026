@@ -197,8 +197,16 @@ internal sealed class RoundaboutPlan : Control
             var outward = SignalDrawingMap.Outward((int)BearingAt(rows, i));
             var half = leg.Splitter ? gap / 2 : 0;
             leg = leg with { Bearing = BearingAt(rows, i) };
-            return (new RoadArm(i, leg.EntryLanes, leg.ExitLanes, Beside(center, outward, -half), w, ring, length, outward),
-                new RoadArm(i, leg.EntryLanes, leg.ExitLanes, Beside(center, outward, half), w, ring, length, outward), leg);
+            var end = length;
+            if (CanChangeLanes is not null && IsCardinal(outward))
+            {
+                var badge = InputBadgeSize(leg.Name);
+                var room = Math.Abs(outward.X) > .5f ? Math.Min(center.X, ClientSize.Width - center.X) - badge.Width :
+                    Math.Min(center.Y - DesktopTheme.Px(this, 22), ClientSize.Height - center.Y) - 2 * badge.Height;
+                end = Math.Min(length, room - DesktopTheme.Px(this, 10));
+            }
+            return (new RoadArm(i, leg.EntryLanes, leg.ExitLanes, Beside(center, outward, -half), w, ring, end, outward),
+                new RoadArm(i, leg.EntryLanes, leg.ExitLanes, Beside(center, outward, half), w, ring, end, outward), leg);
         }).ToArray();
         using var strip = Shoulder(w);
         graphics.DrawEllipse(strip, center.X - ring, center.Y - ring, ring * 2, ring * 2);
@@ -498,9 +506,25 @@ internal sealed class RoundaboutPlan : Control
         return turns;
     }
 
+    private static bool IsCardinal(PointF outward) => Math.Abs(outward.X) < .001f || Math.Abs(outward.Y) < .001f;
+
+    private SizeF InputBadgeSize(string text)
+    {
+        var height = Font.Height + DesktopTheme.Px(this, 6);
+        var width = TextRenderer.MeasureText(text, Font, Size.Empty, TextFormatFlags.NoPadding).Width + DesktopTheme.Px(this, 12);
+        return new SizeF(Math.Clamp(width, 2 * height + DesktopTheme.Px(this, 4), DesktopTheme.Px(this, 130)), height);
+    }
+
     private RectangleF BadgeBounds(int index)
     {
-        var (entry, exit, _) = arms[index];
+        var (entry, exit, leg) = arms[index];
+        if (CanChangeLanes is not null && IsCardinal(entry.Outward))
+        {
+            var entryEnd = entry.Map(0, entry.End);
+            var exitEnd = exit.Map(0, exit.End);
+            return ApproachPlanButtons.OutsideEnd(this,
+                new PointF((entryEnd.X + exitEnd.X) / 2, (entryEnd.Y + exitEnd.Y) / 2), entry.Outward, InputBadgeSize(leg.Name));
+        }
         var distance = entry.End + entry.LaneWidth * 1.8f;
         var a = entry.Map(0, distance);
         var b = exit.Map(0, distance);
