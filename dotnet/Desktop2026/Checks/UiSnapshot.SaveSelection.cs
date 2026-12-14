@@ -64,8 +64,9 @@ internal static partial class UiSnapshot
                 windows.Start(null);
                 using var workspace = (WorkspaceWindow)windows.MainForm!;
                 workspace.Show();
+                var group = inputs.CreateSubdirectory(count.ToString());
                 var files = Enumerable.Range(0, count).Select(index =>
-                    Path.Combine(inputs.FullName, $"{count}-{index}.khca26")).ToArray();
+                    Path.Combine(group.FullName, $"원본 {index}.khca26")).ToArray();
                 foreach (var file in files) SignalFiles.Write(file, example with { Name = "저장 이전" });
                 await windows.OpenSelectedProjects(workspace, files, _ => { }, CancellationToken.None);
                 for (var i = 0; i < files.Length; i++)
@@ -97,9 +98,12 @@ internal static partial class UiSnapshot
                 if (!workspace.IsDisposed) throw new InvalidOperationException("The approved close did not finish");
                 for (var i = 0; i < files.Length; i++)
                 {
-                    var name = SignalFiles.ReadForAnalysis(files[i]).Name;
-                    if (name != (expected.Contains(i) ? $"변경안 {i}" : "저장 이전"))
-                        throw new InvalidOperationException($"Unexpected saved input for {count} tabs, file {i}: {name}");
+                    // Changing the intersection name writes a file beside the original.
+                    var saved = Path.Combine(group.FullName, $"변경안 {i}.khca26");
+                    if (File.Exists(saved) != expected.Contains(i) ||
+                        File.Exists(saved) && SignalFiles.ReadForAnalysis(saved).Name != $"변경안 {i}" ||
+                        SignalFiles.ReadForAnalysis(files[i]).Name != "저장 이전")
+                        throw new InvalidOperationException($"Unexpected saved input for {count} tabs, file {i}");
                 }
                 log.AppendLine($"통과 · 변경 {count}개, 저장 {expected.Length}개와 나머지 원본 보존");
             }
