@@ -398,7 +398,8 @@ internal sealed partial class SignalWindow
         for (var index = 0; index < grid.Columns.Count; index++)
             grid.Columns[index].AutoSizeMode = index == 4 ? DataGridViewAutoSizeColumnMode.Fill : DataGridViewAutoSizeColumnMode.AllCells;
         statusColumn.MinimumWidth = 96;
-        void FitLosHeader() => grid.Columns[3].MinimumWidth = Math.Max(DesktopTheme.Px(grid, 100),
+        grid.Columns[3].AutoSizeMode = DataGridViewAutoSizeColumnMode.None;
+        void FitLosHeader() => grid.Columns[3].Width = Math.Max(DesktopTheme.Px(grid, 100),
             TextRenderer.MeasureText("서비스수준", grid.ColumnHeadersDefaultCellStyle.Font ?? grid.Font).Width + DesktopTheme.Px(grid, 24));
         grid.DpiChangedAfterParent += (_, _) => FitLosHeader();
         dialog.Shown += (_, _) => FitLosHeader();
@@ -762,10 +763,12 @@ internal sealed partial class SignalWindow
                     DesktopTheme.Px(Frame, DesktopTheme.Radius), BackColor, stroke);
                 if (!Enabled)
                 {
-                    var inset = DesktopTheme.Px(Frame, 10);
-                    var textArea = Rectangle.Inflate(Frame.ClientRectangle, -inset, 0);
+                    var edit = Controls.OfType<TextBoxBase>().Single();
+                    var textArea = edit.Bounds;
+                    textArea.Offset(Left - DesktopTheme.Px(Frame, 1), Top);
                     TextRenderer.DrawText(e.Graphics, Text, Font, textArea, DesktopTheme.DisabledText,
-                        TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
+                        TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix |
+                        TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
                 }
             };
             TextChanged += (_, _) => Frame.Invalidate();
@@ -778,7 +781,16 @@ internal sealed partial class SignalWindow
         {
             base.OnEnabledChanged(e);
             UpdateFill();
-            Frame?.Invalidate();
+            if (Frame is null) return;
+            // A disabled native edit can paint its own white gutter. Present the same value in
+            // the frame until the editor is enabled again, and repaint the full field at the switch.
+            if (DesktopTheme.CustomColors)
+            {
+                Frame.AccessibleName = Enabled ? null : $"{AccessibleName}: {Text}";
+                Frame.AccessibleRole = Enabled ? AccessibleRole.Default : AccessibleRole.StaticText;
+                Visible = Enabled;
+            }
+            Frame.Refresh();
         }
 
         protected override void OnHandleCreated(EventArgs e)
@@ -793,11 +805,6 @@ internal sealed partial class SignalWindow
                 ? Enabled ? SystemColors.Window : SystemColors.Control
                 : Enabled ? DesktopTheme.Surface : DesktopTheme.DisabledFill;
             foreach (Control child in Controls) child.BackColor = BackColor;
-            // Windows can paint a disabled edit's native gutter white. The frame owns the
-            // inactive presentation, while the numeric editor retains its value and accessible role.
-            var oldRegion = Region;
-            Region = !Enabled && DesktopTheme.CustomColors ? new Region(Rectangle.Empty) : null;
-            oldRegion?.Dispose();
         }
     }
 

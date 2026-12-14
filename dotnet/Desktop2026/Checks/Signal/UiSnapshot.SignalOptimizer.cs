@@ -27,8 +27,8 @@ internal static partial class UiSnapshot
                 var limit = (NumericUpDown)dialog.Controls.Find("maxApproachDelayIncrease", true).Single();
                 Require(cycle.Parent!.Left == limit.Parent!.Left && !cycle.Enabled && !limit.Enabled, "The two disabled numeric editors align");
                 Require(cycle.Controls.OfType<TextBoxBase>().All(child => child.BackColor == cycle.BackColor) &&
-                    (!DesktopTheme.CustomColors || cycle.Region is not null),
-                    "Disabled native editor is clipped and the frame owns the entire fill");
+                    (!DesktopTheme.CustomColors || !cycle.Visible),
+                    "Disabled native editor is hidden and the frame owns the entire fill");
                 var toggle = (ToggleSwitch)dialog.Controls.Find("changeCycle", true).Single();
                 toggle.Focus();
                 SendKeys.SendWait(" {TAB}");
