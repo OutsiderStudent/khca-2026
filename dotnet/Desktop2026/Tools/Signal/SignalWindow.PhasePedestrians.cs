@@ -4,7 +4,7 @@ namespace Khcm.Desktop;
 
 internal sealed partial class SignalWindow
 {
-    private bool UsesSurveyedPedestrianGreens => specialChecks.GetValueOrDefault(Specials[0].Input)?.Checked == true;
+    private bool UsesSurveyedPedestrianGreens => usesSurveyedPedestrianGreens;
 
     private (int Start, int Duration) PedestrianColumns(DataGridViewRow row) =>
         row.DataGridView == rightTraffic ? (3, 4) : (7, 8);
@@ -394,7 +394,7 @@ internal sealed partial class SignalWindow
             windows.Select(phase => phase.Green).ToArray(), SelectedPedestrianPhases(direction, five),
             HasSurveyedCrosswalk(row) || IsSurveyedPedestrianTiming(row),
             !five && HasUTurnLane(direction) ? () => EditPhaseUTurn(direction) : null,
-            UsesDedicatedRight(row, five) ? () => EditPhaseRightSignalGreen(row, five) : null);
+            RightSignalPhases(row, five).Any() ? () => EditPhaseRightSignalGreen(row, five) : null);
         var answer = dialog.ShowDialog(this);
         if (answer is not (DialogResult.OK or DialogResult.Retry)) return;
         SetPedestrianPhases(direction, five, dialog.SelectedPhases);
@@ -427,7 +427,7 @@ internal sealed partial class SignalWindow
         var row = uTurnTraffic.Rows[(int)direction];
         var mode = (DataGridViewComboBoxCell)row.Cells[UTurnModeColumn];
         using var dialog = new PhaseOperationDetailsDialog($"{Short(direction)} 유턴 보행녹색 및 허용 신호");
-        var choice = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Enabled = !mode.ReadOnly && SpecialAllows("유턴 허용 신호") };
+        var choice = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Enabled = !mode.ReadOnly };
         choice.Items.AddRange(mode.Items.Cast<object>().ToArray());
         choice.SelectedItem = mode.Value;
         dialog.Add("유턴 허용 신호", choice);
@@ -460,7 +460,6 @@ internal sealed partial class SignalWindow
         using var dialog = new PhaseOperationDetailsDialog(RightSignalGreenLabel);
         var column = five ? 12 : KhcsRightGreenColumn;
         var green = dialog.AddTime(RightSignalGreenLabel, Cell(row, column));
-        green.Enabled = SpecialAllows(RightSignalGreenLabel);
         if (dialog.ShowDialog(this) == DialogResult.OK && green.Enabled)
             row.Cells[column].Value = green.Text.Trim();
     }

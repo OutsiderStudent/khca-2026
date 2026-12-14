@@ -55,6 +55,12 @@ internal sealed partial class SignalWindow
         BindFive(roadFields, "진입 허용", () => fiveRoads, 19, true);
         BindFive(roadFields, "진출 허용", () => fiveRoads, 20, true);
         BindFive(roadFields, "접근 경사 (%)", () => fiveRoads, 4, true);
+        roadFields.SetFlowBreak(roadFields.Controls[^1], true);
+        var leftEquivalent = BuildLeftEquivalentChoice(
+            () => FiveLegTab(fiveLegTabs) is int id ? LegRow(fiveRoads, id)?.Cells[5] : null,
+            () => { if (FiveLegTab(fiveLegTabs) is int id) RefreshFiveFields(id, lanePage: true); }, five: true);
+        roadFields.Controls.Add(leftEquivalent);
+        roadFields.SetFlowBreak(leftEquivalent, true);
         BindFive(roadFields, "좌회전 곡선반경 (m)", () => fiveRoads, 5, true);
         BindFive(roadFields, OpposingLanesLabel, () => fiveRoads, 6, true);
         BindFive(roadFields, "우회전 대기공간 (m)", () => fiveRoads, 13, true);
@@ -64,7 +70,6 @@ internal sealed partial class SignalWindow
         var firstOptional = roadFields.Controls.Count;
         BindFive(roadFields, "교통섬 대기공간 (m)", () => fiveRoads, 14, true);
         BindFive(roadFields, "우회전 부가차로 폭 (m)", () => fiveRoads, 17, true);
-        BindFive(roadFields, AuxiliaryQueueLabel, () => fiveRoads, 18, true);
         PackOptionalFieldRows(roadFields, firstOptional);
         var crosswalkFields = FieldFlow();
         var hasCrosswalk = AddCrosswalkSwitch(crosswalkFields, () => !syncingFive &&
@@ -169,11 +174,14 @@ internal sealed partial class SignalWindow
         });
         var conditions = TrafficConditionRow();
         var phf = BindFive(conditions, "첨두시간계수 (PHF)", () => fiveRoads, 3, false);
-        BindFive(conditions, "녹색신호 도착률", () => fiveRoads, 9, false);
-        BindFive(conditions, "상류 포화도", () => fiveRoads, 10, false);
         trafficEditor.Controls.Add(new RoundedGroupBox { Text = "교통 조건", Dock = DockStyle.Top, AutoSize = true, Controls = { conditions } });
         trafficEditor.Controls.Add(BuildBulkPhf(() => fiveRoads.Rows.Cast<DataGridViewRow>()
             .Where(road => road.Cells[19].Value is true).Select(road => road.Cells[3]).ToArray(), phf, five: true));
+        var surveys = FieldFlow();
+        BindFive(surveys, "녹색신호 도착률", () => fiveRoads, 9, false);
+        BindFive(surveys, "상류 포화도", () => fiveRoads, 10, false);
+        BindFive(surveys, AuxiliaryQueueLabel, () => fiveRoads, 18, false);
+        trafficEditor.Controls.Add(BuildSurveyValues(surveys, five: true));
         trafficEditor.Controls.Add(WrappedNote("우회전 금지와 전용신호, 보행녹색은 ‘현시 시간·이동’에서 설정합니다."));
         foreach (var note in traffic.OfType<Label>())
         {
@@ -269,7 +277,7 @@ internal sealed partial class SignalWindow
             MinimumSize = parent is TableLayoutPanel ? Size.Empty : new Size(DesktopTheme.Px(parent, 196), 0),
             Margin = new Padding(0, 0, 12, 8),
         };
-        if (sample.HeaderCell.ToolTipText is { Length: > 0 } tip)
+        if ((SurveyHelp(label) ?? sample.HeaderCell.ToolTipText) is { Length: > 0 } tip)
         {
             var tooltip = new MotionToolTip();
             tooltip.SetToolTip(editor, tip);
@@ -307,6 +315,7 @@ internal sealed partial class SignalWindow
         syncingFive = true;
         try
         {
+            if (lanePage) updateFiveLeftEquivalent?.Invoke();
             foreach (var (editor, host, grid, column, page, label) in fiveFields.Where(field => field.LanePage == lanePage))
             {
                 if (LegRow(grid(), id) is not { } row) continue;
@@ -316,11 +325,14 @@ internal sealed partial class SignalWindow
                 {
                     if (column == 14) shown &= row.Cells[15].Value is true || Cell(row, 14).Length > 0;
                     if (column == 17) shown &= Cell(row, 16).Length > 0 || Cell(row, 17).Length > 0;
-                    if (column == 18) shown &= ShowDetailedQueues && (Cell(row, 16).Length > 0 || Cell(row, 18) is not ("" or "0"));
                 }
+                if (grid() == fiveRoads && column == 18)
+                    shown &= Cell(row, 16).Length > 0 || Cell(row, 18) is not ("" or "0");
                 host.Visible = shown;
                 var clock = FiveClock(LegRow(fiveRoads, id)!);
-                editor.Enabled = !cell.ReadOnly && SpecialAllows(label);
+                editor.Enabled = !cell.ReadOnly;
+                if (lanePage && grid() == fiveRoads && column is 5 or 6)
+                    editor.Enabled &= (column == 5) == UsesLeftRadius(row.Cells[5]);
                 if (column == FiveCrosswalkColumn && grid() == fiveRoads) editor.Enabled &= CrosswalkEnabled(cell);
                 switch (editor)
                 {

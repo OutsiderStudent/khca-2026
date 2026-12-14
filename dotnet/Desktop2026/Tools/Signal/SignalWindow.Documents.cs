@@ -104,12 +104,13 @@ internal sealed partial class SignalWindow
                 .ToDictionary(a => a.Direction, a => a.RightTiming!.Geometry!);
             queueImportNote.Text = QueueImportMessage(input);
             queueImportNote.Visible = queueImportNote.Text.Length > 0;
+            LoadSurveyOptions(input);
             LoadBasic(input);
             if (fiveLegTemplate is not null)
             {
                 ShowFiveLegInput(input);
                 SetTopologyViews(multiLeg: true);
-                LoadSpecials(input);
+                fiveCards?.RefreshCards();
                 loadingFile = false;
                 if (input.AutomaticPedestrianGreen) RefreshFiveLegViews();
                 else RefreshSelectedPedestrianTimes(true);
@@ -132,6 +133,7 @@ internal sealed partial class SignalWindow
                 var approach = input.Approaches.SingleOrDefault(a => a.Direction == direction) ?? new SignalApproach { Direction = direction, AutomaticOpposingLanes = true };
                 foreach (var lane in approach.Lanes) AddLane(direction, lane);
                 var row = traffic.Rows[(int)direction];
+                row.Cells[8].Tag = null;
                 object?[] values = [approach.Name, approach.Left.Cars, approach.Left.Heavy, approach.Through.Cars, approach.Through.Heavy,
                     approach.Phf.ToString("0.00###############"), F(approach.Grade), F(approach.LeftRadius),
                     approach.AutomaticOpposingLanes ? "" : approach.OpposingLanes, approach.UpstreamSaturation is double v ? F(v) : "",
@@ -180,7 +182,7 @@ internal sealed partial class SignalWindow
             }
             foreach (var stage in input.Stages) AddStage(stage);
             RefreshViews();
-            LoadSpecials(input);
+            phaseCards?.RefreshCards();
             loadingFile = false;
             if (input.AutomaticPedestrianGreen) RefreshViews();
             else RefreshSelectedPedestrianTimes(false);

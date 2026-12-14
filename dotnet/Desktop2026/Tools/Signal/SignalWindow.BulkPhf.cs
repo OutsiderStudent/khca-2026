@@ -13,9 +13,33 @@ internal sealed partial class SignalWindow
         var apply = new RoundedButton { Text = "모든 접근로에 적용", AutoSize = true };
         var undo = new RoundedButton { Text = "일괄 적용 취소", AutoSize = true };
         var flow = FieldFlow();
-        flow.Controls.Add(new ReferenceField("PHF 일괄 적용", field, 0) { Width = DesktopTheme.Px(flow, 150) });
-        apply.Margin = undo.Margin = new Padding(0, 23, 8, 0);
-        flow.Controls.AddRange([apply, undo]);
+        var input = new ReferenceField("PHF 일괄 적용", field, 0) { Width = DesktopTheme.Px(flow, 150) };
+        flow.Controls.AddRange([input, apply, undo]);
+        void AlignButtons()
+        {
+            var frame = field.Parent!;
+            if (frame.Height == 0) return;
+            var margin = new Padding(0, input.Margin.Top + frame.Top, DesktopTheme.Px(flow, 8), input.Margin.Bottom);
+            if (apply.Margin == margin && apply.MinimumSize.Height == frame.Height) return;
+            flow.SuspendLayout();
+            try
+            {
+                foreach (var button in new[] { apply, undo })
+                {
+                    if (button.Margin != margin) button.Margin = margin;
+                    if (button.MinimumSize.Height != frame.Height)
+                    {
+                        button.MinimumSize = new Size(0, frame.Height);
+                        button.MaximumSize = new Size(0, frame.Height);
+                        button.Height = frame.Height;
+                    }
+                }
+            }
+            finally { flow.ResumeLayout(true); }
+        }
+        field.Parent!.SizeChanged += (_, _) => AlignButtons();
+        field.Parent.LocationChanged += (_, _) => AlignButtons();
+        AlignButtons();
         var previous = Array.Empty<(DataGridViewCell Cell, string Value)>();
 
         bool CanUndo(DataGridViewCell[] cells) => bulkPhfUndo is { } edit && edit.Cells.SequenceEqual(cells) &&

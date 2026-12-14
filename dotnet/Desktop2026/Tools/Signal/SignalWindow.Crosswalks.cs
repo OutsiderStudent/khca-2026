@@ -4,7 +4,7 @@ using Khcm.Edition2026;
 namespace Khcm.Desktop;
 
 // Crosswalks (user request 2026-12-01): a length per approach leg, entered in the approach tab or from the plan, drawn on
-// the plan, and used for the estimated right-turn pedestrian green while ‘우회전 보행녹색’ is not checked as a special input.
+// the plan, and used to estimate right-turn pedestrian green when no surveyed timing applies.
 internal sealed partial class SignalWindow
 {
     internal static Func<string, string?>? CrosswalkAnswer { get; set; }
@@ -232,7 +232,7 @@ internal sealed partial class SignalWindow
     {
         // A file or example keeps the pedestrian greens it was saved with.
         if (fiveLegTemplate is not null || loadingFile) return;
-        if (specialChecks.GetValueOrDefault(Specials[0].Input)?.Checked != false) return;
+        if (UsesSurveyedPedestrianGreens) return;
         var speed = walkingSpeed.SelectedIndex > 0 ? WalkingSpeeds[walkingSpeed.SelectedIndex].Speed : (double?)null;
         foreach (var direction in Directions)
         {
@@ -320,7 +320,7 @@ internal sealed partial class SignalWindow
     private void EstimateFiveCrossingGreens()
     {
         if (fiveLegTemplate is null || loadingFile || estimatingFive) return;
-        if (specialChecks.GetValueOrDefault(Specials[0].Input)?.Checked != false) return;
+        if (UsesSurveyedPedestrianGreens) return;
         SignalInput input;
         try { input = ReadFiveLegInput(); }
         catch (Exception error) when (error is InvalidDataException or FormatException or ArgumentException or InvalidOperationException) { return; }

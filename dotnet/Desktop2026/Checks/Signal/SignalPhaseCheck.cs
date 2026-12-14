@@ -122,19 +122,18 @@ internal static class SignalPhaseCheck
                 Pump();
                 TextBox Editor(string name) => Descendants(trafficPage).OfType<TextBox>()
                     .Single(editor => editor.Visible && editor.AccessibleName == name);
+                var checkedBefore = Field<bool>("additionalSurveyExpanded");
+                Call("SetSurveyExpanded", true);
+                Pump();
                 var factor = Editor("첨두시간계수 (PHF)");
                 var arrival = Editor("녹색신호 도착률");
                 var factorBefore = factor.Text;
                 var arrivalBefore = arrival.Text;
-                var arrivalsEnabled = Field<Dictionary<string, CheckBox>>("specialChecks")["녹색신호 도착률"];
-                var checkedBefore = arrivalsEnabled.Checked;
                 var messages = new List<string>();
                 var previous = AppMessage.Automatic;
                 AppMessage.Automatic = (message, _) => { messages.Add(message); return DialogResult.OK; };
                 try
                 {
-                    arrivalsEnabled.Checked = true;
-                    Pump();
                     Check(factor.Enabled && arrival.Enabled, $"{layout} 교통 조건 편집 가능");
                     bool Shown(string text) => Descendants(trafficPage).OfType<Label>()
                         .Any(label => label.Visible && label.AccessibleRole == AccessibleRole.Alert && label.Text == text);
@@ -160,7 +159,7 @@ internal static class SignalPhaseCheck
                 {
                     factor.Text = factorBefore;
                     arrival.Text = arrivalBefore;
-                    arrivalsEnabled.Checked = checkedBefore;
+                    Call("SetSurveyExpanded", checkedBefore);
                     AppMessage.Automatic = previous;
                 }
             }
@@ -175,21 +174,7 @@ internal static class SignalPhaseCheck
             var laneTabCount = Field<TabControl>("laneDirections").TabCount;
             Check(blankLegs.Count == 4 && blankLegs.Values.All(turns => turns.Length == 0) && lanesGrid.Rows.Count == 0 && laneTabCount == 4,
                 $"새 분석 · 접근로 {blankLegs.Count}개, 차로 {lanesGrid.Rows.Count}개, 방향 탭 {laneTabCount}개");
-            // Special inputs start unchecked: their fields are read-only until checked on the basic tab.
-            var specialChecks = Field<Dictionary<string, CheckBox>>("specialChecks");
-            var boundList = (System.Collections.IList)typeof(SignalWindow).GetField("boundFields", Private)!.GetValue(window)!;
-            Control Editor(string label) => (Control)boundList.Cast<object>().Single(field => (string)field.GetType().GetProperty("Label")!.GetValue(field)! == label)
-                .GetType().GetProperty("Editor")!.GetValue(boundList.Cast<object>().Single(field => (string)field.GetType().GetProperty("Label")!.GetValue(field)! == label))!;
-            tabs.SelectedTab = Field<TabPage>("trafficPage");
-            Pump();
-            var arrivalBefore = Editor("녹색신호 도착률").Enabled;
-            specialChecks["녹색신호 도착률"].Checked = true;
-            Pump();
-            var arrivalAfter = Editor("녹색신호 도착률").Enabled;
-            specialChecks["녹색신호 도착률"].Checked = false;
-            Pump();
-            Check(specialChecks.Count == 8 && specialChecks.Values.All(c => !c.Checked || c.Tag is "녹색신호 도착률") && !arrivalBefore && arrivalAfter && !Editor("녹색신호 도착률").Enabled,
-                $"특수 입력 {specialChecks.Count}개 · 도착률 입력 꺼짐 {!arrivalBefore} → 체크 후 켜짐 {arrivalAfter} → 해제 후 꺼짐 {!Editor("녹색신호 도착률").Enabled}");
+            Check(!Field<bool>("additionalSurveyExpanded"), "새 분석에서 추가 조사값 접힘");
             tabs.SelectedTab = Field<TabPage>("inputPage");
             Pump();
             Save(window, folder, "phase-0-new-basic-1280");
@@ -270,13 +255,13 @@ internal static class SignalPhaseCheck
             // 7 + 20 / 1.0 = 27 s of pedestrian green from the first crossing (SB) through green after WB's green: 66 s (편람 표 8-10).
             phases[5 + (int)SignalDirection.Southbound, 2].Value = "직";
             var crosswalkGrid = Field<DataGridView>("rightTraffic");
-            var specialBoxes = Field<Dictionary<string, CheckBox>>("specialChecks");
             var keepCrosswalkAnswer = SignalWindow.CrosswalkAnswer;
             SignalWindow.CrosswalkAnswer = _ => "20";
             Raise("CrosswalkEditRequested", SignalDirection.Westbound);
             Pump();
             SignalWindow.CrosswalkAnswer = keepCrosswalkAnswer;
-            specialBoxes.Values.First().Checked = false;
+            typeof(SignalWindow).GetField("usesSurveyedPedestrianGreens", Private)!.SetValue(window, false);
+            Call("Changed");
             Pump();
             var nbStart = Cell(crosswalkGrid.Rows[(int)SignalDirection.Westbound], 3);
             var nbDuration = Cell(crosswalkGrid.Rows[(int)SignalDirection.Westbound], 4);
@@ -300,7 +285,8 @@ internal static class SignalPhaseCheck
             Check(Cell(crosswalkGrid.Rows[(int)SignalDirection.Westbound], 4) == "63" && shortText?.Contains("필요 87초 / 확보 63초") == true &&
                     shortMinimums[2] == 54,
                 $"보행시간 부족 · 추정 {Cell(crosswalkGrid.Rows[(int)SignalDirection.Westbound], 4)}초 · {shortText} · 최적화 최소녹색 {string.Join("/", shortMinimums)}");
-            specialBoxes.Values.First().Checked = true;
+            typeof(SignalWindow).GetField("usesSurveyedPedestrianGreens", Private)!.SetValue(window, true);
+            Call("Changed");
             Pump();
             var lanesBefore = LanesOf(SignalDirection.Eastbound);
             using (var shown = (LaneMarkingDialog)typeof(SignalWindow).GetMethod("CreateLaneMarkingDialog", Private)!
@@ -427,7 +413,7 @@ internal static class SignalPhaseCheck
             var fifthQueue = Descendants(legStepper).OfType<TextBox>().Single(box => box.AccessibleName == "1차로 초기대기차량 (대)");
             fifthQueue.Text = "5";
             Check(fifthQueue.Enabled && Cell(fiveLaneGrid.Rows.Cast<DataGridViewRow>().Single(row => Equals(row.Tag, sebLeg.Id)), 7) == "5",
-                "5지 차로에서 특수 입력 설정 없이 초기대기 직접 편집");
+                "5지 차로의 분기별 초기대기 직접 편집");
             Check(LaneInputLegendAligned(legStepper), "5지 차로 구성 · 조절기 아래 왼쪽 범례와 입력행 정렬");
             legPlus.PerformClick();
             Pump();
@@ -475,8 +461,8 @@ internal static class SignalPhaseCheck
             Check(typeof(SignalPlanSketch).GetField("DiagonalAddRequested", Private)!.GetValue(sixPlan) is null, "6지 평면도에는 대각선 추가 없음");
             Save(window, folder, "phase-0-six-leg-1280");
             // 5·6 legs: crosswalk from the plan and the estimated pedestrian green of the leg (user decision 2026-12-01).
-            var sixSpecials = Field<Dictionary<string, CheckBox>>("specialChecks");
-            sixSpecials.Values.First().Checked = false;
+            typeof(SignalWindow).GetField("usesSurveyedPedestrianGreens", Private)!.SetValue(window, false);
+            Call("Changed");
             Pump();
             var keepSixAnswer = SignalWindow.CrosswalkAnswer;
             SignalWindow.CrosswalkAnswer = _ => "15";
@@ -529,7 +515,8 @@ internal static class SignalPhaseCheck
                     "SWB 삭제 → 5지 · 남은 단독현시 시간 및 SB 횡단보도 유지");
             }
 
-            Field<Dictionary<string, CheckBox>>("specialChecks").Values.First().Checked = true;
+            typeof(SignalWindow).GetField("usesSurveyedPedestrianGreens", Private)!.SetValue(window, true);
+            Call("Changed");
             Pump();
             typeof(SignalWindow).GetField("dirty", Private)!.SetValue(window, false);
             typeof(SignalWindow).GetMethod("LoadInput", Private, [typeof(SignalInput), typeof(string)])!.Invoke(window, [SignalExamples.FourLegBlank(), null]);
@@ -588,7 +575,7 @@ internal static class SignalPhaseCheck
             tabs.SelectedTab = Field<TabPage>("inputPage");
             Pump();
             Save(window, folder, "phase-0-basic-1280");
-            // The special-input guide at the bottom: no description cut off (user report 2026-12-01).
+            // Verify the analysis flow card and its labels through the end of the basic page.
             var basicPage = Descendants(Field<TabPage>("inputPage")).OfType<Panel>().First(panel => panel.AutoScroll);
             basicPage.AutoScrollPosition = new Point(0, basicPage.DisplayRectangle.Height);
             Pump();
@@ -598,7 +585,7 @@ internal static class SignalPhaseCheck
             var clipped = basicPage.Controls.Cast<Control>().SelectMany(Descendants).OfType<Label>()
                 .Where(label => label.Visible && label.AutoSize && label.MaximumSize.Width > 0 &&
                     label.GetPreferredSize(new Size(label.MaximumSize.Width, 0)).Height > label.Height + 1).Select(label => label.Text[..Math.Min(12, label.Text.Length)]).ToArray();
-            Check(clipped.Length == 0, $"특수 입력 안내 잘린 설명 {clipped.Length}개 {string.Join(" / ", clipped)}");
+            Check(clipped.Length == 0, $"기본 정보 잘린 설명 {clipped.Length}개 {string.Join(" / ", clipped)}");
             Save(window, folder, "phase-0-basic-guide-1280");
             window.Width = 980;
             Pump();
@@ -1755,11 +1742,10 @@ internal static class SignalPhaseCheck
     private static void CheckTrafficConditions(TabPage page, Action<bool, string> check)
     {
         var group = Descendants(page).OfType<GroupBox>().Single(item => item.Visible && item.Text == "교통 조건");
-        var fields = Descendants(group).OfType<ReferenceField>().OrderBy(field => field.Left).ToArray();
-        check(fields.Select(field => field.FullLabel).SequenceEqual(new[] { "첨두시간계수 (PHF)", "녹색신호 도착률", "상류 포화도" }) &&
-            fields.All(field => field.Visible && field.Top == fields[0].Top && field.Width > 0) &&
-            fields[0].Right <= fields[1].Left && fields[1].Right <= fields[2].Left && fields[2].Right <= fields[2].Parent!.ClientSize.Width,
-            "교통 조건 세 입력칸을 한 줄에 배치");
+        var field = Descendants(group).OfType<ReferenceField>().Single();
+        check(field.Visible && field.FullLabel == "첨두시간계수 (PHF)" && field.Width > 0 &&
+            Descendants(page).OfType<RoundedButton>().Any(button => button.Visible && button.AccessibleName == "추가 조사값"),
+            "교통 조건에는 PHF, 도착률과 포화도는 추가 조사값에 표시");
     }
 
     private static void CheckTrafficArrow(SignalPlanSketch plan, Action<bool, string> check)
@@ -2328,7 +2314,6 @@ internal static class SignalPhaseCheck
             var auxiliaryLength = (TextBox)LaneField("우회전 부가차로 길이 (m)");
             var channelized = (ToggleSwitch)LaneField("우회전 도류화");
             var islandLength = LaneField("교통섬 대기공간 길이 (m)");
-            var auxiliaryQueue = LaneField("우회전 부가차로 초기대기 (대)");
             var crosswalk = (ToggleSwitch)LaneField("횡단보도 유무");
             var crosswalkLength = (TextBox)LaneField("횡단보도 길이 (m)");
             SignalApproach Southbound() => ((SignalInput)typeof(SignalWindow).GetMethod("ReadInput", Private)!.Invoke(signal, null)!)
@@ -2359,7 +2344,7 @@ internal static class SignalPhaseCheck
             auxiliaryLength.Text = "27";
             channelized.Checked = true;
             Pump();
-            check(!auxiliaryQueue.Visible && auxiliaryLength.Enabled &&
+            check(auxiliaryLength.Enabled &&
                 laneFields.All(field => field.FullLabel != "감속차로 길이 (m)") &&
                 drawing.Deceleration?.Invoke(SignalDirection.Southbound) == 27 &&
                 Southbound().Drawing is { Channelized: true, DecelerationMetres: 27 },
@@ -2368,35 +2353,39 @@ internal static class SignalPhaseCheck
             Pump();
             auxiliaryLength.Text = "35";
             Pump();
-            bool ThroughQueueVisible() => strip.Controls.OfType<TextBox>().Any(box => box.Visible &&
-                box.AccessibleName?.Contains("직진 초기대기차량", StringComparison.Ordinal) == true);
-            var queueOption = Descendants(MainPage("inputPage")).OfType<ToggleSwitch>()
-                .Single(toggle => Equals(toggle.Tag, SignalWindow.DetailedQueueInput));
-            check(!auxiliaryQueue.Visible && !ThroughQueueVisible() &&
-                drawing.Deceleration?.Invoke(SignalDirection.Southbound) == 35 &&
-                Southbound().RightTiming?.Geometry?.AuxiliaryMetres == 35, "공용차로와 부가차로 길이가 있어도 기본 화면은 상세 초기대기를 숨김");
-            queueOption.Checked = true;
+            signalTabs.SelectedTab = MainPage("trafficPage");
+            var trafficDirections = (TabControl)typeof(SignalWindow).GetField("trafficDirections", Private)!.GetValue(signal)!;
+            trafficDirections.SelectedTab = trafficDirections.TabPages.Cast<TabPage>().Single(page => Equals(page.Tag, SignalDirection.Southbound));
             Pump();
-            var throughQueue = strip.Controls.OfType<TextBox>().Single(box => box.AccessibleName == "2차로 직진 초기대기차량 (대)");
+            var surveyPage = MainPage("trafficPage");
+            var surveyToggle = Descendants(surveyPage).OfType<RoundedButton>().Single(button => button.AccessibleName == "추가 조사값");
+            TextBox SurveyEditor(string name) => Descendants(surveyPage).OfType<TextBox>().Single(box => box.AccessibleName == name);
+            var auxiliaryQueue = SurveyEditor("우회전 부가차로 초기대기 (대)");
+            var throughQueue = SurveyEditor("2차로 직진 초기대기차량 (대)");
+            check(!auxiliaryQueue.Visible && !throughQueue.Visible &&
+                drawing.Deceleration?.Invoke(SignalDirection.Southbound) == 35 &&
+                Southbound().RightTiming?.Geometry?.AuxiliaryMetres == 35, "공용차로와 부가차로 길이가 있어도 기본 화면은 추가 조사값을 접음");
+            surveyToggle.PerformClick();
+            Pump();
             throughQueue.Text = "0";
             auxiliaryQueue.Text = "2";
             check(auxiliaryQueue.Visible && auxiliaryQueue.Enabled && throughQueue.Visible &&
                 Southbound().Lanes[1].ThroughQueue == 0 &&
-                Southbound().RightTiming?.Geometry?.AuxiliaryInitialQueue == 2, "초기대기 상세 입력에서 조사값 0과 부가차로 대수를 분석에 반영");
-            queueOption.Checked = false;
+                Southbound().RightTiming?.Geometry?.AuxiliaryInitialQueue == 2, "추가 조사값에서 조사값 0과 부가차로 초기대기를 분석에 반영");
+            surveyToggle.PerformClick();
             Pump();
-            check(!auxiliaryQueue.Visible && !ThroughQueueVisible() && Southbound().Lanes[1].ThroughQueue == 0 &&
-                Southbound().RightTiming?.Geometry?.AuxiliaryInitialQueue == 2, "상세 입력을 접어도 관측값을 유지");
+            check(!auxiliaryQueue.Visible && !throughQueue.Visible && Southbound().Lanes[1].ThroughQueue == 0 &&
+                Southbound().RightTiming?.Geometry?.AuxiliaryInitialQueue == 2, "추가 조사값을 접어도 관측값 유지");
+            signalTabs.SelectedTab = MainPage("lanePage");
+            Pump();
             var channelizedField = ReferenceField.Of(channelized);
             var lengthField = ReferenceField.Of(auxiliaryLength);
             var islandField = ReferenceField.Of(islandLength);
             var auxiliaryWidthField = ReferenceField.Of(LaneField("우회전 부가차로 폭 (m)"));
-            var auxiliaryQueueField = ReferenceField.Of(auxiliaryQueue);
             var roadNameField = ReferenceField.Of(LaneField("접근로 도로명"));
             var gradeField = ReferenceField.Of(LaneField("접근 경사 (%)"));
             var radiusField = ReferenceField.Of(LaneField("대향진출로 곡선반경 (m)"));
             var geometryCard = Descendants(laneEdit).OfType<GroupBox>().Single(card => card.Text == "접근로 기하구조");
-            queueOption.Checked = true;
             var shotFolder = Path.Combine(folder, "geometry-card");
             Directory.CreateDirectory(shotFolder);
             workspace.Location = Screen.FromControl(workspace).WorkingArea.Location;
@@ -2418,9 +2407,9 @@ internal static class SignalPhaseCheck
                         (!paired || lengthField.PointToScreen(Point.Empty).X == gradeField.PointToScreen(Point.Empty).X),
                         $"{width}×{captureHeight} {name}: 도류화와 부가차로 길이를 기존 입력 열에 정렬");
                     var hasAuxiliary = metres != "0";
-                    check(islandField.Visible == channel && auxiliaryWidthField.Visible == hasAuxiliary && auxiliaryQueueField.Visible == hasAuxiliary,
+                    check(islandField.Visible == channel && auxiliaryWidthField.Visible == hasAuxiliary,
                         $"{width}×{captureHeight} {name}: 도류화·부가차로 조건부 입력 표시");
-                    var visibleFields = new[] { islandField, auxiliaryWidthField, auxiliaryQueueField }.Where(field => field.Visible).ToArray();
+                    var visibleFields = new[] { islandField, auxiliaryWidthField }.Where(field => field.Visible).ToArray();
                     check(visibleFields.Length < 2 || GeometryFieldsAligned(visibleFields[0].EditorControl, visibleFields[1].EditorControl, paired),
                         $"{width}×{captureHeight} {name}: 표시된 조건부 입력을 두 칸씩 정렬");
                     if (!Screen.FromControl(workspace).Bounds.Contains(workspace.Bounds) || workspace.Size != new Size(width, captureHeight))
@@ -2428,7 +2417,6 @@ internal static class SignalPhaseCheck
                     SaveVisibleForm(workspace, shotFolder, $"{width}x{captureHeight}-{name}");
                 }
             }
-            queueOption.Checked = false;
             auxiliaryLength.Text = "35";
             Pump();
             check(channelized.Focus() &&
@@ -2520,22 +2508,16 @@ internal static class SignalPhaseCheck
             signalTabs.SelectedTab = MainPage("inputPage");
             Pump();
             var basic = Descendants(signal).OfType<ReferenceField>().ToArray();
-            var survey = basic.First(field => field.FullLabel == "조사시간");
+            var survey = basic.First(field => field.FullLabel == "조사시간 시작");
+            var end = basic.First(field => field.FullLabel == "조사시간 종료");
             var speed = basic.First(field => field.FullLabel == "보행속도");
-            var basicLayout = (TableLayoutPanel)survey.Parent!;
-            check(speed.Parent == basicLayout && basicLayout.GetRow(speed) == basicLayout.GetRow(survey) &&
-                basicLayout.GetColumn(speed) == basicLayout.GetColumn(survey) + basicLayout.GetColumnSpan(survey),
-                "보행속도 선택기가 조사시간과 같은 줄 오른쪽에 표시");
-            var pedestrianSwitch = Descendants(signal).OfType<ToggleSwitch>()
-                .Single(toggle => Equals(toggle.Tag, "보행녹색 시작·지속시간 (우회전·유턴)"));
-            var guide = (TableLayoutPanel)pedestrianSwitch.Parent!;
-            var explanation = (Label)guide.GetControlFromPosition(1, 0)!;
-            pedestrianSwitch.Checked = true;
-            Pump();
-            check(pedestrianSwitch.BackColor == DesktopTheme.AccentTint && explanation.BackColor == pedestrianSwitch.BackColor &&
-                Math.Abs((pedestrianSwitch.Top + pedestrianSwitch.Height / 2) - (explanation.Top + explanation.Height / 2)) <= 2,
-                "보행녹색 특수 입력을 켜면 행을 보라색으로 표시하고 세로 가운데 정렬");
-            pedestrianSwitch.Checked = false;
+            var basicLayout = (TableLayoutPanel)speed.Parent!;
+            check(survey.Parent == end.Parent && basicLayout.GetRow(speed) == basicLayout.GetRow(survey.Parent!) &&
+                survey.EditorControl.Parent!.Height == speed.EditorControl.Parent!.Height &&
+                end.EditorControl.Parent!.Height == speed.EditorControl.Parent!.Height,
+                "조사시간 시작·종료와 보행속도의 입력 높이 일치");
+            check(!Descendants(MainPage("inputPage")).OfType<ToggleSwitch>().Any(toggle => Equals(toggle.Tag, "보행녹색 시작·지속시간 (우회전·유턴)")),
+                "기본 정보에서 특수입력 카드 제거");
             var hourField = basic.First(field => field.FullLabel == "분석시간대");
             var hours = (ComboBox)hourField.EditorControl;
             hours.Focus();
@@ -2558,12 +2540,6 @@ internal static class SignalPhaseCheck
                 hours.DropDownHeight < hours.Items.Count * hours.ItemHeight,
                 "분석시간대 드롭다운은 여러 행을 표시하고 나머지 항목은 스크롤");
             hours.DroppedDown = false;
-            check(guide.Controls.OfType<ToggleSwitch>().Count() == 8 && Enumerable.Range(0, 8).All(row =>
-                guide.GetControlFromPosition(1, row) is Label label &&
-                (row == 1 ? label.Text.Contains("현시 시간·이동", StringComparison.Ordinal) &&
-                    label.Text.Contains("켜면 전용신호 녹색 조사값", StringComparison.Ordinal)
-                    : label.Text.Contains("때 켜세요.", StringComparison.Ordinal))),
-                "특수 입력 8개에 켜는 조건과 우회전 설정 경로를 표시");
             typeof(SignalWindow).GetMethod("LoadInput", Private, [typeof(SignalInput), typeof(string)])!
                 .Invoke(signal, [SignalExamples.ManualIntersection(), null]);
             var run = workspace.SnapshotCommand("분석 실행");
@@ -2630,18 +2606,15 @@ internal static class SignalPhaseCheck
                 strip = Descendants(laneEdit).OfType<LaneRoadStrip>().Single();
                 laneFields = Descendants(laneEdit).OfType<ReferenceField>().ToArray();
                 auxiliaryLength = (TextBox)LaneField("우회전 부가차로 길이 (m)");
-                auxiliaryQueue = LaneField("우회전 부가차로 초기대기 (대)");
-                islandLength = LaneField("교통섬 대기공간 길이 (m)");
-                queueOption = Descendants(MainPage("inputPage")).OfType<ToggleSwitch>()
-                    .Single(toggle => Equals(toggle.Tag, SignalWindow.DetailedQueueInput));
-                var extrasHidden = !queueOption.Checked;
+                var extrasHidden = true;
                 bool FieldVisible(string label) => laneFields.Single(field => field.FullLabel == label).Visible;
                 foreach (TabPage approach in approachTabs.TabPages)
                 {
                     approachTabs.SelectedTab = approach;
                     Pump();
-                    extrasHidden &= !ThroughQueueVisible() && !auxiliaryQueue.Visible && !islandLength.Visible &&
-                        !FieldVisible("유턴 허용구간 길이 (m)") && !FieldVisible("유턴 부가차로 길이 (m)") &&
+                    extrasHidden &= !islandLength.Visible &&
+                        FieldVisible("유턴 허용구간 길이 (m)") == expectations.UTurnVisible.Contains(approach.Text) &&
+                        FieldVisible("유턴 부가차로 길이 (m)") == expectations.UTurnVisible.Contains(approach.Text) &&
                         FieldVisible("우회전 부가차로 폭 (m)") == (auxiliaryLength.Text == "35");
                 }
                 check(extrasHidden, $"{entry.Text} · 전체 접근로에서 적용 조건 없는 입력칸 숨김");

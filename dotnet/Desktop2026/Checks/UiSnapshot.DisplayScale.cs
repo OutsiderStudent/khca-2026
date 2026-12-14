@@ -203,6 +203,7 @@ internal static partial class UiSnapshot
                     review.Activate();
                     var roundabout = (RoundaboutWindow)review.ActiveAnalysis!;
                     await CaptureRoundaboutInput(roundabout, dpi, width, name => CaptureWindow(name, area, review, reviewBounds));
+                    await CaptureSignalInput(review, dpi, width, name => CaptureWindow(name, area, review, reviewBounds));
                     workspace.Activate();
                 }
             }

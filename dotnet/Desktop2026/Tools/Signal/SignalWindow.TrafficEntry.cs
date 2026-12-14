@@ -155,7 +155,7 @@ internal sealed partial class SignalWindow
                     : null,
                 Left = new(Value(row, 2), Value(row, 3), Value(row, LeftBusColumn)),
                 Through = new(Value(row, 4), Value(row, 5), Value(row, ThroughBusColumn)),
-                Phf = Value(row, 6), Grade = Value(row, 7), LeftRadius = Value(row, 8), OpposingLanes = ReadOpposingLanes(row, 9, sketch, direction, 2),
+                Phf = Value(row, 6), Grade = Value(row, 7), LeftRadius = ReadLeftRadius(row, 8), OpposingLanes = ReadOpposingLanes(row, 9, sketch, direction, 2),
                 AutomaticOpposingLanes = Cell(row, 9).Length == 0,
                 UpstreamSaturation = Cell(row, 10).Length == 0 ? null : Value(row, 10),
                 GreenArrival = Cell(row, 11).Length == 0 ? null : Value(row, 11),
