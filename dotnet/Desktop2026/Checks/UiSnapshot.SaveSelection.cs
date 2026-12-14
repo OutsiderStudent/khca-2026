@@ -36,8 +36,11 @@ internal static partial class UiSnapshot
                 Require(dialog.SelectedIndices.SequenceEqual(wanted) &&
                     all.CheckState == (count == 1 ? CheckState.Unchecked : CheckState.Indeterminate),
                     "Space changes the selected row and updates the master checkbox");
-                Require(list.GetItemRectangle(0).Height == list.LogicalToDeviceUnits(32), "Save choices use the common row height");
+                list.TopIndex = 0;
                 Save(dialog, folder, $"save-selection-{dpi}-{count}", log, includePopups: true);
+                var row = list.GetItemRectangle(0);
+                Require(row.Height == list.LogicalToDeviceUnits(32),
+                    $"Save choices at {dpi} dpi ({count} tabs): row {row.Height}, expected {list.LogicalToDeviceUnits(32)}, view {list.ClientSize.Height}");
             }, DialogResult.OK), "The grouped save dialog appeared");
             Require(selection.DialogResult == DialogResult.OK && selection.SelectedIndices.SequenceEqual(wanted),
                 "The save dialog returns only the tab indices approved for saving");

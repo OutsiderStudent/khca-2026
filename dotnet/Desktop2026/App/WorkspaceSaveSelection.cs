@@ -4,7 +4,7 @@ internal sealed class WorkspaceSaveSelection : ThemedDialog
 {
     private readonly SaveList list = new()
     {
-        CheckOnClick = true, Dock = DockStyle.Fill, HorizontalScrollbar = true, BorderStyle = BorderStyle.None,
+        CheckOnClick = true, Dock = DockStyle.Fill, HorizontalScrollbar = true, IntegralHeight = false, BorderStyle = BorderStyle.None,
         AccessibleName = "저장할 분석 탭",
     };
     private readonly CheckBox selectAll = new() { Text = "전체 선택", AutoSize = true, AutoCheck = false };
@@ -14,6 +14,10 @@ internal sealed class WorkspaceSaveSelection : ThemedDialog
     internal WorkspaceSaveSelection(IReadOnlyList<string> titles) : base("변경한 분석 저장")
     {
         ShowClose = true;
+        Body.RowCount = 3;
+        Body.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        Body.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        Body.RowStyles.Add(new RowStyle(SizeType.Absolute, Math.Clamp(titles.Count * 32 + 32, 75, 270)));
         Body.Controls.Add(new Label
         {
             Text = "저장할 탭을 선택하세요. 선택하지 않은 탭은 저장하지 않고 닫습니다.",
@@ -24,7 +28,7 @@ internal sealed class WorkspaceSaveSelection : ThemedDialog
         var frame = new RoundedGroupBox
         {
             Dock = DockStyle.Fill, Padding = new Padding(10, 4, 10, 0),
-            Height = Math.Clamp(titles.Count * 32 + 20, 75, 270), Controls = { list },
+            Controls = { list },
         };
         Body.Controls.Add(frame);
         Buttons.Controls.Add(confirm);
@@ -86,6 +90,12 @@ internal sealed class WorkspaceSaveSelection : ThemedDialog
             if (keys != (Keys.Control | Keys.A)) return base.ProcessCmdKey(ref message, keys);
             SelectAllRequested?.Invoke();
             return true;
+        }
+
+        protected override void OnMeasureItem(MeasureItemEventArgs e)
+        {
+            base.OnMeasureItem(e);
+            e.ItemHeight = ItemHeight;
         }
 
         public override int ItemHeight
