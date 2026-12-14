@@ -120,7 +120,11 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
             if (!IsHandleCreated) return;
             BeginInvoke(() =>
             {
-                if (!hour.IsDisposed && hour.Visible) hour.Select(0, 0);
+                if (!hour.IsDisposed && hour.Visible)
+                {
+                    hour.Select(0, 0);
+                    NativeChrome.ClearComboEditSelection(hour);
+                }
             });
         }
         Shown += (_, _) => ClearInitialHourSelection();
