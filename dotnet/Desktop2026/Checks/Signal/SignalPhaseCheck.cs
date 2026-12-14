@@ -413,7 +413,7 @@ internal static class SignalPhaseCheck
             var fifthQueue = Descendants(legStepper).OfType<TextBox>().Single(box => box.AccessibleName == "1차로 초기대기차량 (대)");
             fifthQueue.Text = "5";
             Check(fifthQueue.Enabled && Cell(fiveLaneGrid.Rows.Cast<DataGridViewRow>().Single(row => Equals(row.Tag, sebLeg.Id)), 7) == "5",
-                "5지 차로에서 특수 입력 설정 없이 초기대기 직접 편집");
+                "5지 차로의 분기별 초기대기 직접 편집");
             Check(LaneInputLegendAligned(legStepper), "5지 차로 구성 · 조절기 아래 왼쪽 범례와 입력행 정렬");
             legPlus.PerformClick();
             Pump();
@@ -575,7 +575,7 @@ internal static class SignalPhaseCheck
             tabs.SelectedTab = Field<TabPage>("inputPage");
             Pump();
             Save(window, folder, "phase-0-basic-1280");
-            // The special-input guide at the bottom: no description cut off (user report 2026-12-01).
+            // Verify the analysis flow card and its labels through the end of the basic page.
             var basicPage = Descendants(Field<TabPage>("inputPage")).OfType<Panel>().First(panel => panel.AutoScroll);
             basicPage.AutoScrollPosition = new Point(0, basicPage.DisplayRectangle.Height);
             Pump();
@@ -585,7 +585,7 @@ internal static class SignalPhaseCheck
             var clipped = basicPage.Controls.Cast<Control>().SelectMany(Descendants).OfType<Label>()
                 .Where(label => label.Visible && label.AutoSize && label.MaximumSize.Width > 0 &&
                     label.GetPreferredSize(new Size(label.MaximumSize.Width, 0)).Height > label.Height + 1).Select(label => label.Text[..Math.Min(12, label.Text.Length)]).ToArray();
-            Check(clipped.Length == 0, $"특수 입력 안내 잘린 설명 {clipped.Length}개 {string.Join(" / ", clipped)}");
+            Check(clipped.Length == 0, $"기본 정보 잘린 설명 {clipped.Length}개 {string.Join(" / ", clipped)}");
             Save(window, folder, "phase-0-basic-guide-1280");
             window.Width = 980;
             Pump();

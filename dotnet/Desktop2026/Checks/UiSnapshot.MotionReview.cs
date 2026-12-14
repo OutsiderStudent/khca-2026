@@ -589,15 +589,14 @@ internal static partial class UiSnapshot
                 }
             }
             log.AppendLine("통과 · Windows 콤보와 날짜 팝업의 페이드·4px 이동, 모션 줄이기와 닫기");
-            var specialInput = SignalExamples.ManualIntersection();
             var loadSignal = typeof(SignalWindow).GetMethod("LoadInput", planFlags)!;
-            loadSignal.Invoke(signal, [specialInput with
-            {
-                Approaches = specialInput.Approaches.Select(approach => approach with { GreenArrival = null }).ToArray(),
-            }, null]);
-            signalTabs.SelectedIndex = 0;
-            var special = DesktopTheme.Descendants(signalTabs.SelectedTab!).OfType<ToggleSwitch>()
-                .Single(toggle => toggle.Text == "녹색신호 도착률");
+            loadSignal.Invoke(signal, [SignalExamples.FourLegBlank(), null]);
+            signalTabs.SelectedTab = Member<TabPage>(signal, "trafficPage");
+            await Task.Delay(100);
+            var special = DesktopTheme.Descendants(signalTabs.SelectedTab!).OfType<RoundedButton>()
+                .Single(button => button.AccessibleName == "추가 조사값");
+            var arrival = DesktopTheme.Descendants(signalTabs.SelectedTab!).OfType<TextBox>()
+                .Single(box => box.AccessibleName == "녹색신호 도착률");
             foreach (var reduced in new[] { false, true })
             {
                 AppSettings.ReduceMotion = reduced;
@@ -605,23 +604,17 @@ internal static partial class UiSnapshot
                 for (var parent = special.Parent; parent is not null; parent = parent.Parent)
                     if (parent is ScrollableControl { AutoScroll: true } scroll)
                         scroll.ScrollControlIntoView(special);
-                if (!special.Focus()) throw new InvalidOperationException("특수 입력에 포커스를 줄 수 없습니다.");
-                if (special.Checked)
-                    throw new InvalidOperationException("특수 입력 모션용 합성 파일의 녹색신호 도착률 설정은 꺼져 있어야 합니다.");
+                if (!special.Focus() || arrival.Visible)
+                    throw new InvalidOperationException("새 분석의 추가 조사값은 접힌 상태에서 키보드로 열 수 있어야 합니다.");
                 var timer = Stopwatch.StartNew();
                 SendKeys.SendWait(" ");
-                if (!special.Checked || reduced && special.BackColor != DesktopTheme.AccentTint)
-                    throw new InvalidOperationException("특수 입력 상태나 모션 줄이기 색이 즉시 바뀌지 않았습니다.");
-                SaveFrame($"special-row-{mode}-start", timer);
-                await Task.Delay(32);
-                SaveFrame($"special-row-{mode}-middle", timer);
-                await Task.Delay(165);
-                if (special.BackColor != DesktopTheme.AccentTint)
-                    throw new InvalidOperationException("특수 입력의 최종 배경색이 맞지 않습니다.");
-                SaveFrame($"special-row-{mode}-end", timer);
+                if (!arrival.Visible)
+                    throw new InvalidOperationException("추가 조사값이 키보드 입력 직후 펼쳐지지 않았습니다.");
+                SaveFrame($"signal-survey-{mode}-open", timer);
                 SendKeys.SendWait(" ");
-                if (special.Checked) throw new InvalidOperationException("특수 입력을 원래대로 돌리지 못했습니다.");
-                await Task.Delay(155);
+                if (arrival.Visible)
+                    throw new InvalidOperationException("추가 조사값이 키보드 입력 직후 접히지 않았습니다.");
+                SaveFrame($"signal-survey-{mode}-closed", timer);
             }
             workspace.ShowAnalysis(active);
 

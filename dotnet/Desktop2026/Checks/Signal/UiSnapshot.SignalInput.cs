@@ -50,6 +50,7 @@ internal static partial class UiSnapshot
                 await capture(prefix + "-lane");
                 var countOption = DesktopTheme.Descendants(tabs.SelectedTab).OfType<RadioButton>()
                     .Single(option => option.Visible && option.Text == "대향진출로 차로 수 (기본)");
+                ScrollTo(countOption);
                 countOption.Focus();
                 SendKeys.SendWait(" ");
                 Require(countOption.Checked && count.EditorControl.Enabled && !radius.EditorControl.Enabled &&
