@@ -1,4 +1,5 @@
 using System.Text;
+using Khcm.Edition2026;
 
 namespace Khcm.Desktop;
 
@@ -46,4 +47,66 @@ internal static partial class UiSnapshot
             if (!condition) throw new InvalidOperationException(message);
         }
     }
+
+    private static async Task CheckWorkspaceSaveResults(string folder, StringBuilder log)
+    {
+        var inputs = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), $"KHCA-SaveChoices-{Guid.NewGuid():N}"));
+        var originalChoice = AppMessage.Automatic;
+        var example = SignalExamples.ManualIntersection();
+        try
+        {
+            foreach (var count in new[] { 1, 2, 5 })
+            {
+                using var windows = new AnalysisWindows();
+                windows.Start(null);
+                using var workspace = (WorkspaceWindow)windows.MainForm!;
+                workspace.Show();
+                var files = Enumerable.Range(0, count).Select(index =>
+                    Path.Combine(inputs.FullName, $"{count}-{index}.khca26")).ToArray();
+                foreach (var file in files) SignalFiles.Write(file, example with { Name = "저장 이전" });
+                await windows.OpenSelectedProjects(workspace, files, _ => { }, CancellationToken.None);
+                for (var i = 0; i < files.Length; i++)
+                {
+                    var document = workspace.FindDocument(files[i]) ?? throw new InvalidOperationException(files[i]);
+                    Member<TextBox>(document, "name").Text = $"변경안 {i}";
+                }
+                var expected = count switch { 1 => new[] { 0 }, 2 => Array.Empty<int>(), _ => new[] { 0, 3 } };
+                if (count == 1)
+                {
+                    AppMessage.Automatic = (_, _) => DialogResult.Yes;
+                    workspace.Close();
+                }
+                else
+                {
+                    if (!Modal<WorkspaceSaveSelection>(workspace.Close, _ => { }) || workspace.IsDisposed)
+                        throw new InvalidOperationException("Cancelling the grouped dialog must keep the workspace open");
+                    if (files.Any(file => SignalFiles.ReadForAnalysis(file).Name != "저장 이전"))
+                        throw new InvalidOperationException("Cancelling must leave all files untouched");
+                    if (!Modal<WorkspaceSaveSelection>(workspace.Close, dialog =>
+                    {
+                        var list = DesktopTheme.Descendants(dialog).OfType<CheckedListBox>().Single();
+                        // Map the displayed row titles to the file whose input will be checked after closing.
+                        for (var index = 0; index < list.Items.Count; index++)
+                            list.SetItemChecked(index, expected.Any(file => list.Items[index]!.ToString()!.Contains($"변경안 {file}",
+                                StringComparison.Ordinal)));
+                    }, DialogResult.OK)) throw new InvalidOperationException("The grouped save dialog did not open");
+                }
+                if (!workspace.IsDisposed) throw new InvalidOperationException("The approved close did not finish");
+                for (var i = 0; i < files.Length; i++)
+                {
+                    var name = SignalFiles.ReadForAnalysis(files[i]).Name;
+                    if (name != (expected.Contains(i) ? $"변경안 {i}" : "저장 이전"))
+                        throw new InvalidOperationException($"Unexpected saved input for {count} tabs, file {i}: {name}");
+                }
+                log.AppendLine($"통과 · 변경 {count}개, 저장 {expected.Length}개와 나머지 원본 보존");
+            }
+        }
+        finally
+        {
+            AppMessage.Automatic = originalChoice;
+            inputs.Delete(recursive: true);
+            File.WriteAllText(Path.Combine(folder, "log.txt"), log.ToString());
+        }
+    }
+
 }

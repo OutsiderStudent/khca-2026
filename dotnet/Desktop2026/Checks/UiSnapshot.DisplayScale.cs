@@ -76,6 +76,7 @@ internal static partial class UiSnapshot
         {
             await SetDpi(dpi);
             if (stage != "restored") CheckSaveSelection(workspace, dpi, folder, log);
+            if (stage == "before") await CheckWorkspaceSaveResults(folder, log);
             using (var emptyContext = new AnalysisWindows())
             {
                 emptyContext.Start(null);
