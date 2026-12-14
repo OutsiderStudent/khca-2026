@@ -456,6 +456,7 @@ internal static partial class UiSnapshot
         SignalFiles.Write(roundtrip, SignalFiles.ReadForAnalysis(supported));
         Require(File.ReadAllText(roundtrip) == File.ReadAllText(supported), "Signal project survives mixed-open native roundtrip");
         log.AppendLine("통과 · 입체화검토 파일 안내 후 건너뛰기와 신호 파일 왕복 1건");
+        await CheckWorkspaceSaveResults(folder, log);
 
         static void Require(bool result, string scenario)
         {
