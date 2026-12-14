@@ -4,6 +4,17 @@ namespace Khcm.Desktop;
 
 internal static class ApproachPlanButtons
 {
+    internal static RectangleF OutsideEnd(Control owner, PointF end, PointF outward, SizeF badge)
+    {
+        var gap = DesktopTheme.Px(owner, 4);
+        var bounds = new RectangleF(end.X - badge.Width / 2, end.Y - badge.Height / 2, badge.Width, badge.Height);
+        if (Math.Abs(outward.X) < .5f)
+            bounds.Offset(0, Math.Sign(outward.Y) * (badge.Height / 2 + gap));
+        else
+            bounds.Offset(Math.Sign(outward.X) * (badge.Width / 2 + gap), 0);
+        return bounds;
+    }
+
     internal static (RectangleF Minus, RectangleF Plus) LaneBounds(Control owner, RectangleF badge, PointF outward, bool pair)
     {
         var size = badge.Height;

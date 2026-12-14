@@ -27,7 +27,7 @@ internal sealed partial class RoundaboutWindow
         period.PlaceholderText = $"{defaults.Period:0.00} (기본값)";
         phf.PlaceholderText = $"{defaults.PeakHourFactor:0.00} (기본값)";
         equivalent.PlaceholderText = $"{defaults.HeavyEquivalent:0.00} (기본값)";
-        var coefficients = BuildFields(2, ("PHF", phf), ("중차량 환산계수", equivalent), ("회전차로 수\n(기록)", circulation));
+        var coefficients = BuildFields(3, ("PHF", phf), ("중차량 환산계수", equivalent), ("회전차로 수 (기록)", circulation));
         circulation.AccessibleName = "회전차로 수 (기록)";
         circulation.Enabled = false;
         fields.Controls.Add(laneWarning);

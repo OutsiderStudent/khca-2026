@@ -26,7 +26,7 @@ internal sealed partial class RoundaboutWindow
             if (ApproachIndex is int index)
                 Guard(() => ChangeLaneCount(index, Convert.ToInt32(geometry.Rows[index].Cells[1].Value) + direction));
         }
-        strip.AttachBypassEditor(BypassEditor("차로 구성 우회전 우회로", compact: true));
+        strip.AttachBypassEditor(BypassEditor(strip));
         var warning = new Label
         {
             AccessibleName = "허용 진입 차로 없음", Dock = DockStyle.Top, Height = 0,
@@ -61,23 +61,37 @@ internal sealed partial class RoundaboutWindow
         return new RoundedGroupBox { Text = "차로 구성", Dock = DockStyle.Top, AutoSize = true, Controls = { stepper, warning } };
     }
 
-    private Control BypassEditor(string accessibleName, bool compact = false)
+    private Control BypassEditor(LaneRoadStrip strip)
     {
-        var toggle = new ToggleSwitch { Text = compact ? "우회로" : "우회전 우회로", AccessibleName = accessibleName, AutoSize = true };
-        var type = Choice(BypassTypes[1..]);
-        type.AccessibleName = $"{accessibleName} 형식";
-        type.Width = 94;
-        type.Visible = false;
-        bypassEditors.Add((toggle, type));
-        var panel = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false, Margin = Padding.Empty,
-            FlowDirection = FlowDirection.LeftToRight, Controls = { type, toggle } };
-        if (compact)
+        const string name = "차로 구성 우회전 우회로";
+        var toggle = new ToggleSwitch
         {
-            panel.Dock = DockStyle.None;
-            toggle.Margin = new Padding(4, 0, 0, 0);
-            type.Margin = Padding.Empty;
-            type.Width = DesktopTheme.Px(this, 86);
+            Text = "우회로", AccessibleName = name, AutoSize = true, Anchor = AnchorStyles.Left,
+            Margin = new Padding(4, 0, 0, 0),
+        };
+        var type = Choice(BypassTypes[1..]);
+        type.AccessibleName = $"{name} 형식";
+        type.Visible = false;
+        type.Margin = Padding.Empty;
+        type.Anchor = AnchorStyles.Left;
+        bypassEditors.Add((toggle, type));
+        var panel = new TableLayoutPanel { ColumnCount = 2, RowCount = 1, Margin = Padding.Empty };
+        var typeColumn = new ColumnStyle(SizeType.Absolute, 0);
+        panel.ColumnStyles.Add(typeColumn);
+        panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        panel.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        panel.Controls.Add(type, 0, 0);
+        panel.Controls.Add(toggle, 1, 0);
+        void Fit()
+        {
+            var widths = type.Visible ? strip.BypassLaneWidth : 0;
+            if (typeColumn.Width == widths && (widths == 0 || type.Width == widths)) return;
+            typeColumn.Width = widths;
+            if (widths != 0) type.Width = widths;
+            panel.PerformLayout();
         }
+        strip.Layout += (_, _) => Fit();
+        type.VisibleChanged += (_, _) => Fit();
         toggle.CheckedChanged += (_, _) =>
         {
             if (syncingLanes || ApproachIndex is not int index) return;

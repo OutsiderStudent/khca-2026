@@ -142,6 +142,8 @@ internal static partial class UiSnapshot
                     }
                     Measure("결과");
                     await CaptureWindow($"dpi-{dpi}-{stage}-{width}-{target.Name}-result", area);
+                    if (stage != "restored" && active is RoundaboutWindow roundabout)
+                        await CaptureRoundaboutInput(roundabout, dpi, width, name => CaptureWindow(name, area));
 
                     void Measure(string page)
                     {
