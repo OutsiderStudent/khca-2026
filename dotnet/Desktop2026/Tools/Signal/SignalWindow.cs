@@ -114,20 +114,25 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
             Margin = new Padding(2), Padding = new Padding(7, 3, 7, 3), ToolTipText = "F5",
         };
         KeyDown += (_, e) => { if (e.KeyCode == Keys.F5) { run.PerformClick(); e.SuppressKeyPress = true; } };
-        // Embedded analysis windows may be shown without raising Form.Shown.
+        // Clear the editable combo's initial native selection after layout and focus settle.
         void ClearInitialHourSelection()
         {
-            if (!hour.Visible || !hour.IsHandleCreated) return;
-            hour.BeginInvoke(() =>
+            if (!IsHandleCreated) return;
+            BeginInvoke(() =>
             {
-                if (hour.IsDisposed || !hour.Visible) return;
-                hour.SelectionStart = 0;
-                hour.SelectionLength = 0;
+                if (!hour.IsDisposed && hour.Visible) hour.Select(0, 0);
             });
         }
         Shown += (_, _) => ClearInitialHourSelection();
         hour.VisibleChanged += (_, _) => ClearInitialHourSelection();
+        void OnFirstHourFocus(object? sender, EventArgs args)
+        {
+            hour.Enter -= OnFirstHourFocus;
+            ClearInitialHourSelection();
+        }
+        hour.Enter += OnFirstHourFocus;
         hour.HandleCreated += (_, _) => ClearInitialHourSelection();
+        hour.TextChanged += (_, _) => { if (loading) ClearInitialHourSelection(); };
         FormClosing += (_, e) => e.Cancel = !ConfirmLeave();
         var examples = AnalysisToolbarRenderer.HandbookExamples();
         // Only the examples of the handbook (제8장 4. 예제, 표 8-87; user request 2026-12-01). The other cases stay

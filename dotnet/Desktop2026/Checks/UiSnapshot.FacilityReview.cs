@@ -434,7 +434,8 @@ internal static partial class UiSnapshot
             {
                 var time = DesktopTheme.Descendants(analysis).OfType<SurveyTimeEditor>().Single(editor => editor.Visible);
                 if (time.SelectionLength != 0)
-                    throw new FacilityReviewFailure("새 신호 분석의 분석시간대 글자가 선택되어 있습니다.");
+                    throw new FacilityReviewFailure($"{variant} 새 신호 분석의 분석시간대 글자가 선택되어 있습니다. " +
+                        $"선택 {time.SelectionStart}/{time.SelectionLength}, 포커스 {time.ContainsFocus}, 편집기 생성 {time.IsHandleCreated}.");
                 Save(workspace, images, $"signal-survey-time-initial-{variant}", log);
             }
             var examples = workspace.SnapshotCommand("편람 예제") as ToolStripDropDownItem
