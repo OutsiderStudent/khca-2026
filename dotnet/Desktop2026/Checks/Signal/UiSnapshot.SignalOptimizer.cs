@@ -1,0 +1,52 @@
+using System.Reflection;
+using System.Text;
+using Khcm.Edition2026;
+
+namespace Khcm.Desktop;
+
+internal static partial class UiSnapshot
+{
+    private static void CheckSignalOptimizer(WorkspaceWindow workspace, SignalWindow signal, int dpi, int width,
+        string folder, StringBuilder log)
+    {
+        var input = SignalExamples.ManualIntersection();
+        var build = typeof(SignalWindow).GetMethod("BuildTimingComparison", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        using var comparison = (Form)build.Invoke(signal, [input, SignalAnalysis.Optimize(input)])!;
+        DesktopTheme.Apply(comparison);
+        var reduced = AppSettings.ReduceMotion;
+        try
+        {
+            AppSettings.ReduceMotion = width == 1024;
+            Require(Modal<Form>(() => comparison.ShowDialog(workspace), dialog =>
+            {
+                dialog.ClientSize = new Size(dialog.LogicalToDeviceUnits(width == 1280 ? 870 : 730),
+                    Math.Min(dialog.ClientSize.Height, dialog.LogicalToDeviceUnits(width == 1280 ? 640 : 500)));
+                Require(dialog.DeviceDpi == dpi && !DesktopTheme.Descendants(dialog).OfType<TabControl>().Any(),
+                    "The comparison uses the active DPI and has no phase tabs");
+                var cycle = (NumericUpDown)dialog.Controls.Find("requestedCycle", true).Single();
+                var limit = (NumericUpDown)dialog.Controls.Find("maxApproachDelayIncrease", true).Single();
+                Require(cycle.Left == limit.Left && !cycle.Enabled && !limit.Enabled, "The two disabled numeric editors align");
+                Require(cycle.Controls.OfType<TextBoxBase>().All(child => child.BackColor == cycle.BackColor),
+                    "Disabled editor has a matching inner fill");
+                var toggle = (ToggleSwitch)dialog.Controls.Find("changeCycle", true).Single();
+                toggle.Focus();
+                SendKeys.SendWait(" {TAB}");
+                Require(cycle.Enabled && cycle.ContainsFocus, "Space enables the editor and Tab moves into it");
+                Save(dialog, folder, $"optimizer-comparison-{dpi}-{width}", log, includePopups: true);
+                var search = DesktopTheme.Descendants(dialog).OfType<Button>().Single(button => button.Text == "주기 범위 검색");
+                Require(Modal<Form>(search.PerformClick, range =>
+                {
+                    range.ClientSize = new Size(range.LogicalToDeviceUnits(width == 1280 ? 820 : 710),
+                        Math.Min(range.ClientSize.Height, range.LogicalToDeviceUnits(width == 1280 ? 550 : 460)));
+                    var grid = (DataGridView)range.Controls.Find("cycleTrials", true).Single();
+                    Require(range.DeviceDpi == dpi && grid.RowCount == 0 && grid.Columns[4].AutoSizeMode == DataGridViewAutoSizeColumnMode.Fill,
+                        "The empty trial grid uses the full width at the active DPI");
+                    Require(DesktopTheme.Descendants(range).OfType<Label>().Any(label => label.Visible &&
+                        label.Text == "주기 범위를 정하고 검색을 누르세요."), "The range dialog explains its initial state");
+                    Save(range, folder, $"optimizer-range-{dpi}-{width}", log, includePopups: true);
+                }), "The range search is available from comparison");
+            }), "Signal timing comparison opens");
+        }
+        finally { AppSettings.ReduceMotion = reduced; }
+    }
+}

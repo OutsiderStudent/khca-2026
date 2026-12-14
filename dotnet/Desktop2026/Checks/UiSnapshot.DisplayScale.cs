@@ -118,6 +118,8 @@ internal static partial class UiSnapshot
                     if (active is SignalWindow && mainTabs?.SelectedTab?.Text != "기본 정보")
                         throw new InvalidOperationException("신호교차로 기본 정보 입력 탭이 표시되지 않았습니다.");
                     CheckInputLayout(active, target.Title);
+                    if (stage != "restored" && active is SignalWindow optimizer)
+                        CheckSignalOptimizer(workspace, optimizer, dpi, width, folder, log);
                     foreach (var diagram in DesktopTheme.Descendants(active).Where(control => control.Visible &&
                         control is FacilityPreview or ConnectorSketch or WeavingSketch or TwoLaneSketch))
                         if (diagram.Height < diagram.LogicalToDeviceUnits(110))
