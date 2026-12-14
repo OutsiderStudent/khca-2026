@@ -1,0 +1,76 @@
+using System.Reflection;
+using System.Text;
+using Khcm.Edition2026;
+
+namespace Khcm.Desktop;
+
+internal static partial class UiSnapshot
+{
+    private static void CheckSignalOptimizer(WorkspaceWindow workspace, SignalWindow signal, int dpi, int width,
+        string folder, StringBuilder log)
+    {
+        var input = SignalExamples.Protected();
+        var build = typeof(SignalWindow).GetMethod("BuildTimingComparison", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        using var comparison = (Form)build.Invoke(signal, [input, SignalAnalysis.Optimize(input)])!;
+        DesktopTheme.Apply(comparison);
+        var reduced = AppSettings.ReduceMotion;
+        try
+        {
+            AppSettings.ReduceMotion = width == 1024;
+            Require(Modal<Form>(() => comparison.ShowDialog(workspace), dialog =>
+            {
+                dialog.ClientSize = new Size(dialog.LogicalToDeviceUnits(width == 1280 ? 870 : 730),
+                    Math.Min(dialog.ClientSize.Height, dialog.LogicalToDeviceUnits(width == 1280 ? 640 : 500)));
+                Require(dialog.DeviceDpi == dpi && !DesktopTheme.Descendants(dialog).OfType<TabControl>().Any(),
+                    "The comparison uses the active DPI and has no phase tabs");
+                var cycle = (NumericUpDown)dialog.Controls.Find("requestedCycle", true).Single();
+                var limit = (NumericUpDown)dialog.Controls.Find("maxApproachDelayIncrease", true).Single();
+                Require(cycle.Parent!.Left == limit.Parent!.Left && !cycle.Enabled && !limit.Enabled, "The two disabled numeric editors align");
+                Require(cycle.Controls.OfType<TextBoxBase>().All(child => child.BackColor == cycle.BackColor) &&
+                    (!DesktopTheme.CustomColors || !cycle.Visible),
+                    "Disabled native editor is hidden and the frame owns the entire fill");
+                var toggle = (ToggleSwitch)dialog.Controls.Find("changeCycle", true).Single();
+                toggle.Focus();
+                SendKeys.SendWait(" {TAB}");
+                Require(cycle.Enabled && cycle.ContainsFocus, "Space enables the editor and Tab moves into it");
+                Save(dialog, folder, $"optimizer-comparison-{dpi}-{width}", log, includePopups: true);
+                var search = DesktopTheme.Descendants(dialog).OfType<Button>().Single(button => button.Text == "주기 범위 검색");
+                Require(Modal<Form>(search.PerformClick, range =>
+                {
+                    range.ClientSize = new Size(range.LogicalToDeviceUnits(width == 1280 ? 820 : 710),
+                        Math.Min(range.ClientSize.Height, range.LogicalToDeviceUnits(width == 1280 ? 550 : 460)));
+                    var grid = (DataGridView)range.Controls.Find("cycleTrials", true).Single();
+                    Require(range.DeviceDpi == dpi && grid.RowCount == 0 && grid.Columns[4].AutoSizeMode == DataGridViewAutoSizeColumnMode.Fill,
+                        "The empty trial grid uses the full width at the active DPI");
+                    Require(DesktopTheme.Descendants(range).OfType<Label>().Any(label => label.Visible &&
+                        label.Text == "주기 범위를 정하고 검색을 누르세요."), "The range dialog explains its initial state");
+                    var close = (Button)range.CancelButton!;
+                    var searchButton = DesktopTheme.Descendants(range).OfType<Button>().Single(button => button.Text == "검색");
+                    var field = (NumericUpDown)range.Controls.Find("firstCycle", true).Single();
+                    field.Focus();
+                    foreach (var nextName in new[] { "lastCycle", "cycleInterval" })
+                    {
+                        SendKeys.SendWait("{TAB}");
+                        Require(range.Controls.Find(nextName, true).Single().ContainsFocus,
+                            $"Tab reaches {nextName} in the search dialog");
+                    }
+                    SendKeys.SendWait("{TAB}");
+                    Require(searchButton.Focused, "Tab reaches Search after the three number fields");
+                    Require(Math.Abs(field.Parent!.Height - searchButton.Height) <= range.LogicalToDeviceUnits(2),
+                        "The numeric fields and search buttons have the same height");
+                    var closeBounds = range.RectangleToClient(close.RectangleToScreen(close.ClientRectangle));
+                    var gridBounds = range.RectangleToClient(grid.RectangleToScreen(grid.ClientRectangle));
+                    Require(close.Visible && close.Width > 0 && close.Height > 0 && range.ClientRectangle.Contains(closeBounds) &&
+                        gridBounds.Bottom <= closeBounds.Top,
+                        "The close button remains visible below the grid inside the narrow dialog");
+                    Save(range, folder, $"optimizer-range-{dpi}-{width}", log, includePopups: true);
+                }), "The range search is available from comparison");
+            }), "Signal timing comparison opens");
+        }
+        finally { AppSettings.ReduceMotion = reduced; }
+        static void Require(bool condition, string message)
+        {
+            if (!condition) throw new InvalidOperationException(message);
+        }
+    }
+}

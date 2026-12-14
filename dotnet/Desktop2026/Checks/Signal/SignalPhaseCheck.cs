@@ -1492,11 +1492,12 @@ internal static class SignalPhaseCheck
             if (!applyCandidate) { dialog.DialogResult = DialogResult.Cancel; return; }
             SaveVisibleForm(dialog, folder, "signal-optimization-comparison");
             var apply = Descendants(dialog).OfType<AccentButton>().Single(button => button.Text == "최적화 신호 적용");
-            var charts = Descendants(dialog).OfType<SignalTimeline>().ToArray();
-            check(dialog.Icon?.Handle == Program.AppIcon?.Handle && apply.Height >= 36 &&
-                charts.Select(chart => chart.AccessibleName).SequenceEqual(new[] { "기존 현시 시간표", "변경 현시 시간표" }) &&
-                Descendants(dialog).OfType<Label>().Count(label => label.Text.StartsWith("변경 현시  ", StringComparison.Ordinal)) == input.Stages.Count,
-                "최적화 비교에 앱 아이콘·두 시간표·현시별 비교·큰 적용 버튼 표시");
+            var close = (Button)dialog.CancelButton!;
+            var summaries = Descendants(dialog).OfType<GroupBox>().Select(group => group.Text).ToArray();
+            check(dialog.Icon?.Handle == Program.AppIcon?.Handle && apply.Height == close.Height &&
+                !Descendants(dialog).OfType<TabControl>().Any() && !Descendants(dialog).OfType<SignalTimeline>().Any() &&
+                summaries.Contains("교차로 비교") && summaries.Contains("접근로별 평균접근지체"),
+                "최적화 비교에 교차로·접근로 결과와 같은 높이의 적용·닫기 버튼 표시");
             if (apply.Enabled) apply.PerformClick();
             if (dialog.DialogResult == DialogResult.None) dialog.DialogResult = DialogResult.Cancel;
             selected = dialog.Tag as SignalTimingResult;
