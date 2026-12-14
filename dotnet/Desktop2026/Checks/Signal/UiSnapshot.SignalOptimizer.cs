@@ -47,6 +47,15 @@ internal static partial class UiSnapshot
                     var close = (Button)range.CancelButton!;
                     var searchButton = DesktopTheme.Descendants(range).OfType<Button>().Single(button => button.Text == "검색");
                     var field = (NumericUpDown)range.Controls.Find("firstCycle", true).Single();
+                    field.Focus();
+                    foreach (var nextName in new[] { "lastCycle", "cycleInterval" })
+                    {
+                        SendKeys.SendWait("{TAB}");
+                        Require(range.Controls.Find(nextName, true).Single().ContainsFocus,
+                            $"Tab reaches {nextName} in the search dialog");
+                    }
+                    SendKeys.SendWait("{TAB}");
+                    Require(searchButton.Focused, "Tab reaches Search after the three number fields");
                     Require(Math.Abs(field.Parent!.Height - searchButton.Height) <= range.LogicalToDeviceUnits(2),
                         "The numeric fields and search buttons have the same height");
                     var closeBounds = range.RectangleToClient(close.RectangleToScreen(close.ClientRectangle));

@@ -742,6 +742,20 @@ internal sealed partial class SignalWindow
                     Controls.Remove(child);
                     Disposed += (_, _) => child.Dispose();
                 }
+                var edit = Controls.OfType<TextBoxBase>().Single();
+                Rectangle? clipped = null;
+                void ClipToEdit()
+                {
+                    if (clipped == edit.Bounds) return;
+                    clipped = edit.Bounds;
+                    var previous = Region;
+                    Region = new Region(edit.Bounds);
+                    previous?.Dispose();
+                }
+                // The frame paints the space outside the edit, including the old native spinner gutter.
+                edit.SizeChanged += (_, _) => ClipToEdit();
+                edit.LocationChanged += (_, _) => ClipToEdit();
+                ClipToEdit();
             }
 
             Frame = new Panel
