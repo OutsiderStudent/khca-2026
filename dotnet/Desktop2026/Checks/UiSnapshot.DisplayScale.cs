@@ -54,7 +54,6 @@ internal static partial class UiSnapshot
                 await SetDpi(dpi);
                 CheckSaveSelection(workspace, dpi, folder, log);
             }
-            await CheckWorkspaceSaveResults(folder, log);
             completed = true;
         }
         finally

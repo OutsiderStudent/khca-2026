@@ -74,6 +74,7 @@ internal static partial class UiSnapshot
                     var document = workspace.FindDocument(files[i]) ?? throw new InvalidOperationException(files[i]);
                     Member<TextBox>(document, "name").Text = $"변경안 {i}";
                 }
+                await Task.Yield(); // Drain the native tab layout message before closing its window.
                 var expected = count switch { 1 => new[] { 0 }, 2 => Array.Empty<int>(), _ => new[] { 0, 3 } };
                 if (count == 1)
                 {
