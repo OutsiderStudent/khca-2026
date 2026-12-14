@@ -70,9 +70,9 @@ internal static partial class UiSnapshot
             var widthInput = DesktopTheme.Descendants(strip).OfType<TextBox>().First(box => box.AccessibleName == "1차로 폭 (m)");
             var inputCenterY = widthInput.PointToScreen(new Point(0, widthInput.Height / 2)).Y;
             var bypassCenterY = bypass.PointToScreen(new Point(0, bypass.Height / 2)).Y;
-            Require(Math.Abs(inputCenterY - bypassCenterY) <= strip.LogicalToDeviceUnits(2),
-                "The width input and bypass toggle are vertically centered on the same row");
             await capture($"roundabout-input-{dpi}-{width}-{type}-bypass");
+            Require(Math.Abs(inputCenterY - bypassCenterY) <= strip.LogicalToDeviceUnits(2),
+                $"Width input center {inputCenterY}; bypass toggle center {bypassCenterY}; strip width {strip.Width} ({dpi} DPI, {width}, {type})");
         }
         scroll.AutoScrollPosition = Point.Empty;
 

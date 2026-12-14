@@ -97,10 +97,10 @@ internal sealed partial class RoundaboutWindow
 
         var body = InputStack();
         body.Padding = new Padding(8, 0, 8, 10);
-        body.Controls.Add(JunctionInputLayout.Columns(fields, plan, 42));
+        body.Controls.Add(JunctionInputLayout.Columns(fields, plan, 54));
         body.Controls.Add(new Label { Text = "접근로별 첨두 교통량 (대/시)", AutoSize = true, Padding = new Padding(0, 4, 4, 4) });
         body.Controls.Add(approachTabs);
-        body.Controls.Add(JunctionInputLayout.Columns(laneCard, trafficCard, 54));
+        body.Controls.Add(JunctionInputLayout.Columns(laneCard, trafficCard, 60));
         body.Controls.Add(BuildRoadCard());
         // Keep the lane rows as backing data for the editor opened from the marking card.
         lanes.Visible = false;
