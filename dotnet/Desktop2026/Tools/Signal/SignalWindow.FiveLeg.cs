@@ -1004,7 +1004,7 @@ internal sealed partial class SignalWindow
             return originalApproach with
             {
                 Direction = leg.Direction, Name = Cell(row, 1), Phf = Value(row, 3),
-                Grade = Value(row, 4), LeftRadius = Value(row, 5), OpposingLanes = ReadOpposingLanes(row, 6, fiveSketch, leg.Direction, 1),
+                Grade = Value(row, 4), LeftRadius = ReadLeftRadius(row, 5), OpposingLanes = ReadOpposingLanes(row, 6, fiveSketch, leg.Direction, 1),
                 AutomaticOpposingLanes = Cell(row, 6).Length == 0,
                 RightTiming = noPedestrianConflict
                     ? rightGeometry is null && originalApproach.RightTiming is null && crosswalkSignalized is null &&

@@ -232,7 +232,7 @@ internal sealed partial class SignalWindow
     {
         // A file or example keeps the pedestrian greens it was saved with.
         if (fiveLegTemplate is not null || loadingFile) return;
-        if (specialChecks.GetValueOrDefault(Specials[0].Input)?.Checked != false) return;
+        if (UsesSurveyedPedestrianGreens) return;
         var speed = walkingSpeed.SelectedIndex > 0 ? WalkingSpeeds[walkingSpeed.SelectedIndex].Speed : (double?)null;
         foreach (var direction in Directions)
         {
@@ -320,7 +320,7 @@ internal sealed partial class SignalWindow
     private void EstimateFiveCrossingGreens()
     {
         if (fiveLegTemplate is null || loadingFile || estimatingFive) return;
-        if (specialChecks.GetValueOrDefault(Specials[0].Input)?.Checked != false) return;
+        if (UsesSurveyedPedestrianGreens) return;
         SignalInput input;
         try { input = ReadFiveLegInput(); }
         catch (Exception error) when (error is InvalidDataException or FormatException or ArgumentException or InvalidOperationException) { return; }

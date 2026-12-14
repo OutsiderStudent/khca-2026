@@ -16,19 +16,14 @@ internal sealed partial class SignalWindow
         fields.SuspendLayout();
         for (var col = 0; col < fields.ColumnCount; col++)
             fields.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / fields.ColumnCount));
-        var surveyTimes = new TableLayoutPanel { AutoSize = true, ColumnCount = 5, RowCount = 1, Margin = Padding.Empty };
-        surveyTimes.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        surveyTimes.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        surveyTimes.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+        var surveyTimes = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 3, RowCount = 1, Margin = Padding.Empty };
         surveyTimes.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         surveyTimes.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
-        separateSurvey.Anchor = AnchorStyles.Left;
-        surveyStart.Anchor = surveyEnd.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+        surveyTimes.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+        separateSurvey.Anchor = AnchorStyles.Bottom | AnchorStyles.Left;
         surveyTimes.Controls.Add(separateSurvey, 0, 0);
-        surveyTimes.Controls.Add(new Label { Text = "시작", AutoSize = true, Anchor = AnchorStyles.Left }, 1, 0);
-        surveyTimes.Controls.Add(surveyStart, 2, 0);
-        surveyTimes.Controls.Add(new Label { Text = "종료", AutoSize = true, Anchor = AnchorStyles.Left }, 3, 0);
-        surveyTimes.Controls.Add(surveyEnd, 4, 0);
+        surveyTimes.Controls.Add(new ReferenceField("조사시간 시작", surveyStart, 0), 1, 0);
+        surveyTimes.Controls.Add(new ReferenceField("조사시간 종료", surveyEnd, 1), 2, 0);
         (string Label, Control Editor)[] inputs = [
             ("교차로명", name), ("조사자명", surveyor), ("조사일자", surveyDate),
             ("분석자명", analyst), ("분석일자", analysisDate), ("분석시간대", hour),
@@ -37,10 +32,9 @@ internal sealed partial class SignalWindow
             fields.Controls.Add(new ReferenceField(inputs[i].Label, inputs[i].Editor, i), i % 3, i / 3);
         foreach (var editor in BasicTimingEditors)
             editor.TextChanged += (_, _) => ReferenceField.Of(editor).SetValidationMessage(BasicTimingMessage(editor));
-        var survey = new ReferenceField("조사시간", surveyTimes, inputs.Length);
-        fields.Controls.Add(survey, 0, 3);
-        fields.SetColumnSpan(survey, 2);
-        // Pedestrian green estimated from the crosswalk length while ‘우회전 보행녹색’ is unchecked (user decision 2026-12-01).
+        fields.Controls.Add(surveyTimes, 0, 3);
+        fields.SetColumnSpan(surveyTimes, 2);
+        // The crosswalk estimate uses walking speed when no surveyed green is supplied.
         walkingSpeed.SelectedIndex = 0;
         walkingSpeed.SelectedIndexChanged += (_, _) => Changed();
         fields.Controls.Add(new ReferenceField("보행속도", walkingSpeed, inputs.Length + 1), 2, 3);
@@ -48,14 +42,6 @@ internal sealed partial class SignalWindow
         fields.ResumeLayout(true);
         panel.Controls.Add(new RoundedGroupBox { Text = "교차로 기본 정보", Dock = DockStyle.Top, AutoSize = true, Controls = { fields } });
         panel.Controls.Add(singlePointSurveyNote);
-        var specialRows = Specials.Select(special =>
-        {
-            var toggle = new ToggleSwitch { Text = special.Input, Tag = special.Input };
-            specialChecks[special.Input] = toggle;
-            toggle.CheckedChanged += (_, _) => SpecialToggled(special, toggle);
-            return (toggle, special.When);
-        }).ToArray();
-        panel.Controls.Add(SpecialInputCard.Build(Font, specialRows));
         // Analysis order and when the special inputs are needed (user request 2026-11-30).
         var flow = new AnalysisFlowChart(
             ("기본 정보", "분석기간 · 출발손실\n진입연장"),

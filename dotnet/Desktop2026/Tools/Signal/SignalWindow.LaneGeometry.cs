@@ -48,7 +48,7 @@ internal sealed partial class SignalWindow
         var rows = lanes.Rows.Cast<DataGridViewRow>().Where(row => direction.HasValue && Equals(row.Tag, direction.Value)).ToArray();
         laneStrip.SetLanes(rows.Select(row => Turn(row, 2)).ToArray(), Array.IndexOf(rows, lanes.CurrentRow),
             direction.HasValue ? SignalDrawingMap.DirectionLabel(direction.Value) : "",
-            rows, 4, 3, ShowDetailedQueues ? ThroughQueueColumn : -1);
+            rows, 4, 3, -1);
         laneStrip.Visible = rows.Length > 0;
         laneCountEditor?.SetCount(rows.Length, minimum: 0, available: direction.HasValue);
     }
