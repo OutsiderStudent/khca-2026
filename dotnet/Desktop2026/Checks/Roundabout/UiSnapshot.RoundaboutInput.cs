@@ -67,6 +67,11 @@ internal static partial class UiSnapshot
             Require(bypass.Checked && choice.Visible && choice.Width == strip.BypassLaneWidth,
                 "The bypass dropdown matches the bypass lane card");
             Require(!bypass.Bounds.IntersectsWith(choice.Bounds), "Bypass toggle and dropdown do not overlap");
+            var widthInput = DesktopTheme.Descendants(strip).OfType<TextBox>().First(box => box.AccessibleName == "1차로 폭 (m)");
+            var inputCenterY = widthInput.PointToScreen(new Point(0, widthInput.Height / 2)).Y;
+            var bypassCenterY = bypass.PointToScreen(new Point(0, bypass.Height / 2)).Y;
+            Require(Math.Abs(inputCenterY - bypassCenterY) <= strip.LogicalToDeviceUnits(2),
+                "The width input and bypass toggle are vertically centered on the same row");
             await capture($"roundabout-input-{dpi}-{width}-{type}-bypass");
         }
         scroll.AutoScrollPosition = Point.Empty;

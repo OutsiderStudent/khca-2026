@@ -20,6 +20,7 @@ internal sealed class LaneRoadStrip : Control
     private bool syncing;
     private bool hasThrough;
     private Control? bypassEditor;
+    private Func<int>? bypassToggleWidth;
     internal RoadMarkingStyle MarkingStyle { get; init; }
     internal string? BypassCaption { get; private set; }
     internal IReadOnlyList<string?> Details { get; private set; } = [];
@@ -53,9 +54,10 @@ internal sealed class LaneRoadStrip : Control
         Invalidate();
     }
 
-    internal void AttachBypassEditor(Control editor)
+    internal void AttachBypassEditor(Control editor, Func<int> toggleWidth)
     {
         bypassEditor = editor;
+        bypassToggleWidth = toggleWidth;
         Controls.Add(editor);
         FitSize();
     }
@@ -157,12 +159,12 @@ internal sealed class LaneRoadStrip : Control
     internal bool HasThroughInput => hasThrough;
     internal bool ReflowBypass => bypassEditor is not null;
     internal int ExtraInputHeight => BypassBelow ? InputRowHeight : 0;
-    private int BypassEditorWidth => bypassEditor is { } editor
-        ? Math.Max(DesktopTheme.Px(this, 192), editor.GetPreferredSize(Size.Empty).Width + DesktopTheme.Px(this, 4))
-        : 0;
+    private int BypassToggleWidth => bypassToggleWidth?.Invoke() ?? 0;
+    private int BypassColumns => lanes.Length + (BypassCaption is null ? 0 : 1);
+    private int BypassEditorWidth => BypassToggleWidth + (BypassCaption is null ? 0 : BypassLaneWidth);
 
     private bool BypassBelow => ReflowBypass &&
-        Width < BypassEditorWidth + DesktopTheme.Px(this, 74 * lanes.Length + 16);
+        Width < BypassToggleWidth + DesktopTheme.Px(this, 54 * BypassColumns + 24);
 
     private int RowTop(int row) => HeaderHeight + row * InputRowHeight;
 
@@ -220,7 +222,17 @@ internal sealed class LaneRoadStrip : Control
 
     internal int BypassLaneWidth => Math.Max(1, (int)Math.Floor(LaneWidth));
 
-    private float LaneWidth => lanes.Length == 0 ? 0 : Math.Min(DesktopTheme.Px(this, 74), (Width - DesktopTheme.Px(this, BypassCaption is null ? 16 : 24)) / (float)(lanes.Length + (BypassCaption is null ? 0 : 1)));
+    private float LaneWidth
+    {
+        get
+        {
+            if (lanes.Length == 0) return 0;
+            var space = Width - DesktopTheme.Px(this, BypassCaption is null ? 16 : 24);
+            if (ReflowBypass && !BypassBelow)
+                space = Width - DesktopTheme.Px(this, 24) - BypassToggleWidth;
+            return Math.Max(1, Math.Min(DesktopTheme.Px(this, 74), space / (float)BypassColumns));
+        }
+    }
 
     private RectangleF Road
     {

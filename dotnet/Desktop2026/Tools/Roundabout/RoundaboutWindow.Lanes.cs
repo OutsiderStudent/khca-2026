@@ -26,7 +26,7 @@ internal sealed partial class RoundaboutWindow
             if (ApproachIndex is int index)
                 Guard(() => ChangeLaneCount(index, Convert.ToInt32(geometry.Rows[index].Cells[1].Value) + direction));
         }
-        strip.AttachBypassEditor(BypassEditor(strip));
+        AttachBypassEditor(strip);
         var warning = new Label
         {
             AccessibleName = "허용 진입 차로 없음", Dock = DockStyle.Top, Height = 0,
@@ -61,7 +61,7 @@ internal sealed partial class RoundaboutWindow
         return new RoundedGroupBox { Text = "차로 구성", Dock = DockStyle.Top, AutoSize = true, Controls = { stepper, warning } };
     }
 
-    private Control BypassEditor(LaneRoadStrip strip)
+    private void AttachBypassEditor(LaneRoadStrip strip)
     {
         const string name = "차로 구성 우회전 우회로";
         var toggle = new ToggleSwitch
@@ -108,7 +108,7 @@ internal sealed partial class RoundaboutWindow
             if (!syncingLanes && ApproachIndex is int index && type.SelectedIndex >= 0)
                 SetBypass(index, (RoundaboutBypass)(type.SelectedIndex + 1));
         };
-        return panel;
+        strip.AttachBypassEditor(panel, () => toggle.GetPreferredSize(Size.Empty).Width + toggle.Margin.Horizontal);
     }
 
     private void SetBypass(int approach, RoundaboutBypass value) => geometry.Rows[approach].Cells[4].Value = BypassTypes[(int)value];
