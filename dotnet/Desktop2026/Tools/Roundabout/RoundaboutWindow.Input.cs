@@ -31,11 +31,11 @@ internal sealed partial class RoundaboutWindow
         circulation.AccessibleName = "회전차로 수 (기록)";
         circulation.Enabled = false;
         fields.Controls.Add(laneWarning);
-        fields.Controls.Add(new RoundedGroupBox
+        var coefficientCard = new RoundedGroupBox
         {
-            Text = "분석 계수", Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(9, 5, 9, 4), Margin = new Padding(0, 0, 12, 0),
-            Controls = { coefficients },
-        });
+            Text = "분석 계수", Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(9, 5, 9, 4),
+            Margin = new Padding(0, 4, 8, 0), Controls = { coefficients },
+        };
 
         plan.Dock = DockStyle.Fill;
         plan.MinimumSize = new Size(0, DesktopTheme.Px(this, 305));
@@ -97,7 +97,8 @@ internal sealed partial class RoundaboutWindow
 
         var body = InputStack();
         body.Padding = new Padding(8, 0, 8, 10);
-        body.Controls.Add(JunctionInputLayout.Columns(fields, plan, 54));
+        body.Controls.Add(JunctionInputLayout.Columns(fields, plan, 42));
+        body.Controls.Add(coefficientCard);
         body.Controls.Add(new Label { Text = "접근로별 첨두 교통량 (대/시)", AutoSize = true, Padding = new Padding(0, 4, 4, 4) });
         body.Controls.Add(approachTabs);
         body.Controls.Add(JunctionInputLayout.Columns(laneCard, trafficCard, 60));

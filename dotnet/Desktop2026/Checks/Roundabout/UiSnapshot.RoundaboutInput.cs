@@ -58,6 +58,10 @@ internal static partial class UiSnapshot
             }
             Require(controls.Count == 12, "The four cardinal names and their lane buttons are present");
             if (example == 1) Require(!field.Enabled && field.Text == "1", "Single-lane circulation stays fixed at one");
+            var caption = ReferenceField.Of(field).Controls.OfType<Label>().Single();
+            var labelWidth = TextRenderer.MeasureText(caption.Text, caption.Font, Size.Empty, TextFormatFlags.NoPadding).Width;
+            if (width == 1280) Require(labelWidth + caption.Padding.Horizontal <= caption.ClientSize.Width,
+                "The circulation caption fits one line in the wide layout");
             await capture($"roundabout-input-{dpi}-{width}-{type}-plan");
 
             var strip = Member<LaneRoadStrip>(roundabout, "laneStrip");

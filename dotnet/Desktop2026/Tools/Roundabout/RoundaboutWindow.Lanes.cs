@@ -69,7 +69,8 @@ internal sealed partial class RoundaboutWindow
             Text = "우회로", AccessibleName = name, AutoSize = true, Anchor = AnchorStyles.Left,
             Margin = new Padding(4, 0, 0, 0),
         };
-        var type = Choice(BypassTypes[1..]);
+        var type = new BypassTypeCombo { DropDownStyle = ComboBoxStyle.DropDownList };
+        type.Items.AddRange(BypassTypes[1..]);
         type.AccessibleName = $"{name} 형식";
         type.Visible = false;
         type.Margin = Padding.Empty;
@@ -109,6 +110,11 @@ internal sealed partial class RoundaboutWindow
                 SetBypass(index, (RoundaboutBypass)(type.SelectedIndex + 1));
         };
         strip.AttachBypassEditor(panel, () => toggle.GetPreferredSize(Size.Empty).Width + toggle.Margin.Horizontal);
+    }
+
+    private sealed class BypassTypeCombo : ComboBox, ICompactComboLabel
+    {
+        public string CompactText => SelectedIndex switch { 0 => "양보", 1 => "비양보", _ => "" };
     }
 
     private void SetBypass(int approach, RoundaboutBypass value) => geometry.Rows[approach].Cells[4].Value = BypassTypes[(int)value];
