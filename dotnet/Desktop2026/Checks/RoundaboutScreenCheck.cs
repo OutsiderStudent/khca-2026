@@ -76,9 +76,12 @@ internal static partial class RoundaboutScreenCheck
                     var circulation = DesktopTheme.Descendants(junction).OfType<ComboBox>()
                         .Single(box => box.AccessibleName == "회전차로 수 (기록)");
                     var circulationLabel = ReferenceField.Of(circulation).Controls.OfType<Label>().Single();
-                    Require(circulationLabel.Visible && circulationLabel.Text == "회전차로 수\n(기록)" &&
-                        circulationLabel.Text.Split('\n').All(line => TextRenderer.MeasureText(line, circulationLabel.Font,
-                            Size.Empty, TextFormatFlags.NoPadding).Width <= circulationLabel.Width - circulationLabel.Padding.Horizontal),
+                    var available = circulationLabel.Width - circulationLabel.Padding.Horizontal;
+                    var caption = TextRenderer.MeasureText(circulationLabel.Text, circulationLabel.Font,
+                        new Size(available, int.MaxValue), TextFormatFlags.WordBreak | TextFormatFlags.NoPadding);
+                    Require(circulationLabel.Visible && circulationLabel.Text == "회전차로 수 (기록)" &&
+                        caption.Height <= circulationLabel.ClientSize.Height &&
+                        caption.Height <= circulationLabel.Font.Height * (width == 1024 ? 2 : 1),
                         $"{width}px 회전차로 수와 기록 괄호의 줄 배치");
                     var surveyDate = DesktopTheme.Descendants(junction).OfType<SurveyDateEditor>().Single();
                     var surveyTime = DesktopTheme.Descendants(junction).OfType<ComboBox>().Single(box => box.AccessibleName == "분석시간대");

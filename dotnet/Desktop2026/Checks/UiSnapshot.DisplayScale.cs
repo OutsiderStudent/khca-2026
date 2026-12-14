@@ -142,8 +142,6 @@ internal static partial class UiSnapshot
                     }
                     Measure("결과");
                     await CaptureWindow($"dpi-{dpi}-{stage}-{width}-{target.Name}-result", area);
-                    if (stage != "restored" && active is RoundaboutWindow roundabout)
-                        await CaptureRoundaboutInput(roundabout, dpi, width, name => CaptureWindow(name, area));
 
                     void Measure(string page)
                     {
@@ -185,15 +183,32 @@ internal static partial class UiSnapshot
                         }
                     }
                 }
+                if (stage != "restored")
+                {
+                    using var reviewContext = new AnalysisWindows();
+                    reviewContext.Start(null);
+                    using var review = (WorkspaceWindow)reviewContext.MainForm!;
+                    using var reviewBounds = new CaptureBounds(review);
+                    review.Location = area.Location;
+                    reviewBounds.Resize(size);
+                    review.Show();
+                    review.SnapshotTargets().Single(target => target.Name == nameof(RoundaboutWindow)).Open();
+                    review.Activate();
+                    var roundabout = (RoundaboutWindow)review.ActiveAnalysis!;
+                    await CaptureRoundaboutInput(roundabout, dpi, width, name => CaptureWindow(name, area, review, reviewBounds));
+                    workspace.Activate();
+                }
             }
         }
 
-        async Task CaptureWindow(string name, Rectangle area)
+        async Task CaptureWindow(string name, Rectangle area, WorkspaceWindow? target = null, CaptureBounds? targetBounds = null)
         {
-            var source = workspace.Bounds;
+            target ??= workspace;
+            targetBounds ??= bounds;
+            var source = target.Bounds;
             if (area.Contains(source))
             {
-                Save(workspace, folder, name, log);
+                Save(target, folder, name, log);
                 return;
             }
 
@@ -206,17 +221,17 @@ internal static partial class UiSnapshot
                     for (var x = 0; x < source.Width; x += area.Width)
                     {
                         var position = new Point(area.Left - x, area.Top - y);
-                        bounds.Move(position);
-                        if (workspace.Location != position)
-                            throw new InvalidOperationException($"창 캡처 위치가 {position}에서 {workspace.Location}으로 변했습니다.");
-                        workspace.Refresh();
+                        targetBounds.Move(position);
+                        if (target.Location != position)
+                            throw new InvalidOperationException($"창 캡처 위치가 {position}에서 {target.Location}으로 변했습니다.");
+                        target.Refresh();
                         await Task.Delay(45);
                         var size = new Size(Math.Min(area.Width, source.Width - x), Math.Min(area.Height, source.Height - y));
-                        ScreenCaptureGuard.RequireNoUnexpectedDialog(new Rectangle(area.Location, size), workspace);
+                        ScreenCaptureGuard.RequireNoUnexpectedDialog(new Rectangle(area.Location, size), target);
                         pixels.CopyFromScreen(area.Location, new Point(x, y), size);
                     }
             }
-            finally { bounds.Move(source.Location); }
+            finally { targetBounds.Move(source.Location); }
 
             capture.Save(Path.Combine(folder, name + "-tiled.png"), System.Drawing.Imaging.ImageFormat.Png);
             log.AppendLine("구역별 화면 픽셀 저장 " + name);
