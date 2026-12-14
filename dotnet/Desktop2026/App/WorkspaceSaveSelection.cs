@@ -1,5 +1,3 @@
-using System.Runtime.InteropServices;
-
 namespace Khcm.Desktop;
 
 internal sealed class WorkspaceSaveSelection : ThemedDialog
@@ -76,7 +74,6 @@ internal sealed class WorkspaceSaveSelection : ThemedDialog
     protected override void OnLoad(EventArgs e)
     {
         base.OnLoad(e);
-        list.UpdateRowHeight();
         FitHeight(DesktopTheme.Px(this, 520));
     }
 
@@ -91,16 +88,10 @@ internal sealed class WorkspaceSaveSelection : ThemedDialog
             return true;
         }
 
-        protected override void OnDpiChangedAfterParent(EventArgs e)
+        public override int ItemHeight
         {
-            base.OnDpiChangedAfterParent(e);
-            UpdateRowHeight();
+            get => DesktopTheme.Px(this, 32);
+            set { }
         }
-
-        // CheckedListBox derives its native height from the font and ignores ItemHeight assignments.
-        internal void UpdateRowHeight() => SendMessage(Handle, 0x01A0, 0, DesktopTheme.Px(this, 32));
-
-        [DllImport("user32.dll", EntryPoint = "SendMessageW")]
-        private static extern IntPtr SendMessage(IntPtr window, int message, nint wParam, nint lParam);
     }
 }
