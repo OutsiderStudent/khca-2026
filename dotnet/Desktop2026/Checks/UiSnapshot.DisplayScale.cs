@@ -75,6 +75,7 @@ internal static partial class UiSnapshot
         async Task CaptureAt(int dpi, string stage)
         {
             await SetDpi(dpi);
+            if (stage != "restored") CheckSaveSelection(workspace, dpi, folder, log);
             using (var emptyContext = new AnalysisWindows())
             {
                 emptyContext.Start(null);
