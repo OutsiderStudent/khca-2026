@@ -9,7 +9,7 @@ internal static partial class UiSnapshot
     private static void CheckSignalOptimizer(WorkspaceWindow workspace, SignalWindow signal, int dpi, int width,
         string folder, StringBuilder log)
     {
-        var input = SignalExamples.ManualIntersection();
+        var input = SignalExamples.Protected();
         var build = typeof(SignalWindow).GetMethod("BuildTimingComparison", BindingFlags.Instance | BindingFlags.NonPublic)!;
         using var comparison = (Form)build.Invoke(signal, [input, SignalAnalysis.Optimize(input)])!;
         DesktopTheme.Apply(comparison);
