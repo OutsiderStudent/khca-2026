@@ -49,6 +49,12 @@ internal static partial class UiSnapshot
             if (errors.Count > 0) throw new InvalidOperationException($"배율 오차 {errors.Count}건 · {errors[0]}");
             if (!changes.Contains("96→144") || !changes.Contains($"144→{highDpi}") || !changes.Contains($"{highDpi}→96"))
                 throw new InvalidOperationException("실행 중 WM_DPICHANGED 두 방향을 확인하지 못했습니다.");
+            foreach (var dpi in new[] { 96, 144, highDpi })
+            {
+                await SetDpi(dpi);
+                CheckSaveSelection(workspace, dpi, folder, log);
+            }
+            await CheckWorkspaceSaveResults(folder, log);
             completed = true;
         }
         finally
@@ -75,8 +81,6 @@ internal static partial class UiSnapshot
         async Task CaptureAt(int dpi, string stage)
         {
             await SetDpi(dpi);
-            if (stage != "restored") CheckSaveSelection(workspace, dpi, folder, log);
-            if (stage == "before") await CheckWorkspaceSaveResults(folder, log);
             using (var emptyContext = new AnalysisWindows())
             {
                 emptyContext.Start(null);
