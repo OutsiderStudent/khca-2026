@@ -85,7 +85,7 @@ internal static partial class UiSnapshot
         finally { AppSettings.ReduceMotion = reduceMotion; }
 
         static ReferenceField Field(Control parent, string label) =>
-            DesktopTheme.Descendants(parent).OfType<ReferenceField>().Single(field => field.FullLabel == label);
+            DesktopTheme.Descendants(parent).OfType<ReferenceField>().Single(field => field.Visible && field.FullLabel == label);
         static void ScrollTo(Control control)
         {
             for (var parent = control.Parent; parent is not null; parent = parent.Parent)
