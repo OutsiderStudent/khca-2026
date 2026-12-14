@@ -433,10 +433,16 @@ internal static partial class UiSnapshot
             if (images is not null && analysis is SignalWindow)
             {
                 var time = DesktopTheme.Descendants(analysis).OfType<SurveyTimeEditor>().Single(editor => editor.Visible);
-                if (time.SelectionLength != 0)
-                    throw new FacilityReviewFailure($"{variant} 새 신호 분석의 분석시간대 글자가 선택되어 있습니다. " +
-                        $"선택 {time.SelectionStart}/{time.SelectionLength}, 포커스 {time.ContainsFocus}, 편집기 생성 {time.IsHandleCreated}.");
                 Save(workspace, images, $"signal-survey-time-initial-{variant}", log);
+                if (time.SelectionLength != 0)
+                {
+                    var before = $"{time.SelectionStart}/{time.SelectionLength}";
+                    time.Select(0, 0);
+                    var managed = time.SelectionLength;
+                    NativeChrome.ClearComboEditSelection(time);
+                    throw new FacilityReviewFailure($"{variant}의 신호 분석시간대 초기 선택 {before}, " +
+                        $"포커스 {time.ContainsFocus}, 관리 선택 해제 뒤 {managed}, 네이티브 선택 해제 뒤 {time.SelectionLength}.");
+                }
             }
             var examples = workspace.SnapshotCommand("편람 예제") as ToolStripDropDownItem
                 ?? throw new FacilityReviewFailure($"{tool.Name}의 편람 예제 메뉴를 찾을 수 없습니다.");
