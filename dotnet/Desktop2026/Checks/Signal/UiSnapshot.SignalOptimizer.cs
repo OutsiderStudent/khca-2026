@@ -25,7 +25,7 @@ internal static partial class UiSnapshot
                     "The comparison uses the active DPI and has no phase tabs");
                 var cycle = (NumericUpDown)dialog.Controls.Find("requestedCycle", true).Single();
                 var limit = (NumericUpDown)dialog.Controls.Find("maxApproachDelayIncrease", true).Single();
-                Require(cycle.Left == limit.Left && !cycle.Enabled && !limit.Enabled, "The two disabled numeric editors align");
+                Require(cycle.Parent!.Left == limit.Parent!.Left && !cycle.Enabled && !limit.Enabled, "The two disabled numeric editors align");
                 Require(cycle.Controls.OfType<TextBoxBase>().All(child => child.BackColor == cycle.BackColor),
                     "Disabled editor has a matching inner fill");
                 var toggle = (ToggleSwitch)dialog.Controls.Find("changeCycle", true).Single();
@@ -43,6 +43,13 @@ internal static partial class UiSnapshot
                         "The empty trial grid uses the full width at the active DPI");
                     Require(DesktopTheme.Descendants(range).OfType<Label>().Any(label => label.Visible &&
                         label.Text == "주기 범위를 정하고 검색을 누르세요."), "The range dialog explains its initial state");
+                    var close = (Button)range.CancelButton!;
+                    var searchButton = DesktopTheme.Descendants(range).OfType<Button>().Single(button => button.Text == "검색");
+                    var field = (NumericUpDown)range.Controls.Find("firstCycle", true).Single();
+                    Require(Math.Abs(field.Parent!.Height - searchButton.Height) <= range.LogicalToDeviceUnits(2),
+                        "The numeric fields and search buttons have the same height");
+                    Require(range.ClientRectangle.Contains(range.RectangleToClient(close.RectangleToScreen(close.ClientRectangle))),
+                        "The close button remains inside the narrow dialog");
                     Save(range, folder, $"optimizer-range-{dpi}-{width}", log, includePopups: true);
                 }), "The range search is available from comparison");
             }), "Signal timing comparison opens");

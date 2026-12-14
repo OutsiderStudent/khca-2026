@@ -91,6 +91,7 @@ internal sealed partial class SignalWindow
     {
         var dialog = OptimizationForm("신호 최적화 · 현시 비교", new Size(870, 660), new Size(740, 535));
         var content = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, Padding = new Padding(10) };
+        content.ColumnStyles.Add(new(SizeType.Percent, 100));
         content.RowStyles.Add(new(SizeType.AutoSize));
         content.RowStyles.Add(new(SizeType.AutoSize));
         content.RowStyles.Add(new(SizeType.Percent, 100));
@@ -110,14 +111,14 @@ internal sealed partial class SignalWindow
             Value = 5m, Enabled = false };
         var cycleCommands = OptimizationBar();
         var limitCommands = OptimizationBar();
-        void AddOption(int row, ToggleSwitch toggle, string label, string detail, NumericUpDown number, string unit, FlowLayoutPanel commands)
+        void AddOption(int row, ToggleSwitch toggle, string label, string detail, OptimizationNumber number, string unit, FlowLayoutPanel commands)
         {
             var caption = OptimizationLabel(label);
             caption.Click += (_, _) => toggle.Checked = !toggle.Checked;
             searchOptions.Controls.Add(toggle, 0, row);
             searchOptions.Controls.Add(caption, 1, row);
             searchOptions.Controls.Add(OptimizationLabel(detail), 2, row);
-            searchOptions.Controls.Add(number, 3, row);
+            searchOptions.Controls.Add(number.Frame, 3, row);
             searchOptions.Controls.Add(OptimizationLabel(unit), 4, row);
             searchOptions.Controls.Add(commands, 5, row);
         }
@@ -149,6 +150,7 @@ internal sealed partial class SignalWindow
         approachDetail.AutoSize = false;
         approachDetail.Dock = DockStyle.Fill;
         var approachPane = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2 };
+        approachPane.ColumnStyles.Add(new(SizeType.Percent, 100));
         approachPane.RowStyles.Add(new(SizeType.AutoSize));
         approachPane.RowStyles.Add(new(SizeType.Percent, 100));
         approachPane.Controls.Add(individualNote, 0, 0);
@@ -335,6 +337,7 @@ internal sealed partial class SignalWindow
     {
         var dialog = OptimizationForm("신호 최적화 · 주기 범위 검색", new Size(820, 565), new Size(710, 475));
         var content = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, Padding = new Padding(10) };
+        content.ColumnStyles.Add(new(SizeType.Percent, 100));
         content.RowStyles.Add(new(SizeType.AutoSize));
         content.RowStyles.Add(new(SizeType.AutoSize));
         content.RowStyles.Add(new(SizeType.Percent, 100));
@@ -348,8 +351,8 @@ internal sealed partial class SignalWindow
         content.Controls.Add(settings);
         NumericUpDown Seconds(string name, string label, decimal value)
         {
-            var box = new OptimizationNumber { Name = name, AccessibleName = $"{label} (초)", Value = value, Width = 74 };
-            settings.Controls.AddRange([OptimizationLabel(label), box, OptimizationLabel("초")]);
+            var box = new OptimizationNumber(74) { Name = name, AccessibleName = $"{label} (초)", Value = value };
+            settings.Controls.AddRange([OptimizationLabel(label), box.Frame, OptimizationLabel("초")]);
             return box;
         }
         var (minimum, maximum) = SignalAnalysis.OptimizationCycleBounds(input);
@@ -397,16 +400,29 @@ internal sealed partial class SignalWindow
         for (var index = 0; index < grid.Columns.Count; index++)
             grid.Columns[index].AutoSizeMode = index == 4 ? DataGridViewAutoSizeColumnMode.Fill : DataGridViewAutoSizeColumnMode.AllCells;
         statusColumn.MinimumWidth = 96;
+        void FitLosHeader() => grid.Columns[3].MinimumWidth = TextRenderer.MeasureText("서비스수준", grid.ColumnHeadersDefaultCellStyle.Font
+            ?? grid.Font).Width + DesktopTheme.Px(grid, 12);
+        grid.DpiChangedAfterParent += (_, _) => FitLosHeader();
+        dialog.Shown += (_, _) => FitLosHeader();
         var referenceColumn = grid.Columns[^1];
         referenceColumn.Visible = false;
         referenceColumn.ToolTipText = "각 후보의 평균접근지체에서 고정 후보의 평균접근지체를 뺀 값입니다.";
         var empty = OptimizationLabel("주기 범위를 정하고 검색을 누르세요.");
         empty.AutoSize = false;
         empty.Height = OptimizationControlHeight;
-        empty.Dock = DockStyle.Top;
         empty.TextAlign = ContentAlignment.MiddleCenter;
         empty.TabStop = false;
         var trialPane = new Panel { Dock = DockStyle.Fill, Controls = { grid, empty } };
+        empty.BringToFront();
+        void PlaceInstructions()
+        {
+            empty.BackColor = grid.BackgroundColor;
+            empty.SetBounds(0, grid.ColumnHeadersHeight + DesktopTheme.Px(grid, 4), trialPane.ClientSize.Width,
+                DesktopTheme.Px(grid, OptimizationControlHeight));
+        }
+        trialPane.SizeChanged += (_, _) => PlaceInstructions();
+        grid.ColumnHeadersHeightChanged += (_, _) => PlaceInstructions();
+        dialog.Shown += (_, _) => PlaceInstructions();
         content.Controls.Add(trialPane);
         var approachTable = AnalysisResultTable.Card("선택 주기의 접근로별 지체 (초/대)",
             ["접근로", "현재", "후보", "증감", "적용 한도", "한도 여유", "고정 후보", "고정 대비"],
@@ -703,16 +719,45 @@ internal sealed partial class SignalWindow
 
     private sealed class OptimizationNumber : NumericUpDown
     {
-        internal OptimizationNumber()
+        internal Panel Frame { get; }
+
+        internal OptimizationNumber(int width = 82)
         {
             AutoSize = false;
-            Size = new Size(82, OptimizationControlHeight);
             DecimalPlaces = 1;
             Increment = 1;
             Maximum = decimal.MaxValue;
             TextAlign = HorizontalAlignment.Right;
-            Anchor = AnchorStyles.Left;
-            Margin = new Padding(3, 4, 3, 4);
+            if (DesktopTheme.CustomColors)
+            {
+                BorderStyle = BorderStyle.None;
+                foreach (var child in Controls.Cast<Control>().Where(child => child is not TextBoxBase).ToArray())
+                {
+                    Controls.Remove(child);
+                    Disposed += (_, _) => child.Dispose();
+                }
+            }
+
+            Frame = new Panel
+            {
+                Width = width, Height = OptimizationControlHeight, Margin = new Padding(3, 4, 3, 4),
+                Anchor = AnchorStyles.Left, TabStop = false, Controls = { this },
+            };
+            Frame.Layout += (_, _) =>
+            {
+                var inset = DesktopTheme.Px(Frame, 8);
+                var height = Math.Min(PreferredHeight, Frame.ClientSize.Height);
+                SetBounds(inset, (Frame.ClientSize.Height - height) / 2, Math.Max(1, Frame.ClientSize.Width - 2 * inset), height);
+            };
+            Frame.Paint += (_, e) =>
+            {
+                if (!DesktopTheme.CustomColors) return;
+                var stroke = !Enabled ? DesktopTheme.DisabledBorder : ContainsFocus ? DesktopTheme.Accent : DesktopTheme.InputBorder;
+                DesktopTheme.Round(e.Graphics, Rectangle.Inflate(Frame.ClientRectangle, -1, -1),
+                    DesktopTheme.Px(Frame, DesktopTheme.Radius), BackColor, stroke);
+            };
+            Enter += (_, _) => Frame.Invalidate();
+            Leave += (_, _) => Frame.Invalidate();
             UpdateFill();
         }
 
@@ -720,6 +765,7 @@ internal sealed partial class SignalWindow
         {
             base.OnEnabledChanged(e);
             UpdateFill();
+            Frame?.Invalidate();
         }
 
         protected override void OnHandleCreated(EventArgs e)
