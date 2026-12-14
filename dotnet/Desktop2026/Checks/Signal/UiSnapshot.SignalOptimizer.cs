@@ -48,5 +48,9 @@ internal static partial class UiSnapshot
             }), "Signal timing comparison opens");
         }
         finally { AppSettings.ReduceMotion = reduced; }
+        static void Require(bool condition, string message)
+        {
+            if (!condition) throw new InvalidOperationException(message);
+        }
     }
 }
