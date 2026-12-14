@@ -26,8 +26,9 @@ internal static partial class UiSnapshot
                 var cycle = (NumericUpDown)dialog.Controls.Find("requestedCycle", true).Single();
                 var limit = (NumericUpDown)dialog.Controls.Find("maxApproachDelayIncrease", true).Single();
                 Require(cycle.Parent!.Left == limit.Parent!.Left && !cycle.Enabled && !limit.Enabled, "The two disabled numeric editors align");
-                Require(cycle.Controls.OfType<TextBoxBase>().All(child => child.BackColor == cycle.BackColor),
-                    "Disabled editor has a matching inner fill");
+                Require(cycle.Controls.OfType<TextBoxBase>().All(child => child.BackColor == cycle.BackColor) &&
+                    (!DesktopTheme.CustomColors || cycle.Region is not null),
+                    "Disabled native editor is clipped and the frame owns the entire fill");
                 var toggle = (ToggleSwitch)dialog.Controls.Find("changeCycle", true).Single();
                 toggle.Focus();
                 SendKeys.SendWait(" {TAB}");
@@ -48,8 +49,11 @@ internal static partial class UiSnapshot
                     var field = (NumericUpDown)range.Controls.Find("firstCycle", true).Single();
                     Require(Math.Abs(field.Parent!.Height - searchButton.Height) <= range.LogicalToDeviceUnits(2),
                         "The numeric fields and search buttons have the same height");
-                    Require(range.ClientRectangle.Contains(range.RectangleToClient(close.RectangleToScreen(close.ClientRectangle))),
-                        "The close button remains inside the narrow dialog");
+                    var closeBounds = range.RectangleToClient(close.RectangleToScreen(close.ClientRectangle));
+                    var gridBounds = range.RectangleToClient(grid.RectangleToScreen(grid.ClientRectangle));
+                    Require(close.Visible && close.Width > 0 && close.Height > 0 && range.ClientRectangle.Contains(closeBounds) &&
+                        gridBounds.Bottom <= closeBounds.Top,
+                        "The close button remains visible below the grid inside the narrow dialog");
                     Save(range, folder, $"optimizer-range-{dpi}-{width}", log, includePopups: true);
                 }), "The range search is available from comparison");
             }), "Signal timing comparison opens");

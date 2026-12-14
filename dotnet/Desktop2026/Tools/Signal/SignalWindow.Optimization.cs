@@ -343,8 +343,6 @@ internal sealed partial class SignalWindow
         content.RowStyles.Add(new(SizeType.Percent, 100));
         var detailRow = new RowStyle(SizeType.Absolute, 0);
         content.RowStyles.Add(detailRow);
-        content.RowStyles.Add(new(SizeType.AutoSize));
-        content.RowStyles.Add(new(SizeType.AutoSize));
         dialog.Controls.Add(content);
 
         var settings = OptimizationBar();
@@ -400,8 +398,8 @@ internal sealed partial class SignalWindow
         for (var index = 0; index < grid.Columns.Count; index++)
             grid.Columns[index].AutoSizeMode = index == 4 ? DataGridViewAutoSizeColumnMode.Fill : DataGridViewAutoSizeColumnMode.AllCells;
         statusColumn.MinimumWidth = 96;
-        void FitLosHeader() => grid.Columns[3].MinimumWidth = TextRenderer.MeasureText("서비스수준", grid.ColumnHeadersDefaultCellStyle.Font
-            ?? grid.Font).Width + DesktopTheme.Px(grid, 12);
+        void FitLosHeader() => grid.Columns[3].MinimumWidth = Math.Max(DesktopTheme.Px(grid, 100),
+            TextRenderer.MeasureText("서비스수준", grid.ColumnHeadersDefaultCellStyle.Font ?? grid.Font).Width + DesktopTheme.Px(grid, 24));
         grid.DpiChangedAfterParent += (_, _) => FitLosHeader();
         dialog.Shown += (_, _) => FitLosHeader();
         var referenceColumn = grid.Columns[^1];
@@ -480,7 +478,6 @@ internal sealed partial class SignalWindow
         selectedChart.PhaseSelected += SelectChartPhase;
         const string instructions = "끝 주기를 포함해 최대 120개를 검색합니다.";
         var status = Note(instructions);
-        content.Controls.Add(status);
         var footer = new TableLayoutPanel { Dock = DockStyle.Top, ColumnCount = 2, RowCount = 1, AutoSize = true };
         footer.ColumnStyles.Add(new(SizeType.Percent, 100));
         footer.ColumnStyles.Add(new(SizeType.AutoSize));
@@ -488,7 +485,15 @@ internal sealed partial class SignalWindow
         var close = OptimizationBar();
         footer.Controls.Add(buttons, 0, 0);
         footer.Controls.Add(close, 1, 0);
-        content.Controls.Add(footer);
+        var bottom = new TableLayoutPanel
+        {
+            Dock = DockStyle.Bottom, ColumnCount = 1, RowCount = 2, AutoSize = true,
+            Padding = new Padding(10, 0, 10, 8),
+        };
+        bottom.ColumnStyles.Add(new(SizeType.Percent, 100));
+        bottom.Controls.Add(status, 0, 0);
+        bottom.Controls.Add(footer, 0, 1);
+        dialog.Controls.Add(bottom);
 
         SignalCycleTrial? reference = null;
         SignalCycleTrial? Selected() => grid.CurrentRow?.Tag as SignalCycleTrial;
@@ -755,7 +760,15 @@ internal sealed partial class SignalWindow
                 var stroke = !Enabled ? DesktopTheme.DisabledBorder : ContainsFocus ? DesktopTheme.Accent : DesktopTheme.InputBorder;
                 DesktopTheme.Round(e.Graphics, Rectangle.Inflate(Frame.ClientRectangle, -1, -1),
                     DesktopTheme.Px(Frame, DesktopTheme.Radius), BackColor, stroke);
+                if (!Enabled)
+                {
+                    var inset = DesktopTheme.Px(Frame, 10);
+                    var textArea = Rectangle.Inflate(Frame.ClientRectangle, -inset, 0);
+                    TextRenderer.DrawText(e.Graphics, Text, Font, textArea, DesktopTheme.DisabledText,
+                        TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
+                }
             };
+            TextChanged += (_, _) => Frame.Invalidate();
             Enter += (_, _) => Frame.Invalidate();
             Leave += (_, _) => Frame.Invalidate();
             UpdateFill();
@@ -780,6 +793,11 @@ internal sealed partial class SignalWindow
                 ? Enabled ? SystemColors.Window : SystemColors.Control
                 : Enabled ? DesktopTheme.Surface : DesktopTheme.DisabledFill;
             foreach (Control child in Controls) child.BackColor = BackColor;
+            // Windows can paint a disabled edit's native gutter white. The frame owns the
+            // inactive presentation, while the numeric editor retains its value and accessible role.
+            var oldRegion = Region;
+            Region = !Enabled && DesktopTheme.CustomColors ? new Region(Rectangle.Empty) : null;
+            oldRegion?.Dispose();
         }
     }
 
