@@ -41,5 +41,9 @@ internal static partial class UiSnapshot
             Require(selection.DialogResult == DialogResult.OK && selection.SelectedIndices.SequenceEqual(wanted),
                 "The save dialog returns only the tab indices approved for saving");
         }
+        static void Require(bool condition, string message)
+        {
+            if (!condition) throw new InvalidOperationException(message);
+        }
     }
 }
