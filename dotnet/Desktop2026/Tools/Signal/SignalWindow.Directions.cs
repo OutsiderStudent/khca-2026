@@ -107,16 +107,15 @@ internal sealed partial class SignalWindow
         Bind(geometryFields, "유턴 부가차로 길이 (m)", d => uTurnTraffic[UTurnAuxColumn, (int)d], lanePage: true);
         laneEditor.Controls.Add(new RoundedGroupBox { Text = "접근로 기하구조", Dock = DockStyle.Top, AutoSize = true, Controls = { geometryFields } });
         // The approach's crosswalk in its own group, shown for every approach (user request 2026-12-01). The
-        // pedestrian green serves right turns and U-turns on red alike (편람 표 8-10); while ‘보행녹색 시작·지속시간’ is
-        // not checked the fields show the estimate (7초 + 길이/보행속도).
+        // pedestrian green serves right turns and U-turns on red alike (편람 표 8-10).
         var crosswalkFields = FieldFlow();
         var hasCrosswalk = AddCrosswalkSwitch(crosswalkFields, () =>
             LaneTabDirection is { } direction && !syncingDirections ? rightTraffic[CrosswalkColumn, (int)direction] : null);
         Bind(crosswalkFields, "횡단보도 길이 (m)", d => rightTraffic[CrosswalkColumn, (int)d], lanePage: true, always: true);
         cardinalCrosswalkSwitch = hasCrosswalk;
         laneEditor.Controls.Add(new RoundedGroupBox { Text = "횡단보도", Dock = DockStyle.Top, AutoSize = true, Controls = { crosswalkFields } });
-        laneEditor.Controls.Add(WrappedNote("차로 번호는 진행방향의 왼쪽부터 셉니다. 반경 0은 대향진출로 차로 수를 적용합니다. 차로 수에서 자동을 선택하면 도면에서 추정합니다. 우회전 부가차로 길이는 직·우 공용차로의 적용 조건에서 분석에 쓰입니다. 우회전 도류화 표시는 평면도에 쓰입니다. " +
-            "보행녹색은 특수 입력 ‘보행녹색 시작·지속시간’을 켜면 입력하고, 끄면 횡단보도 길이로 추정합니다. 시작은 1현시 시작부터의 경과 초입니다."));
+        laneEditor.Controls.Add(WrappedNote("차로 번호는 진행방향의 왼쪽부터 셉니다. 좌회전 환산에 쓸 대향진출로 차로 수나 곡선반경을 선택하세요. 차로 수를 자동으로 두면 도면에서 추정합니다. 우회전 부가차로 길이는 직·우 공용차로의 적용 조건에서 분석에 쓰입니다. 우회전 도류화 표시는 평면도에 쓰입니다. " +
+            "보행녹색은 현시 카드에서 편집합니다. 조사값이 없으면 횡단보도 길이로 추정합니다. 시작 시각은 1현시 시작부터의 경과 초입니다."));
         laneDirections.SelectedIndexChanged += (_, _) =>
         {
             laneEditor.AutoScrollPosition = Point.Empty;

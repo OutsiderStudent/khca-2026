@@ -4,7 +4,7 @@ using Khcm.Edition2026;
 namespace Khcm.Desktop;
 
 // Crosswalks (user request 2026-12-01): a length per approach leg, entered in the approach tab or from the plan, drawn on
-// the plan, and used for the estimated right-turn pedestrian green while ‘우회전 보행녹색’ is not checked as a special input.
+// the plan, and used to estimate right-turn pedestrian green when no surveyed timing applies.
 internal sealed partial class SignalWindow
 {
     internal static Func<string, string?>? CrosswalkAnswer { get; set; }
