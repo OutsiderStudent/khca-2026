@@ -55,6 +55,8 @@ internal sealed class LaneRoadStrip : Control
     internal void AttachWidthChoice(ComboBox choice, string label)
     {
         widthChoice = choice;
+        // The strip owns the editor width. Keep the theme from widening an anchored field.
+        choice.Anchor = AnchorStyles.Left | AnchorStyles.Right;
         widthChoiceLabel = new Label { Text = label, AutoSize = true, TabStop = false };
         Controls.AddRange([widthChoiceLabel, choice]);
         FitSize();
@@ -157,7 +159,7 @@ internal sealed class LaneRoadStrip : Control
     internal bool HasQueueInput => ShowsLaneInputs && (rows.Length == 0 || queueColumn >= 0);
     internal bool HasThroughInput => hasThrough;
     internal bool HasWidthChoice => widthChoice is not null;
-    private int ChoiceWidth => DesktopTheme.Px(this, 88);
+    private int ChoiceWidth => DesktopTheme.Px(this, 98);
     private int ChoiceGap => DesktopTheme.Px(this, 8);
     private int ChoiceSlotWidth => widthChoiceLabel is { } label
         ? label.PreferredWidth + ChoiceGap + ChoiceWidth
@@ -186,7 +188,9 @@ internal sealed class LaneRoadStrip : Control
         {
             var center = RowTop(HasQueueInput ? 1 : 0) + InputRowHeight / 2;
             var choiceLeft = Math.Max(0, Width - ChoiceGap - ChoiceWidth);
-            choice.SetBounds(choiceLeft, center - choice.PreferredHeight / 2, Math.Min(ChoiceWidth, Width), choice.PreferredHeight);
+            // Native dropdowns choose their own height after the window and font are created.
+            choice.SetBounds(choiceLeft, center - choice.Height / 2, Math.Min(ChoiceWidth, Width), choice.Height,
+                BoundsSpecified.X | BoundsSpecified.Y | BoundsSpecified.Width);
             label.Location = new Point(Math.Max(0, choiceLeft - ChoiceGap - label.PreferredWidth),
                 center - label.PreferredHeight / 2);
         }

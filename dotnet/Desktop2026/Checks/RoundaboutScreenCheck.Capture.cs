@@ -281,7 +281,8 @@ internal static partial class RoundaboutScreenCheck
                     var viewport = (Panel)strip.Parent!;
                     require(viewport.ClientSize.Width >= strip.Width && !viewport.HorizontalScroll.Visible &&
                         type.Parent == strip && strip.ClientRectangle.Contains(type.Bounds),
-                        $"{size.Width}px 차로 구성 가로 스크롤 없음·우회로 선택 전체 표시");
+                        $"{size.Width}px 차로 구성 가로 스크롤 없음·우회로 선택 전체 표시 · " +
+                        $"보기 {viewport.ClientSize.Width}, 카드 {strip.ClientRectangle}, 선택 {type.Bounds}");
                     SelectBypass(RoundaboutBypass.Free);
                     Capture("07-bypass-free");
                     SelectBypass(RoundaboutBypass.None);

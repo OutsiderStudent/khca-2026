@@ -77,6 +77,7 @@ internal static partial class UiSnapshot
                 ("비양보형", RoundaboutBypass.Free, "free"),
             })
             {
+                scroll.AutoScrollPosition = Point.Empty;
                 geometry[4, 0].Value = captionText;
                 roundabout.Update();
                 plan.Refresh();
@@ -88,7 +89,8 @@ internal static partial class UiSnapshot
                 Require(widthInputs.Length == expectedLanes, $"The {type} strip has {expectedLanes} lane width inputs");
                 Require(strip.ClientRectangle.Contains(choice.Bounds) && widthInputs.All(box => box.Right < choice.Left &&
                     Math.Abs(box.Top + box.Height / 2 - choice.Top - choice.Height / 2) <= strip.LogicalToDeviceUnits(2)),
-                    $"The {state} selector fits to the right on the lane-width row at {dpi} DPI ({width}, {type})");
+                    $"The {state} selector fits to the right on the lane-width row at {dpi} DPI ({width}, {type}) · " +
+                    $"strip {strip.ClientRectangle}, choice {choice.Bounds}, lane inputs {string.Join(" / ", widthInputs.Select(box => box.Bounds))}");
 
                 // A bypass used to add another asphalt rectangle to this strip without adding a width editor.
                 var roadBounds = (RectangleF)pavement.GetValue(strip)!;
