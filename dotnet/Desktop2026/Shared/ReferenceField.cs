@@ -8,7 +8,7 @@ internal sealed class ReferenceField : TableLayoutPanel
     private readonly Label caption = new() { TextAlign = ContentAlignment.BottomLeft, Dock = DockStyle.Fill, AutoSize = true, UseMnemonic = false };
     private readonly FieldFrame frame;
     private readonly Control editor;
-    private Label? validationHint;
+    private Label? hint;
     private string? glyph;
 
     internal ReferenceField(string label, Control editor, int index)
@@ -57,7 +57,7 @@ internal sealed class ReferenceField : TableLayoutPanel
     private int measuredHeight;
     public override Size GetPreferredSize(Size proposedSize)
     {
-        if (Parent is not TableLayoutPanel || frame == null || validationHint != null || proposedSize.Width <= 1 || proposedSize.Width >= 32767)
+        if (Parent is not TableLayoutPanel || frame == null || hint != null || proposedSize.Width <= 1 || proposedSize.Width >= 32767)
             return base.GetPreferredSize(proposedSize);
         int width = Math.Max(1, proposedSize.Width - caption.Margin.Horizontal);
         var key = (width, caption.Text, caption.Font, caption.Padding, DeviceDpi);
@@ -79,22 +79,28 @@ internal sealed class ReferenceField : TableLayoutPanel
     {
         frame.Invalid = message is not null;
         frame.Invalidate();
-        if (message is null && validationHint is null) return;
-        if (validationHint is null)
+        SetHint(message, validation: true);
+    }
+
+    internal void SetSupportingMessage(string? message) => SetHint(message, validation: false);
+
+    private void SetHint(string? message, bool validation)
+    {
+        if (message is null && hint is null) return;
+        if (hint is null)
         {
-            validationHint = new Label
-            {
-                Dock = DockStyle.Top, AutoSize = true, UseMnemonic = false, Margin = new Padding(3, 2, 3, 2),
-                ForeColor = DesktopTheme.CustomColors ? Color.Firebrick : SystemColors.WindowText,
-                AccessibleRole = AccessibleRole.Alert,
-            };
-            Controls.Add(validationHint, 0, 2);
-            void Fit() => validationHint.MaximumSize = new Size(Math.Max(1, Width - validationHint.Margin.Horizontal), 0);
+            hint = new Label { Dock = DockStyle.Top, AutoSize = true, UseMnemonic = false, Margin = new Padding(3, 2, 3, 2) };
+            Controls.Add(hint, 0, 2);
+            void Fit() => hint.MaximumSize = new Size(Math.Max(1, Width - hint.Margin.Horizontal), 0);
             SizeChanged += (_, _) => Fit();
             Fit();
         }
-        validationHint.Text = message ?? "";
-        validationHint.Visible = message is not null;
+        hint.ForeColor = DesktopTheme.CustomColors
+            ? validation ? Color.Firebrick : DesktopTheme.Muted
+            : SystemColors.WindowText;
+        hint.AccessibleRole = validation ? AccessibleRole.Alert : AccessibleRole.StaticText;
+        hint.Text = message ?? "";
+        hint.Visible = message is not null;
     }
 
     internal void SetLabel(string label)
@@ -159,7 +165,20 @@ internal sealed class ReferenceField : TableLayoutPanel
 
         internal string Unit
         {
-            set { unit.Text = value; unit.Visible = value.Length > 0; PerformLayout(); }
+            set
+            {
+                unit.Text = value;
+                unit.Visible = value.Length > 0;
+                // The drop-down button belongs to the native combo's window. Resize
+                // that window with the unit slot even while a parent layout is suspended.
+                if (editor is ComboBox)
+                {
+                    unit.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+                    editor.Anchor = AnchorStyles.Top | AnchorStyles.Left |
+                        (value.Length > 0 ? AnchorStyles.Right : AnchorStyles.None);
+                }
+                PerformLayout();
+            }
         }
 
         private void SetFocus(bool value)
@@ -207,7 +226,8 @@ internal sealed class ReferenceField : TableLayoutPanel
             // The unit is lowered by the same amount as the typed text, so "초" lines up with the value (user request
             // 2026-11-30: it sat above the middle).
             unit.Location = new Point(Width - DesktopTheme.Px(this, 14) - unitSize.Width, (Height - unitSize.Height) / 2 + DesktopTheme.Px(this, 2));
-            var width = Math.Max(1, Width - left - inset - (unitSize.IsEmpty ? 0 : unitSize.Width + DesktopTheme.Px(this, 14)));
+            var editorRight = unitSize.IsEmpty ? ClientSize.Width : unit.Left;
+            var width = Math.Max(1, editorRight - left - inset);
             var framedCombo = DesktopTheme.CustomColors && editor is ComboBox { DropDownStyle: not ComboBoxStyle.Simple };
             var height = framedCombo ? ((ComboBox)editor).PreferredHeight :
                 Math.Min(Height, editor.GetPreferredSize(new Size(width, Height)).Height);
@@ -244,6 +264,7 @@ internal sealed class ReferenceField : TableLayoutPanel
             // Clip the closed child window inside the outline. Its popup is a separate native window.
             var bounds = Rectangle.Inflate(FrameBounds, -2, -2);
             bounds.Offset(-editor.Left, -editor.Top);
+            if (unit.Text.Length > 0) bounds.Intersect(editor.ClientRectangle);
             var radius = Math.Max(1, Math.Min(DesktopTheme.Px(this, DesktopTheme.Radius) - 2,
                 Math.Min(bounds.Width, bounds.Height) / 2));
             if (comboClip == (bounds, radius)) return;

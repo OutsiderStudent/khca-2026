@@ -88,9 +88,7 @@ internal sealed partial class SignalWindow
         Bind(geometryFields, "접근로 도로명", d => traffic[1, (int)d], lanePage: true);
         Bind(geometryFields, "접근 경사 (%)", d => traffic[7, (int)d], lanePage: true);
         geometryFields.SetFlowBreak(geometryFields.Controls[^1], true);
-        var leftEquivalent = BuildLeftEquivalentChoice(
-            () => LaneTabDirection is { } direction ? traffic[8, (int)direction] : null,
-            () => { if (LaneTabDirection is { } direction) RefreshBoundFields(direction, lanePage: true); });
+        var leftEquivalent = BuildLeftEquivalentChoice(() => LaneTabDirection is { } direction ? traffic[8, (int)direction] : null);
         geometryFields.Controls.Add(leftEquivalent);
         geometryFields.SetFlowBreak(leftEquivalent, true);
         Bind(geometryFields, "대향진출로 곡선반경 (m)", d => traffic[8, (int)d], lanePage: true);
@@ -592,9 +590,9 @@ internal sealed partial class SignalWindow
                     if (cell.ColumnIndex is UTurnZoneColumn or UTurnAuxColumn) shown = hasUTurnLane;
                 }
                 field.Host.Visible = shown;
-                field.Editor.Enabled = !cell.ReadOnly;
                 if (lanePage && cell.DataGridView == traffic && cell.ColumnIndex is 8 or 9)
-                    field.Editor.Enabled &= (cell.ColumnIndex == 8) == UsesLeftRadius(traffic[8, (int)direction]);
+                    SetLeftEquivalentField(field.Host, cell, isRadius: cell.ColumnIndex == 8, useRadius: UsesLeftRadius(traffic[8, (int)direction]));
+                else field.Editor.Enabled = !cell.ReadOnly;
                 var value = cell.Value?.ToString() ?? "";
                 if (field.Label == "횡단보도 길이 (m)") field.Editor.Enabled &= CrosswalkEnabled(cell);
                 if (field.Editor is ToggleSwitch check) check.Checked = value == Channelized;
