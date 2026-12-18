@@ -26,6 +26,40 @@ internal static class DefaultHints
         }
     }
 
+    internal static void RecordField(Control field)
+    {
+        if (!DesktopTheme.CustomColors) return;
+        if (field is UpDownBase spin && spin.Controls.OfType<TextBox>().FirstOrDefault() is { } inner)
+            Attach(inner, () => spin.Text);
+        else if (field is TextBox box)
+            Attach(box, () => box.Text);
+    }
+
+    internal static RoundedButton TextReset(TextBox editor, string defaultText)
+    {
+        var icon = Glyphs.Bitmap("refresh", 17, DesktopTheme.CustomColors ? DesktopTheme.Text : SystemColors.ControlText);
+        var tip = new MotionToolTip();
+        var reset = new RoundedButton
+        {
+            Image = icon, AccessibleName = $"{editor.AccessibleName} 기본값으로",
+            Size = new Size(27, 27), Margin = new Padding(2), Anchor = AnchorStyles.None,
+        };
+        tip.SetToolTip(reset, "기본값으로");
+        reset.Disposed += (_, _) => { icon.Dispose(); tip.Dispose(); };
+        var standard = double.Parse(defaultText, CultureInfo.CurrentCulture);
+        void Update() => reset.Visible = editor.Enabled &&
+            (!double.TryParse(editor.Text, NumberStyles.Float, CultureInfo.CurrentCulture, out var value) || value != standard);
+        reset.Click += (_, _) =>
+        {
+            editor.Text = defaultText;
+            editor.Focus();
+        };
+        editor.TextChanged += (_, _) => Update();
+        editor.EnabledChanged += (_, _) => Update();
+        Update();
+        return reset;
+    }
+
     private static void Attach(TextBox box, Func<string> current)
     {
         var start = current().Trim();

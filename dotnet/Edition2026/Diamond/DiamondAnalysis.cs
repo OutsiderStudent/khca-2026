@@ -29,7 +29,7 @@ public sealed record DiamondInput
     public string WestName { get; init; } = "";
     public string EastName { get; init; } = "";
     public double LinkLength { get; init; } = 90;
-    public double PeakHourFactor { get; init; } = .95;
+    public double PeakHourFactor { get; init; } = 1;
     public double HeavyShare { get; init; } = .05;
     public double BasicSaturationFlow { get; init; } = 2200;
     public double GreenExtension { get; init; } = 2;

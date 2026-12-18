@@ -28,7 +28,7 @@ public sealed record WeavingInput
     public decimal Shoulder { get; init; } = 1.5m;
     public decimal Grade { get; init; }
     public decimal GradeLength { get; init; }
-    public decimal Phf { get; init; } = .90m;
+    public decimal Phf { get; init; } = 1m;
     [JsonIgnore]
     public bool HasManualPhf => Phf is > 0 and <= 1;
     public decimal? PassengerPercent { get; init; }
@@ -521,7 +521,7 @@ public static class WeavingExamples
     {
         1 => new() { Name = "예제 1 · A1 길이 설계", Mode = WeavingMode.Design, DesignSpeed = 80, MainDown = 4,
             RampDown = 1, Length = 300, Phf = .92m, MainThrough = 5500, Entry = 600, Exit = 700 },
-        2 => new() { Name = "예제 2 · B1 운영분석", MainThrough = 4000, Entry = 700, Exit = 1100, RampThrough = 200,
+        2 => new() { Name = "예제 2 · B1 운영분석", Phf = .90m, MainThrough = 4000, Entry = 700, Exit = 1100, RampThrough = 200,
             Grade = 1.5m, GradeLength = 3000, Light = 25, Middle = 15, Heavy = 10 },
         3 => new() { Name = "예제 3 · 연결로–연결로", Facility = WeavingFacility.RampRamp, Length = 200,
             RampOne = 900, RampTwo = 1200, ObservedSpeed = 55, Middle = 10, Phf = .95m },

@@ -44,7 +44,7 @@ public sealed record RoundaboutInput
     public RoundaboutForm Form { get; init; } = RoundaboutForm.OneLane;
     public double Diameter { get; init; } = 30;
     public int? CirculatingLanes { get; init; }
-    public double PeakHourFactor { get; init; } = .95;
+    public double PeakHourFactor { get; init; } = 1;
     public double HeavyEquivalent { get; init; } = 1.8;
     public double Period { get; init; } = .25;
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -548,7 +548,7 @@ public static class RoundaboutExamples
         return new()
         {
             Name = $"제11장 예제 {example}", Form = example == 1 ? RoundaboutForm.OneLane : RoundaboutForm.TwoLanes,
-            Diameter = example == 1 ? 30 : 45, Approaches = approaches,
+            Diameter = example == 1 ? 30 : 45, PeakHourFactor = .95, Approaches = approaches,
         };
     }
 }

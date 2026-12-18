@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Globalization;
 
 namespace Khcm.Edition2026;
@@ -5,6 +6,8 @@ namespace Khcm.Edition2026;
 public static class DiamondFiles
 {
     internal const string Facility = "diamond";
+    private static readonly JsonSerializerOptions ReadOptions = FacilityProject.WithFileDefaults(
+        () => new DiamondInput { PeakHourFactor = .95 });
     private const string OfficialHeader = "2026KHCS-DIAMOND|v3";
     public static bool IsDiamond(string path)
     {
@@ -85,7 +88,7 @@ public static class DiamondFiles
     {
         if (HighwayFiles.IsProjectPath(path))
         {
-            var input = FacilityProject.Read<DiamondInput>(path, Facility, "연결로–일반도로 결합부");
+            var input = FacilityProject.Read<DiamondInput>(path, Facility, "연결로–일반도로 결합부", ReadOptions);
             CheckSignalProjects(input);
             return input;
         }
@@ -272,7 +275,7 @@ public static class DiamondExamples
         {
             1 => new()
             {
-                Name = "제9장 예제 1 · 오공구 다이아몬드형 인터체인지",
+                Name = "제9장 예제 1 · 오공구 다이아몬드형 인터체인지", PeakHourFactor = .95,
                 Approaches =
                 [
                     new(w, 0, 3, 1, 0, 2645, 250, ThroughUse: 1.05),

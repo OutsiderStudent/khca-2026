@@ -279,6 +279,9 @@ internal sealed class DiamondWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         Controls.Add(strip);
         edits.Attach(this, () => Guard(Save), [name, geometry, traffic, originDestination, details, timings, useOriginDestination, .. fields.Values]);
         LoadInput(DiamondExamples.Blank());
+        var phf = fields["phf"];
+        DefaultHints.RecordField(phf);
+        flow.Controls.Add(DefaultHints.TextReset(phf, phf.Text), 2, flow.GetRow(phf));
         if (requested is not null) Open(requested);
     }
 
@@ -333,12 +336,13 @@ internal sealed class DiamondWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         UpdateSignalSources();
         foreach (var (key, value) in new (string, double?)[]
         {
-            ("length", input.LinkLength), ("phf", input.PeakHourFactor), ("heavy", 100 * input.HeavyShare),
+            ("length", input.LinkLength), ("heavy", 100 * input.HeavyShare),
             ("saturation", input.BasicSaturationFlow), ("extension", input.GreenExtension), ("startup", input.StartupLoss),
             ("west", input.WestCycle), ("east", input.EastCycle), ("period", input.Period),
             ("spacing", input.QueueSpacing), ("headway", input.SaturationHeadway), ("upSpeed", input.UpstreamSpeed),
             ("downSpeed", input.DownstreamSpeed), ("upFlow", input.UpstreamFlow), ("downFlow", input.DownstreamFlow),
         }) fields[key].Text = value?.ToString(CultureInfo.CurrentCulture) ?? "";
+        fields["phf"].Text = input.PeakHourFactor.ToString(input.PeakHourFactor == 1 ? "0.00" : "G", CultureInfo.CurrentCulture);
         geometry.Rows.Clear();
         traffic.Rows.Clear();
         details.Rows.Clear();

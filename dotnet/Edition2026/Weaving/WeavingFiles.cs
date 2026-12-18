@@ -17,6 +17,9 @@ public static class WeavingFiles
         Converters = { new JsonStringEnumConverter(allowIntegerValues: false) },
     };
 
+    private static readonly JsonSerializerOptions ReadOptions = FacilityProject.WithFileDefaults(
+        () => new WeavingInput { Phf = .90m }, Options);
+
 
     public static bool IsWeaving(string path)
     {
@@ -31,7 +34,7 @@ public static class WeavingFiles
         if (HighwayFiles.IsProjectPath(path))
         {
             using var stream = File.OpenRead(path);
-            var project = JsonSerializer.Deserialize<Project>(stream, Options);
+            var project = JsonSerializer.Deserialize<Project>(stream, ReadOptions);
             if (project is not { StandardEdition: 2026, Version: 1, Facility: Facility, Input: not null })
                 throw new InvalidDataException("2026 엇갈림구간 프로젝트인지 확인하세요.");
             input = project.Input;

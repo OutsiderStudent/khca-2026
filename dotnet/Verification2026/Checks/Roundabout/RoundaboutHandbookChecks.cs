@@ -81,6 +81,7 @@ internal static partial class VerificationRunner
             var result = RoundaboutAnalysis.Calculate(new RoundaboutInput
             {
                 Form = form,
+                PeakHourFactor = .95,
                 Approaches = Enumerable.Range(0, count).Select(i => new RoundaboutApproach(
                     $"접근로 {i + 1}", laneCount, laneCount, i * 25, RoundaboutBypass.None,
                     Enumerable.Range(1, count - 1).Select(offset =>
@@ -172,7 +173,7 @@ internal static partial class VerificationRunner
             Movements = [new(0, 27, 3), new(1, 27, 0), new(2, 56, 14), new(3, 41, 0), new(4, 48, 0), new(5, 55, 0)],
             Lanes = [new(3.5, true, [1, 2, 3]), new(3.5, false, [2, 3, 4, 5])],
         };
-        var sharedTurnInput = new RoundaboutInput { Form = RoundaboutForm.TwoLanes, Diameter = 45, Approaches = sharedTurnApproaches };
+        var sharedTurnInput = new RoundaboutInput { PeakHourFactor = .95, Form = RoundaboutForm.TwoLanes, Diameter = 45, Approaches = sharedTurnApproaches };
         var sharedTurnLanes = RoundaboutAnalysis.Calculate(sharedTurnInput).Approaches[0].Lanes;
         Near(sharedTurnLanes[0].Demand, 142.3 / .95, 1e-9, "제11장 복수 공용 방향의 환산교통량 평형");
         Near(sharedTurnLanes[1].Demand, 142.3 / .95, 1e-9, "제11장 복수 공용 방향의 환산교통량 평형");

@@ -17,6 +17,9 @@ public static class ConnectorFiles
         Converters = { new JsonStringEnumConverter(allowIntegerValues: false) },
     };
 
+    private static readonly JsonSerializerOptions ReadOptions = FacilityProject.WithFileDefaults(
+        () => new ConnectorInput { Phf = .95m }, Options);
+
 
     public static bool IsConnector(string path)
     {
@@ -31,7 +34,7 @@ public static class ConnectorFiles
         if (HighwayFiles.IsProjectPath(path))
         {
             using var stream = File.OpenRead(path);
-            var project = JsonSerializer.Deserialize<Project>(stream, Options);
+            var project = JsonSerializer.Deserialize<Project>(stream, ReadOptions);
             if (project is not { StandardEdition: 2026, Version: >= 1 and <= 5, Facility: Facility, Input: not null })
                 throw new InvalidDataException("2026 연결로 접속부 프로젝트인지 확인하세요.");
             input = project.Input;

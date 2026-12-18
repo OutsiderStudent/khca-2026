@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Globalization;
 
 namespace Khcm.Edition2026;
@@ -5,6 +6,8 @@ namespace Khcm.Edition2026;
 public static class RoundaboutFiles
 {
     internal const string Facility = "roundabout";
+    private static readonly JsonSerializerOptions ReadOptions = FacilityProject.WithFileDefaults(
+        () => new RoundaboutInput { PeakHourFactor = .95 });
     private const string Header = "2026KHCS-ROUNDABOUT|v1";
     public static bool IsRoundabout(string path)
     {
@@ -15,7 +18,7 @@ public static class RoundaboutFiles
 
     public static RoundaboutInput Read(string path)
     {
-        if (HighwayFiles.IsProjectPath(path)) return FacilityProject.Read<RoundaboutInput>(path, Facility, "회전교차로");
+        if (HighwayFiles.IsProjectPath(path)) return FacilityProject.Read<RoundaboutInput>(path, Facility, "회전교차로", ReadOptions);
         using var reader = File.OpenText(path);
         if (reader.ReadLine()?.Trim() != Header) throw new InvalidDataException("공식 2026 KHCS 회전교차로 v1 파일인지 확인하세요.");
         var fields = new Dictionary<string, string>();
