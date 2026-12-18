@@ -98,8 +98,14 @@ internal static partial class UiSnapshot
                 using var pixels = Graphics.FromImage(image);
                 using var paint = new PaintEventArgs(pixels, strip.ClientRectangle);
                 typeof(LaneRoadStrip).GetMethod("OnPaint", flags)!.Invoke(strip, [paint]);
-                var y = (int)roadBounds.Top + strip.LogicalToDeviceUnits(4);
-                bool AsphaltAt(int x) => image.GetPixel(x, y).ToArgb() is unchecked((int)0xff343f48) or unchecked((int)0xff256c89);
+                // Sample just inside the top edge, above the lane markings. Antialiased
+                // pavement pixels may blend with the selection highlight at high DPI.
+                var y = (int)roadBounds.Top + 2;
+                bool AsphaltAt(int x)
+                {
+                    var color = image.GetPixel(x, y);
+                    return color.R < 85 && color.G < 150 && color.B < 170 && color.R < color.G && color.G < color.B;
+                }
                 Require(widthInputs.All(box => AsphaltAt(box.Left + box.Width / 2)) &&
                     !Enumerable.Range((int)Math.Ceiling(roadBounds.Right), image.Width - (int)Math.Ceiling(roadBounds.Right))
                         .Any(AsphaltAt), $"Exactly {expectedLanes} entry lanes are painted for bypass {state} · " +
