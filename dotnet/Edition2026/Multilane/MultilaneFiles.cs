@@ -18,6 +18,9 @@ public static class MultilaneFiles
         Converters = { new JsonStringEnumConverter(allowIntegerValues: false) },
     };
 
+    private static readonly JsonSerializerOptions ReadOptions = FacilityProject.WithFileDefaults(
+        () => new MultilaneInput { Phf = .95m }, Options);
+
 
     public static bool IsMultilane(string path)
     {
@@ -33,7 +36,7 @@ public static class MultilaneFiles
         if (HighwayFiles.IsProjectPath(path))
         {
             using var stream = File.OpenRead(path);
-            var project = JsonSerializer.Deserialize<Project>(stream, Options);
+            var project = JsonSerializer.Deserialize<Project>(stream, ReadOptions);
             if (project is not { StandardEdition: 2026, Version: 1, Facility: Facility, Input: not null })
                 throw new InvalidDataException("2026 다차로도로 프로젝트인지 확인하세요.");
             input = project.Input;

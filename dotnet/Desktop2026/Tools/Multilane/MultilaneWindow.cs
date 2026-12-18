@@ -115,6 +115,7 @@ internal sealed class MultilaneWindow : Form, IAnalysisDocument, IAnalysisSheetS
         FacilityDetails.InCard("multilane", "signal", saturation).SetTitle("세부 조건 · 포화교통류율");
         LoadInput(new(), null);
         FacilityInputLayout.RegisterNumericDefaults(this);
+        DefaultHints.RecordField(phf);
         if (startupPath is not null) Shown += (_, _) => Open(startupPath);
     }
 

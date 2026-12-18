@@ -75,6 +75,17 @@ internal sealed class ReferenceField : TableLayoutPanel
     internal Control EditorControl => editor;
     internal void PulseOutline() => frame.PulseOutline();
 
+    internal void AddRestoreButton(RoundedButton button)
+    {
+        ColumnCount = 2;
+        ColumnStyles.Clear();
+        ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        SetColumnSpan(caption, 2);
+        if (hint is not null) SetColumnSpan(hint, 2);
+        Controls.Add(button, 1, 1);
+    }
+
     internal void SetValidationMessage(string? message)
     {
         frame.Invalid = message is not null;
@@ -91,6 +102,7 @@ internal sealed class ReferenceField : TableLayoutPanel
         {
             hint = new Label { Dock = DockStyle.Top, AutoSize = true, UseMnemonic = false, Margin = new Padding(3, 2, 3, 2) };
             Controls.Add(hint, 0, 2);
+            SetColumnSpan(hint, ColumnCount);
             void Fit() => hint.MaximumSize = new Size(Math.Max(1, Width - hint.Margin.Horizontal), 0);
             SizeChanged += (_, _) => Fit();
             Fit();

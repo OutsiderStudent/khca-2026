@@ -17,6 +17,9 @@ public static class HighwayFiles
         Converters = { new JsonStringEnumConverter(allowIntegerValues: false) },
     };
 
+    private static readonly JsonSerializerOptions ReadOptions = FacilityProject.WithFileDefaults(
+        () => new HighwayInput { Phf = .95m }, Options);
+
     public const string ProjectExtension = ".khca26";
     public const string LegacyProjectExtension = ".khcm26";
 
@@ -40,7 +43,7 @@ public static class HighwayFiles
         if (IsProjectPath(path))
         {
             using var stream = File.OpenRead(path);
-            var project = JsonSerializer.Deserialize<Project>(stream, Options);
+            var project = JsonSerializer.Deserialize<Project>(stream, ReadOptions);
             if (project is not { StandardEdition: 2026, Version: 1, Facility: Facility, Input: not null })
                 throw new InvalidDataException("2026 고속도로 기본구간 프로젝트인지 확인하세요.");
             input = project.Input;

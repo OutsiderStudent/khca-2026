@@ -287,7 +287,7 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnaly
         name.Text = input.Name;
         kind.SelectedIndex = (int)input.Form;
         diameter.Text = input.Diameter.ToString(CultureInfo.CurrentCulture);
-        phf.Text = input.PeakHourFactor.ToString(CultureInfo.CurrentCulture);
+        phf.Text = input.PeakHourFactor.ToString(input.PeakHourFactor == 1 ? "0.00" : "G", CultureInfo.CurrentCulture);
         equivalent.Text = input.HeavyEquivalent.ToString(CultureInfo.CurrentCulture);
         period.Text = input.Period.ToString(CultureInfo.CurrentCulture);
         try

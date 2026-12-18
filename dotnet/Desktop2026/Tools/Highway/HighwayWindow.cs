@@ -159,6 +159,7 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         FacilityDetails.InCard("highway", "location", start, end);
         LoadInput(new(), null);
         FacilityInputLayout.RegisterNumericDefaults(this);
+        DefaultHints.RecordField(phf);
         if (startupPath is not null) Shown += (_, _) => Open(startupPath);
     }
 

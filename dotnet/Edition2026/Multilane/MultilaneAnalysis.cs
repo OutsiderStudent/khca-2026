@@ -41,7 +41,7 @@ public sealed record MultilaneInput
     public bool GradeSeparated { get; init; }
     public decimal LaneWidth { get; init; } = 3.5m;
     public decimal Shoulder { get; init; } = 1.5m;
-    public decimal Phf { get; init; } = .95m;
+    public decimal Phf { get; init; } = 1m;
     public decimal Heavy { get; init; }
     public MultilaneSegment[] Segments { get; init; } = [];
     public MultilaneKhcsRepresentative? KhcsRepresentative { get; init; }
@@ -491,13 +491,13 @@ public static class MultilaneExamples
 
     public static MultilaneInput Load(int number) => number switch
     {
-        1 => new() { Name = TypeIExampleName, GradeSeparated = true, LaneWidth = 3, Shoulder = .5m, Heavy = 10,
+        1 => new() { Name = TypeIExampleName, Phf = .95m, GradeSeparated = true, LaneWidth = 3, Shoulder = .5m, Heavy = 10,
             Segments = [new(TypeIExampleName, 1, 3, 2500)] },
-        2 => new() { Name = "예제 2 · 유형 II 운영", Heavy = 5,
+        2 => new() { Name = "예제 2 · 유형 II 운영", Phf = .95m, Heavy = 5,
             Segments = [new("구간 1", 4, 2, 1900, 2, 6, 2, 1, .75m, 140), new("구간 2", 3, 2, 2500, 3, 6, 2, 1, .80m, 120)] },
-        3 => new() { Name = "예제 3 · 필요 차로 수", Mode = MultilaneMode.Design, Heavy = 15,
+        3 => new() { Name = "예제 3 · 필요 차로 수", Phf = .95m, Mode = MultilaneMode.Design, Heavy = 15,
             Ddhv = 3000, SignalDensity = .33m, CriticalGreen = .60m },
-        4 => new() { Name = "예제 4 · 설계안 용량·속도", Mode = MultilaneMode.Design, Heavy = 5,
+        4 => new() { Name = "예제 4 · 설계안 용량·속도", Phf = .95m, Mode = MultilaneMode.Design, Heavy = 5,
             Ddhv = 2300, SignalDensity = .25m, AccessDensity = 1.125m, PlanLanes = 2 },
         _ => throw new ArgumentOutOfRangeException(nameof(number)),
     };

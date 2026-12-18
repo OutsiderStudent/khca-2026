@@ -20,13 +20,55 @@ internal static class DefaultHints
                     break;
                 case TextBox box when box.Parent is not UpDownBase && !box.Multiline && !box.ReadOnly &&
                     box is not DataGridViewTextBoxEditingControl && box.TextAlign == HorizontalAlignment.Left:
-                    Attach(box, () => box.Text);
+                    Action<bool>? fallback = box.AccessibleName == "PHF" && box.Parent?.Parent is ReferenceField frame
+                        ? show => frame.SetSupportingMessage(show ? "(기본값)" : null) : null;
+                    Attach(box, () => box.Text, fallback);
                     break;
             }
         }
     }
 
-    private static void Attach(TextBox box, Func<string> current)
+    internal static void RecordField(Control field)
+    {
+        if (!DesktopTheme.CustomColors) return;
+        Action<bool>? fallback = null;
+        if (field.Parent is TableLayoutPanel rows && rows.GetControlFromPosition(0, rows.GetRow(field)) is Label label)
+        {
+            var caption = field.AccessibleName ?? label.Text;
+            fallback = show => label.Text = show ? $"{caption} (기본값)" : caption;
+        }
+        if (field is UpDownBase spin && spin.Controls.OfType<TextBox>().FirstOrDefault() is { } inner)
+            Attach(inner, () => spin.Text, fallback);
+        else if (field is TextBox box)
+            Attach(box, () => box.Text, fallback);
+    }
+
+    internal static RoundedButton TextReset(TextBox editor, string defaultText)
+    {
+        var icon = Glyphs.Bitmap("refresh", 17, DesktopTheme.CustomColors ? DesktopTheme.Text : SystemColors.ControlText);
+        var tip = new MotionToolTip();
+        var reset = new RoundedButton
+        {
+            Image = icon, AccessibleName = $"{editor.AccessibleName} 기본값으로",
+            Size = new Size(27, 27), Margin = new Padding(2), Anchor = AnchorStyles.None,
+        };
+        tip.SetToolTip(reset, "기본값으로");
+        reset.Disposed += (_, _) => { icon.Dispose(); tip.Dispose(); };
+        var standard = double.Parse(defaultText, CultureInfo.CurrentCulture);
+        void Update() => reset.Visible = editor.Enabled &&
+            (!double.TryParse(editor.Text, NumberStyles.Float, CultureInfo.CurrentCulture, out var value) || value != standard);
+        reset.Click += (_, _) =>
+        {
+            editor.Text = defaultText;
+            editor.Focus();
+        };
+        editor.TextChanged += (_, _) => Update();
+        editor.EnabledChanged += (_, _) => Update();
+        Update();
+        return reset;
+    }
+
+    private static void Attach(TextBox box, Func<string> current, Action<bool>? showFallback = null)
     {
         var start = current().Trim();
         if (!double.TryParse(start, NumberStyles.Float | NumberStyles.AllowThousands, CultureInfo.CurrentCulture, out var standard) ||
@@ -39,6 +81,7 @@ internal static class DefaultHints
         box.Controls.Add(hint);
         hint.Click += (_, _) => box.Focus();
         var initialized = false;
+        var showingFallback = false;
         var target = 0d;
         var from = 0d;
         MotionClock? motion = null;
@@ -77,6 +120,12 @@ internal static class DefaultHints
             hint.Location = new Point(Math.Min(box.ClientSize.Width - size.Width, used + gap), Math.Max(0, (box.ClientSize.Height - size.Height) / 2));
             box.AccessibleDescription = same ? "기본값" : null;
             Draw();
+            var fallback = same && !fits;
+            if (showFallback is not null && showingFallback != fallback)
+            {
+                showingFallback = fallback;
+                showFallback(fallback);
+            }
         }
         box.TextChanged += Update;
         box.Resize += Update;

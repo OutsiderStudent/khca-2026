@@ -122,6 +122,7 @@ internal sealed class WeavingWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         FacilityDetails.InCard("weaving", "traffic", explicitPassenger, passenger, mainKhcsSpeed, mainKhcsUse);
         LoadInput(new(), null);
         FacilityInputLayout.RegisterNumericDefaults(this);
+        DefaultHints.RecordField(phf);
         if (startupPath is not null) Shown += (_, _) => Open(startupPath);
     }
 

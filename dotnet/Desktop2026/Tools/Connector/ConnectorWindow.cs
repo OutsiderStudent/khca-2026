@@ -129,6 +129,7 @@ internal sealed class ConnectorWindow : Form, IAnalysisDocument, IAnalysisSheetS
         FacilityDetails.InCard("connector", "geometry", slope, slopeLength, betaTerrain);
         LoadInput(new(), null);
         FacilityInputLayout.RegisterNumericDefaults(this);
+        DefaultHints.RecordField(phf);
         if (startupPath is not null) Shown += (_, _) => Open(startupPath);
     }
 

@@ -199,6 +199,7 @@ internal static partial class UiSnapshot
                     review.Location = area.Location;
                     reviewBounds.Resize(size);
                     review.Show();
+                    await CaptureDefaultPhf(review, dpi, width, name => CaptureWindow(name, area, review, reviewBounds));
                     review.SnapshotTargets().Single(target => target.Name == nameof(RoundaboutWindow)).Open();
                     review.Activate();
                     var roundabout = (RoundaboutWindow)review.ActiveAnalysis!;

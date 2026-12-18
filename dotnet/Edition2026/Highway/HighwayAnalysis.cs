@@ -49,7 +49,7 @@ public sealed record HighwayInput
     public HighwayWeather Weather { get; init; }
     public bool Night { get; init; }
     public decimal Volume { get; init; }
-    public decimal Phf { get; init; } = 0.95m;
+    public decimal Phf { get; init; } = 1m;
     public decimal LightPercent { get; init; }
     public decimal MiddlePercent { get; init; }
     public decimal HeavyPercent { get; init; }
@@ -380,17 +380,17 @@ public static class HighwayExamples
 {
     public static HighwayInput Load(int number) => number switch
     {
-        1 => new() { Name = "예제 1 · 일반 평지", Volume = 2000, MiddlePercent = 20, MedianClearance = 1, ShoulderClearance = 1 },
+        1 => new() { Name = "예제 1 · 일반 평지", Phf = .95m, Volume = 2000, MiddlePercent = 20, MedianClearance = 1, ShoulderClearance = 1 },
         2 => new() { Name = "예제 2 · 일반 경사지", Volume = 1950, Phf = .92m, MiddlePercent = 15, HeavyPercent = 5,
             LaneWidth = 3.25m, MedianClearance = 1, GradePercent = 2, GradeLengthM = 450 },
-        3 => new() { Name = "예제 3 · 확장 시기", Mode = HighwayMode.Planning, DesignSpeed = 80, Lanes = 3,
+        3 => new() { Name = "예제 3 · 확장 시기", Phf = .95m, Mode = HighwayMode.Planning, DesignSpeed = 80, Lanes = 3,
             Volume = 2800, AnnualGrowthPercent = 5, ForecastYears = 3, GradePercent = 3, GradeLengthM = 450,
             MiddlePercent = 10, HeavyPercent = 10 },
         4 => new() { Name = "예제 4 · 설계 차로 수", Mode = HighwayMode.Design,
             Volume = 3500, Phf = .90m, MiddlePercent = 23, HeavyPercent = 2 },
         5 => new() { Name = "예제 5 · 터널", Volume = 2000, Phf = .98m, MiddlePercent = 10,
             LaneWidth = 3.6m, MedianClearance = 1, ShoulderClearance = 2, Obstacle = HighwayObstacle.Median, Tunnel = true, TunnelLengthM = 1200 },
-        6 => new() { Name = "예제 6 · 공사", Volume = 2000, MiddlePercent = 20, Lanes = 3, LaneWidth = 3.6m, ShoulderClearance = 2.5m,
+        6 => new() { Name = "예제 6 · 공사", Phf = .95m, Volume = 2000, MiddlePercent = 20, Lanes = 3, LaneWidth = 3.6m, ShoulderClearance = 2.5m,
             WorkZone = true, OpenLanes = 2, WorkLengthKm = 6 },
         _ => throw new ArgumentOutOfRangeException(nameof(number)),
     };

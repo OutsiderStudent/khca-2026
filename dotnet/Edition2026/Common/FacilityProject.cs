@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
 
 namespace Khcm.Edition2026;
 
@@ -25,10 +26,21 @@ internal static class FacilityProject
             ? type.GetString() : null;
     }
 
-    public static T Read<T>(string path, string facility, string name) where T : class
+    internal static JsonSerializerOptions WithFileDefaults<T>(Func<T> createInput, JsonSerializerOptions? options = null)
+        where T : class
+    {
+        var resolver = new DefaultJsonTypeInfoResolver();
+        resolver.Modifiers.Add(type =>
+        {
+            if (type.Type == typeof(T)) type.CreateObject = createInput;
+        });
+        return new JsonSerializerOptions(options ?? Options) { TypeInfoResolver = resolver };
+    }
+
+    public static T Read<T>(string path, string facility, string name, JsonSerializerOptions? fileOptions = null) where T : class
     {
         using var stream = File.OpenRead(path);
-        var project = JsonSerializer.Deserialize<Project<T>>(stream, Options);
+        var project = JsonSerializer.Deserialize<Project<T>>(stream, fileOptions ?? Options);
         return project is { StandardEdition: 2026, Version: 1, Input: not null } && project.Facility == facility
             ? project.Input : throw new InvalidDataException($"2026 {name} 프로젝트인지 확인하세요.");
     }

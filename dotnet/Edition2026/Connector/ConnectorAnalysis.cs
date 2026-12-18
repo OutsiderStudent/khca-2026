@@ -47,7 +47,7 @@ public sealed record ConnectorInput
     public decimal Slope { get; init; }
     public decimal SlopeLength { get; init; }
     public bool? KhcsSlopingTerrain { get; init; }
-    public decimal Phf { get; init; } = .95m;
+    public decimal Phf { get; init; } = 1m;
     public HighwayServiceLevel Target { get; init; } = HighwayServiceLevel.C;
     public HighwayDesignDemand Demand { get; init; }
     public decimal K { get; init; } = .14m;

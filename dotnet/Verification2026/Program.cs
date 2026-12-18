@@ -24,6 +24,7 @@ internal static partial class VerificationRunner
         {
             RunResultNumberChecks();
             RunFacilityIntegerDisplayChecks();
+            RunDefaultPhfChecks();
         }
 
         if (Include("signal"))
