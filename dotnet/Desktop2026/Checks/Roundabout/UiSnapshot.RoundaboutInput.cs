@@ -95,12 +95,15 @@ internal static partial class UiSnapshot
                 // A bypass used to add another asphalt rectangle to this strip without adding a width editor.
                 var roadBounds = (RectangleF)pavement.GetValue(strip)!;
                 using var image = new Bitmap(strip.Width, strip.Height);
-                strip.DrawToBitmap(image, strip.ClientRectangle);
+                using var pixels = Graphics.FromImage(image);
+                using var paint = new PaintEventArgs(pixels, strip.ClientRectangle);
+                typeof(LaneRoadStrip).GetMethod("OnPaint", flags)!.Invoke(strip, [paint]);
                 var y = (int)roadBounds.Top + strip.LogicalToDeviceUnits(4);
                 bool AsphaltAt(int x) => image.GetPixel(x, y).ToArgb() is unchecked((int)0xff343f48) or unchecked((int)0xff256c89);
                 Require(widthInputs.All(box => AsphaltAt(box.Left + box.Width / 2)) &&
                     !Enumerable.Range((int)Math.Ceiling(roadBounds.Right), image.Width - (int)Math.Ceiling(roadBounds.Right))
-                        .Any(AsphaltAt), $"Exactly {expectedLanes} entry lanes are painted for bypass {state}");
+                        .Any(AsphaltAt), $"Exactly {expectedLanes} entry lanes are painted for bypass {state} · " +
+                    $"road {roadBounds}, lane centers {string.Join(", ", widthInputs.Select(box => image.GetPixel(box.Left + box.Width / 2, y)))}");
                 scroll.ScrollControlIntoView(strip);
                 await capture($"roundabout-input-{dpi}-{width}-{type}-bypass-{state}");
             }

@@ -381,6 +381,7 @@ internal static partial class RoundaboutScreenCheck
                     DataGridViewCell EastOnLane(int lane) => laneGrid.Rows.Cast<DataGridViewRow>()
                         .Single(row => row.Tag is (DataGridViewRow road, int number) && road.Index == bypassApproach && number == lane).Cells[4 + east];
                     ScrollTo(type);
+                    var originalSelection = type.SelectedIndex;
                     try
                     {
                         AppMessage.Automatic = null;
@@ -389,7 +390,7 @@ internal static partial class RoundaboutScreenCheck
                             PressDialogKey(dialog, Keys.Escape);
                             return dialog.DialogResult == DialogResult.Cancel;
                         });
-                        require(type.SelectedIndex == (int)RoundaboutBypass.Yield && EastOnLane(1).Value is false, "우회로 전환 취소 시 설정 보존");
+                        require(type.SelectedIndex == originalSelection && EastOnLane(1).Value is false, "우회로 전환 취소 시 설정 보존");
 
                         AppMessage.Automatic = null;
                         WithDialog<AppMessage.MessageDialog>(() => SelectBypass(RoundaboutBypass.None), dialog =>
