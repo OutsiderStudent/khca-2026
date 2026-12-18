@@ -20,7 +20,9 @@ internal static class DefaultHints
                     break;
                 case TextBox box when box.Parent is not UpDownBase && !box.Multiline && !box.ReadOnly &&
                     box is not DataGridViewTextBoxEditingControl && box.TextAlign == HorizontalAlignment.Left:
-                    Attach(box, () => box.Text);
+                    Action<bool>? fallback = box.AccessibleName == "PHF" && box.Parent?.Parent is ReferenceField frame
+                        ? show => frame.SetSupportingMessage(show ? "(기본값)" : null) : null;
+                    Attach(box, () => box.Text, fallback);
                     break;
             }
         }
@@ -29,10 +31,16 @@ internal static class DefaultHints
     internal static void RecordField(Control field)
     {
         if (!DesktopTheme.CustomColors) return;
+        Action<bool>? fallback = null;
+        if (field.Parent is TableLayoutPanel rows && rows.GetControlFromPosition(0, rows.GetRow(field)) is Label label)
+        {
+            var caption = field.AccessibleName ?? label.Text;
+            fallback = show => label.Text = show ? $"{caption} (기본값)" : caption;
+        }
         if (field is UpDownBase spin && spin.Controls.OfType<TextBox>().FirstOrDefault() is { } inner)
-            Attach(inner, () => spin.Text);
+            Attach(inner, () => spin.Text, fallback);
         else if (field is TextBox box)
-            Attach(box, () => box.Text);
+            Attach(box, () => box.Text, fallback);
     }
 
     internal static RoundedButton TextReset(TextBox editor, string defaultText)
@@ -60,7 +68,7 @@ internal static class DefaultHints
         return reset;
     }
 
-    private static void Attach(TextBox box, Func<string> current)
+    private static void Attach(TextBox box, Func<string> current, Action<bool>? showFallback = null)
     {
         var start = current().Trim();
         if (!double.TryParse(start, NumberStyles.Float | NumberStyles.AllowThousands, CultureInfo.CurrentCulture, out var standard) ||
@@ -73,6 +81,7 @@ internal static class DefaultHints
         box.Controls.Add(hint);
         hint.Click += (_, _) => box.Focus();
         var initialized = false;
+        var showingFallback = false;
         var target = 0d;
         var from = 0d;
         MotionClock? motion = null;
@@ -111,6 +120,12 @@ internal static class DefaultHints
             hint.Location = new Point(Math.Min(box.ClientSize.Width - size.Width, used + gap), Math.Max(0, (box.ClientSize.Height - size.Height) / 2));
             box.AccessibleDescription = same ? "기본값" : null;
             Draw();
+            var fallback = same && !fits;
+            if (showFallback is not null && showingFallback != fallback)
+            {
+                showingFallback = fallback;
+                showFallback(fallback);
+            }
         }
         box.TextChanged += Update;
         box.Resize += Update;

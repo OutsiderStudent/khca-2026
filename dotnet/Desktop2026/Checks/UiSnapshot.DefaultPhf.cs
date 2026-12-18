@@ -28,8 +28,14 @@ internal static partial class UiSnapshot
                 if (parent is ScrollableControl { AutoScroll: true } scroll) scroll.ScrollControlIntoView(editor);
             await Task.Delay(140);
             var text = editor is NumericUpDown number ? number.Controls.OfType<TextBox>().Single() : (TextBox)editor;
-            if (!editor.Visible || text.Text != expected ||
-                !text.Controls.OfType<Label>().Any(label => label.Visible && label.Text == "(기본값)"))
+            bool HasDefaultMark() =>
+                text.Controls.OfType<Label>().Any(label => label.Visible && label.Text == "(기본값)") ||
+                (editor.Parent is TableLayoutPanel rows &&
+                    rows.GetControlFromPosition(0, rows.GetRow(editor)) is Label caption && caption.Visible &&
+                    caption.Text.Contains("(기본값)", StringComparison.Ordinal)) ||
+                (editor.Parent?.Parent is ReferenceField frame &&
+                    frame.Controls.OfType<Label>().Any(label => label.Visible && label.Text == "(기본값)"));
+            if (!editor.Visible || text.Text != expected || !HasDefaultMark())
                 throw new InvalidOperationException($"{tool} {dpi} DPI {width}px · 새 PHF {text.Text} 및 기본값 표시를 확인하세요.");
 
             await capture($"phf-default-{dpi}-{width}-{tool}");

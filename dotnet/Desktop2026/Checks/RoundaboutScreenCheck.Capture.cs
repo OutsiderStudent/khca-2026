@@ -46,7 +46,7 @@ internal static partial class RoundaboutScreenCheck
             ("example-2", RoundaboutExamples.Load(2)),
             ("six-leg", new RoundaboutInput
             {
-                Name = "6지 회전교차로 합성 검증", Form = RoundaboutForm.TwoLanes, Diameter = 45,
+                Name = "6지 회전교차로 합성 검증", Form = RoundaboutForm.TwoLanes, Diameter = 45, PeakHourFactor = .95,
                 Approaches = Enumerable.Range(0, 6).Select(i => new RoundaboutApproach(
                     $"접근로 {i + 1}", 2, 2, 0, i == 0 ? RoundaboutBypass.Yield : RoundaboutBypass.None,
                     i == 0 ? [new(3, 90, 10), new(5, 55, 5), new(5, 20, 5, true)] :
