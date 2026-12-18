@@ -28,7 +28,7 @@ internal static partial class UiSnapshot
                 {
                     Name = $"합성 {legCount}지 조사값",
                     Approaches = source.Approaches.Select(approach => approach with
-                        { LeftRadius = 15, GreenArrival = .4, UpstreamSaturation = .7 }).ToArray(),
+                        { LeftRadius = 15, AutomaticOpposingLanes = true, GreenArrival = .4, UpstreamSaturation = .7 }).ToArray(),
                 };
                 typeof(SignalWindow).GetMethod("ApplyInput", instancePrivate)!.Invoke(tool, [input, null, tabs.TabPages[0]]);
                 await Task.Delay(70);
@@ -59,7 +59,9 @@ internal static partial class UiSnapshot
 
                 Require(radiusOption.Checked && radius.EditorControl.Enabled && radius.EditorControl.Text == "15" &&
                     !countCombo.Enabled && countCombo.Text.StartsWith("자동 (", StringComparison.Ordinal) &&
-                    HasHint(count, "곡선반경 적용 중"), "파일의 양수 반경으로 환산 기준 선택");
+                    HasHint(count, "곡선반경 적용 중"),
+                    $"파일의 양수 반경으로 환산 기준 선택 · 반경 {radiusOption.Checked}/{radius.EditorControl.Enabled}/{radius.EditorControl.Text}, " +
+                    $"차로 {countCombo.Enabled}/{countCombo.Text}, 안내 {HasHint(count, "곡선반경 적용 중")}");
                 TabReaches(radiusOption, radius.EditorControl, countCombo);
                 CheckUnitBoundary();
                 ScrollTo(radius);
@@ -113,7 +115,8 @@ internal static partial class UiSnapshot
                     var frame = countCombo.Parent!;
                     var unit = frame.Controls.OfType<Label>().Single(label => label.Text == "차로");
                     Require(unit.Visible && frame.ClientRectangle.Contains(unit.Bounds) &&
-                        countCombo.Bounds.Right < unit.Bounds.Left, "드롭다운 화살표와 차로 단위 경계 분리");
+                        countCombo.Bounds.Right < unit.Bounds.Left,
+                        $"드롭다운 화살표와 차로 단위 경계 분리 · 입력 {countCombo.Bounds}, 단위 {unit.Bounds}");
                 }
 
                 tabs.SelectedTab = Member<TabPage>(tool, "trafficPage");
