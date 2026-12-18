@@ -80,7 +80,6 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnaly
         geometry.Columns.RemoveAt(5);
         geometry.Columns.Insert(5, operation);
         geometry.Columns.Add(new DataGridViewCheckBoxColumn { HeaderText = "분리섬 있음" });
-        geometry.Columns[ApproachWidthColumn].ToolTipText = "접근로의 제원입니다. 차로마다 다른 폭은 차로별 허용 이동에 입력하세요.";
         geometry.ColumnHeadersDefaultCellStyle.WrapMode = DataGridViewTriState.True;
         geometry.ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.AutoSize;
         lanes.Columns[0].ReadOnly = lanes.Columns[1].ReadOnly = true;
@@ -112,7 +111,7 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnaly
         plan.BypassSelected += index =>
         {
             if (!SelectApproach(index)) return;
-            bypassEditors.Last().Toggle.Focus();
+            bypassChoice?.Focus();
         };
         plan.TrafficMovement = SelectedMovement;
         plan.MovementTitle = (origin, destination) => MovementColumn(origin, destination).Title;

@@ -4,7 +4,7 @@ namespace Khcm.Desktop;
 
 internal sealed partial class RoundaboutWindow
 {
-    private readonly List<(ToggleSwitch Toggle, ComboBox Type)> bypassEditors = [];
+    private ComboBox? bypassChoice;
     private readonly MotionToolTip bypassHints = new();
     private LaneRoadStrip? laneStrip;
     private LaneCountEditor? laneStepper;
@@ -63,58 +63,21 @@ internal sealed partial class RoundaboutWindow
 
     private void AttachBypassEditor(LaneRoadStrip strip)
     {
-        const string name = "차로 구성 우회전 우회로";
-        var toggle = new ToggleSwitch
+        var choice = bypassChoice = Choice(BypassTypes);
+        choice.AccessibleName = "차로 구성 우회전 우회로 형식";
+        choice.SelectionChangeCommitted += (_, _) =>
         {
-            Text = "우회로", AccessibleName = name, AutoSize = true, Anchor = AnchorStyles.Left,
-            Margin = new Padding(4, 0, 0, 0),
-        };
-        var type = new BypassTypeCombo { DropDownStyle = ComboBoxStyle.DropDownList };
-        type.Items.AddRange(BypassTypes[1..]);
-        type.AccessibleName = $"{name} 형식";
-        type.Visible = false;
-        type.Margin = Padding.Empty;
-        type.Anchor = AnchorStyles.Left;
-        bypassEditors.Add((toggle, type));
-        var panel = new TableLayoutPanel { ColumnCount = 2, RowCount = 1, Margin = Padding.Empty };
-        var typeColumn = new ColumnStyle(SizeType.Absolute, 0);
-        panel.ColumnStyles.Add(typeColumn);
-        panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        panel.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        panel.Controls.Add(type, 0, 0);
-        panel.Controls.Add(toggle, 1, 0);
-        void Fit()
-        {
-            var widths = type.Visible ? strip.BypassLaneWidth : 0;
-            if (typeColumn.Width == widths && (widths == 0 || type.Width == widths)) return;
-            typeColumn.Width = widths;
-            if (widths != 0) type.Width = widths;
-            panel.PerformLayout();
-        }
-        strip.Layout += (_, _) => Fit();
-        type.VisibleChanged += (_, _) => Fit();
-        toggle.CheckedChanged += (_, _) =>
-        {
-            if (syncingLanes || ApproachIndex is not int index) return;
-            var enable = toggle.Checked;
-            if (!enable && !ConfirmBypassOff(index))
+            if (syncingLanes || ApproachIndex is not int index || choice.SelectedIndex < 0) return;
+            var selected = (RoundaboutBypass)choice.SelectedIndex;
+            if (selected == RoundaboutBypass.None &&
+                !Equals(geometry[4, index].Value, BypassTypes[0]) && !ConfirmBypassOff(index))
             {
                 UpdateLaneCard();
                 return;
             }
-            SetBypass(index, enable ? RoundaboutBypass.Yield : RoundaboutBypass.None);
+            SetBypass(index, selected);
         };
-        type.SelectionChangeCommitted += (_, _) =>
-        {
-            if (!syncingLanes && ApproachIndex is int index && type.SelectedIndex >= 0)
-                SetBypass(index, (RoundaboutBypass)(type.SelectedIndex + 1));
-        };
-        strip.AttachBypassEditor(panel, () => toggle.GetPreferredSize(Size.Empty).Width + toggle.Margin.Horizontal);
-    }
-
-    private sealed class BypassTypeCombo : ComboBox, ICompactComboLabel
-    {
-        public string CompactText => SelectedIndex switch { 0 => "양보", 1 => "비양보", _ => "" };
+        strip.AttachWidthChoice(choice, "우회로");
     }
 
     private void SetBypass(int approach, RoundaboutBypass value) => geometry.Rows[approach].Cells[4].Value = BypassTypes[(int)value];
@@ -190,17 +153,12 @@ internal sealed partial class RoundaboutWindow
             var count = Convert.ToInt32(source.Cells[1].Value);
             var bypass = Array.IndexOf(BypassTypes, Convert.ToString(source.Cells[4].Value));
             var entry = !Equals(source.Cells[5].Value, Operations[(int)RoundaboutApproachOperation.ExitOnly]);
-            foreach (var (toggle, type) in bypassEditors)
+            if (bypassChoice is { } choice)
             {
-                toggle.Checked = bypass > 0;
-                toggle.Enabled = entry;
+                choice.Enabled = entry;
+                choice.SelectedIndex = bypass;
                 bypassHints.ShowAlways = true;
-                var reason = entry ? null : "진출 전용 접근로에는 진입 우회로를 설정할 수 없습니다.";
-                bypassHints.SetToolTip(toggle, reason);
-                if (toggle.Parent is { } panel) bypassHints.SetToolTip(panel, reason);
-                type.Visible = bypass > 0;
-                type.Enabled = entry;
-                type.SelectedIndex = bypass > 0 ? bypass - 1 : -1;
+                bypassHints.SetToolTip(choice, entry ? null : "진출 전용 접근로에는 진입 우회로를 설정할 수 없습니다.");
             }
             var rows = LanesFor(index);
             UpdateLaneTrafficWarning(index, bypass > 0, rows);
@@ -210,13 +168,12 @@ internal sealed partial class RoundaboutWindow
             displayedLaneApproach = index;
             strip.SetLanes(settings, Math.Clamp(selected, 0, Math.Max(0, rows.Length - 1)), ApproachLabel(index), rows, -1, 2);
             var exits = Enumerable.Range(0, geometry.Rows.Count).Where(exit => exit != index).ToArray();
-            strip.SetDetails(entry && bypass > 0 ? bypass == (int)RoundaboutBypass.Yield ? "양보" : "비양보" : null,
-                rows.Select(row =>
-                {
-                    var custom = exits.GroupBy(exit => DrawingTurn(index, exit))
-                        .Any(group => group.Select(exit => row.Cells[4 + exit].Value is true).Distinct().Count() > 1);
-                    return custom ? string.Join(", ", exits.Where(exit => row.Cells[4 + exit].Value is true).Select(ApproachLabel)) : null;
-                }).ToArray());
+            strip.SetDetails(rows.Select(row =>
+            {
+                var custom = exits.GroupBy(exit => DrawingTurn(index, exit))
+                    .Any(group => group.Select(exit => row.Cells[4 + exit].Value is true).Distinct().Count() > 1);
+                return custom ? string.Join(", ", exits.Where(exit => row.Cells[4 + exit].Value is true).Select(ApproachLabel)) : null;
+            }).ToArray());
             stepper.SetCount(count, 1, available: entry, canIncrease: count == 1 && kind.SelectedIndex == (int)RoundaboutForm.TwoLanes);
         }
         finally { syncingLanes = false; }

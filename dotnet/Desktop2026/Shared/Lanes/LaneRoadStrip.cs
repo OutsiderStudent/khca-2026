@@ -19,10 +19,9 @@ internal sealed class LaneRoadStrip : Control
     private int queueColumn, widthColumn, throughColumn;
     private bool syncing;
     private bool hasThrough;
-    private Control? bypassEditor;
-    private Func<int>? bypassToggleWidth;
+    private ComboBox? widthChoice;
+    private Label? widthChoiceLabel;
     internal RoadMarkingStyle MarkingStyle { get; init; }
-    internal string? BypassCaption { get; private set; }
     internal IReadOnlyList<string?> Details { get; private set; } = [];
     private readonly MotionToolTip detailTip = new();
 
@@ -43,9 +42,8 @@ internal sealed class LaneRoadStrip : Control
         Disposed += (_, _) => detailTip.Dispose();
     }
 
-    internal void SetDetails(string? bypass, IReadOnlyList<string?> details)
+    internal void SetDetails(IReadOnlyList<string?> details)
     {
-        BypassCaption = bypass;
         Details = details;
         detailTip.SetToolTip(this, string.Join(Environment.NewLine, details.Select((value, i) =>
             value is null ? null : $"{i + 1}차로: {value}").OfType<string>()));
@@ -54,11 +52,11 @@ internal sealed class LaneRoadStrip : Control
         Invalidate();
     }
 
-    internal void AttachBypassEditor(Control editor, Func<int> toggleWidth)
+    internal void AttachWidthChoice(ComboBox choice, string label)
     {
-        bypassEditor = editor;
-        bypassToggleWidth = toggleWidth;
-        Controls.Add(editor);
+        widthChoice = choice;
+        widthChoiceLabel = new Label { Text = label, AutoSize = true, TabStop = false };
+        Controls.AddRange([widthChoiceLabel, choice]);
         FitSize();
     }
 
@@ -105,6 +103,7 @@ internal sealed class LaneRoadStrip : Control
                 editor.Through.Visible = hasThrough && !rows[i].Cells[through].ReadOnly;
                 if (hasThrough) Read(editor.Through, rows[i].Cells[through], $"{i + 1}차로 직진 초기대기차량 (대)");
             }
+            if (widthChoice is { } choice) choice.TabIndex = rows.Length * 3;
             FitSize();
             AccessibleName = $"{approach} 접근로 · 차로 {markings.Length}개";
             AccessibleDescription = string.Join(", ", markings.Select((turns, i) => $"{i + 1}차로 {MovementName(turns)}"));
@@ -153,27 +152,24 @@ internal sealed class LaneRoadStrip : Control
     }
 
     internal int HeaderHeight => DesktopTheme.Px(this, RoadAreaHeight);
-    internal int InputRowHeight => Math.Max(DesktopTheme.Px(this, ReflowBypass ? 34 : 24), Font.Height + DesktopTheme.Px(this, 8));
+    internal int InputRowHeight => Math.Max(DesktopTheme.Px(this, HasWidthChoice ? 34 : 24), Font.Height + DesktopTheme.Px(this, 8));
     internal bool ShowsLaneInputs { get; }
     internal bool HasQueueInput => ShowsLaneInputs && (rows.Length == 0 || queueColumn >= 0);
     internal bool HasThroughInput => hasThrough;
-    internal bool ReflowBypass => bypassEditor is not null;
-    internal int ExtraInputHeight => BypassBelow ? InputRowHeight : 0;
-    private int BypassToggleWidth => bypassToggleWidth?.Invoke() ?? 0;
-    private int BypassColumns => lanes.Length + (BypassCaption is null ? 0 : 1);
-    private int BypassEditorWidth => BypassToggleWidth + (BypassCaption is null ? 0 : BypassLaneWidth);
-
-    private bool BypassBelow => ReflowBypass &&
-        Width < BypassToggleWidth + DesktopTheme.Px(this, 54 * BypassColumns + 24);
+    internal bool HasWidthChoice => widthChoice is not null;
+    private int ChoiceWidth => DesktopTheme.Px(this, 88);
+    private int ChoiceGap => DesktopTheme.Px(this, 8);
+    private int ChoiceSlotWidth => widthChoiceLabel is { } label
+        ? label.PreferredWidth + ChoiceGap + ChoiceWidth
+        : 0;
 
     private int RowTop(int row) => HeaderHeight + row * InputRowHeight;
 
     private void FitSize()
     {
-        var minimumWidth = bypassEditor is null ? 55 * (lanes.Length + (BypassCaption is null ? 0 : 1)) + 16
-            : 0;
+        var minimumWidth = HasWidthChoice ? 0 : 55 * lanes.Length + 16;
         MinimumSize = new Size(DesktopTheme.Px(this, minimumWidth), 0);
-        var height = RowTop(ShowsLaneInputs ? 1 + (HasQueueInput ? 1 : 0) + (hasThrough ? 1 : 0) : 0) + ExtraInputHeight;
+        var height = RowTop(ShowsLaneInputs ? 1 + (HasQueueInput ? 1 : 0) + (hasThrough ? 1 : 0) : 0);
         if (Height != height) Height = height;
     }
 
@@ -183,21 +179,16 @@ internal sealed class LaneRoadStrip : Control
         FitSize();
     }
 
-    protected override void OnSizeChanged(EventArgs e)
-    {
-        if (bypassEditor is not null) FitSize();
-        base.OnSizeChanged(e);
-    }
-
     protected override void OnLayout(LayoutEventArgs e)
     {
         base.OnLayout(e);
-        if (bypassEditor is { } bypass)
+        if (widthChoice is { } choice && widthChoiceLabel is { } label)
         {
-            var x = BypassBelow ? DesktopTheme.Px(this, 8) :
-                (int)Math.Ceiling(Road.Right) + DesktopTheme.Px(this, 8);
-            var y = BypassBelow ? Height - InputRowHeight : RowTop(HasQueueInput ? 1 : 0);
-            bypass.SetBounds(x, y, Math.Max(0, Math.Min(BypassEditorWidth, Width - x)), InputRowHeight);
+            var center = RowTop(HasQueueInput ? 1 : 0) + InputRowHeight / 2;
+            var choiceLeft = Math.Max(0, Width - ChoiceGap - ChoiceWidth);
+            choice.SetBounds(choiceLeft, center - choice.PreferredHeight / 2, Math.Min(ChoiceWidth, Width), choice.PreferredHeight);
+            label.Location = new Point(Math.Max(0, choiceLeft - ChoiceGap - label.PreferredWidth),
+                center - label.PreferredHeight / 2);
         }
         if (editors is null || editors.Count == 0 || LaneWidth <= 0) return;
         for (var i = 0; i < editors.Count; i++)
@@ -220,17 +211,13 @@ internal sealed class LaneRoadStrip : Control
     private string MovementName(SignalTurn turns) => turns == SignalTurn.None ? "미지정" :
         MarkingStyle == RoadMarkingStyle.Roundabout ? RoadMarkings.Directions(turns) : SignalAnalysis.TurnName(turns);
 
-    internal int BypassLaneWidth => Math.Max(1, (int)Math.Floor(LaneWidth));
-
     private float LaneWidth
     {
         get
         {
             if (lanes.Length == 0) return 0;
-            var space = Width - DesktopTheme.Px(this, BypassCaption is null ? 16 : 24);
-            if (ReflowBypass && !BypassBelow)
-                space = Width - DesktopTheme.Px(this, 24) - BypassToggleWidth;
-            return Math.Max(1, Math.Min(DesktopTheme.Px(this, 74), space / (float)BypassColumns));
+            var space = Width - DesktopTheme.Px(this, HasWidthChoice ? 24 : 16) - ChoiceSlotWidth;
+            return Math.Max(1, Math.Min(DesktopTheme.Px(this, 74), space / (float)lanes.Length));
         }
     }
 
@@ -328,6 +315,8 @@ internal sealed class LaneRoadStrip : Control
             void DrawInput(TextBox editor)
             {
                 var boxBounds = Rectangle.Inflate(editor.Bounds, DesktopTheme.Px(this, 1), DesktopTheme.Px(this, 3));
+                if (ReferenceEquals(editor, width) && widthChoice is { Height: > 0 } choice)
+                    boxBounds = new Rectangle(boxBounds.X, choice.Top, boxBounds.Width, choice.Height);
                 var border = DesktopTheme.CustomColors ? (editor.Focused ? DesktopTheme.Accent : DesktopTheme.InputBorder) : SystemColors.WindowText;
                 DesktopTheme.Round(graphics, boxBounds, DesktopTheme.Px(this, DesktopTheme.Radius), editor.BackColor, border);
             }
@@ -351,21 +340,6 @@ internal sealed class LaneRoadStrip : Control
         using (var dash = new Pen(Color.WhiteSmoke, DesktopTheme.Px(this, 2)) { DashPattern = [4, 3] })
             for (var i = 1; i < lanes.Length; i++)
                 graphics.DrawLine(dash, road.Left + i * lane, road.Top, road.Left + i * lane, road.Bottom);
-        if (BypassCaption is { } bypass)
-        {
-            var x = road.Right + DesktopTheme.Px(this, 8);
-            using var asphalt = new SolidBrush(Asphalt);
-            graphics.FillRectangle(asphalt, x, road.Top, lane, road.Height);
-            var state = graphics.Save();
-            graphics.TranslateTransform(x + lane / 2, road.Top + road.Height / 2);
-            graphics.RotateTransform(180);
-            CardMarking.DrawMarking(graphics, SignalTurn.Right,
-                new RectangleF(-lane * .32f, -road.Height / 2 + 6, lane * .64f, road.Height - 12));
-            graphics.Restore(state);
-            TextRenderer.DrawText(graphics, bypass, Font,
-                new Rectangle((int)x, (int)road.Bottom + 3, (int)lane, Font.Height + 4), DesktopTheme.Muted,
-                TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPadding);
-        }
         if (Focused)
         {
             using var focus = new Pen(DesktopTheme.Accent, DesktopTheme.Px(this, 2)) { DashStyle = DashStyle.Dot };

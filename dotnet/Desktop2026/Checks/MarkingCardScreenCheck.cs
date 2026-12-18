@@ -27,7 +27,6 @@ internal static class MarkingCardScreenCheck
                 using var host = new ThemedDialog("차로 구성") { ClientSize = new Size(820, 150) };
                 using var card = new LaneRoadStrip(showLaneInputs: false) { Width = 796, Dock = DockStyle.None, Location = new Point(12, 50) };
                 card.SetMarkings(choices, "SB");
-                if (name == nameof(RoundaboutWindow)) card.SetDetails("비양보", []);
                 host.Controls.Add(card);
                 host.Controls.SetChildIndex(card, 0);
                 CaptureDialog(host, () =>

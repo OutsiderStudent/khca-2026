@@ -65,18 +65,43 @@ internal static partial class UiSnapshot
             await capture($"roundabout-input-{dpi}-{width}-{type}-plan");
 
             var strip = Member<LaneRoadStrip>(roundabout, "laneStrip");
-            var bypass = DesktopTheme.Descendants(strip).OfType<ToggleSwitch>().Single();
-            var choice = DesktopTheme.Descendants(strip).OfType<ComboBox>().Single();
-            scroll.ScrollControlIntoView(strip);
-            Require(bypass.Checked && choice.Visible && choice.Width == strip.BypassLaneWidth,
-                "The bypass dropdown matches the bypass lane card");
-            Require(!bypass.Bounds.IntersectsWith(choice.Bounds), "Bypass toggle and dropdown do not overlap");
-            var widthInput = DesktopTheme.Descendants(strip).OfType<TextBox>().First(box => box.AccessibleName == "1차로 폭 (m)");
-            var inputCenterY = widthInput.PointToScreen(new Point(0, widthInput.Height / 2)).Y;
-            var bypassCenterY = bypass.PointToScreen(new Point(0, bypass.Height / 2)).Y;
-            await capture($"roundabout-input-{dpi}-{width}-{type}-bypass");
-            Require(Math.Abs(inputCenterY - bypassCenterY) <= strip.LogicalToDeviceUnits(2),
-                $"Width input center {inputCenterY}; bypass toggle center {bypassCenterY}; strip width {strip.Width} ({dpi} DPI, {width}, {type})");
+            var choice = strip.Controls.OfType<ComboBox>().Single();
+            Require(choice.Items.Cast<string>().SequenceEqual(new[] { "없음", "양보형", "비양보형" }),
+                "The bypass selector offers the three saved types");
+            var expectedLanes = input.Approaches[0].EntryLanes;
+            var pavement = typeof(LaneRoadStrip).GetProperty("Road", flags)!;
+            foreach (var (captionText, bypass, state) in new[]
+            {
+                ("없음", RoundaboutBypass.None, "none"),
+                ("양보형", RoundaboutBypass.Yield, "yield"),
+                ("비양보형", RoundaboutBypass.Free, "free"),
+            })
+            {
+                geometry[4, 0].Value = captionText;
+                roundabout.Update();
+                plan.Refresh();
+                var visibleLegs = Member<(RoadArm Entry, RoadArm Exit, RoundaboutPlan.Leg Leg)[]>(plan, "arms");
+                Require(choice.Visible && choice.Enabled && choice.Text == captionText && visibleLegs[0].Leg.Bypass == bypass,
+                    $"The {state} selector still updates the plan");
+                var widthInputs = strip.Controls.OfType<TextBox>().Where(box => box.Visible &&
+                    box.AccessibleName is { } name && name.EndsWith("차로 폭 (m)", StringComparison.Ordinal)).ToArray();
+                Require(widthInputs.Length == expectedLanes, $"The {type} strip has {expectedLanes} lane width inputs");
+                Require(strip.ClientRectangle.Contains(choice.Bounds) && widthInputs.All(box => box.Right < choice.Left &&
+                    Math.Abs(box.Top + box.Height / 2 - choice.Top - choice.Height / 2) <= strip.LogicalToDeviceUnits(2)),
+                    $"The {state} selector fits to the right on the lane-width row at {dpi} DPI ({width}, {type})");
+
+                // A bypass used to add another asphalt rectangle to this strip without adding a width editor.
+                var roadBounds = (RectangleF)pavement.GetValue(strip)!;
+                using var image = new Bitmap(strip.Width, strip.Height);
+                strip.DrawToBitmap(image, strip.ClientRectangle);
+                var y = (int)roadBounds.Top + strip.LogicalToDeviceUnits(4);
+                bool AsphaltAt(int x) => image.GetPixel(x, y).ToArgb() is unchecked((int)0xff343f48) or unchecked((int)0xff256c89);
+                Require(widthInputs.All(box => AsphaltAt(box.Left + box.Width / 2)) &&
+                    !Enumerable.Range((int)Math.Ceiling(roadBounds.Right), image.Width - (int)Math.Ceiling(roadBounds.Right))
+                        .Any(AsphaltAt), $"Exactly {expectedLanes} entry lanes are painted for bypass {state}");
+                scroll.ScrollControlIntoView(strip);
+                await capture($"roundabout-input-{dpi}-{width}-{type}-bypass-{state}");
+            }
         }
         scroll.AutoScrollPosition = Point.Empty;
 
