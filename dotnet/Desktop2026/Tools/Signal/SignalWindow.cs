@@ -114,11 +114,17 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
             Margin = new Padding(2), Padding = new Padding(7, 3, 7, 3), ToolTipText = "F5",
         };
         KeyDown += (_, e) => { if (e.KeyCode == Keys.F5) { run.PerformClick(); e.SuppressKeyPress = true; } };
-        // The hosted window lays out its native edit child after the document is mounted.
+        // A late layout pass can reselect the edit text after the document is mounted.
+        // Discard the native selection until the field gains focus for editing.
         void ClearInitialHourSelection(object? sender, EventArgs args)
         {
             if (!hour.IsHandleCreated || !hour.Visible) return;
-            Application.Idle -= ClearInitialHourSelection;
+            if (hour.ContainsFocus)
+            {
+                Application.Idle -= ClearInitialHourSelection;
+                return;
+            }
+            if (hour.SelectionLength == 0) return;
             hour.Select(0, 0);
             NativeChrome.ClearComboEditSelection(hour);
         }

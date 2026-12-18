@@ -28,7 +28,7 @@ internal static partial class UiSnapshot
                 {
                     Name = $"합성 {legCount}지 조사값",
                     Approaches = source.Approaches.Select(approach => approach with
-                        { LeftRadius = 15, GreenArrival = .4, UpstreamSaturation = .7 }).ToArray(),
+                        { LeftRadius = 15, AutomaticOpposingLanes = true, GreenArrival = .4, UpstreamSaturation = .7 }).ToArray(),
                 };
                 typeof(SignalWindow).GetMethod("ApplyInput", instancePrivate)!.Invoke(tool, [input, null, tabs.TabPages[0]]);
                 await Task.Delay(70);
@@ -42,19 +42,82 @@ internal static partial class UiSnapshot
 
                 tabs.SelectedTab = Member<TabPage>(tool, "lanePage");
                 await Task.Delay(65);
-                var radius = Field(tabs.SelectedTab, legCount == 5 ? "좌회전 곡선반경 (m)" : "대향진출로 곡선반경 (m)");
-                var count = Field(tabs.SelectedTab, "대향진출로 차로 수 (차로)");
-                Require(radius.EditorControl.Enabled && radius.EditorControl.Text == "15" && !count.EditorControl.Enabled,
-                    "파일의 양수 반경으로 환산 기준 선택");
+                var lanePage = tabs.SelectedTab;
+                var laneTabs = Member<TabControl>(tool, legCount == 5 ? "fiveLegTabs" : "laneDirections");
+                var approachIndex = laneTabs.SelectedIndex;
+                var radius = Field(lanePage, legCount == 5 ? "좌회전 곡선반경 (m)" : "대향진출로 곡선반경 (m)");
+                var count = Field(lanePage, "대향진출로 차로 수 (차로)");
+                var countCombo = (ComboBox)count.EditorControl;
+                var radiusOption = Option("곡선반경");
+                var countOption = Option("대향진출로 차로 수 (기본)");
+                var initial = (SignalInput)typeof(SignalWindow).GetMethod("ReadInput", instancePrivate)!.Invoke(tool, null)!;
+                var direction = legCount == 5
+                    ? initial.FiveLegGeometry!.Legs.Single(leg => Equals(leg.Id, laneTabs.SelectedTab!.Tag)).Direction
+                    : (SignalDirection)laneTabs.SelectedTab!.Tag!;
+                SignalApproach ReadApproach() => ((SignalInput)typeof(SignalWindow).GetMethod("ReadInput", instancePrivate)!
+                    .Invoke(tool, null)!).Approaches.Single(approach => approach.Direction == direction);
+
+                Require(radiusOption.Checked && radius.EditorControl.Enabled && radius.EditorControl.Text == "15" &&
+                    !countCombo.Enabled && countCombo.Text.StartsWith("자동 (", StringComparison.Ordinal) &&
+                    HasHint(count, "곡선반경 적용 중"),
+                    $"파일의 양수 반경으로 환산 기준 선택 · 반경 {radiusOption.Checked}/{radius.EditorControl.Enabled}/{radius.EditorControl.Text}, " +
+                    $"차로 {countCombo.Enabled}/{countCombo.Text}, 안내 {HasHint(count, "곡선반경 적용 중")}");
+                TabReaches(radiusOption, radius.EditorControl, countCombo);
+                CheckUnitBoundary();
                 ScrollTo(radius);
                 await capture(prefix + "-lane");
-                var countOption = DesktopTheme.Descendants(tabs.SelectedTab).OfType<RadioButton>()
-                    .Single(option => option.Visible && option.Text == "대향진출로 차로 수 (기본)");
-                ScrollTo(countOption);
-                countOption.Focus();
-                SendKeys.SendWait(" ");
-                Require(countOption.Checked && count.EditorControl.Enabled && !radius.EditorControl.Enabled &&
-                    radius.EditorControl.Text == "0", "키보드로 대향진출로 차로 수 선택");
+
+                Choose(countOption);
+                Require(countOption.Checked && countCombo.Enabled && !radius.EditorControl.Enabled &&
+                    radius.EditorControl.Text == "15" && HasHint(radius, "대향진출로 차로 수 적용 중") &&
+                    ReadApproach().LeftRadius == 0, "차로 수 기준에서 반경 입력과 분석값 분리");
+                TabReaches(countOption, countCombo, radius.EditorControl);
+                countCombo.SelectedItem = "4";
+                Require(ReadApproach().OpposingLanes == 4, "차로 수 입력을 분석에 반영");
+                CheckUnitBoundary();
+                await capture(prefix + "-lane-count");
+
+                laneTabs.SelectedIndex = (approachIndex + 1) % laneTabs.TabCount;
+                await Task.Delay(65);
+                Require(radiusOption.Checked && radius.EditorControl.Enabled && !countCombo.Enabled &&
+                    countCombo.Text.StartsWith("자동 (", StringComparison.Ordinal), "다른 접근로에서 곡선반경 기준과 자동 차로 수 적용");
+                laneTabs.SelectedIndex = approachIndex;
+                await Task.Delay(65);
+                Require(countOption.Checked && countCombo.Enabled && countCombo.Text == "4" &&
+                    !radius.EditorControl.Enabled && radius.EditorControl.Text == "15", "접근로 복귀 시 선택한 기준과 두 값 복원");
+
+                Choose(radiusOption);
+                Require(radiusOption.Checked && radius.EditorControl.Enabled && !countCombo.Enabled &&
+                    radius.EditorControl.Text == "15" && countCombo.Text == "4" &&
+                    ReadApproach() is { LeftRadius: 15, OpposingLanes: 4, AutomaticOpposingLanes: false },
+                    "반경 기준에서 비활성 대향 차로 수를 파일 입력에 보존");
+
+                RadioButton Option(string text) => DesktopTheme.Descendants(lanePage).OfType<RadioButton>()
+                    .Single(option => option.Visible && option.Text == text);
+
+                void Choose(RadioButton option)
+                {
+                    ScrollTo(option);
+                    option.Focus();
+                    SendKeys.SendWait(" ");
+                }
+
+                void TabReaches(RadioButton option, Control active, Control inactive)
+                {
+                    ScrollTo(option);
+                    Require(option.Focus(), "환산 기준 선택에 포커스");
+                    SendKeys.SendWait("{TAB}");
+                    Require(active.ContainsFocus && !inactive.CanSelect, "Tab으로 비활성 입력칸을 건너뜀");
+                }
+
+                void CheckUnitBoundary()
+                {
+                    var frame = countCombo.Parent!;
+                    var unit = frame.Controls.OfType<Label>().Single(label => label.Text == "차로");
+                    Require(unit.Visible && frame.ClientRectangle.Contains(unit.Bounds) &&
+                        countCombo.Bounds.Right < unit.Bounds.Left,
+                        $"드롭다운 화살표와 차로 단위 경계 분리 · 입력 {countCombo.Bounds}, 단위 {unit.Bounds}");
+                }
 
                 tabs.SelectedTab = Member<TabPage>(tool, "trafficPage");
                 await Task.Delay(65);
@@ -83,6 +146,9 @@ internal static partial class UiSnapshot
             }
         }
         finally { AppSettings.ReduceMotion = reduceMotion; }
+
+        static bool HasHint(ReferenceField field, string text) =>
+            field.Controls.OfType<Label>().Any(label => label.Visible && label.Text == text);
 
         static ReferenceField Field(Control parent, string label) =>
             DesktopTheme.Descendants(parent).OfType<ReferenceField>().Single(field => field.Visible && field.FullLabel == label);

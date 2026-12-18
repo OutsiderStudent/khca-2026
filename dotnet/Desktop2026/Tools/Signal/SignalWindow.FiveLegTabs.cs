@@ -58,7 +58,7 @@ internal sealed partial class SignalWindow
         roadFields.SetFlowBreak(roadFields.Controls[^1], true);
         var leftEquivalent = BuildLeftEquivalentChoice(
             () => FiveLegTab(fiveLegTabs) is int id ? LegRow(fiveRoads, id)?.Cells[5] : null,
-            () => { if (FiveLegTab(fiveLegTabs) is int id) RefreshFiveFields(id, lanePage: true); }, five: true);
+            five: true);
         roadFields.Controls.Add(leftEquivalent);
         roadFields.SetFlowBreak(leftEquivalent, true);
         BindFive(roadFields, "좌회전 곡선반경 (m)", () => fiveRoads, 5, true);
@@ -330,9 +330,9 @@ internal sealed partial class SignalWindow
                     shown &= Cell(row, 16).Length > 0 || Cell(row, 18) is not ("" or "0");
                 host.Visible = shown;
                 var clock = FiveClock(LegRow(fiveRoads, id)!);
-                editor.Enabled = !cell.ReadOnly;
                 if (lanePage && grid() == fiveRoads && column is 5 or 6)
-                    editor.Enabled &= (column == 5) == UsesLeftRadius(row.Cells[5]);
+                    SetLeftEquivalentField(host, cell, isRadius: column == 5, useRadius: UsesLeftRadius(row.Cells[5]));
+                else editor.Enabled = !cell.ReadOnly;
                 if (column == FiveCrosswalkColumn && grid() == fiveRoads) editor.Enabled &= CrosswalkEnabled(cell);
                 switch (editor)
                 {

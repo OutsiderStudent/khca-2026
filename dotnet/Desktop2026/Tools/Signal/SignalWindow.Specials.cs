@@ -109,7 +109,7 @@ internal sealed partial class SignalWindow
         _ => null,
     };
 
-    private Control BuildLeftEquivalentChoice(Func<DataGridViewCell?> radiusCell, Action refresh, bool five = false)
+    private Control BuildLeftEquivalentChoice(Func<DataGridViewCell?> radiusCell, bool five = false)
     {
         var count = new RadioButton { Text = "대향진출로 차로 수 (기본)", AutoSize = true };
         var radius = new RadioButton { Text = "곡선반경", AutoSize = true };
@@ -133,10 +133,9 @@ internal sealed partial class SignalWindow
         }
         void Choose(bool useRadius)
         {
-            if (synchronizing || radiusCell() is not { ReadOnly: false } cell) return;
-            cell.Tag = useRadius ? true : null;
-            if (!useRadius) cell.Value = "0";
-            refresh();
+            if (synchronizing || radiusCell() is not { ReadOnly: false } cell || UsesLeftRadius(cell) == useRadius) return;
+            cell.Tag = useRadius;
+            Changed();
         }
         radius.CheckedChanged += (_, _) => { if (radius.Checked) Choose(true); };
         count.CheckedChanged += (_, _) => { if (count.Checked) Choose(false); };
@@ -150,10 +149,19 @@ internal sealed partial class SignalWindow
     }
 
     private static bool UsesLeftRadius(DataGridViewCell cell) =>
-        cell.Tag is true || TrySignalNumber(cell.Value?.ToString() ?? "", out var radius) && radius > 0;
+        cell.Tag is bool selected ? selected : TrySignalNumber(cell.Value?.ToString() ?? "", out var radius) && radius > 0;
+
+    private static void SetLeftEquivalentField(ReferenceField field, DataGridViewCell cell, bool isRadius, bool useRadius)
+    {
+        bool active = isRadius == useRadius;
+        field.EditorControl.Enabled = active && !cell.ReadOnly;
+        field.SetSupportingMessage(active ? null : useRadius ? "곡선반경 적용 중" : "대향진출로 차로 수 적용 중");
+    }
 
     private static double ReadLeftRadius(DataGridViewRow row, int column)
     {
+        // Zero is the existing on-disk and analysis representation for lane-count mode.
+        if (row.Cells[column].Tag is false) return 0;
         var radius = Value(row, column);
         if (row.Cells[column].Tag is true && (!double.IsFinite(radius) || radius <= 0))
             throw new InvalidDataException($"{row.Cells[0].Value} 좌회전 곡선반경 (m)은 0보다 커야 합니다.");
