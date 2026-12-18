@@ -2403,7 +2403,8 @@ internal static class SignalPhaseCheck
                     var paired = Math.Abs(roadNameField.PointToScreen(Point.Empty).Y - gradeField.PointToScreen(Point.Empty).Y) <= 2;
                     check(GeometryFieldsAligned(channelized, auxiliaryLength, paired) &&
                         channelizedField.PointToScreen(Point.Empty).X == roadNameField.PointToScreen(Point.Empty).X &&
-                        channelizedField.Height == roadNameField.Height && lengthField.Height == radiusField.Height &&
+                        channelizedField.Height == roadNameField.Height &&
+                        auxiliaryLength.Parent!.Height == radiusField.EditorControl.Parent!.Height &&
                         (!paired || lengthField.PointToScreen(Point.Empty).X == gradeField.PointToScreen(Point.Empty).X),
                         $"{width}×{captureHeight} {name}: 도류화와 부가차로 길이를 기존 입력 열에 정렬");
                     var hasAuxiliary = metres != "0";
