@@ -371,6 +371,9 @@ internal static partial class RoundaboutScreenCheck
         var overview = controls.OfType<DataGridView>().Single(grid => grid.AccessibleName == "전체 접근로");
         require(phfEditor.Visible && phfEditor.Text == "0.87" && overview.Columns[6].DisplayIndex == 1 && Equals(overview[6, 0].Value, "시청") && Equals(overview[7, 0].Value, "역"),
             "분석 계수와 접근로 제원에 기존 값 표시");
+        require(!overview.Columns[8].Visible && Equals(overview[8, 0].Value, 3.725) &&
+            controls.OfType<TextBox>().All(editor => editor.AccessibleName != "접근로 폭 (m)"),
+            "접근로 폭 편집칸을 빼고 3.725m 저장값 유지");
         workspace.SnapshotCommand("저장")!.PerformClick();
         var saved = RoundaboutFiles.Read(file);
         var exchange = Path.Combine(folder, "exchange-notices.khcs");
