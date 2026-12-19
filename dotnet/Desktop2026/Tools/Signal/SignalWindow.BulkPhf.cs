@@ -18,29 +18,35 @@ internal sealed partial class SignalWindow
         void AlignButtons()
         {
             var frame = field.Parent!;
-            if (frame.Height == 0) return;
-            var height = DesktopTheme.Px(flow, DesktopTheme.ControlHeight);
+            var height = DesktopTheme.Px(field, DesktopTheme.ControlHeight);
             var top = input.Margin.Top + frame.Top + Math.Max(0, (frame.Height - height) / 2);
-            var margin = new Padding(0, top, DesktopTheme.Px(flow, 8), input.Margin.Bottom);
-            if (apply.Margin == margin && apply.MinimumSize.Height == height) return;
+            var margin = new Padding(0, top, DesktopTheme.Px(field, 8), input.Margin.Bottom);
             flow.SuspendLayout();
             try
             {
                 foreach (var button in new[] { apply, undo })
                 {
                     if (button.Margin != margin) button.Margin = margin;
-                    if (button.MinimumSize.Height != height)
+                    if (button.MinimumSize.Height != height || button.MaximumSize.Height != height)
                     {
-                        button.MinimumSize = new Size(0, height);
+                        // Release the previous DPI's constraints before locking the new height.
+                        button.MinimumSize = Size.Empty;
                         button.MaximumSize = new Size(0, height);
-                        button.Height = height;
+                        button.MinimumSize = new Size(0, height);
                     }
+                    if (button.Height != height) button.Height = height;
                 }
             }
             finally { flow.ResumeLayout(true); }
         }
         field.Parent!.SizeChanged += (_, _) => AlignButtons();
         field.Parent.LocationChanged += (_, _) => AlignButtons();
+        flow.HandleCreated += (_, _) => AlignButtons();
+        flow.DpiChangedAfterParent += (_, _) =>
+        {
+            if (flow.IsHandleCreated) flow.BeginInvoke(AlignButtons);
+        };
+        field.DpiChangedAfterParent += (_, _) => AlignButtons();
         AlignButtons();
         var previous = Array.Empty<(DataGridViewCell Cell, string Value)>();
 

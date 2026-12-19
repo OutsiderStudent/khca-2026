@@ -593,7 +593,7 @@ internal static partial class UiSnapshot
             loadSignal.Invoke(signal, [SignalExamples.FourLegBlank(), null]);
             signalTabs.SelectedTab = Member<TabPage>(signal, "trafficPage");
             await Task.Delay(100);
-            var special = DesktopTheme.Descendants(signalTabs.SelectedTab!).OfType<RoundedButton>()
+            var special = DesktopTheme.Descendants(signalTabs.SelectedTab!).OfType<DisclosureHeader>()
                 .Single(button => button.AccessibleName == "추가 조사값");
             var arrival = DesktopTheme.Descendants(signalTabs.SelectedTab!).OfType<TextBox>()
                 .Single(box => box.AccessibleName == "녹색신호 도착률");
