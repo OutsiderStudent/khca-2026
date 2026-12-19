@@ -211,8 +211,10 @@ internal static partial class NativeChrome
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ComboBox, object> ThemedLists = new();
     private const int GetComboItemHeight = 0x0154, SetComboItemHeight = 0x0153;
 
+    internal static int ClosedComboHeight(ComboBox combo) => DesktopTheme.Px(combo, DesktopTheme.ControlHeight);
+
     private static int ComboListRowHeight(ComboBox combo) => combo is DataGridViewComboBoxEditingControl
-        ? DesktopTheme.Px(combo, 26) : FacilityInputLayout.FieldSize(combo).Height;
+        ? DesktopTheme.Px(combo, 26) : ClosedComboHeight(combo);
 
     internal static void PrepareComboList(ComboBox combo)
     {
@@ -267,9 +269,10 @@ internal static partial class NativeChrome
         };
     }
 
-    internal static void FitClosedComboHeight(ComboBox combo, int height)
+    private static void FitClosedComboHeight(ComboBox combo)
     {
-        if (!combo.IsHandleCreated || height < 1) return;
+        if (!combo.IsHandleCreated) return;
+        var height = ClosedComboHeight(combo);
         var handle = combo.Handle;
         if (!GetWindowRect(handle, out var bounds)) return;
         var actualHeight = bounds.Bottom - bounds.Top;
@@ -306,6 +309,7 @@ internal static partial class NativeChrome
     {
         private readonly ComboBox combo;
         private IntPtr queuedHeightHandle;
+        private bool applyingComboHeights;
 
         internal ComboPainter(ComboBox combo) : base(combo)
         {
@@ -322,12 +326,19 @@ internal static partial class NativeChrome
             combo.HandleDestroyed += (_, _) => queuedHeightHandle = IntPtr.Zero;
             combo.DpiChangedAfterParent += (_, _) => QueueComboHeights();
             combo.FontChanged += (_, _) => QueueComboHeights();
+            combo.SizeChanged += (_, _) =>
+            {
+                if (!applyingComboHeights && combo is not DataGridViewComboBoxEditingControl &&
+                    combo.Height != ClosedComboHeight(combo))
+                    QueueComboHeights();
+            };
             if (combo.IsHandleCreated) InitializeCombo();
         }
 
         private void InitializeCombo()
         {
             RemoveNativeHover();
+            ApplyComboHeights();
             QueueComboHeights();
         }
 
@@ -349,18 +360,23 @@ internal static partial class NativeChrome
 
         private void ApplyComboHeights()
         {
-            if (ThemedLists.TryGetValue(combo, out _))
+            if (applyingComboHeights) return;
+            applyingComboHeights = true;
+            try
             {
-                var rowHeight = ComboListRowHeight(combo);
-                if ((int)SendMessage(combo.Handle, GetComboItemHeight, 0, IntPtr.Zero) != rowHeight)
-                    SendMessage(combo.Handle, SetComboItemHeight, 0, (IntPtr)rowHeight);
+                if (ThemedLists.TryGetValue(combo, out _))
+                {
+                    var rowHeight = ComboListRowHeight(combo);
+                    if ((int)SendMessage(combo.Handle, GetComboItemHeight, 0, IntPtr.Zero) != rowHeight)
+                        SendMessage(combo.Handle, SetComboItemHeight, 0, (IntPtr)rowHeight);
+                }
+                if (combo is not DataGridViewComboBoxEditingControl)
+                {
+                    FitClosedComboHeight(combo);
+                    if (combo.Parent?.Parent is ReferenceField) combo.Parent.PerformLayout();
+                }
             }
-            if (combo is not DataGridViewComboBoxEditingControl)
-            {
-                var height = ReferenceField.FramedComboHeight(combo) ?? FacilityInputLayout.FieldSize(combo).Height;
-                FitClosedComboHeight(combo, height);
-                if (combo.Parent?.Parent is ReferenceField) combo.Parent.PerformLayout();
-            }
+            finally { applyingComboHeights = false; }
         }
 
         private void RemoveNativeHover()

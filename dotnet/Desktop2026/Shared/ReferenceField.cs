@@ -135,9 +135,6 @@ internal sealed class ReferenceField : TableLayoutPanel
 
     internal static ReferenceField Of(Control editor) => (ReferenceField)editor.Parent!.Parent!;
 
-    internal static int? FramedComboHeight(ComboBox combo) =>
-        combo.Parent is FieldFrame frame ? frame.ClosedComboHeight(combo) : null;
-
     internal static Rectangle? FramedComboBounds(ComboBox combo) =>
         combo.Parent is FieldFrame frame ? combo.RectangleToClient(frame.RectangleToScreen(frame.EditorBounds)) : null;
 
@@ -248,14 +245,14 @@ internal sealed class ReferenceField : TableLayoutPanel
             var combo = DesktopTheme.CustomColors && editor is ComboBox { DropDownStyle: not ComboBoxStyle.Simple } dropDown
                 ? dropDown : null;
             var fillsEditorRow = combo is not null || editor is SurveyDateEditor or DateTimePicker;
-            var height = combo is not null ? ClosedComboHeight(combo) : fillsEditorRow ? inner.Height :
+            var height = combo is not null ? NativeChrome.ClosedComboHeight(combo) : fillsEditorRow ? inner.Height :
                 Math.Min(Height, editor.GetPreferredSize(new Size(width, Height)).Height);
             // Text and numeric edits sit slightly above the center of their line box.
             var nudge = editor is TextBox or UpDownBase ? DesktopTheme.Px(this, 2) : 0;
             var top = fillsEditorRow ? inner.Top + (inner.Height - height) / 2 :
                 Math.Clamp((Height - height) / 2 + nudge, 0, Math.Max(0, Height - height));
-            // The editable time combo has a native text inset. Use its preferred
-            // height and keep the same vertical offset as the date's text entry.
+            // Keep the time editor's vertical offset aligned with the date's text.
+            // The native preferred height is used for its position only.
             if (combo is SurveyTimeEditor)
                 top = (Height - combo.PreferredHeight) / 2 + DesktopTheme.Px(this, 2);
             if (Grouped) width = Math.Max(1, Width - (unitSize.IsEmpty ? 0 : unitSize.Width + DesktopTheme.Px(this, 14)));
@@ -282,9 +279,6 @@ internal sealed class ReferenceField : TableLayoutPanel
                 return Rectangle.Inflate(FrameBounds, -inset, -inset);
             }
         }
-
-        internal int ClosedComboHeight(ComboBox combo) =>
-            DesktopTheme.Px(combo, combo is SurveyTimeEditor ? 22 : DesktopTheme.ControlHeight - 2 * EditorInset);
 
         internal Rectangle FrameBounds
         {

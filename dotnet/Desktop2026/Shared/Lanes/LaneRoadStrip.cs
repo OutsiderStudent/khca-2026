@@ -154,9 +154,9 @@ internal sealed class LaneRoadStrip : Control
     }
 
     internal int HeaderHeight => DesktopTheme.Px(this, RoadAreaHeight);
-    internal int InputRowHeight => Math.Max(
-        DesktopTheme.Px(this, HasWidthChoice ? DesktopTheme.ControlHeight + DesktopTheme.Space8 : 24),
-        Font.Height + DesktopTheme.Px(this, DesktopTheme.Space8));
+    internal int InputRowHeight => HasWidthChoice
+        ? NativeChrome.ClosedComboHeight(widthChoice!) + DesktopTheme.Px(this, DesktopTheme.Space8)
+        : Math.Max(DesktopTheme.Px(this, 24), Font.Height + DesktopTheme.Px(this, DesktopTheme.Space8));
     internal bool ShowsLaneInputs { get; }
     internal bool HasQueueInput => ShowsLaneInputs && (rows.Length == 0 || queueColumn >= 0);
     internal bool HasThroughInput => hasThrough;
@@ -190,9 +190,8 @@ internal sealed class LaneRoadStrip : Control
         {
             var center = RowTop(HasQueueInput ? 1 : 0) + InputRowHeight / 2;
             var choiceLeft = Math.Max(0, Width - ChoiceGap - ChoiceWidth);
-            var height = DesktopTheme.Px(choice, DesktopTheme.ControlHeight);
-            if (DesktopTheme.CustomColors) NativeChrome.FitClosedComboHeight(choice, height);
-            choice.SetBounds(choiceLeft, center - choice.Height / 2, Math.Min(ChoiceWidth, Width), height);
+            var height = DesktopTheme.CustomColors ? NativeChrome.ClosedComboHeight(choice) : choice.Height;
+            choice.SetBounds(choiceLeft, center - height / 2, Math.Min(ChoiceWidth, Width), height);
             label.Location = new Point(Math.Max(0, choiceLeft - ChoiceGap - label.PreferredWidth),
                 center - label.PreferredHeight / 2);
         }
@@ -321,9 +320,9 @@ internal sealed class LaneRoadStrip : Control
             void DrawInput(TextBox editor)
             {
                 var boxBounds = Rectangle.Inflate(editor.Bounds, DesktopTheme.Px(this, 1), DesktopTheme.Px(this, 3));
-                if (ReferenceEquals(editor, width) && HasWidthChoice)
+                if (ReferenceEquals(editor, width) && widthChoice is { } choice)
                 {
-                    var height = DesktopTheme.Px(this, DesktopTheme.ControlHeight);
+                    var height = NativeChrome.ClosedComboHeight(choice);
                     var top = RowTop(HasQueueInput ? 1 : 0) + (InputRowHeight - height) / 2;
                     boxBounds = new Rectangle(boxBounds.X, top, boxBounds.Width, height);
                 }
