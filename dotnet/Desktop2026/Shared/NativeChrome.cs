@@ -415,22 +415,37 @@ internal static partial class NativeChrome
             else if (button.Width > 0)
             {
                 using var brush = new SolidBrush(fill);
-                if (framed)
+                if (ReferenceField.FramedComboBounds(combo) is { } field)
                 {
-                    // Paint the space around the edit window, leaving its native text, selection and caret intact.
+                    // Keep the native EDIT (including its caret and selection) and center
+                    // its single line in the same inner bounds as the survey date.
                     var state = graphics.Save();
-                    graphics.ExcludeClip(Rectangle.FromLTRB(info.rcItem.Left, info.rcItem.Top, info.rcItem.Right, info.rcItem.Bottom));
+                    graphics.ExcludeClip(CenterEdit(info, field));
                     graphics.FillRectangle(brush, combo.ClientRectangle);
                     graphics.Restore(state);
-                    if (ReferenceField.FramedComboBounds(combo) is { } field)
-                    {
-                        button.Y = field.Y;
-                        button.Height = field.Height;
-                    }
+                    button.Y = field.Y;
+                    button.Height = field.Height;
                 }
                 else graphics.FillRectangle(brush, button);
             }
             if (button.Width > 0) DrawChevron(graphics, combo, button, combo.Enabled ? DesktopTheme.Muted : DesktopTheme.DisabledText);
+        }
+
+        private Rectangle CenterEdit(COMBOBOXINFO info, Rectangle field)
+        {
+            var native = Rectangle.FromLTRB(info.rcItem.Left, info.rcItem.Top, info.rcItem.Right, info.rcItem.Bottom);
+            if (info.hwndItem == IntPtr.Zero || info.hwndItem == combo.Handle || !GetWindowRect(info.hwndItem, out var bounds))
+                return native;
+
+            var current = combo.RectangleToClient(Rectangle.FromLTRB(bounds.Left, bounds.Top, bounds.Right, bounds.Bottom));
+            var height = Math.Min(combo.Font.Height, combo.ClientSize.Height);
+            var space = Math.Max(0, field.Height - height);
+            var top = field.Top + Math.Min(space, space / 2 + DesktopTheme.Px(combo, 2));
+            if (current.Top == top && current.Height == height) return current;
+
+            const int noZOrderOrActivate = 0x0014;
+            return SetWindowPos(info.hwndItem, IntPtr.Zero, current.Left, top, current.Width, height, noZOrderOrActivate)
+                ? new Rectangle(current.Left, top, current.Width, height) : current;
         }
     }
 

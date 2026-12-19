@@ -136,10 +136,10 @@ internal sealed class ReferenceField : TableLayoutPanel
     internal static ReferenceField Of(Control editor) => (ReferenceField)editor.Parent!.Parent!;
 
     internal static int? FramedComboHeight(ComboBox combo) =>
-        combo.Parent is FieldFrame frame ? frame.EditorHeight : null;
+        combo.Parent is FieldFrame frame ? frame.ClosedComboHeight : null;
 
     internal static Rectangle? FramedComboBounds(ComboBox combo) =>
-        combo.Parent is FieldFrame frame ? combo.RectangleToClient(frame.RectangleToScreen(frame.FrameBounds)) : null;
+        combo.Parent is FieldFrame frame ? combo.RectangleToClient(frame.RectangleToScreen(frame.EditorBounds)) : null;
 
     private sealed class FieldFrame : Panel
     {
@@ -247,17 +247,18 @@ internal sealed class ReferenceField : TableLayoutPanel
             var inner = EditorBounds;
             var framedCombo = DesktopTheme.CustomColors && editor is ComboBox { DropDownStyle: not ComboBoxStyle.Simple };
             var fillsEditorRow = framedCombo || editor is SurveyDateEditor or DateTimePicker;
-            var height = fillsEditorRow ? inner.Height :
+            var height = framedCombo ? ClosedComboHeight : fillsEditorRow ? inner.Height :
                 Math.Min(Height, editor.GetPreferredSize(new Size(width, Height)).Height);
             // Text and numeric edits sit slightly above the center of their line box.
             var nudge = editor is TextBox or UpDownBase ? DesktopTheme.Px(this, 2) : 0;
-            var top = fillsEditorRow ? inner.Top :
+            var top = fillsEditorRow ? inner.Top + (inner.Height - height) / 2 :
                 Math.Clamp((Height - height) / 2 + nudge, 0, Math.Max(0, Height - height));
             if (Grouped) width = Math.Max(1, Width - (unitSize.IsEmpty ? 0 : unitSize.Width + DesktopTheme.Px(this, 14)));
             editor.SetBounds(left, top, width, Math.Max(1, height));
             if (framedCombo && editor is ComboBox combo)
             {
                 NativeChrome.FitClosedComboHeight(combo, height);
+                combo.Top = inner.Top + (inner.Height - combo.Height) / 2;
                 FitComboClip();
             }
             else if (comboClip is not null)
@@ -267,15 +268,17 @@ internal sealed class ReferenceField : TableLayoutPanel
             }
         }
 
-        private Rectangle EditorBounds => Rectangle.Inflate(FrameBounds, -2, -2);
-        internal int EditorHeight => EditorBounds.Height;
+        private const int EditorInset = 2;
+        internal Rectangle EditorBounds => Rectangle.Inflate(FrameBounds, -EditorInset, -EditorInset);
+        internal int ClosedComboHeight => DesktopTheme.Px(this, DesktopTheme.ControlHeight) - 2 * EditorInset;
 
         internal Rectangle FrameBounds
         {
             get
             {
                 var inset = DesktopTheme.Px(this, 3);
-                var height = Math.Min(ClientSize.Height, DesktopTheme.Px(this, DesktopTheme.ControlHeight));
+                var verticalPadding = DesktopTheme.Px(this, DesktopTheme.Space8);
+                var height = Math.Clamp(ClientSize.Height - verticalPadding, 0, DesktopTheme.Px(this, DesktopTheme.ControlHeight));
                 return new Rectangle(inset, (ClientSize.Height - height) / 2, Math.Max(0, ClientSize.Width - 2 * inset), height);
             }
         }

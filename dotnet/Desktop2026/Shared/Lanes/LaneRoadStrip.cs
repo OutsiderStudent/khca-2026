@@ -154,7 +154,9 @@ internal sealed class LaneRoadStrip : Control
     }
 
     internal int HeaderHeight => DesktopTheme.Px(this, RoadAreaHeight);
-    internal int InputRowHeight => Math.Max(DesktopTheme.Px(this, HasWidthChoice ? 34 : 24), Font.Height + DesktopTheme.Px(this, 8));
+    internal int InputRowHeight => Math.Max(
+        DesktopTheme.Px(this, HasWidthChoice ? DesktopTheme.ControlHeight + DesktopTheme.Space8 : 24),
+        Font.Height + DesktopTheme.Px(this, DesktopTheme.Space8));
     internal bool ShowsLaneInputs { get; }
     internal bool HasQueueInput => ShowsLaneInputs && (rows.Length == 0 || queueColumn >= 0);
     internal bool HasThroughInput => hasThrough;
@@ -188,9 +190,9 @@ internal sealed class LaneRoadStrip : Control
         {
             var center = RowTop(HasQueueInput ? 1 : 0) + InputRowHeight / 2;
             var choiceLeft = Math.Max(0, Width - ChoiceGap - ChoiceWidth);
-            // Native dropdowns choose their own height after the window and font are created.
-            choice.SetBounds(choiceLeft, center - choice.Height / 2, Math.Min(ChoiceWidth, Width), choice.Height,
-                BoundsSpecified.X | BoundsSpecified.Y | BoundsSpecified.Width);
+            var height = DesktopTheme.Px(choice, DesktopTheme.ControlHeight);
+            if (DesktopTheme.CustomColors) NativeChrome.FitClosedComboHeight(choice, height);
+            choice.SetBounds(choiceLeft, center - choice.Height / 2, Math.Min(ChoiceWidth, Width), height);
             label.Location = new Point(Math.Max(0, choiceLeft - ChoiceGap - label.PreferredWidth),
                 center - label.PreferredHeight / 2);
         }
@@ -319,8 +321,12 @@ internal sealed class LaneRoadStrip : Control
             void DrawInput(TextBox editor)
             {
                 var boxBounds = Rectangle.Inflate(editor.Bounds, DesktopTheme.Px(this, 1), DesktopTheme.Px(this, 3));
-                if (ReferenceEquals(editor, width) && widthChoice is { Height: > 0 } choice)
-                    boxBounds = new Rectangle(boxBounds.X, choice.Top, boxBounds.Width, choice.Height);
+                if (ReferenceEquals(editor, width) && HasWidthChoice)
+                {
+                    var height = DesktopTheme.Px(this, DesktopTheme.ControlHeight);
+                    var top = RowTop(HasQueueInput ? 1 : 0) + (InputRowHeight - height) / 2;
+                    boxBounds = new Rectangle(boxBounds.X, top, boxBounds.Width, height);
+                }
                 var border = DesktopTheme.CustomColors ? (editor.Focused ? DesktopTheme.Accent : DesktopTheme.InputBorder) : SystemColors.WindowText;
                 DesktopTheme.Round(graphics, boxBounds, DesktopTheme.Px(this, DesktopTheme.Radius), editor.BackColor, border);
             }
