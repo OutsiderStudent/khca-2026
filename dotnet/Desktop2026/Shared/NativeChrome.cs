@@ -232,24 +232,19 @@ internal static partial class NativeChrome
         }
         if (combo.DrawMode != DrawMode.Normal) return;
         combo.DrawMode = DrawMode.OwnerDrawFixed;
-        var standalone = combo is not DataGridViewComboBoxEditingControl && combo.Parent?.Parent is not ReferenceField;
+        var gridEditor = combo is DataGridViewComboBoxEditingControl;
         void FitRowHeight()
         {
             // WinForms sends a native message when setting ItemHeight in owner-drawn mode.
             // In a phase card still being built, that would create an unparented native list.
             if (!combo.IsHandleCreated) return;
-            var rowHeight = combo is DataGridViewComboBoxEditingControl ? 26 : DesktopTheme.ControlHeight;
+            var rowHeight = gridEditor ? 26 : DesktopTheme.ControlHeight;
             combo.ItemHeight = Math.Max(DesktopTheme.Px(combo, rowHeight), combo.Font.Height + DesktopTheme.Px(combo, DesktopTheme.Space4));
-            if (!standalone) return;
-
-            // A Windows combo has separate heights for the drop-down rows and the closed selection field.
-            const int getItemHeight = 0x0154, setItemHeight = 0x0153;
-            var selectionHeight = (int)SendMessage(combo.Handle, getItemHeight, -1, IntPtr.Zero);
-            if (selectionHeight < 0) return;
-            var height = DesktopTheme.Px(combo, DesktopTheme.ControlHeight);
-            var chrome = combo.Height - selectionHeight;
-            var content = Math.Max(combo.Font.Height, height - chrome);
-            SendMessage(combo.Handle, setItemHeight, -1, (IntPtr)content);
+            if (!gridEditor)
+            {
+                var height = ReferenceField.FramedComboHeight(combo) ?? DesktopTheme.Px(combo, DesktopTheme.ControlHeight);
+                FitClosedComboHeight(combo, height);
+            }
         }
         combo.HandleCreated += (_, _) => FitRowHeight();
         combo.FontChanged += (_, _) => FitRowHeight();
@@ -268,6 +263,21 @@ internal static partial class NativeChrome
                 !combo.Enabled ? DesktopTheme.DisabledText : highlighted ? DesktopTheme.AccentText : DesktopTheme.Text,
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
         };
+    }
+
+    internal static void FitClosedComboHeight(ComboBox combo, int height)
+    {
+        if (!combo.IsHandleCreated || combo.Height == height || height < 1) return;
+
+        // Setting ItemHeight also changes the closed selection area in OwnerDrawFixed.
+        // Resize that area independently so the list keeps its own row height.
+        const int getItemHeight = 0x0154, setItemHeight = 0x0153;
+        var selectionHeight = (int)SendMessage(combo.Handle, getItemHeight, -1, IntPtr.Zero);
+        if (selectionHeight < 0) return;
+        var chrome = Math.Max(0, combo.Height - selectionHeight);
+        var content = Math.Max(1, height - chrome);
+        if (content != selectionHeight)
+            SendMessage(combo.Handle, setItemHeight, -1, (IntPtr)content);
     }
 
     private static void FitListPopup(ComboBox combo)

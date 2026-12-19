@@ -96,14 +96,12 @@ internal static class FacilityInputLayout
         {
             base.OnLayout(args);
             if (!IsHandleCreated || !Visible || ColumnCount < 2) return;
-            // Native combo boxes snap to their actual list font height after table measurement.
+            // Both the label and editor are centered by the table with matching vertical margins.
+            // Keep the native combo's closed height independent of its drop-down item height.
+            var height = DesktopTheme.Px(this, DesktopTheme.ControlHeight);
             foreach (Control item in Controls)
-            {
-                if (item is not FieldLabel { Visible: true, Editor: { Visible: true } editor } label ||
-                    editor.Parent != this) continue;
-                int y = editor.Top + editor.Height / 2 - label.Height / 2;
-                if (Math.Abs(y - label.Top) > 1) label.Top = y;
-            }
+                if (DesktopTheme.CustomColors && item is ComboBox { Visible: true, DropDownStyle: not ComboBoxStyle.Simple } combo)
+                    NativeChrome.FitClosedComboHeight(combo, height);
         }
     }
 
@@ -125,14 +123,17 @@ internal static class FacilityInputLayout
             "최대부하 탑승인원 (정류장 자료가 없을 때)" => "최대부하 탑승인원",
             _ => caption,
         };
+        var gap = DesktopTheme.Px(table, DesktopTheme.Space4);
         var label = new FieldLabel
         {
-            Editor = editor, Text = shortCaption, TextAlign = ContentAlignment.MiddleLeft, Anchor = AnchorStyles.Left | AnchorStyles.Right, AutoSize = false, AutoEllipsis = false, Margin = new Padding(3, 5, 8, 5),
-            UseMnemonic = false, MinimumSize = editor is NumericUpDown or ComboBox ? new Size(0, DesktopTheme.Px(table, 32)) : Size.Empty,
+            Editor = editor, Text = shortCaption, TextAlign = ContentAlignment.MiddleLeft, Anchor = AnchorStyles.Left | AnchorStyles.Right, AutoSize = false, AutoEllipsis = false, Margin = new Padding(3, gap, 8, gap),
+            UseMnemonic = false,
+            MinimumSize = editor is TextBox or UpDownBase or ComboBox
+                ? new Size(0, DesktopTheme.Px(table, DesktopTheme.ControlHeight)) : Size.Empty,
         };
         editor.AccessibleName = caption;
         editor.Anchor = AnchorStyles.Left | AnchorStyles.Right;
-        editor.Margin = new Padding(3, 5, 3, 5);
+        editor.Margin = new Padding(3, gap, 3, gap);
         var row = table.Controls.OfType<Label>().Count();
         table.Controls.Add(label, 0, row);
         table.Controls.Add(editor, 1, row);
@@ -234,6 +235,12 @@ internal static class FacilityInputLayout
             Fit();
         }
 
+        protected override void OnDpiChangedAfterParent(EventArgs e)
+        {
+            base.OnDpiChangedAfterParent(e);
+            Fit();
+        }
+
         private void HostSizeChanged(object? sender, EventArgs e) => Fit();
 
         private void Fit()
@@ -269,9 +276,14 @@ internal static class FacilityInputLayout
             }
             lines.Add(line);
             var layout = string.Join("\n", lines);
-            var maximum = new Size(width, Math.Max(MinimumSize.Height, Math.Max(2, lines.Count) * Font.Height + 4));
+            // Budget the 32px editor plus the row margins even before its native handle
+            // has been created. Hidden fields still collapse with the auto-sized row.
+            var minimum = Editor is TextBox or UpDownBase or ComboBox
+                ? DesktopTheme.Px(this, DesktopTheme.ControlHeight) : 0;
+            var maximum = new Size(width, Math.Max(minimum, Math.Max(2, lines.Count) * Font.Height + 4));
             if (MaximumSize != maximum) MaximumSize = maximum;
-            var needed = Math.Max(MinimumSize.Height, Math.Max(1, lines.Count) * Font.Height + 2);
+            if (MinimumSize.Height != minimum) MinimumSize = new Size(0, minimum);
+            var needed = Math.Max(minimum, Math.Max(1, lines.Count) * Font.Height + 2);
             if (Height != needed) Height = needed;
             if (base.Text != layout) base.Text = layout;
         }

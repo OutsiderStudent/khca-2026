@@ -20,7 +20,7 @@ internal sealed class ReferenceField : TableLayoutPanel
         RowCount = 3;
         Margin = new Padding(0, 0, 12, 12);
         RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        RowStyles.Add(new RowStyle(SizeType.Absolute, DesktopTheme.Px(this, 34)));
+        RowStyles.Add(new RowStyle(SizeType.Absolute, EditorRowHeight));
         // The final row absorbs any rounding remainder, away from the native combo frame.
         RowStyles.Add(new RowStyle(SizeType.AutoSize));
         caption.Margin = new Padding(1, 0, 0, 4);
@@ -31,7 +31,10 @@ internal sealed class ReferenceField : TableLayoutPanel
             Glyphs.Draw(e.Graphics, glyph, new RectangleF(0, (caption.Height - caption.Padding.Bottom - size) / 2f, size, size), DesktopTheme.Accent);
         };
         if (DesktopTheme.CustomColors) caption.ForeColor = DesktopTheme.Muted;
-        frame = new FieldFrame(editor) { Dock = DockStyle.Fill, Margin = Padding.Empty };
+        frame = new FieldFrame(editor)
+        {
+            Dock = DockStyle.Fill, Margin = Padding.Empty, MinimumSize = new Size(0, EditorRowHeight),
+        };
         Controls.Add(caption, 0, 0);
         Controls.Add(frame, 0, 1);
         SetLabel(label);
@@ -41,14 +44,14 @@ internal sealed class ReferenceField : TableLayoutPanel
             NativeChrome.Attach(editor);
     }
 
-    protected override void OnLayout(LayoutEventArgs args)
+    private int EditorRowHeight => DesktopTheme.Px(this, DesktopTheme.ControlHeight + DesktopTheme.Space8);
+
+    protected override void OnDpiChangedAfterParent(EventArgs e)
     {
-        base.OnLayout(args);
-        if (frame is null || RowStyles.Count < 2) return;
-        // The native editor may be taller than the allotted row. Do not let
-        // AutoSize transfer spare caption space into its clipping rectangle.
-        int limit = (int)RowStyles[1].Height;
-        if (limit > 0 && frame.Height > limit) frame.Height = limit;
+        base.OnDpiChangedAfterParent(e);
+        RowStyles[1].Height = EditorRowHeight;
+        frame.MinimumSize = new Size(0, EditorRowHeight);
+        PerformLayout();
     }
 
     // The editor has a fixed-height frame. Measuring the nested editor tree on
@@ -67,7 +70,7 @@ internal sealed class ReferenceField : TableLayoutPanel
             measuredHeight = caption.GetPreferredSize(new Size(width, 0)).Height;
         }
         int height = measuredHeight + caption.Margin.Vertical;
-        return new Size(proposedSize.Width, height + (int)RowStyles[1].Height);
+        return new Size(proposedSize.Width, height + EditorRowHeight);
     }
 
     // The label as given ("폭 (m)") and the editor, for the generic analysis sheet (GenericAnalysisSheet).
@@ -132,6 +135,9 @@ internal sealed class ReferenceField : TableLayoutPanel
 
     internal static ReferenceField Of(Control editor) => (ReferenceField)editor.Parent!.Parent!;
 
+    internal static int? FramedComboHeight(ComboBox combo) =>
+        combo.Parent is FieldFrame frame ? frame.EditorHeight : null;
+
     internal static Rectangle? FramedComboBounds(ComboBox combo) =>
         combo.Parent is FieldFrame frame ? combo.RectangleToClient(frame.RectangleToScreen(frame.FrameBounds)) : null;
 
@@ -144,6 +150,7 @@ internal sealed class ReferenceField : TableLayoutPanel
         private bool focused;
         private double fromFocus;
         private (Rectangle Bounds, int Radius)? comboClip;
+        private bool fittingEditor;
 
         internal FieldFrame(Control editor)
         {
@@ -211,53 +218,46 @@ internal sealed class ReferenceField : TableLayoutPanel
             Invalidate();
         }
 
-        protected override void OnSizeChanged(EventArgs e)
-        {
-            base.OnSizeChanged(e);
-            // During a suspended parent layout a smaller row can arrive without
-            // another layout pass on the native child.
-            if (IsHandleCreated && DesktopTheme.CustomColors &&
-                editor is ComboBox { IsHandleCreated: true, DropDownStyle: not ComboBoxStyle.Simple } &&
-                ClientSize.Height < editor.Height)
-            {
-                editor.Top = (ClientSize.Height - editor.Height) / 2;
-                FitComboClip();
-            }
-        }
-
         protected override void OnLayout(LayoutEventArgs levent)
         {
             base.OnLayout(levent);
-            if (editor is null || unit is null) return;
-            var inset = DesktopTheme.Px(this, 8);
-            // Text starts the same distance from the field edge in every editor (user request 2026-11-30):
-            // list combos draw their text 2px in, date pickers about 3px, text boxes 1px.
+            if (editor is null || unit is null || fittingEditor) return;
+            fittingEditor = true;
+            try
+            {
+                FitEditor();
+            }
+            finally
+            {
+                fittingEditor = false;
+            }
+        }
+
+        private void FitEditor()
+        {
+            var inset = DesktopTheme.Px(this, DesktopTheme.Space8);
+            // Compensate for the native text inset so the values start on the same line.
             var own = editor switch { ComboBox => 2, DateTimePicker => 3, _ => 1 };
             var left = Grouped ? 0 : DesktopTheme.Px(this, 14 - own);
             var unitSize = unit.Text.Length == 0 ? Size.Empty : unit.GetPreferredSize(Size.Empty);
-            // The unit is lowered by the same amount as the typed text, so "초" lines up with the value (user request
-            // 2026-11-30: it sat above the middle).
-            unit.Location = new Point(Width - DesktopTheme.Px(this, 14) - unitSize.Width, (Height - unitSize.Height) / 2 + DesktopTheme.Px(this, 2));
+            unit.Location = new Point(Width - DesktopTheme.Px(this, 14) - unitSize.Width,
+                (Height - unitSize.Height) / 2 + DesktopTheme.Px(this, 2));
             var editorRight = unitSize.IsEmpty ? ClientSize.Width : unit.Left;
             var width = Math.Max(1, editorRight - left - inset);
+            var inner = EditorBounds;
             var framedCombo = DesktopTheme.CustomColors && editor is ComboBox { DropDownStyle: not ComboBoxStyle.Simple };
-            var height = framedCombo ? ((ComboBox)editor).PreferredHeight :
+            var fillsEditorRow = framedCombo || editor is SurveyDateEditor or DateTimePicker;
+            var height = fillsEditorRow ? inner.Height :
                 Math.Min(Height, editor.GetPreferredSize(new Size(width, Height)).Height);
-            // Typed text sits a little above the middle of its line box (measured 1.5–2px); lower it to look centred.
-            var nudge = editor is TextBox or UpDownBase or SurveyTimeEditor ? DesktopTheme.Px(this, 2) : editor is DateTimePicker ? DesktopTheme.Px(this, 1) : 0;
-            var top = framedCombo ? (Height - height) / 2 + nudge :
+            // Text and numeric edits sit slightly above the center of their line box.
+            var nudge = editor is TextBox or UpDownBase ? DesktopTheme.Px(this, 2) : 0;
+            var top = fillsEditorRow ? inner.Top :
                 Math.Clamp((Height - height) / 2 + nudge, 0, Math.Max(0, Height - height));
             if (Grouped) width = Math.Max(1, Width - (unitSize.IsEmpty ? 0 : unitSize.Width + DesktopTheme.Px(this, 14)));
             editor.SetBounds(left, top, width, Math.Max(1, height));
-            if (framedCombo)
+            if (framedCombo && editor is ComboBox combo)
             {
-                // Owner-drawn combo boxes can reject the requested height. Centre the
-                // actual native box before converting the frame clip to child coordinates.
-                if (ClientSize.Height < editor.Height)
-                {
-                    int actualTop = (ClientSize.Height - editor.Height) / 2;
-                    if (editor.Top != actualTop) editor.Top = actualTop;
-                }
+                NativeChrome.FitClosedComboHeight(combo, height);
                 FitComboClip();
             }
             else if (comboClip is not null)
@@ -266,6 +266,9 @@ internal sealed class ReferenceField : TableLayoutPanel
                 editor.Region = null;
             }
         }
+
+        private Rectangle EditorBounds => Rectangle.Inflate(FrameBounds, -2, -2);
+        internal int EditorHeight => EditorBounds.Height;
 
         internal Rectangle FrameBounds
         {
@@ -282,9 +285,9 @@ internal sealed class ReferenceField : TableLayoutPanel
         {
             // A native combo can be taller than the painted field, especially after DPI scaling.
             // Clip the closed child window inside the outline. Its popup is a separate native window.
-            var bounds = Rectangle.Inflate(FrameBounds, -2, -2);
+            var bounds = EditorBounds;
             bounds.Offset(-editor.Left, -editor.Top);
-            if (unit.Text.Length > 0) bounds.Intersect(editor.ClientRectangle);
+            bounds.Intersect(editor.ClientRectangle);
             var radius = Math.Max(1, Math.Min(DesktopTheme.Px(this, DesktopTheme.Radius) - 2,
                 Math.Min(bounds.Width, bounds.Height) / 2));
             if (comboClip == (bounds, radius)) return;
