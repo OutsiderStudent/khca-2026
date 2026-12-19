@@ -2401,11 +2401,13 @@ internal static class SignalPhaseCheck
                     laneEdit.ScrollControlIntoView(geometryCard);
                     Pump();
                     var paired = Math.Abs(roadNameField.PointToScreen(Point.Empty).Y - gradeField.PointToScreen(Point.Empty).Y) <= 2;
-                    check(GeometryFieldsAligned(channelized, auxiliaryLength, paired) &&
-                        channelizedField.PointToScreen(Point.Empty).X == roadNameField.PointToScreen(Point.Empty).X &&
-                        channelizedField.Height == roadNameField.Height &&
-                        auxiliaryLength.Parent!.Height == radiusField.EditorControl.Parent!.Height &&
-                        (!paired || lengthField.PointToScreen(Point.Empty).X == gradeField.PointToScreen(Point.Empty).X),
+                    var aligned = channelizedField.Parent is TableLayoutPanel { ColumnCount: 3 } grid
+                        ? GeometryGridFieldsAligned(grid, channelizedField, lengthField)
+                        : GeometryFieldsAligned(channelized, auxiliaryLength, paired) &&
+                            channelizedField.PointToScreen(Point.Empty).X == roadNameField.PointToScreen(Point.Empty).X &&
+                            (!paired || lengthField.PointToScreen(Point.Empty).X == gradeField.PointToScreen(Point.Empty).X);
+                    check(aligned && channelizedField.Height == roadNameField.Height &&
+                        auxiliaryLength.Parent!.Height == radiusField.EditorControl.Parent!.Height,
                         $"{width}×{captureHeight} {name}: 도류화와 부가차로 길이를 기존 입력 열에 정렬");
                     var hasAuxiliary = metres != "0";
                     check(islandField.Visible == channel && auxiliaryWidthField.Visible == hasAuxiliary,
@@ -2882,6 +2884,24 @@ internal static class SignalPhaseCheck
             yield return child;
             foreach (var inner in Descendants(child)) yield return inner;
         }
+    }
+
+    private static bool GeometryGridFieldsAligned(TableLayoutPanel grid, Control first, Control second)
+    {
+        if (second.Parent != grid)
+            return false;
+
+        var firstPosition = grid.GetPositionFromControl(first);
+        var secondPosition = grid.GetPositionFromControl(second);
+        var columnWidths = grid.GetColumnWidths();
+
+        bool AtColumnStart(Control field, int column) =>
+            column >= 0 && column < columnWidths.Length &&
+            Math.Abs(field.Left - (grid.DisplayRectangle.Left + columnWidths.Take(column).Sum())) <= 1;
+
+        return AtColumnStart(first, firstPosition.Column) && AtColumnStart(second, secondPosition.Column) &&
+            (firstPosition.Row != secondPosition.Row ||
+                (firstPosition.Column < secondPosition.Column && Math.Abs(first.Top - second.Top) <= 2));
     }
 
     private static bool GeometryFieldsAligned(Control first, Control second, bool paired)
