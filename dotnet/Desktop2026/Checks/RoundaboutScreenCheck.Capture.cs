@@ -5,10 +5,6 @@ namespace Khcm.Desktop;
 
 internal static partial class RoundaboutScreenCheck
 {
-    private static void ClickAccordion(Control root, string name) =>
-        DesktopTheme.Descendants(root).OfType<DisclosureHeader>().Single(button => button.AccessibleName == name)
-            .AccessibilityObject.DoDefaultAction();
-
     private static void CheckAddedApproachMappings(RoundaboutInput original,
         RoundaboutInput expanded, Action<bool, string> require)
     {
@@ -58,9 +54,10 @@ internal static partial class RoundaboutScreenCheck
             var freshControls = DesktopTheme.Descendants(fresh).ToArray();
             require(freshControls.OfType<TabControl>().Single(tab =>
                 tab.AccessibleName == "교통량 입력 접근로").SelectedIndex == 0, "새 분석은 첫 접근로에서 시작");
-            var freshGeometry = freshControls.OfType<DataGridView>().Single(grid => grid.AccessibleName == "전체 접근로");
-            require(!freshGeometry.Columns[8].Visible && freshGeometry.Rows.Cast<DataGridViewRow>()
-                .All(row => Equals(row.Cells[8].Value, 3.5)), "새 분석의 접근로 폭 저장값 3.5m 유지");
+            var freshInput = (RoundaboutInput)typeof(RoundaboutWindow).GetMethod("ReadInput",
+                BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(fresh, null)!;
+            require(freshInput.Approaches.Count > 0 && freshInput.Approaches.All(road => road.ApproachWidth == 3.5),
+                "새 분석의 접근로 폭 저장값 3.5m 유지");
         }
         var workspace = (WorkspaceWindow)context.MainForm!;
         var area = Screen.FromControl(workspace).WorkingArea;
@@ -201,12 +198,8 @@ internal static partial class RoundaboutScreenCheck
 
                 if (name == "six-leg")
                 {
-                    ClickAccordion(scroll, "전체 접근로 보기");
-                    var overview = DesktopTheme.Descendants(scroll).OfType<DataGridView>()
-                        .Single(grid => grid.AccessibleName == "전체 접근로");
-                    ScrollTo(overview, top: true);
+                    ScrollTo(card, top: true);
                     Capture("18-all-approaches");
-                    ClickAccordion(scroll, "전체 접근로 보기");
                 }
 
                 if (name == "six-leg")
@@ -245,11 +238,17 @@ internal static partial class RoundaboutScreenCheck
                     .FirstOrDefault(item => item.road.Bypass != RoundaboutBypass.None).i;
                 card.SelectedIndex = bypassApproach;
                 scroll.AutoScrollPosition = Point.Empty;
-                var type = DesktopTheme.Descendants(scroll).OfType<ComboBox>().Single(box => box.AccessibleName == "차로 구성 우회전 우회로 형식");
+                var toggle = DesktopTheme.Descendants(scroll).OfType<ToggleSwitch>().Single(control => control.Text == "우회로");
+                var types = DesktopTheme.Descendants(scroll).Single(control => control.AccessibleName == "우회로 형식");
+                var buttons = types.Controls.OfType<ButtonBase>().ToDictionary(button => button.Text);
+                bool IsChecked(ButtonBase button) => button is RadioButton { Checked: true } or CheckBox { Checked: true };
+                RoundaboutBypass SelectedBypass() => !toggle.Checked ? RoundaboutBypass.None :
+                    IsChecked(buttons["비양보형"]) ? RoundaboutBypass.Free : RoundaboutBypass.Yield;
                 void SelectBypass(RoundaboutBypass bypass)
                 {
-                    type.SelectedIndex = (int)bypass;
-                    Fire(type, "OnSelectionChangeCommitted", EventArgs.Empty);
+                    toggle.Checked = bypass != RoundaboutBypass.None;
+                    if (bypass != RoundaboutBypass.None)
+                        Fire(buttons[bypass == RoundaboutBypass.Yield ? "양보형" : "비양보형"], "OnClick", EventArgs.Empty);
                 }
                 var old = AppMessage.Automatic;
                 var offWarning = false;
@@ -275,14 +274,15 @@ internal static partial class RoundaboutScreenCheck
                     SelectBypass(RoundaboutBypass.None);
                     Capture("05-bypass-off");
                     SelectBypass(RoundaboutBypass.Yield);
-                    require(type.SelectedIndex == (int)RoundaboutBypass.Yield, "우회로 양보형 선택 반영");
+                    require(SelectedBypass() == RoundaboutBypass.Yield && IsChecked(buttons["양보형"]), "우회로 양보형 선택 반영");
                     Application.DoEvents();
                     Capture("06-bypass-yield");
                     var viewport = (Panel)strip.Parent!;
                     require(viewport.ClientSize.Width >= strip.Width && !viewport.HorizontalScroll.Visible &&
-                        type.Parent == strip && strip.ClientRectangle.Contains(type.Bounds),
+                        types.Visible && toggle.Visible && types.Parent!.ClientRectangle.Contains(types.Bounds) &&
+                        types.Parent.ClientRectangle.Contains(toggle.Bounds),
                         $"{size.Width}px 차로 구성 가로 스크롤 없음·우회로 선택 전체 표시 · " +
-                        $"보기 {viewport.ClientSize.Width}, 카드 {strip.ClientRectangle}, 선택 {type.Bounds}");
+                        $"보기 {viewport.ClientSize.Width}, 카드 {strip.ClientRectangle}, 선택 {types.Bounds}");
                     SelectBypass(RoundaboutBypass.Free);
                     Capture("07-bypass-free");
                     SelectBypass(RoundaboutBypass.None);
@@ -380,8 +380,8 @@ internal static partial class RoundaboutScreenCheck
                     var warning = DesktopTheme.Descendants(scroll).OfType<Label>().Single(label => label.AccessibleName == "허용 진입 차로 없음");
                     DataGridViewCell EastOnLane(int lane) => laneGrid.Rows.Cast<DataGridViewRow>()
                         .Single(row => row.Tag is (DataGridViewRow road, int number) && road.Index == bypassApproach && number == lane).Cells[4 + east];
-                    ScrollTo(type);
-                    var originalSelection = type.SelectedIndex;
+                    ScrollTo(toggle);
+                    var originalSelection = SelectedBypass();
                     try
                     {
                         AppMessage.Automatic = null;
@@ -390,7 +390,7 @@ internal static partial class RoundaboutScreenCheck
                             PressDialogKey(dialog, Keys.Escape);
                             return dialog.DialogResult == DialogResult.Cancel;
                         });
-                        require(type.SelectedIndex == originalSelection && EastOnLane(1).Value is false, "우회로 전환 취소 시 설정 보존");
+                        require(SelectedBypass() == originalSelection && EastOnLane(1).Value is false, "우회로 전환 취소 시 설정 보존");
 
                         AppMessage.Automatic = null;
                         WithDialog<AppMessage.MessageDialog>(() => SelectBypass(RoundaboutBypass.None), dialog =>
@@ -429,8 +429,8 @@ internal static partial class RoundaboutScreenCheck
                             unchanged.PerformClick();
                             return true;
                         });
-                        log.WriteLine($"우회로 해제 후 선택={type.Text}, 2차로 동쪽 진출={EastOnLane(1).Value}, 경고 표시={warning.Visible}, 문구={warning.Text}");
-                        require(type.SelectedIndex == (int)RoundaboutBypass.None && EastOnLane(1).Value is false && warning.Visible &&
+                        log.WriteLine($"우회로 해제 후 선택={SelectedBypass()}, 2차로 동쪽 진출={EastOnLane(1).Value}, 경고 표시={warning.Visible}, 문구={warning.Text}");
+                        require(SelectedBypass() == RoundaboutBypass.None && EastOnLane(1).Value is false && warning.Visible &&
                             warning.Text.Contains("WB · 접근로 2로 가는 교통량 200대/시를 받을 차로가 없습니다", StringComparison.Ordinal),
                             "차로 설정 그대로 두기와 미지정 교통량 경고");
                         Capture("21-unassigned-lane-warning");
@@ -452,7 +452,7 @@ internal static partial class RoundaboutScreenCheck
                             PressDialogKey(dialog, Keys.Enter);
                             return dialog.DialogResult == DialogResult.Yes;
                         });
-                        require(type.SelectedIndex == (int)RoundaboutBypass.None && EastOnLane(1).Value is true && EastOnLane(0).Value is false &&
+                        require(SelectedBypass() == RoundaboutBypass.None && EastOnLane(1).Value is true && EastOnLane(0).Value is false &&
                             warning.Visible && warning.Text.Contains("식 11-13·11-17", StringComparison.Ordinal) &&
                             !warning.Text.Contains("받을 차로가 없습니다", StringComparison.Ordinal),
                             "권장 선택 후 남측 2차로 동쪽 진출 반영, 차로 경고 해제와 복수 경로 안내 유지");
