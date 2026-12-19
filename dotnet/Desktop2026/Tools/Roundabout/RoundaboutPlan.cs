@@ -290,9 +290,25 @@ internal sealed class RoundaboutPlan : Control
             {
                 var island = bypass.Turn.Island;
                 graphics.FillPolygon(islandFill, island);
-                graphics.DrawLines(kerb, [island[^2], island[^1], island[0]]);
+                if (bypass.Merge is null) graphics.DrawLines(kerb, [island[^2], island[^1], island[0]]);
             }
         }
+
+        using var approachEdges = bypassPavement?.Clone();
+        if (approachEdges is not null)
+            foreach (var bypass in bypasses)
+            {
+                if (bypass.Merge is not { } merge) continue;
+                var exit = arms[(bypass.Approach + arms.Length - 1) % arms.Length].Exit;
+                var edge = exit.OutboundWidth;
+                var start = exit.Unmap(merge[0]).Distance;
+                var end = exit.Unmap(merge[^1]).Distance;
+                // The common seam lies on the approach edge; cover the inboard half of its stroke as well.
+                var overlap = strip.Width / 2 + 1;
+                using var seam = new GraphicsPath();
+                seam.AddPolygon([merge[0], merge[^1], exit.Map(edge - overlap, end), exit.Map(edge - overlap, start)]);
+                approachEdges.Union(seam);
+            }
 
         var approachProgress = interactive && enteringApproach is not null
             ? approachMotion.At(MotionClock.Normal, 0, MotionClock.Out)
@@ -300,7 +316,7 @@ internal sealed class RoundaboutPlan : Control
         foreach (var (entry, exit, leg) in arms)
         {
             var offset = leg.Bearing == enteringApproach ? (float)(1 - approachProgress) * (length - ring) : 0;
-            DrawLeg(graphics, entry, exit, leg, gap, offset, bypassPavement);
+            DrawLeg(graphics, entry, exit, leg, gap, offset, approachEdges);
         }
         if (interactive && approachProgress >= 1) enteringApproach = null;
 
@@ -363,12 +379,27 @@ internal sealed class RoundaboutPlan : Control
             var exit = arms[destination].Exit;
             var free = arms[i].Leg.Bypass == RoundaboutBypass.Free;
             var mergeLength = (int)MathF.Round(40 * scale);
-            var turn = RoadPlanGeometry.RightTurn(arms[i].Entry, exit, 0, free ? mergeLength : 0);
+            var entry = arms[i].Entry;
+            var turn = RoadPlanGeometry.RightTurn(entry, exit, 0, free ? mergeLength : 0);
+            if (free) turn = turn with { Island = FreeBypassIsland(entry, exit, turn) };
             PointF[] polygon = [.. turn.OuterKerb, .. turn.InnerKerb.Reverse()];
             var merge = free ? RoadPlanGeometry.AuxiliaryLaneOutline(exit, false, mergeLength, turn.ExitJoin) : null;
             bypasses.Add(new BypassDrawing(i, turn, polygon, merge));
         }
         return bypasses;
+    }
+
+    private static PointF[] FreeBypassIsland(RoadArm entry, RoadArm exit, ChannelizedTurn turn)
+    {
+        // Close the island against the adjoining road edges instead of inset points along the curve.
+        static float Cross(PointF a, PointF b) => a.X * b.Y - a.Y * b.X;
+        var determinant = Cross(entry.Outward, exit.Outward);
+        if (Math.Abs(determinant) < .001f) return turn.Island;
+        var entryEdge = entry.Map(-entry.InboundWidth, 0);
+        var exitEdge = exit.Map(exit.OutboundWidth, 0);
+        var difference = new PointF(exitEdge.X - entryEdge.X, exitEdge.Y - entryEdge.Y);
+        var corner = entry.Map(-entry.InboundWidth, Cross(difference, exit.Outward) / determinant);
+        return [.. turn.InnerKerb, corner];
     }
 
     private static Region BypassPavement(List<BypassDrawing> bypasses)

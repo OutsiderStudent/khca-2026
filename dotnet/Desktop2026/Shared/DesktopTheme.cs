@@ -148,6 +148,12 @@ internal static class DesktopTheme
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<GroupBox, GroupBox> Spaced = new();
 
     // Group box as a white card with a 10px border and the title inside the top edge.
+    internal static int GroupTitleTop(GroupBox group)
+    {
+        var contentTop = group is RoundedGroupBox rounded ? rounded.TitleContentTop : group.DisplayRectangle.Top;
+        return Math.Max(0, Math.Min(Px(group, 2) + Px(group, GroupTopSpace), contentTop - group.Font.Height - 2 - Px(group, 1)));
+    }
+
     internal static void PaintGroup(GroupBox group, Graphics graphics)
     {
         using (var fill = new SolidBrush(group.Parent?.BackColor ?? Background))
@@ -168,7 +174,7 @@ internal static class DesktopTheme
         // The title always ends above the content (DisplayRectangle), so a table docked at the top never covers it
         // (user request 2026-11-30), also where the group has not had its extra top space yet.
         var titleHeight = group.Font.Height + 2;
-        var top = Math.Max(0, Math.Min(Px(group, 2) + Px(group, GroupTopSpace), group.DisplayRectangle.Top - titleHeight - Px(group, 1)));
+        var top = GroupTitleTop(group);
         var title = new Rectangle(inset, top, Math.Max(1, group.Width - 2 * inset), titleHeight);
         TextRenderer.DrawText(graphics, group.Text, group.Font, title, enabled ? AccentText : DisabledText,
             TextFormatFlags.Left | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);

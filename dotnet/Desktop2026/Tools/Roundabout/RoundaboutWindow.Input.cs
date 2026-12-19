@@ -19,17 +19,18 @@ internal sealed partial class RoundaboutWindow
         fields.Controls.Add(JunctionInputLayout.Columns(new ReferenceField("조사일자", surveyDate, 1),
             new ReferenceField("분석시간대", surveyTime, 2), 50));
         fields.Controls.Add(new Label { Text = "유형", AutoSize = true });
-        fields.Controls.Add(ChoiceCards("유형", kind));
+        fields.Controls.Add(ChoiceCards("유형", kind, JunctionInputLayout.AnalysisChoiceHeight));
         var defaults = new RoundaboutInput();
-        fields.Controls.Add(new ReferenceField("내접원 (m)", diameter, 3));
-        fields.Controls.Add(new ReferenceField("분석기간 (시간)", period, 4));
+        fields.Controls.Add(JunctionInputLayout.Columns(new ReferenceField("내접원 (m)", diameter, 3),
+            new ReferenceField("분석기간 (시간)", period, 4), 50));
         diameter.PlaceholderText = $"{defaults.Diameter} (기본값)";
         period.PlaceholderText = $"{defaults.Period:0.00} (기본값)";
-        phf.PlaceholderText = $"{defaults.PeakHourFactor:0.00} (기본값)";
         equivalent.PlaceholderText = $"{defaults.HeavyEquivalent:0.00} (기본값)";
         var coefficients = BuildFields([34, 33, 33], ("PHF", phf), ("중차량 환산계수", equivalent), ("회전차로 수 (기록)", circulation));
         var factorField = ReferenceField.Of(phf);
-        factorField.AddRestoreButton(DefaultHints.TextReset(phf, defaults.PeakHourFactor.ToString("0.00", CultureInfo.CurrentCulture)));
+        var defaultPhf = defaults.PeakHourFactor.ToString("0.00", CultureInfo.CurrentCulture);
+        factorField.AddRestoreButton(DefaultHints.TextReset(phf, defaultPhf));
+        DefaultHints.RecordInline(phf, defaultPhf);
         circulation.AccessibleName = "회전차로 수 (기록)";
         circulation.Enabled = false;
         fields.Controls.Add(laneWarning);
@@ -132,6 +133,7 @@ internal sealed partial class RoundaboutWindow
                 for (var index = 0; index < items.Length; index++)
                 {
                     var right = index < columns - 1 ? gap : 0;
+                    items[index].Dock = DockStyle.Fill;
                     items[index].Margin = new Padding(0, 0, right, DesktopTheme.Px(grid, 4));
                     items[index].MinimumSize = new Size(minimums[index], 0);
                 }
@@ -161,14 +163,21 @@ internal sealed partial class RoundaboutWindow
         return new RoundedGroupBox { Text = "도로 조건", Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(DesktopTheme.CardPadding), Controls = { contents } };
     }
 
-    private Control ChoiceCards(string label, ComboBox options)
+    private Control ChoiceCards(string label, ComboBox options, int logicalHeight = DesktopTheme.ControlHeight)
     {
         var cards = new TableLayoutPanel
         {
             AccessibleName = label, AccessibleRole = AccessibleRole.Grouping, ColumnCount = options.Items.Count,
-            RowCount = 1, Dock = DockStyle.Top, Height = DesktopTheme.Px(this, DesktopTheme.ControlHeight), Margin = new Padding(0, 0, 4, 8),
+            RowCount = 1, Dock = DockStyle.Top, Margin = new Padding(0, 0, 4, 8),
         };
-        cards.DpiChangedAfterParent += (_, _) => cards.Height = DesktopTheme.Px(cards, DesktopTheme.ControlHeight);
+        void FitHeight()
+        {
+            var height = DesktopTheme.Px(cards, logicalHeight);
+            cards.MinimumSize = new Size(0, height);
+            cards.Height = height;
+        }
+        cards.DpiChangedAfterParent += (_, _) => FitHeight();
+        FitHeight();
         for (var i = 0; i < options.Items.Count; i++)
         {
             var index = i;
