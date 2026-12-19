@@ -41,7 +41,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
     private readonly TextBox minorSpeed = new() { Width = 100 };
     private readonly DataGridView traffic = Grid(readOnly: false);
     private readonly Label trafficCaption = Caption("접근로별 첨두 교통량 (대/시)");
-    private readonly DataGridView movements = Grid();
+    private readonly PresentationGrid movements = Grid();
     private readonly Dictionary<string, (string[] Headers, string[][] Rows)> resultTableValues = new(StringComparer.Ordinal);
     private readonly Label resultPrompt = new()
     {
@@ -53,7 +53,10 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
     {
         Dock = DockStyle.Top, AutoSize = true, ColumnCount = 1, Margin = Padding.Empty,
     };
-    private readonly Label resultNotice = new() { AutoSize = true, Padding = new Padding(6, 7, 6, 7) };
+    private readonly Label resultNotice = new()
+    {
+        AccessibleName = "이동류 상세 주석", Dock = DockStyle.Top, AutoSize = true,
+    };
     private readonly Panel resultScroll = new() { Dock = DockStyle.Fill, AutoScroll = true, Padding = new Padding(12), Visible = false };
     private readonly RoundedGroupBox resultDetails = new() { Text = "이동류 상세", Dock = DockStyle.Top, AutoSize = true };
     private readonly TabControl tabs = new() { Dock = DockStyle.Fill };
@@ -319,9 +322,12 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
         layout.Controls.Add(trafficCaption);
         layout.Controls.Add(BuildApproachEditor());
         layout.Controls.Add(BuildRoadGeometry());
+        // Keep the backing grid in the input tree without giving it its own scroll host.
+        traffic.Dock = DockStyle.Top;
+        traffic.ScrollBars = ScrollBars.None;
         traffic.Visible = false;
         layout.Controls.Add(traffic);
-        return new Panel { Dock = DockStyle.Fill, AutoScroll = true, Controls = { layout } };
+        return new Panel { Name = "unsignalizedInputScroll", Dock = DockStyle.Fill, AutoScroll = true, Controls = { layout } };
     }
 
     private Control BuildRoadGeometry()
@@ -355,20 +361,89 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
     {
         Columns(movements, "접근로", "이동류", "관측 (대/시)", "보정 (pcph)", "상충 (pcph)", "임계간격 (초)",
             "추종시간 (초)", "잠재용량 (pcph)", "저항계수", "이동용량 (pcph)", "이동류 지체 (초/대)", "서비스수준", "우선순위 유형", "수요/잠재용량", "적용 저항계수");
-        foreach (DataGridViewColumn column in movements.Columns) column.MinimumWidth = 72;
-        movements.Columns[^1].MinimumWidth = 200;
         movements.ShowCellToolTips = true;
         movements.Dock = DockStyle.Top;
+        movements.KeepCompactColumns = true;
         movements.ScrollBars = ScrollBars.Horizontal;
-        void FitMovements() => movements.Height = movements.ColumnHeadersHeight +
-            movements.Rows.GetRowsHeight(DataGridViewElementStates.Visible) + SystemInformation.HorizontalScrollBarHeight + 4;
-        movements.ColumnHeadersHeightChanged += (_, _) => FitMovements();
-        movements.RowHeightChanged += (_, _) => FitMovements();
-        movements.RowsAdded += (_, _) => FitMovements();
-        movements.RowsRemoved += (_, _) => FitMovements();
-        resultDetails.Controls.Add(movements);
+        movements.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.None;
+        var resistance = movements.Columns[^1];
+        resistance.AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill;
+        resistance.DefaultCellStyle.WrapMode = DataGridViewTriState.False;
+
+        var fitPending = false;
+        void QueueMovementFit()
+        {
+            if (fitPending || !movements.IsHandleCreated || !movements.Visible || movements.IsDisposed) return;
+            fitPending = true;
+            movements.BeginInvoke(() =>
+            {
+                try
+                {
+                    if (!movements.IsDisposed && movements.Visible) FitMovements();
+                }
+                finally { fitPending = false; }
+            });
+        }
+
+        void FitMovements()
+        {
+            var columns = movements.Columns.Cast<DataGridViewColumn>().Where(column => column.Visible).ToArray();
+            if (columns.Length == 0) return;
+            var border = movements.BorderStyle switch
+            {
+                BorderStyle.FixedSingle => 2 * SystemInformation.BorderSize.Width,
+                BorderStyle.Fixed3D => 2 * SystemInformation.Border3DSize.Width,
+                _ => 0,
+            };
+            var vertical = movements.Controls.OfType<VScrollBar>().FirstOrDefault(bar => bar.Visible)?.Width ?? 0;
+            var rowHeader = movements.RowHeadersVisible ? movements.RowHeadersWidth : 0;
+            var available = Math.Max(0, Math.Min(movements.ClientSize.Width, movements.DisplayRectangle.Width) -
+                border - rowHeader - vertical);
+            var minimum = DesktopTheme.Px(movements, DesktopTheme.ControlHeight + DesktopTheme.Space8);
+            var resistanceMinimum = DesktopTheme.Px(movements, DesktopTheme.ControlHeight);
+            var fixedWidth = Math.Max(minimum, available / columns.Length);
+            var wantedWidth = 0;
+            foreach (var column in columns)
+            {
+                var isResistance = column == resistance;
+                var columnMinimum = isResistance ? resistanceMinimum : minimum;
+                if (column.MinimumWidth != columnMinimum) column.MinimumWidth = columnMinimum;
+                if (!isResistance && column.Width != fixedWidth) column.Width = fixedWidth;
+                // The Fill column gets the remainder, down to its minimum.
+                wantedWidth += isResistance ? resistanceMinimum : fixedWidth;
+            }
+
+            var height = movements.ColumnHeadersHeight + movements.Rows.GetRowsHeight(DataGridViewElementStates.Visible) +
+                (wantedWidth > available ? SystemInformation.HorizontalScrollBarHeight : 0) + DesktopTheme.Px(movements, DesktopTheme.Space4);
+            if (movements.Height != height) movements.Height = height;
+        }
+
+        movements.HandleCreated += (_, _) => QueueMovementFit();
+        movements.VisibleChanged += (_, _) => QueueMovementFit();
+        movements.ClientSizeChanged += (_, _) => QueueMovementFit();
+        movements.DpiChangedAfterParent += (_, _) => QueueMovementFit();
+        // The shared numeric sizing pass can raise a minimum after the values are loaded.
+        movements.ColumnMinimumWidthChanged += (_, _) => QueueMovementFit();
+        movements.ColumnHeadersHeightChanged += (_, _) => QueueMovementFit();
+        movements.RowHeightChanged += (_, _) => QueueMovementFit();
+        movements.RowsAdded += (_, _) => QueueMovementFit();
+        movements.RowsRemoved += (_, _) => QueueMovementFit();
+
+        void FitNotice()
+        {
+            var inset = DesktopTheme.Px(resultDetails, DesktopTheme.Space8);
+            var width = Math.Max(1, resultDetails.DisplayRectangle.Width);
+            resultNotice.Padding = new Padding(inset, inset, inset, inset);
+            var maximum = new Size(width, 0);
+            if (resultNotice.MaximumSize != maximum) resultNotice.MaximumSize = maximum;
+        }
+        resultDetails.ClientSizeChanged += (_, _) => FitNotice();
+        resultDetails.DpiChangedAfterParent += (_, _) => FitNotice();
+        // WinForms docks top controls in reverse collection order.
+        resultDetails.Controls.AddRange([resultNotice, movements]);
+        FitNotice();
         resultOverview.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        resultSummary.Controls.AddRange([resultOverview, resultDetails, resultNotice]);
+        resultSummary.Controls.AddRange([resultOverview, resultDetails]);
         resultScroll.Controls.Add(resultSummary);
         resultSummary.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         void FitSummary()
@@ -608,7 +683,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
                 [[volume, Number(result.MajorShare * 100), ResultNumber.Format(result.Conflicts, 1, ResultMeasure.LowerInclusive), result.Grade ?? NotCalculated]],
                 (_, column) => IntersectionExplanation(input, calculation, column));
         }
-        resultNotice.Text = string.Join(Environment.NewLine, notes);
+        resultNotice.Text = string.Join(Environment.NewLine + Environment.NewLine, notes);
         foreach (var movement in result.Movements)
         {
             var missing = !IsStop || UnsignalizedAnalysis.IsMajor(movement.Source, result.Major) && movement.Turn != Turn.Left

@@ -357,8 +357,22 @@ internal static class UnsignalizedScreenCheck
                 message.Text.Contains("조사일시", StringComparison.Ordinal)),
                 "툴바와 파일 메뉴 모두 실제 KHCS 변환 명령 실행");
 
+            workspace.Size = new Size(1280, 800);
             LoadExample(1);
             Require(RunWithF5(junction), "예제 2 F5 분석 실행");
+            Application.DoEvents();
+            var movementDetails = DesktopTheme.Descendants(tabs.SelectedTab!).OfType<RoundedGroupBox>()
+                .Single(group => group.Text == "이동류 상세");
+            var movementTable = movementDetails.Controls.OfType<DataGridView>().Single();
+            var movementVertical = movementTable.Controls.OfType<VScrollBar>().FirstOrDefault();
+            var lastMovementColumn = movementTable.Columns[^1];
+            log.WriteLine($"1280px 이동류 상세 · ClientSize.Width={movementTable.ClientSize.Width}, DisplayRectangle.Width={movementTable.DisplayRectangle.Width}, " +
+                $"보이는 열 폭 합계={movementTable.Columns.GetColumnsWidth(DataGridViewElementStates.Visible)}, 행 머리글 폭={movementTable.RowHeadersWidth} (표시={movementTable.RowHeadersVisible}), " +
+                $"세로 스크롤바 표시={movementVertical?.Visible == true}, 폭={movementVertical?.Width ?? 0}, 마지막 열 AutoSizeMode={lastMovementColumn.AutoSizeMode}, 폭={lastMovementColumn.Width}");
+            Require(!movementTable.Controls.OfType<HScrollBar>().Any(bar => bar.Visible), "1280px 이동류 상세 가로 스크롤 숨김");
+            Require(movementDetails.Controls.OfType<Label>().Any(label =>
+                label.AccessibleName == "이동류 상세 주석" && label.Text.Contains("보정교통량", StringComparison.Ordinal)),
+                "이동류 상세 주석을 카드 안에 표시");
             var minimum = workspace.MinimumSize;
             workspace.Size = new Size(minimum.Width - 100, minimum.Height - 100);
             Require(workspace.Size == minimum && minimum.Width == 900 && minimum.Height == 680,
@@ -370,6 +384,10 @@ internal static class UnsignalizedScreenCheck
                 tabs.SelectedIndex = 0;
                 var inputs = DesktopTheme.Descendants(tabs.TabPages[0]).ToArray();
                 var roadGeometry = inputs.OfType<RoundedGroupBox>().Single(group => group.Text == "도로 제원");
+                Require(inputs.OfType<Panel>().Where(panel => panel.AutoScroll).ToArray() is [var inputScroll] &&
+                    inputScroll.Name == "unsignalizedInputScroll" && inputScroll.Contains(roadGeometry) &&
+                    inputScroll.Contains(inputs.OfType<SignalPlanSketch>().Single()) && AutoHideScroll.LayoutHost(traffic) == traffic,
+                    $"{width}px 도면과 도로 제원을 하나의 입력 스크롤 영역에 표시");
                 CheckPageEnd(tabs.TabPages[0], roadGeometry, $"{width}px 입력 도로 제원", Require);
                 var card = inputs.OfType<RoundedGroupBox>().Single(group => group.Text == "특수 입력");
                 var modeCards = inputs.OfType<RadioButton>().ToArray();

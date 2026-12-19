@@ -36,6 +36,7 @@ internal sealed class PresentationGrid : DataGridView
 
     internal Func<int>? MinimumResultRowHeight { get; set; }
     internal bool FacilityResults { get; set; }
+    internal bool KeepCompactColumns { get; set; }
 
     internal void TrackRebuiltRows(string[] columns, string[][] rows, int keyColumns)
     {
