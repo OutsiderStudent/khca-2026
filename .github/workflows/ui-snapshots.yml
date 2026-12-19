@@ -6,6 +6,8 @@ name: ui-snapshots
 on:
   pull_request:
     paths:
+      - '.github/verified-tools.txt'
+      - '.github/scripts/verified-tool-gate.py'
       - 'docs/release-notes/**'
       - '.github/workflows/ui-snapshots.yml'
       - 'scripts/set-check-desktop.ps1'
@@ -53,7 +55,7 @@ jobs:
   scope:
     runs-on: ubuntu-latest
     outputs:
-      common: ${{ steps.plan.outputs.common }}
+      common: ${{ steps.plan.outputs.common == 'true' || steps.gate.outputs.changed == 'true' }}
       tools: ${{ steps.plan.outputs.tools }}
       verification: ${{ steps.plan.outputs.verification }}
     steps:
@@ -62,6 +64,8 @@ jobs:
           fetch-depth: 2
       - id: plan
         run: python3 .github/scripts/review-scope.py
+      - id: gate
+        run: python3 .github/scripts/verified-tool-gate.py scope
 
   numeric-inputs:
     if: github.event_name == 'workflow_dispatch' && inputs.numeric_inputs
@@ -80,6 +84,7 @@ jobs:
       - name: 빌드 및 숫자 입력 검사
         shell: pwsh
         env:
+          PYTHONUTF8: "1"
           TOOL: ${{ matrix.tool }}
           EXAMPLE_PREFIX: ${{ inputs.numeric_scope == '오르막차로' && '예제 5 · 오르막차로 설치' || '' }}
         run: |
@@ -90,9 +95,16 @@ jobs:
           $arguments = @('--ui-snapshot', ('"{0}"' -f $folder), 'numeric-inputs', $env:TOOL)
           if ($env:EXAMPLE_PREFIX) { $arguments += ('"{0}"' -f $env:EXAMPLE_PREFIX) }
           $process = Start-Process -FilePath artifacts/app/KHCA-2026.exe -ArgumentList $arguments -PassThru
-          if (-not $process.WaitForExit(780000)) { $process.Kill(); throw '숫자 입력 검사 시간 초과' }
+          if (-not $process.WaitForExit(780000)) {
+            $process.Kill()
+            python .github/scripts/verified-tool-gate.py record '숫자 입력' '검사 시간 초과' --tool $env:TOOL
+            exit $LASTEXITCODE
+          }
           Get-Content (Join-Path $folder 'log.txt') -ErrorAction SilentlyContinue
-          if ($process.ExitCode -ne 0) { exit $process.ExitCode }
+          if ($process.ExitCode -ne 0) {
+            python .github/scripts/verified-tool-gate.py record '숫자 입력' "프로세스 종료 코드 $($process.ExitCode)" --log (Join-Path $folder 'log.txt') --tool $env:TOOL
+            exit $LASTEXITCODE
+          }
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -122,6 +134,7 @@ jobs:
         if: ${{ !inputs.motion_only && !inputs.resources_only && !inputs.workspace_only }}
         shell: pwsh
         env:
+          PYTHONUTF8: "1"
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           $out = Join-Path $PWD 'artifacts/snapshots'
@@ -129,7 +142,7 @@ jobs:
           if ($env:GITHUB_EVENT_NAME -eq 'pull_request') {
             $paths = @(git diff --name-only "$env:BASE_SHA" HEAD)
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-            $common = @($paths -match '^dotnet/Desktop2026/(Shared|App|Checks)/|^docs/release-notes/|^\.github/workflows/ui-snapshots\.yml$').Count -ne 0
+            $common = @($paths -match '^dotnet/Desktop2026/(Shared|App|Checks)/|^docs/release-notes/|^\.github/(workflows/ui-snapshots\.yml|verified-tools\.txt|scripts/verified-tool-gate\.py)$').Count -ne 0
             if (-not $common) {
               $tools = @($paths | ForEach-Object {
                 if ($_ -match '^dotnet/Desktop2026/Tools/([^/]+)/') { $Matches[1] + 'Window' }
@@ -142,33 +155,56 @@ jobs:
             $arguments = @('--ui-snapshot', "`"$folder`"")
             if ($tool -ne 'all') { $arguments += $tool }
             $process = Start-Process -FilePath artifacts/app/KHCA-2026.exe -ArgumentList $arguments -PassThru
-            if (-not $process.WaitForExit(600000)) { $process.Kill(); throw "화면 캡처 시간 초과 $tool" }
+            if (-not $process.WaitForExit(600000)) {
+              $process.Kill()
+              python .github/scripts/verified-tool-gate.py record '화면 캡처' '검사 시간 초과' --tool $tool
+              if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+              continue
+            }
             Get-Content (Join-Path $folder 'log.txt'), (Join-Path $folder 'unhandled-exception.txt') -ErrorAction SilentlyContinue
-            if ($process.ExitCode -ne 0) { exit $process.ExitCode }
+            if ($process.ExitCode -ne 0) {
+              $scope = if ($tool -ne 'all') { @('--tool', $tool) } else { @() }
+              if ($tool -eq 'all' -and (Test-Path (Join-Path $folder 'unhandled-exception.txt'))) { $scope = @('--unattributed') }
+              python .github/scripts/verified-tool-gate.py record '화면 캡처' "프로세스 종료 코드 $($process.ExitCode)" --log (Join-Path $folder 'log.txt') @scope
+              if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+              continue
+            }
             if ($tool -ne 'all') { Get-ChildItem $folder -Filter '*-start-*.png' | Remove-Item }
           }
 
       - name: 공용 결과 화면과 분석지 확인
         if: ${{ !inputs.motion_only && !inputs.resources_only && !inputs.workspace_only }}
         shell: pwsh
+        env:
+          PYTHONUTF8: "1"
         run: |
           & ./scripts/set-check-desktop.ps1 -MinWidth 1280 -MinHeight 850
           $folder = Join-Path $PWD 'artifacts/snapshots/facility-results'
           $process = Start-Process -FilePath artifacts/app/KHCA-2026.exe -ArgumentList '--ui-snapshot', "`"$folder`"", 'facility-results' -PassThru
           if (-not $process.WaitForExit(180000)) { $process.Kill(); throw '공용 결과 화면 검사 시간 초과' }
           Get-Content (Join-Path $folder 'log.txt'), (Join-Path $folder 'unhandled-exception.txt') -ErrorAction SilentlyContinue
-          if ($process.ExitCode -ne 0) { exit $process.ExitCode }
+          if ($process.ExitCode -ne 0) {
+            $scope = if (Test-Path (Join-Path $folder 'unhandled-exception.txt')) { @('--unattributed') } else { @() }
+            python .github/scripts/verified-tool-gate.py record '공용 결과 화면' "프로세스 종료 코드 $($process.ExitCode)" --log (Join-Path $folder 'log.txt') @scope
+            exit $LASTEXITCODE
+          }
 
       - name: 도구 전환 시간과 부분 프레임 검사
         if: ${{ !inputs.motion_only && !inputs.resources_only && !inputs.workspace_only }}
         shell: pwsh
+        env:
+          PYTHONUTF8: "1"
         run: |
           ./scripts/set-check-desktop.ps1 -MinWidth 1280 -MinHeight 850
           $folder = Join-Path $PWD 'artifacts/snapshots/tool-switch'
           $process = Start-Process -FilePath artifacts/app/KHCA-2026.exe -ArgumentList '--ui-snapshot', ('"{0}"' -f $folder), 'tool-switch' -PassThru
           if (-not $process.WaitForExit(50000)) { $process.Kill(); throw '도구 전환 검사 시간 초과' }
           Get-Content (Join-Path $folder 'log.txt') -ErrorAction SilentlyContinue
-          if ($process.ExitCode -ne 0) { exit $process.ExitCode }
+          if ($process.ExitCode -ne 0) {
+            $scope = if (Test-Path (Join-Path $folder 'unhandled-exception.txt')) { @('--unattributed') } else { @() }
+            python .github/scripts/verified-tool-gate.py record '전환과 부분 프레임' "프로세스 종료 코드 $($process.ExitCode)" --log (Join-Path $folder 'log.txt') @scope
+            exit $LASTEXITCODE
+          }
 
       - name: 파일 열기·배지·아이콘 모드
         if: ${{ !inputs.motion_only && !inputs.resources_only }}
@@ -185,6 +221,8 @@ jobs:
       - name: 두 창 크기의 통합 검토 화면
         if: github.head_ref == 'codex/overnight-integration' && !inputs.motion_only && !inputs.resources_only && !inputs.workspace_only
         shell: pwsh
+        env:
+          PYTHONUTF8: "1"
         run: |
           ./scripts/set-check-desktop.ps1 -MinWidth 1280 -MinHeight 850
           $folder = Join-Path $PWD 'artifacts/snapshots/full-review'
@@ -192,7 +230,11 @@ jobs:
           $process = Start-Process -FilePath artifacts/app/KHCA-2026.exe -ArgumentList $arguments -PassThru
           if (-not $process.WaitForExit(300000)) { $process.Kill(); throw '통합 화면 캡처 시간 초과' }
           Get-Content (Join-Path $folder 'log.txt') -ErrorAction SilentlyContinue
-          if ($process.ExitCode -ne 0) { exit $process.ExitCode }
+          if ($process.ExitCode -ne 0) {
+            $scope = if (Test-Path (Join-Path $folder 'unhandled-exception.txt')) { @('--unattributed') } else { @() }
+            python .github/scripts/verified-tool-gate.py record '통합 검토 화면' "프로세스 종료 코드 $($process.ExitCode)" --log (Join-Path $folder 'log.txt') @scope
+            exit $LASTEXITCODE
+          }
 
       - name: 합성 KHCS 가져오기 안내 검사
         if: github.head_ref == 'codex/overnight-integration' && !inputs.motion_only && !inputs.resources_only && !inputs.workspace_only
@@ -207,12 +249,18 @@ jobs:
       - name: 14개 도구 반복 분석 흐름 측정
         if: ${{ !inputs.motion_only && !inputs.resources_only && !inputs.workspace_only }}
         shell: pwsh
+        env:
+          PYTHONUTF8: "1"
         run: |
           $folder = Join-Path $PWD 'artifacts/snapshots/repeat-analysis'
           $process = Start-Process -FilePath artifacts/app/KHCA-2026.exe -ArgumentList '--ui-snapshot', "`"$folder`"", 'repeat-analysis' -PassThru
           if (-not $process.WaitForExit(240000)) { $process.Kill(); throw '반복 분석 흐름 검사 시간 초과' }
           Get-Content (Join-Path $folder 'repeat-analysis.tsv'), (Join-Path $folder 'log.txt') -ErrorAction SilentlyContinue
-          if ($process.ExitCode -ne 0) { exit $process.ExitCode }
+          if ($process.ExitCode -ne 0) {
+            $scope = if (Test-Path (Join-Path $folder 'unhandled-exception.txt')) { @('--unattributed') } else { @() }
+            python .github/scripts/verified-tool-gate.py record '반복 분석 흐름' "프로세스 종료 코드 $($process.ExitCode)" --log (Join-Path $folder 'log.txt') @scope
+            exit $LASTEXITCODE
+          }
 
       - name: 검증 실패 로그 저장
         if: failure()
@@ -239,6 +287,8 @@ jobs:
       - name: 공용 모션과 모션 줄이기 화면
         if: always() && steps.build_app.outcome == 'success' && !inputs.resources_only && !inputs.workspace_only
         shell: pwsh
+        env:
+          PYTHONUTF8: "1"
         run: |
           ./scripts/set-check-desktop.ps1 -MinWidth 1280 -MinHeight 850
           $folder = Join-Path $PWD 'artifacts/snapshots/motion-review'
@@ -249,7 +299,11 @@ jobs:
             throw '모션 캡처 240초 시간 초과'
           }
           Get-Content (Join-Path $folder 'log.txt') -ErrorAction SilentlyContinue
-          if ($process.ExitCode -ne 0) { exit $process.ExitCode }
+          if ($process.ExitCode -ne 0) {
+            $scope = if (Test-Path (Join-Path $folder 'unhandled-exception.txt')) { @('--unattributed') } else { @() }
+            python .github/scripts/verified-tool-gate.py record '모션 화면' "프로세스 종료 코드 $($process.ExitCode)" --log (Join-Path $folder 'log.txt') @scope
+            exit $LASTEXITCODE
+          }
 
       - name: 검증 로그와 화면 저장
         if: always()

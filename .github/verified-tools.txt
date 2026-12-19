@@ -1,0 +1,15 @@
+# 도구 키 | 화면 제목 | CI 판정
+signal|신호교차로|required
+unsignalized|비신호교차로|required
+roundabout|회전교차로|required
+highway|고속도로 기본구간|advisory
+connector|연결로 접속부|advisory
+weaving|엇갈림구간|advisory
+corridor|고속도로 종합분석|advisory
+multilane|다차로도로|advisory
+twolane|2차로도로|advisory
+arterial|도시부 간선도로|advisory
+diamond|연결로–일반도로 결합부|advisory
+transit|대중교통|advisory
+pedestrian|보행자시설|advisory
+bicycle|자전거도로|advisory

@@ -2536,8 +2536,19 @@ internal static class SignalPhaseCheck
                 hourFrame.Height = DesktopTheme.Px(hours, 23);
                 hourFrame.PerformLayout();
                 Pump();
-                check(hours.Height > hours.Parent!.ClientSize.Height - DesktopTheme.Px(hours, 6) && ComboPreservesFrame(hours),
-                    $"드롭다운 창이 테두리의 안쪽 높이보다 클 때도 테두리 보존 · 콤보 {hours.Bounds}, 프레임 {hours.Parent.ClientSize}, 안쪽 보존 {ComboPreservesFrame(hours)}");
+                // Ordinary layout now fits the combo to the short frame. Force an
+                // oversized native selection area to exercise the clipping fallback.
+                hourFrame.SuspendLayout();
+                try
+                {
+                    const uint setComboItemHeight = 0x0153;
+                    SendMessage(hours.Handle, setComboItemHeight, new IntPtr(-1),
+                        new IntPtr(DesktopTheme.Px(hours, DesktopTheme.ControlHeight)));
+                    hours.Top = (hourFrame.ClientSize.Height - hours.Height) / 2;
+                    check(hours.Height > hours.Parent!.ClientSize.Height - DesktopTheme.Px(hours, 6) && ComboPreservesFrame(hours),
+                        $"드롭다운 창이 테두리의 안쪽 높이보다 클 때도 테두리 보존 · 콤보 {hours.Bounds}, 프레임 {hours.Parent.ClientSize}, 안쪽 보존 {ComboPreservesFrame(hours)}");
+                }
+                finally { hourFrame.ResumeLayout(performLayout: false); }
             }
             finally
             {

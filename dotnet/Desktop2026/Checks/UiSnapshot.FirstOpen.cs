@@ -6,10 +6,19 @@ namespace Khcm.Desktop;
 
 internal static partial class UiSnapshot
 {
+    private static void CheckDpiTool(List<string>? errors, string tool, Action check)
+    {
+        try { check(); }
+        catch (InvalidOperationException error) when (errors is not null)
+        {
+            errors.Add($"{tool} · {error.Message}");
+        }
+    }
+
     [DllImport("dwmapi.dll")]
     private static extern int DwmFlush();
 
-    private static async Task CheckFirstOpenFrames(int dpi, string folder, StringBuilder log)
+    private static async Task CheckFirstOpenFrames(int dpi, string folder, StringBuilder log, List<string>? errors = null)
     {
         foreach (var maximized in new[] { false, true })
         {
@@ -31,17 +40,21 @@ internal static partial class UiSnapshot
             if (targets.Length != 14) throw new InvalidOperationException("첫 열기 검사 도구 14개가 필요합니다.");
             var state = maximized ? "maximized" : "restored";
             CheckFrame("start", null);
+            var failuresBefore = errors?.Count;
             foreach (var target in targets)
-            {
-                target.Open();
-                CheckFrame(target.Name + "-first", target.Name);
-            }
+                CheckDpiTool(errors, target.Name, () =>
+                {
+                    target.Open();
+                    CheckFrame(target.Name + "-first", target.Name);
+                });
             foreach (var target in targets)
-            {
-                target.Open();
-                CheckFrame(target.Name + "-return", target.Name);
-            }
-            log.AppendLine($"첫 열기·복귀 화면 · {dpi} DPI · {state} · 14개 도구 통과");
+                CheckDpiTool(errors, target.Name, () =>
+                {
+                    target.Open();
+                    CheckFrame(target.Name + "-return", target.Name);
+                });
+            var status = errors?.Count == failuresBefore ? "통과" : "실패 기록";
+            log.AppendLine($"첫 열기·복귀 화면 · {dpi} DPI · {state} · 14개 도구 {status}");
 
             void CheckFrame(string label, string? expectedTool)
             {

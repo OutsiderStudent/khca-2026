@@ -20,7 +20,7 @@ jobs:
   scope:
     runs-on: ubuntu-latest
     outputs:
-      common: ${{ steps.plan.outputs.common }}
+      common: ${{ steps.plan.outputs.common == 'true' || steps.gate.outputs.changed == 'true' }}
       tools: ${{ steps.plan.outputs.tools }}
       verification: ${{ steps.plan.outputs.verification }}
     steps:
@@ -29,6 +29,8 @@ jobs:
           fetch-depth: 2
       - id: plan
         run: python3 .github/scripts/review-scope.py
+      - id: gate
+        run: python3 .github/scripts/verified-tool-gate.py scope
 
   verification-linux:
     needs: scope
@@ -76,7 +78,7 @@ jobs:
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
           $all = $env:GITHUB_EVENT_NAME -ne 'pull_request' -or
-            @($paths -match '^docs/release-notes/|^\.github/workflows/build\.yml$|^scripts/set-check-desktop\.ps1$').Count -ne 0
+            @($paths -match '^docs/release-notes/|^\.github/(workflows/build\.yml|verified-tools\.txt|scripts/verified-tool-gate\.py)$|^scripts/set-check-desktop\.ps1$').Count -ne 0
           $shared = $all -or @($paths -match '^dotnet/Desktop2026/(Shared|App)/').Count -ne 0
           $roundabout = $shared -or @($paths -match '^dotnet/(Desktop2026/Tools|Edition2026)/Roundabout/|^dotnet/Desktop2026/Checks/(Roundabout|LaneMeasure)|^dotnet/Verification2026/Fixtures/Roundabout/|^dotnet/Edition2026/Common/ResultNumber\.cs$|^scripts/check-package\.ps1$').Count -ne 0
           $unsignalized = $shared -or @($paths -match '^dotnet/(Desktop2026/Tools|Edition2026)/Unsignalized/|^dotnet/Desktop2026/Checks/Unsignalized|^dotnet/Verification2026/Fixtures/Unsignalized/').Count -ne 0
@@ -130,6 +132,8 @@ jobs:
       - name: 비신호교차로 화면 검증
         if: steps.scope.outputs.unsignalized == 'true'
         shell: pwsh
+        env:
+          PYTHONUTF8: "1"
         run: |
           $app = (Resolve-Path 'dotnet/Desktop2026/bin/Release/net8.0-windows/KHCA-2026.exe').Path
           $out = Join-Path $PWD 'artifacts/unsignalized-screen'
@@ -151,7 +155,10 @@ jobs:
           }
           "비신호 검사 총 시간 {0:N1}s" -f $clock.Elapsed.TotalSeconds
           Get-Content $log
-          if ($process.ExitCode -ne 0) { exit $process.ExitCode }
+          if ($process.ExitCode -ne 0) {
+            python .github/scripts/verified-tool-gate.py record '화면 검증' "프로세스 종료 코드 $($process.ExitCode)" --tool unsignalized --log (Join-Path $out 'log.txt')
+            exit $LASTEXITCODE
+          }
 
       - name: 비신호교차로 검증 로그와 화면
         if: always() && steps.scope.outputs.unsignalized == 'true'
@@ -164,6 +171,8 @@ jobs:
       - name: 회전교차로 화면 검증
         if: steps.scope.outputs.roundabout == 'true'
         shell: pwsh
+        env:
+          PYTHONUTF8: "1"
         run: |
           ./scripts/set-check-desktop.ps1
           $app = (Resolve-Path 'dotnet/Desktop2026/bin/Release/net8.0-windows/KHCA-2026.exe').Path
@@ -176,7 +185,10 @@ jobs:
             throw '회전교차로 화면 검증이 2분 안에 끝나지 않았습니다.'
           }
           Get-Content (Join-Path $out 'log.txt'), (Join-Path $out 'unhandled-exception.txt') -ErrorAction SilentlyContinue
-          if ($process.ExitCode -ne 0) { exit $process.ExitCode }
+          if ($process.ExitCode -ne 0) {
+            python .github/scripts/verified-tool-gate.py record '화면 검증' "프로세스 종료 코드 $($process.ExitCode)" --tool roundabout --log (Join-Path $out 'log.txt')
+            exit $LASTEXITCODE
+          }
 
       - name: 회전교차로 Excel 배포 기준 대조
         if: steps.scope.outputs.roundabout == 'true'
@@ -230,6 +242,8 @@ jobs:
       - name: 툴바 넘침 검증과 Windows 직접 캡처
         if: steps.scope.outputs.toolbar == 'true'
         shell: pwsh
+        env:
+          PYTHONUTF8: "1"
         run: |
           ./scripts/set-check-desktop.ps1 -MinWidth 1280 -MinHeight 850
           $app = (Resolve-Path 'dotnet/Desktop2026/bin/Release/net8.0-windows/KHCA-2026.exe').Path
@@ -240,7 +254,10 @@ jobs:
             throw '툴바 넘침 화면 검증이 1분 안에 끝나지 않았습니다.'
           }
           Get-Content (Join-Path $out 'log.txt')
-          if ($process.ExitCode -ne 0) { exit $process.ExitCode }
+          if ($process.ExitCode -ne 0) {
+            python .github/scripts/verified-tool-gate.py record '툴바 넘침' "프로세스 종료 코드 $($process.ExitCode)" --log (Join-Path $out 'log.txt')
+            exit $LASTEXITCODE
+          }
 
       - name: 툴바 넘침 검증 로그와 화면
         if: always() && steps.scope.outputs.toolbar == 'true'

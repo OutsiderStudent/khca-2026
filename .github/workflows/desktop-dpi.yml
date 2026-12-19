@@ -4,6 +4,8 @@ on:
   workflow_call:
   pull_request:
     paths:
+      - '.github/verified-tools.txt'
+      - '.github/scripts/verified-tool-gate.py'
       - 'dotnet/Desktop2026/**'
       - 'scripts/set-check-desktop.ps1'
       - '.github/workflows/desktop-dpi.yml'
@@ -38,7 +40,7 @@ jobs:
   scope:
     runs-on: ubuntu-latest
     outputs:
-      common: ${{ steps.plan.outputs.common }}
+      common: ${{ steps.plan.outputs.common == 'true' || steps.gate.outputs.changed == 'true' }}
       tools: ${{ steps.plan.outputs.tools }}
       verification: ${{ steps.plan.outputs.verification }}
     steps:
@@ -47,6 +49,8 @@ jobs:
           fetch-depth: 2
       - id: plan
         run: python3 .github/scripts/review-scope.py
+      - id: gate
+        run: python3 .github/scripts/verified-tool-gate.py scope
 
   capture:
     needs: scope
@@ -63,6 +67,7 @@ jobs:
       - name: Windows 실배율 96·144·168 DPI와 실행 중 변경
         shell: pwsh
         env:
+          PYTHONUTF8: "1"
           DPI_PROBE: ${{ inputs.probe }}
           DPI_LAYOUT_192: ${{ inputs.layout_192 }}
         run: |
@@ -86,9 +91,14 @@ jobs:
             if ($finished) { Write-Warning '배율 검사 완료 후 격리된 캡처 프로세스의 종료가 지연됐습니다.' }
           }
           Get-Content (Join-Path $folder 'ratios.txt'), (Join-Path $folder 'log.txt'), (Join-Path $folder 'unhandled-exception.txt') -ErrorAction SilentlyContinue
-          if (-not $finished -or (-not $stopped -and $process.ExitCode -ne 0) -or (Get-Content $resultPath -Raw) -ne 'PASS' -or
-              (Test-Path (Join-Path $folder 'unhandled-exception.txt'))) {
-            throw 'Windows 배율 검사가 성공 결과를 기록하지 못했습니다.'
+          if (-not $finished -or (Test-Path (Join-Path $folder 'unhandled-exception.txt'))) {
+            python .github/scripts/verified-tool-gate.py record 'Windows 배율' '검사가 완료 결과를 남기지 못했거나 예외가 발생했습니다.' --unattributed
+            exit $LASTEXITCODE
+          }
+          if ((-not $stopped -and $process.ExitCode -ne 0) -or (Get-Content $resultPath -Raw) -ne 'PASS') {
+            if ($mode -eq 'dpi-probe') { throw 'Windows 배율 지원 확인이 실패했습니다.' }
+            python .github/scripts/verified-tool-gate.py record 'Windows 배율' '배율 실패의 도구를 확인할 수 없습니다.' --log (Join-Path $folder 'log.txt') --dpi
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
           if ($mode -eq 'dpi-layout') {
             foreach ($capture in @(

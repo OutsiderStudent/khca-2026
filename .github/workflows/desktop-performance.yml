@@ -3,6 +3,8 @@ name: desktop-performance
 on:
   pull_request:
     paths:
+      - '.github/verified-tools.txt'
+      - '.github/scripts/verified-tool-gate.py'
       - '.github/workflows/desktop-performance.yml'
       - 'scripts/measure-desktop-startup.ps1'
       - 'scripts/check-package-overwrite.ps1'
@@ -18,7 +20,7 @@ jobs:
   scope:
     runs-on: ubuntu-latest
     outputs:
-      common: ${{ steps.plan.outputs.common }}
+      common: ${{ steps.plan.outputs.common == 'true' || steps.gate.outputs.changed == 'true' }}
       tools: ${{ steps.plan.outputs.tools }}
       verification: ${{ steps.plan.outputs.verification }}
       enforce: ${{ steps.plan.outputs.enforce }}
@@ -28,6 +30,8 @@ jobs:
           fetch-depth: 2
       - id: plan
         run: python3 .github/scripts/review-scope.py
+      - id: gate
+        run: python3 .github/scripts/verified-tool-gate.py scope
 
   measure:
     if: github.head_ref == 'codex/overnight-integration' || github.head_ref == 'codex/b61' || github.head_ref == 'codex/b62' || github.head_ref == 'codex/b63' || github.head_ref == 'codex/b64' || github.head_ref == 'codex/switch-speed'
@@ -167,8 +171,8 @@ jobs:
       - name: 144 DPI · 동일 러너에서 main과 후보 7회 교대 측정
         shell: pwsh
         env:
+          PYTHONUTF8: "1"
           PACKAGED: ${{ github.head_ref == 'codex/startup-speed' }}
-          ENFORCE: ${{ needs.scope.outputs.enforce }}
         run: |
           $ErrorActionPreference = 'Stop'
           & ./candidate/scripts/set-check-desktop.ps1 -LargestAvailable
@@ -236,9 +240,7 @@ jobs:
             Measure-ToolSwitch "metrics/recheck/$tool"
           }
           Remove-Item Env:KHCA_SWITCH_TOOL -ErrorAction SilentlyContinue
-          $policy = @()
-          if ($env:ENFORCE -ne 'true') { $policy += '--report-only' }
-          python candidate/scripts/compare-switch-times.py metrics @policy
+          python candidate/.github/scripts/verified-tool-gate.py performance candidate/scripts/compare-switch-times.py metrics
       - uses: actions/upload-artifact@v4
         if: always()
         with:

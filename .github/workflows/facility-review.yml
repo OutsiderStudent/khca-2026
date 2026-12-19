@@ -3,6 +3,8 @@ name: facility-review
 on:
   pull_request:
     paths:
+      - '.github/verified-tools.txt'
+      - '.github/scripts/verified-tool-gate.py'
       - '.github/workflows/facility-review.yml'
       - '.github/scripts/render-tool-review.py'
       - 'dotnet/Desktop2026/Checks/UiSnapshot.FacilityReview.cs'
@@ -61,8 +63,8 @@ jobs:
   scope:
     runs-on: ubuntu-latest
     outputs:
-      common: ${{ steps.plan.outputs.common }}
-      tools: ${{ steps.plan.outputs.tools }}
+      common: ${{ steps.plan.outputs.common == 'true' || steps.gate.outputs.changed == 'true' }}
+      tools: ${{ steps.gate.outputs.changed == 'true' && steps.gate.outputs.tools || steps.plan.outputs.tools }}
       verification: ${{ steps.plan.outputs.verification }}
     steps:
       - uses: actions/checkout@v4
@@ -70,6 +72,8 @@ jobs:
           fetch-depth: 2
       - id: plan
         run: python3 .github/scripts/review-scope.py
+      - id: gate
+        run: python3 .github/scripts/verified-tool-gate.py scope
 
   capture:
     needs: scope
@@ -125,6 +129,7 @@ jobs:
       - name: Capture both window sizes at 96 DPI
         shell: pwsh
         env:
+          PYTHONUTF8: "1"
           REVIEW_TOOL: ${{ matrix.tool }}
           FULL_REVIEW: ${{ inputs.full_review }}
           REPORTS_ONLY: ${{ inputs.report_tools != '' }}
@@ -138,9 +143,14 @@ jobs:
           }
           if ($env:REPORTS_ONLY -eq 'true') { $arguments += '--reports-only' }
           $process = Start-Process artifacts/app/KHCA-2026.exe -ArgumentList $arguments -PassThru
-          if (-not $process.WaitForExit(720000)) { $process.Kill(); throw 'Capture timed out' }
+          $timedOut = -not $process.WaitForExit(720000)
+          if ($timedOut) { $process.Kill(); $process.WaitForExit() }
           Get-Content (Join-Path $output 'log.txt'), (Join-Path $output 'unhandled-exception.txt') -ErrorAction SilentlyContinue
-          if ($process.ExitCode -ne 0) { exit $process.ExitCode }
+          if ($timedOut -or $process.ExitCode -ne 0) {
+            $detail = if ($timedOut) { 'Capture timed out' } else { "프로세스 종료 코드 $($process.ExitCode)" }
+            python .github/scripts/verified-tool-gate.py record '시설 화면 검토' $detail --tool $env:REVIEW_TOOL --log (Join-Path $output 'log.txt')
+            exit $LASTEXITCODE
+          }
       - uses: actions/upload-artifact@v4
         if: always() && !inputs.report_tools
         with:
@@ -174,7 +184,7 @@ jobs:
 
   render:
     needs: [scope, capture]
-    if: always() && !cancelled()
+    if: always() && !cancelled() && needs.scope.result == 'success' && needs.capture.result != 'skipped'
     runs-on: ubuntu-latest
     timeout-minutes: 12
     strategy:
@@ -186,35 +196,71 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
+        id: sheets
+        continue-on-error: true
         with:
           name: review-sheets-${{ matrix.tool }}
           path: sheets
       - name: Refresh Ubuntu package indexes
+        if: steps.sheets.outcome == 'success'
         run: |
           timeout --kill-after=15s 180s sudo apt-get -o Acquire::Retries=3 \
             -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 -o APT::Update::Error-Mode=any update -q
       - name: Install workbook and page renderers
+        if: steps.sheets.outcome == 'success'
         run: |
           timeout --kill-after=15s 300s sudo apt-get -o Acquire::Retries=3 \
             -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 \
             install -y -q --no-install-recommends libreoffice-calc poppler-utils fonts-noto-cjk python3-openpyxl python3-pil
       - name: Verify numbers appear in the native PDFs
-        run: /usr/bin/python3 scripts/compare-analysis-reports.py sheets sheets --native-number-display --output number-display.json
+        id: number_display
+        if: steps.sheets.outcome == 'success'
+        continue-on-error: true
+        shell: bash
+        run: /usr/bin/python3 scripts/compare-analysis-reports.py sheets sheets --native-number-display --output number-display.json 2>&1 | tee number_display.txt
       - name: Check for program branding and KHCA-only report elements
-        run: /usr/bin/python3 scripts/compare-analysis-reports.py sheets sheets --check-output-content --output report-content.json
+        id: report_content
+        if: steps.sheets.outcome == 'success'
+        continue-on-error: true
+        shell: bash
+        run: /usr/bin/python3 scripts/compare-analysis-reports.py sheets sheets --check-output-content --output report-content.json 2>&1 | tee report_content.txt
       - name: Render each page at 150 DPI
-        if: success() || failure()
-        run: python3 .github/scripts/render-tool-review.py sheets rendered
+        id: page_render
+        if: steps.sheets.outcome == 'success'
+        continue-on-error: true
+        shell: bash
+        run: python3 .github/scripts/render-tool-review.py sheets rendered 2>&1 | tee page_render.txt
       - name: Record native PDF and LibreOffice workbook page counts
-        if: success() || failure()
+        id: page_count
+        if: steps.sheets.outcome == 'success'
+        continue-on-error: true
         run: |
           shopt -s nullglob
           counts=(rendered/*/report-page-counts.tsv)
           if (( ${#counts[@]} != 2 )); then
-            echo "Missing page count data for one or both window widths"
+            echo "Missing page count data for one or both window widths" | tee page_count.txt
             exit 1
           fi
-          awk -F '\t' 'FNR > 1 {count++; if ($2 == "" || $3 == "") {print FILENAME, $0; missing=1} else if ($2 != $3) print "Reference only:", FILENAME, $0} END {exit !count || missing}' "${counts[@]}"
+          awk -F '\t' 'FNR > 1 {count++; if ($2 == "" || $3 == "") {print FILENAME, $0; missing=1} else if ($2 != $3) print "Reference only:", FILENAME, $0} END {exit !count || missing}' "${counts[@]}" > page_count.txt || { cat page_count.txt; exit 1; }
+          cat page_count.txt
+      - name: 분석지 검토 판정과 요약
+        if: always() && !cancelled()
+        env:
+          REVIEW_TOOL: ${{ matrix.tool }}
+          SHEETS: ${{ steps.sheets.outcome }}
+          NUMBER_DISPLAY: ${{ steps.number_display.outcome }}
+          REPORT_CONTENT: ${{ steps.report_content.outcome }}
+          PAGE_RENDER: ${{ steps.page_render.outcome }}
+          PAGE_COUNT: ${{ steps.page_count.outcome }}
+        run: |
+          failed=0
+          for entry in "SHEETS:분석지 아티팩트" "NUMBER_DISPLAY:PDF 수치" "REPORT_CONTENT:분석지 구성" "PAGE_RENDER:쪽 렌더링" "PAGE_COUNT:쪽 수"; do
+            key="${entry%%:*}"
+            if [[ "${!key}" == failure ]]; then
+              python3 .github/scripts/verified-tool-gate.py record '시설 분석지 검토' "${entry#*:} 실패" --tool "$REVIEW_TOOL" --log "${key,,}.txt" || failed=1
+            fi
+          done
+          exit "$failed"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
