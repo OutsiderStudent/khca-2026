@@ -76,7 +76,6 @@ internal static partial class NativeChrome
     private static bool Pill(Control input)
     {
         if (input.Parent is not { } parent || input.Parent is DataGridView) return false;
-        var before = input.Height;
         if (input is TextBox box) box.BorderStyle = BorderStyle.None;
         if (input is UpDownBase spin) spin.BorderStyle = BorderStyle.None;
         if (parent is TableLayoutPanel && input.Dock == DockStyle.Fill)
@@ -85,17 +84,16 @@ internal static partial class NativeChrome
             input.Dock = DockStyle.None;
             input.Anchor = AnchorStyles.Left | AnchorStyles.Right;
         }
-        var shrink = Math.Max(0, before - input.Height);
         var across = DesktopTheme.Px(input, 8);
-        // Measured on the runner: digits sat 1.5px above the middle with an even field; 2px more above fixes it.
-        var top = shrink / 2 + DesktopTheme.Px(input, 5);
-        var bottom = shrink - shrink / 2 + DesktopTheme.Px(input, 1);
-        if (parent is FacilityInputLayout.FieldRows)
+        (int Top, int Bottom) FieldPadding()
         {
-            var padding = top + bottom;
-            top = padding / 2;
-            bottom = padding - top;
+            var spare = Math.Max(0, DesktopTheme.Px(input, DesktopTheme.ControlHeight) - input.Height);
+            // Typed text sits slightly above the middle of its line box.
+            var nudge = parent is FacilityInputLayout.FieldRows ? 0 : DesktopTheme.Px(input, 2);
+            var top = Math.Min(spare, spare / 2 + nudge);
+            return (top, spare - top);
         }
+        var (top, bottom) = FieldPadding();
         var stretched = input.Dock != DockStyle.None ||
             (input.Anchor & (AnchorStyles.Left | AnchorStyles.Right)) == (AnchorStyles.Left | AnchorStyles.Right);
         if (!stretched) input.Width = Math.Max(DesktopTheme.Px(input, 24), input.Width - 2 * across);
@@ -123,8 +121,10 @@ internal static partial class NativeChrome
         parent.Paint += (_, e) =>
         {
             if (!input.Visible || input.Parent != parent) return;
-            // Text sits a little above the middle of its line box: more field above it than below.
-            var field = Rectangle.FromLTRB(input.Left - across, input.Top - top, input.Right + across - 1, input.Bottom + bottom - 1);
+            var (above, below) = FieldPadding();
+            var horizontal = DesktopTheme.Px(input, DesktopTheme.Space8);
+            var field = Rectangle.FromLTRB(input.Left - horizontal, input.Top - above,
+                input.Right + horizontal - 1, input.Bottom + below - 1);
             var fill = !input.Enabled ? DesktopTheme.DisabledFill : input is DateTimePicker ? SystemColors.Window : input.BackColor;
             var focus = input.Enabled ? FocusAmount() : 0;
             var line = !input.Enabled ? DesktopTheme.DisabledBorder : DesktopTheme.Blend(DesktopTheme.InputBorder, DesktopTheme.Accent, focus);
@@ -232,12 +232,24 @@ internal static partial class NativeChrome
         }
         if (combo.DrawMode != DrawMode.Normal) return;
         combo.DrawMode = DrawMode.OwnerDrawFixed;
+        var standalone = combo is not DataGridViewComboBoxEditingControl && combo.Parent?.Parent is not ReferenceField;
         void FitRowHeight()
         {
             // WinForms sends a native message when setting ItemHeight in owner-drawn mode.
             // In a phase card still being built, that would create an unparented native list.
-            if (combo.IsHandleCreated)
-                combo.ItemHeight = Math.Max(DesktopTheme.Px(combo, 26), combo.Font.Height + DesktopTheme.Px(combo, 4));
+            if (!combo.IsHandleCreated) return;
+            var rowHeight = combo is DataGridViewComboBoxEditingControl ? 26 : DesktopTheme.ControlHeight;
+            combo.ItemHeight = Math.Max(DesktopTheme.Px(combo, rowHeight), combo.Font.Height + DesktopTheme.Px(combo, DesktopTheme.Space4));
+            if (!standalone) return;
+
+            // A Windows combo has separate heights for the drop-down rows and the closed selection field.
+            const int getItemHeight = 0x0154, setItemHeight = 0x0153;
+            var selectionHeight = (int)SendMessage(combo.Handle, getItemHeight, -1, IntPtr.Zero);
+            if (selectionHeight < 0) return;
+            var height = DesktopTheme.Px(combo, DesktopTheme.ControlHeight);
+            var chrome = combo.Height - selectionHeight;
+            var content = Math.Max(combo.Font.Height, height - chrome);
+            SendMessage(combo.Handle, setItemHeight, -1, (IntPtr)content);
         }
         combo.HandleCreated += (_, _) => FitRowHeight();
         combo.FontChanged += (_, _) => FitRowHeight();

@@ -267,7 +267,15 @@ internal sealed class ReferenceField : TableLayoutPanel
             }
         }
 
-        internal Rectangle FrameBounds => Rectangle.Inflate(ClientRectangle, -DesktopTheme.Px(this, 3), -DesktopTheme.Px(this, 3));
+        internal Rectangle FrameBounds
+        {
+            get
+            {
+                var inset = DesktopTheme.Px(this, 3);
+                var height = Math.Min(ClientSize.Height, DesktopTheme.Px(this, DesktopTheme.ControlHeight));
+                return new Rectangle(inset, (ClientSize.Height - height) / 2, Math.Max(0, ClientSize.Width - 2 * inset), height);
+            }
+        }
         internal bool Invalid { get; set; }
 
         private void FitComboClip()
