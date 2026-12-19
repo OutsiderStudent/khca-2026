@@ -60,12 +60,13 @@ internal sealed partial class RoundaboutWindow
             LayoutWarning();
         };
         var body = InputStack();
+        body.BackColor = Color.Transparent;
         body.Controls.Add(heading);
         body.Controls.Add(warning);
         body.Controls.Add(stepper);
         var card = new RoundedGroupBox
         {
-            AccessibleName = "차로 구성", Dock = DockStyle.Top, AutoSize = true,
+            Text = "차로 구성", AccessibleName = "차로 구성", InlineHeading = true, Dock = DockStyle.Top, AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink, Padding = new Padding(DesktopTheme.CardPadding), Controls = { body },
         };
         Control? viewport = null;
@@ -107,9 +108,8 @@ internal sealed partial class RoundaboutWindow
         var header = new LaneCardHeading
         {
             Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            Margin = new Padding(0, 0, 0, DesktopTheme.Space8),
+            BackColor = Color.Transparent, Margin = new Padding(0, 0, 0, DesktopTheme.Space8),
         };
-        var title = new Label { Text = "차로 구성", AutoSize = false, AutoEllipsis = true, TextAlign = ContentAlignment.MiddleLeft };
         var enabled = bypassToggle = new ToggleSwitch { Boxed = true, Text = "우회로", AutoSize = true, Margin = Padding.Empty };
         var types = new FlowLayoutPanel
         {
@@ -119,7 +119,7 @@ internal sealed partial class RoundaboutWindow
         var free = JunctionInputLayout.ChoiceCard(BypassTypes[(int)RoundaboutBypass.Free]);
         types.Controls.AddRange([yield, free]);
         types.Visible = false;
-        header.Controls.AddRange([title, enabled, types]);
+        header.Controls.AddRange([enabled, types]);
 
         var fitting = false;
         void FitHeading()
@@ -130,16 +130,15 @@ internal sealed partial class RoundaboutWindow
             try
             {
                 var gap = DesktopTheme.Px(header, DesktopTheme.Space8);
-                var titleSize = title.GetPreferredSize(Size.Empty);
+                var titleWidth = TextRenderer.MeasureText("차로 구성", header.Font).Width;
                 var toggleSize = enabled.GetPreferredSize(Size.Empty);
                 var typeSize = types.Visible ? types.GetPreferredSize(Size.Empty) : Size.Empty;
-                var stacked = types.Visible && titleSize.Width + toggleSize.Width + typeSize.Width + 2 * gap > available;
+                var stacked = types.Visible && titleWidth + toggleSize.Width + typeSize.Width + 2 * gap > available;
                 var rowHeight = Math.Max(DesktopTheme.Px(header, DesktopTheme.ControlHeight),
-                    Math.Max(titleSize.Height, Math.Max(toggleSize.Height, stacked ? 0 : typeSize.Height)));
+                    Math.Max(toggleSize.Height, stacked ? 0 : typeSize.Height));
                 var typeWidth = Math.Min(available, typeSize.Width);
                 var toggleRight = available - (types.Visible && !stacked ? typeWidth + gap : 0);
                 var toggleLeft = Math.Max(0, toggleRight - toggleSize.Width);
-                title.SetBounds(0, 0, Math.Max(0, toggleLeft - gap), rowHeight);
                 enabled.Location = new Point(toggleLeft, (rowHeight - toggleSize.Height) / 2);
                 if (types.Visible)
                     types.SetBounds(available - typeWidth, stacked ? rowHeight + gap : (rowHeight - typeSize.Height) / 2,

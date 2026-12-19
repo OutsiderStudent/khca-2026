@@ -162,14 +162,20 @@ internal sealed class RoundedGroupBox : GroupBox
         return titleExtra = Math.Clamp(measured - Font.Height, 0, Font.Height);
     }
 
+    internal bool InlineHeading { get; init; }
+
+    internal int TitleContentTop => base.DisplayRectangle.Top +
+        (!SystemInformation.HighContrast && Text.Length > 0 ? ExtraHeight() : 0);
+
     public override Rectangle DisplayRectangle
     {
         get
         {
             var bounds = base.DisplayRectangle;
-            if (SystemInformation.HighContrast || Text.Length == 0) return bounds;
-            var extraHeight = ExtraHeight();
-            return new Rectangle(bounds.X, bounds.Y + extraHeight, bounds.Width, Math.Max(0, bounds.Height - extraHeight));
+            var top = InlineHeading
+                ? Math.Max(0, DesktopTheme.GroupTitleTop(this) - (LogicalToDeviceUnits(DesktopTheme.ControlHeight) - Font.Height - 2) / 2)
+                : TitleContentTop;
+            return Rectangle.FromLTRB(bounds.Left, top, bounds.Right, Math.Max(top, bounds.Bottom));
         }
     }
 
