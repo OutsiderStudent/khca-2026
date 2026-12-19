@@ -39,14 +39,12 @@ internal static partial class UiSnapshot
             await SetDpi(144);
             workspace.Activate();
             await CaptureAt(96, "before");
-            await CheckFirstOpenFrames(96,folder,log);
+            await CheckFirstOpenFrames(96,folder,log, errors);
             await CaptureAt(144, "runtime");
-            await CheckFirstOpenFrames(144,folder,log);
+            await CheckFirstOpenFrames(144,folder,log, errors);
             await CaptureAt(highDpi, "large");
-            await CheckFirstOpenFrames(highDpi,folder,log);
+            await CheckFirstOpenFrames(highDpi,folder,log, errors);
             await CaptureAt(96, "restored");
-            File.WriteAllLines(Path.Combine(folder, "ratios.txt"), errors);
-            if (errors.Count > 0) throw new InvalidOperationException($"배율 오차 {errors.Count}건 · {errors[0]}");
             if (!changes.Contains("96→144") || !changes.Contains($"144→{highDpi}") || !changes.Contains($"{highDpi}→96"))
                 throw new InvalidOperationException("실행 중 WM_DPICHANGED 두 방향을 확인하지 못했습니다.");
             foreach (var dpi in new[] { 96, 144, highDpi })
@@ -54,6 +52,9 @@ internal static partial class UiSnapshot
                 await SetDpi(dpi);
                 CheckSaveSelection(workspace, dpi, folder, log);
             }
+            File.WriteAllLines(Path.Combine(folder, "ratios.txt"), errors);
+            foreach (var error in errors) log.AppendLine($"오류: {error}");
+            if (errors.Count > 0) Environment.ExitCode = 1;
             completed = true;
         }
         finally
@@ -100,67 +101,91 @@ internal static partial class UiSnapshot
                     log.AppendLine($"데스크톱 {area.Size}에서 {size} 창을 구역별로 캡처합니다. 배율은 {dpi} DPI입니다.");
                 foreach (var target in workspace.SnapshotTargets())
                 {
-                    target.Open();
-                    workspace.Activate();
-                    await Task.Delay(70);
-                    var active = workspace.ActiveAnalysis ?? throw new InvalidOperationException(target.Title);
-                    if (active.DeviceDpi != dpi)
-                        throw new InvalidOperationException($"{target.Title}의 컨트롤이 {dpi} DPI에 맞춰 배치되지 않았습니다.");
-
-                    if (stage == "before" && width == 1280 && workspace.SnapshotCommand("편람 예제") is ToolStripDropDownItem { DropDownItems.Count: > 0 } handbook)
-                        handbook.DropDownItems[0].PerformClick();
-                    active = workspace.ActiveAnalysis ?? throw new InvalidOperationException(target.Title);
-                    var mainTabs = active is SignalWindow ? Member<TabControl>(active, "tabs") :
-                        DesktopTheme.Descendants(active).OfType<TabControl>()
-                        .FirstOrDefault(tabs => tabs.TabCount > 1 && tabs.TabPages[0].Text == "입력");
-                    if (mainTabs is not null)
+                    Form active;
+                    try
                     {
-                        mainTabs.SelectedIndex = 0;
-                        if (active is ConnectorWindow or WeavingWindow or CorridorWindow or MultilaneWindow or TwoLaneWindow &&
-                            mainTabs.Height + active.LogicalToDeviceUnits(125) < active.ClientSize.Height)
-                            throw new InvalidOperationException($"{target.Title} · 탭 본문이 {mainTabs.Height}px로 잘렸습니다.");
+                        target.Open();
+                        workspace.Activate();
+                        await Task.Delay(70);
+                        active = workspace.ActiveAnalysis ?? throw new InvalidOperationException("도구가 열리지 않았습니다.");
+                        if (active.DeviceDpi != dpi)
+                            throw new InvalidOperationException($"컨트롤이 {dpi} DPI에 맞춰 배치되지 않았습니다.");
+
+                        if (stage == "before" && width == 1280 && workspace.SnapshotCommand("편람 예제") is ToolStripDropDownItem { DropDownItems.Count: > 0 } handbook)
+                            handbook.DropDownItems[0].PerformClick();
+                        active = workspace.ActiveAnalysis ?? throw new InvalidOperationException("도구가 열리지 않았습니다.");
+                        var mainTabs = active is SignalWindow ? Member<TabControl>(active, "tabs") :
+                            DesktopTheme.Descendants(active).OfType<TabControl>()
+                                .FirstOrDefault(tabs => tabs.TabCount > 1 && tabs.TabPages[0].Text == "입력");
+                        if (mainTabs is not null) mainTabs.SelectedIndex = 0;
+                        CheckDpiTool(errors, target.Name, () =>
+                        {
+                            if (mainTabs is not null &&
+                                active is ConnectorWindow or WeavingWindow or CorridorWindow or MultilaneWindow or TwoLaneWindow &&
+                                mainTabs.Height + active.LogicalToDeviceUnits(125) < active.ClientSize.Height)
+                                throw new InvalidOperationException($"탭 본문이 {mainTabs.Height}px로 잘렸습니다.");
+                            if (active is SignalWindow && mainTabs?.SelectedTab?.Text != "기본 정보")
+                                throw new InvalidOperationException("신호교차로 기본 정보 입력 탭이 표시되지 않았습니다.");
+                        });
                     }
-                    if (active is SignalWindow && mainTabs?.SelectedTab?.Text != "기본 정보")
-                        throw new InvalidOperationException("신호교차로 기본 정보 입력 탭이 표시되지 않았습니다.");
-                    CheckInputLayout(active, target.Title);
+                    catch (InvalidOperationException error)
+                    {
+                        errors.Add($"{target.Name} · {dpi} DPI {stage} {width}px · {error.Message}");
+                        continue;
+                    }
+
+                    CheckDpiTool(errors, target.Name, () => CheckInputLayout(active, target.Title));
                     if (stage != "restored" && active is SignalWindow optimizer)
-                        CheckSignalOptimizer(workspace, optimizer, dpi, width, folder, log);
-                    foreach (var diagram in DesktopTheme.Descendants(active).Where(control => control.Visible &&
-                        control is FacilityPreview or ConnectorSketch or WeavingSketch or TwoLaneSketch))
-                        if (diagram.Height < diagram.LogicalToDeviceUnits(110))
-                            throw new InvalidOperationException($"{target.Title}의 도면 높이 {diagram.Height}px.");
-                    foreach (var check in DesktopTheme.Descendants(active).OfType<FacilityCheckBox>().Where(control => control.Visible))
-                        if (Math.Min(check.Height, check.Width) < check.LogicalToDeviceUnits(18))
-                            throw new InvalidOperationException($"{target.Title}의 체크박스 {check.Size}.");
+                        CheckDpiTool(errors, target.Name, () => CheckSignalOptimizer(workspace, optimizer, dpi, width, folder, log));
+                    CheckDpiTool(errors, target.Name, () =>
+                    {
+                        foreach (var diagram in DesktopTheme.Descendants(active).Where(control => control.Visible &&
+                            control is FacilityPreview or ConnectorSketch or WeavingSketch or TwoLaneSketch))
+                            if (diagram.Height < diagram.LogicalToDeviceUnits(110))
+                                throw new InvalidOperationException($"{target.Title}의 도면 높이 {diagram.Height}px.");
+                        foreach (var check in DesktopTheme.Descendants(active).OfType<FacilityCheckBox>().Where(control => control.Visible))
+                            if (Math.Min(check.Height, check.Width) < check.LogicalToDeviceUnits(18))
+                                throw new InvalidOperationException($"{target.Title}의 체크박스 {check.Size}.");
+                    });
                     Measure("입력");
                     await CaptureWindow($"dpi-{dpi}-{stage}-{width}-{target.Name}-input", area);
 
                     if (workspace.SnapshotCommand("분석 실행") is not { Enabled: true } run) continue;
-                    await ClickAnalysisCommand(run);
-                    foreach (var grid in DesktopTheme.Descendants(active).OfType<DataGridView>()
-                                 .Where(control => control.Visible && control.ReadOnly))
+                    try { await ClickAnalysisCommand(run); }
+                    catch (InvalidOperationException error)
                     {
-                        foreach (DataGridViewRow row in grid.Rows)
-                            foreach (DataGridViewCell cell in row.Cells)
-                                if (cell.Visible && DesktopTheme.NumberWidth(cell) > cell.OwningColumn!.Width)
-                                    errors.Add($"{dpi} {target.Name} 숫자 폭 {cell.ColumnIndex}/{row.Index}");
-                        if (grid.Rows.Cast<DataGridViewRow>().Any(row => row.Visible && row.Height < grid.Font.Height))
-                            throw new InvalidOperationException($"{target.Title} 결과 행이 글자보다 낮습니다.");
+                        errors.Add($"{target.Name} · {dpi} DPI {stage} {width}px 분석 실행 · {error.Message}");
+                        continue;
                     }
+                    CheckDpiTool(errors, target.Name, () =>
+                    {
+                        foreach (var grid in DesktopTheme.Descendants(active).OfType<DataGridView>()
+                                     .Where(control => control.Visible && control.ReadOnly))
+                        {
+                            foreach (DataGridViewRow row in grid.Rows)
+                                foreach (DataGridViewCell cell in row.Cells)
+                                    if (cell.Visible && DesktopTheme.NumberWidth(cell) > cell.OwningColumn!.Width)
+                                        errors.Add($"{target.Name} · {dpi} DPI 숫자 폭 {cell.ColumnIndex}/{row.Index}");
+                            if (grid.Rows.Cast<DataGridViewRow>().Any(row => row.Visible && row.Height < grid.Font.Height))
+                                throw new InvalidOperationException($"{target.Title} 결과 행이 글자보다 낮습니다.");
+                        }
+                    });
                     Measure("결과");
                     await CaptureWindow($"dpi-{dpi}-{stage}-{width}-{target.Name}-result", area);
 
                     void Measure(string page)
                     {
                         workspace.CheckWorkspaceAlignment(errors);
-                        CheckAlignment(active, target.Title + page, errors);
+                        var alignmentErrors = new List<string>();
+                        CheckAlignment(active, target.Title + page, alignmentErrors);
+                        errors.AddRange(alignmentErrors.Select(error => $"{target.Name} · {error}"));
                         var heading = DesktopTheme.Descendants(active).OfType<Label>()
                             .FirstOrDefault(label => label.Visible && label.Text.Contains("2026 도로용량편람 제"));
                         if (heading != null)
                         {
                             var offset = active.PointToClient(heading.PointToScreen(new Point(heading.Padding.Left, heading.Padding.Top))).Y;
                             if (Math.Abs(offset - active.LogicalToDeviceUnits(12)) > active.LogicalToDeviceUnits(3))
-                                errors.Add($"{dpi} {target.Name}/{width}/{page} 제목 위치 {offset}");
+                                errors.Add($"{target.Name} · {dpi} DPI {width}px/{page} 제목 위치 {offset}");
                         }
                         var seen = new HashSet<string>();
                         foreach (var c in DesktopTheme.Descendants(active).Where(c => c.Visible))
@@ -185,7 +210,7 @@ internal static partial class UiSnapshot
                             {
                                 bool Off(int current, int initial) => Math.Abs(current * 96d / dpi - initial) > initial * .15;
                                 if (Off(height, baseline.height) || Off(c.Font.Height, baseline.font))
-                                    errors.Add($"{dpi} {key} {baseline} → ({height}, {c.Font.Height})");
+                                    errors.Add($"{target.Name} · {dpi} DPI {key} {baseline} → ({height}, {c.Font.Height})");
                             }
                         }
                     }
@@ -199,12 +224,33 @@ internal static partial class UiSnapshot
                     review.Location = area.Location;
                     reviewBounds.Resize(size);
                     review.Show();
-                    await CaptureDefaultPhf(review, dpi, width, name => CaptureWindow(name, area, review, reviewBounds));
-                    review.SnapshotTargets().Single(target => target.Name == nameof(RoundaboutWindow)).Open();
-                    review.Activate();
-                    var roundabout = (RoundaboutWindow)review.ActiveAnalysis!;
-                    await CaptureRoundaboutInput(roundabout, dpi, width, name => CaptureWindow(name, area, review, reviewBounds));
-                    await CaptureSignalInput(review, dpi, width, name => CaptureWindow(name, area, review, reviewBounds));
+                    await CaptureDefaultPhf(review, dpi, width, CaptureReviewWindow, errors);
+                    try
+                    {
+                        review.SnapshotTargets().Single(target => target.Name == nameof(RoundaboutWindow)).Open();
+                        review.Activate();
+                        var roundabout = (RoundaboutWindow)review.ActiveAnalysis!;
+                        await CaptureRoundaboutInput(roundabout, dpi, width, CaptureReviewWindow);
+                    }
+                    catch (InvalidOperationException error)
+                    {
+                        errors.Add($"{nameof(RoundaboutWindow)} · {error.Message}");
+                    }
+                    try { await CaptureSignalInput(review, dpi, width, CaptureReviewWindow); }
+                    catch (InvalidOperationException error)
+                    {
+                        errors.Add($"{nameof(SignalWindow)} · {error.Message}");
+                    }
+
+                    async Task CaptureReviewWindow(string name)
+                    {
+                        try { await CaptureWindow(name, area, review, reviewBounds); }
+                        catch (InvalidOperationException error)
+                        {
+                            // A failure in the shared capture machinery is not a tool assertion.
+                            throw new IOException($"공통 화면 캡처 실패 · {name}", error);
+                        }
+                    }
                     workspace.Activate();
                 }
             }
