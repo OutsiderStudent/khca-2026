@@ -39,9 +39,10 @@ def load_tools():
 
 TOOLS, ALIASES = load_tools()
 TOOL_PREFIX = re.compile(
-    r"^(?P<tool>" + "|".join(map(re.escape, sorted(ALIASES, key=len, reverse=True))) + r")(?=$|[\s:·|,\]])"
+    r"^(?P<tool>" + "|".join(map(re.escape, sorted(ALIASES, key=len, reverse=True))) + r")(?=$|[\s:·|,\]]|\(검증 전\))"
 )
 STATUS = re.compile(r"^(?:FAIL(?:ED)?|ERROR|실패|오류)(?=$|[\s:·|\[])", re.IGNORECASE)
+EXCEPTION_PREFIX = re.compile(r"^(?:[a-z_][a-z0-9_]*\.)+[a-z_][a-z0-9_]*(?:exception|failure):\s*")
 DPI_PREFIX = re.compile(r"^\d+\s+DPI\s+", re.IGNORECASE)
 
 
@@ -82,6 +83,7 @@ def identify(line):
     status = STATUS.match(text)
     if status:
         text = text[status.end():].lstrip(" :·|[")
+        text = EXCEPTION_PREFIX.sub("", text, count=1)
     dpi = DPI_PREFIX.match(text)
     if dpi:
         text = text[dpi.end():]
