@@ -13,6 +13,7 @@
 | [회전교차로 Excel 인쇄](ROUNDABOUT-EXCEL-PRINT-CHECKLIST.md) | 최종 단계 인쇄 검증 절차 |
 | [배포](RELEASING.md) · [버전별 노트](release-notes/) · [지난 릴리스 목록](archive/releases.md) | ZIP, 해시, 업데이트 확인과 배포 후 정리 |
 | [저작권](COPYRIGHT-REVIEW.md) · [UI 시안](../design-references/khca-2026-ui-spec.md) | 자료 이용과 구현 기준 |
+| [8-point 그리드 현황](GRID-STATUS.md) | 도구별 배치 리터럴 집계와 재실행 방법 |
 | [공통 기반](SHARED-FOUNDATION.md) | 검증 전 11개 도구의 화면 기반과 후속 범위 |
 | [시설 도구 화면 원칙과 구성 제안](UI-PATTERNS.md) | 교차로 공용 부품과 교차로 외 11개 도구의 화면 구성 검토안 |
 | [기타 도구 실무 배포 준비](OTHER-TOOLS-READINESS.md) | 11개 도구의 KHCS 1.1 내장 예제 대조와 실무 배포 준비 |

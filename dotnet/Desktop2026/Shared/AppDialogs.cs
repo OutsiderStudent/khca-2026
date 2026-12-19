@@ -45,6 +45,12 @@ internal partial class ThemedDialog : Form
     };
     private readonly TableLayoutPanel footer = new() { Dock = DockStyle.Bottom, AutoSize = true, ColumnCount = 2, RowCount = 1 };
 
+    protected Padding FooterPadding
+    {
+        get => footer.Padding;
+        set => footer.Padding = value;
+    }
+
     internal bool ShowClose
     {
         get => close.Visible;

@@ -2526,14 +2526,25 @@ internal static class SignalPhaseCheck
             check(ComboPreservesFrame(hours) && ComboPreservesFrame((ComboBox)speed.EditorControl),
                 "분석시간대 포커스 상태와 보행속도 기본 상태의 드롭다운 테두리 보존");
             SaveVisibleForm(workspace, folder, "workspace-basic-input-alignment");
-            var height = hourField.RowStyles[1].Height;
-            hourField.RowStyles[1].Height = DesktopTheme.Px(hours, 23);
-            hourField.PerformLayout();
-            Pump();
-            check(hours.Height > hours.Parent!.ClientSize.Height - DesktopTheme.Px(hours, 6) && ComboPreservesFrame(hours),
-                $"드롭다운 창이 테두리의 안쪽 높이보다 클 때도 테두리 보존 · 콤보 {hours.Bounds}, 프레임 {hours.Parent.ClientSize}, 안쪽 보존 {ComboPreservesFrame(hours)}");
-            hourField.RowStyles[1].Height = height;
-            hourField.PerformLayout();
+            var hourFrame = hours.Parent!;
+            var frameBounds = hourFrame.Bounds;
+            var minimumSize = hourFrame.MinimumSize;
+            hourField.SuspendLayout();
+            try
+            {
+                hourFrame.MinimumSize = Size.Empty;
+                hourFrame.Height = DesktopTheme.Px(hours, 23);
+                hourFrame.PerformLayout();
+                Pump();
+                check(hours.Height > hours.Parent!.ClientSize.Height - DesktopTheme.Px(hours, 6) && ComboPreservesFrame(hours),
+                    $"드롭다운 창이 테두리의 안쪽 높이보다 클 때도 테두리 보존 · 콤보 {hours.Bounds}, 프레임 {hours.Parent.ClientSize}, 안쪽 보존 {ComboPreservesFrame(hours)}");
+            }
+            finally
+            {
+                hourFrame.MinimumSize = minimumSize;
+                hourFrame.Bounds = frameBounds;
+                hourField.ResumeLayout(performLayout: true);
+            }
             Pump();
             hours.DroppedDown = true;
             Pump();

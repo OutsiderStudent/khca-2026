@@ -6,7 +6,10 @@ namespace Khcm.Desktop;
 
 internal static class DesktopTheme
 {
-    internal const int MenuHeight = 32, ToolbarHeight = 48, StatusHeight = 28;
+    internal const int Space4 = 4, Space8 = 8, Space16 = 16, Space24 = 24, Space32 = 32;
+    internal const int ControlHeight = Space32, TabHeight = 40, ToolbarHeight = 48;
+    internal const int CardPadding = Space16;
+    internal const int MenuHeight = ControlHeight, StatusHeight = 28;
     // Shapes follow the layout reference the user pointed to (design-references/khca-2026-ui-spec.md):
     // pill buttons, 10px fields, cards and list items. Widths from the KHCA boards.
     internal const int NavigationWidth = 220, SummaryWidth = 340, Radius = 10;
@@ -209,7 +212,6 @@ internal static class DesktopTheme
 
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Control, object> Styled = new();
 
-    internal const int TabHeight = 36;
     internal const int TabInset = 4;
 
     internal static void Apply(Control root)
@@ -371,7 +373,7 @@ internal static class DesktopTheme
 
         if (root is Button { AutoSize: true } button && button.Image == null)
         {
-            void FitButton() => button.MinimumSize = new Size(button.MinimumSize.Width, Px(button, 32));
+            void FitButton() => button.MinimumSize = new Size(button.MinimumSize.Width, Px(button, ControlHeight));
             FitButton();
             button.DpiChangedAfterParent += (_, _) => FitButton();
         }
@@ -454,38 +456,54 @@ internal static class DesktopTheme
         else ((RadioButton)check).CheckedChanged += Repaint;
         check.Paint += (_, e) =>
         {
-            // Windows leaves about 17px before the text at 100%; a 14px box keeps a gap.
-            var size = Px(check, 14);
+            var size = Px(check, round ? 14 : Space16);
             var glyph = new Rectangle(0, (check.Height - size) / 2, size, size);
             var graphics = e.Graphics;
-            graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
             using (var clear = new SolidBrush(check.BackColor.A == 255 ? check.BackColor : check.Parent?.BackColor ?? Background))
                 graphics.FillRectangle(clear, Rectangle.Inflate(glyph, 1, 1));
             var on = Checked();
-            var enabled = check.Enabled;
-            var fill = !enabled ? DisabledFill : on && !round ? Accent : Surface;
-            var border = !enabled ? DisabledBorder : on || state.Hovered || check.Focused && check.ShowKeyboardCues() ? Accent : InputBorder;
-            var box = new Rectangle(glyph.X, glyph.Y, glyph.Width - 1, glyph.Height - 1);
-            Round(graphics, box, round ? box.Width / 2 : Px(check, 4), fill, border, round && on ? 1.5f : 1);
-            if (!on) return;
-            if (round)
+            var focused = check.Focused && check.ShowKeyboardCues();
+            if (check is CheckBox checkBox)
             {
-                var dot = Rectangle.Inflate(box, -Px(check, 4), -Px(check, 4));
-                Round(graphics, dot, dot.Width / 2, enabled ? Accent : DisabledText, enabled ? Accent : DisabledText);
+                PaintCheckBox(graphics, check, glyph, checkBox.CheckState, state.Hovered || focused);
                 return;
             }
-            using var tick = new Pen(enabled ? Color.White : DisabledText, Math.Max(1.6f, Px(check, 2)))
+            var box = new Rectangle(glyph.X, glyph.Y, glyph.Width - 1, glyph.Height - 1);
+            var border = !check.Enabled ? DisabledBorder : on || state.Hovered || focused ? Accent : InputBorder;
+            Round(graphics, box, box.Width / 2, check.Enabled ? Surface : DisabledFill, border, on ? 1.5f : 1);
+            if (on)
             {
-                StartCap = System.Drawing.Drawing2D.LineCap.Round, EndCap = System.Drawing.Drawing2D.LineCap.Round,
-                LineJoin = System.Drawing.Drawing2D.LineJoin.Round,
-            };
-            if (check is CheckBox { CheckState: CheckState.Indeterminate })
-                graphics.DrawLine(tick, box.Left + size / 4, box.Top + size / 2, box.Right - size / 4, box.Top + size / 2);
-            else
-                graphics.DrawLines(tick, new PointF[] { new(box.Left + size * .26f, box.Top + size * .52f),
-                    new(box.Left + size * .43f, box.Top + size * .68f), new(box.Left + size * .74f, box.Top + size * .33f) });
+                var dot = Rectangle.Inflate(box, -Px(check, Space4), -Px(check, Space4));
+                Round(graphics, dot, dot.Width / 2, check.Enabled ? Accent : DisabledText, check.Enabled ? Accent : DisabledText);
+            }
         };
         check.Invalidate();
+    }
+
+    internal static void PaintCheckBox(Graphics graphics, Control owner, Rectangle glyph, CheckState state, bool highlighted)
+    {
+        var on = state != CheckState.Unchecked;
+        var enabled = owner.Enabled;
+        var box = new Rectangle(glyph.X, glyph.Y, glyph.Width - 1, glyph.Height - 1);
+        var fill = !enabled ? DisabledFill : on ? Accent : Surface;
+        var border = enabled && (on || highlighted) ? Accent : Muted;
+        var smoothing = graphics.SmoothingMode;
+        graphics.SmoothingMode = SmoothingMode.AntiAlias;
+        Round(graphics, box, Px(owner, Space4), fill, border);
+        if (on)
+        {
+            using var tick = new Pen(enabled ? Color.White : DisabledText, Math.Max(1.6f, Px(owner, 2)))
+            {
+                StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round,
+            };
+            var size = glyph.Width;
+            if (state == CheckState.Indeterminate)
+                graphics.DrawLine(tick, box.Left + size / 4, box.Top + size / 2, box.Right - size / 4, box.Top + size / 2);
+            else
+                graphics.DrawLines(tick, [new PointF(box.Left + size * .26f, box.Top + size * .52f),
+                    new PointF(box.Left + size * .43f, box.Top + size * .68f), new PointF(box.Left + size * .74f, box.Top + size * .33f)]);
+        }
+        graphics.SmoothingMode = smoothing;
     }
 
     // WM_QUERYUISTATE: focus rectangles are hidden until the user presses a key in the window.

@@ -2,13 +2,20 @@ namespace Khcm.Desktop;
 
 internal sealed class WorkspaceSaveSelection : ThemedDialog
 {
+    private readonly Panel frame = new() { Dock = DockStyle.Fill, Margin = Padding.Empty };
+    private readonly Label instructions = new()
+    {
+        Text = "저장할 탭을 선택하세요. 선택하지 않은 탭은 저장하지 않고 닫습니다.",
+        AutoSize = true,
+    };
     private readonly SaveList list = new()
     {
-        CheckOnClick = true, Dock = DockStyle.Fill, HorizontalScrollbar = true, IntegralHeight = false, BorderStyle = BorderStyle.None,
+        CheckOnClick = true, Dock = DockStyle.Fill, IntegralHeight = false, BorderStyle = BorderStyle.None,
         AccessibleName = "저장할 분석 탭",
     };
     private readonly CheckBox selectAll = new() { Text = "전체 선택", AutoSize = true, AutoCheck = false };
     private readonly RoundedButton confirm = DialogButton("저장하지 않고 닫기", DialogResult.OK, main: true);
+    private readonly RoundedButton cancel = DialogButton("취소", DialogResult.Cancel);
     private bool updating;
 
     internal WorkspaceSaveSelection(IReadOnlyList<string> titles) : base("변경한 분석 저장")
@@ -17,22 +24,17 @@ internal sealed class WorkspaceSaveSelection : ThemedDialog
         Body.RowCount = 3;
         Body.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         Body.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        Body.RowStyles.Add(new RowStyle(SizeType.Absolute, Math.Clamp(titles.Count * 32 + 32, 75, 270)));
-        Body.Controls.Add(new Label
-        {
-            Text = "저장할 탭을 선택하세요. 선택하지 않은 탭은 저장하지 않고 닫습니다.",
-            AutoSize = true,
-        });
+        Body.RowStyles.Add(new RowStyle(SizeType.Absolute, 0));
+        Body.Controls.Add(instructions);
         Body.Controls.Add(selectAll);
         foreach (var title in titles) list.Items.Add(title, isChecked: true);
-        var frame = new RoundedGroupBox
-        {
-            Dock = DockStyle.Fill, Padding = new Padding(10, 4, 10, 0),
-            Controls = { list },
-        };
+        frame.Controls.Add(list);
+        frame.Paint += (_, e) => DesktopTheme.Round(e.Graphics,
+            new Rectangle(0, 0, frame.Width - 1, frame.Height - 1),
+            DesktopTheme.Px(frame, DesktopTheme.Radius), frame.BackColor,
+            DesktopTheme.CustomColors ? DesktopTheme.Border : SystemColors.WindowText);
         Body.Controls.Add(frame);
         Buttons.Controls.Add(confirm);
-        var cancel = DialogButton("취소", DialogResult.Cancel);
         Buttons.Controls.Add(cancel);
         AcceptButton = confirm;
         CancelButton = cancel;
@@ -78,12 +80,61 @@ internal sealed class WorkspaceSaveSelection : ThemedDialog
     protected override void OnLoad(EventArgs e)
     {
         base.OnLoad(e);
-        FitHeight(DesktopTheme.Px(this, 520));
+        FitLayout();
+    }
+
+    protected override void OnDpiChanged(DpiChangedEventArgs e)
+    {
+        base.OnDpiChanged(e);
+        FitLayout();
+    }
+
+    private void FitLayout()
+    {
+        int Px(int value) => DesktopTheme.Px(this, value);
+        var small = Px(DesktopTheme.Space4);
+        var gap = Px(DesktopTheme.Space8);
+        var inset = Px(DesktopTheme.Space16);
+        var side = Px(DesktopTheme.Space24);
+        Body.Padding = new Padding(side, inset, side, 0);
+        FooterPadding = new Padding(side, inset, side, inset);
+        instructions.Margin = new Padding(0, 0, 0, gap);
+        selectAll.Margin = new Padding(gap, 0, 0, gap);
+        selectAll.MinimumSize = new Size(0, Px(DesktopTheme.ControlHeight));
+        frame.Padding = new Padding(gap, small, gap, small);
+        Body.RowStyles[2].Height = Math.Min(list.Items.Count, 6) * list.ItemHeight + frame.Padding.Vertical;
+        confirm.Height = cancel.Height = Px(DesktopTheme.ControlHeight);
+        confirm.Margin = new Padding(gap, 0, 0, 0);
+        FitHeight(Px(520));
     }
 
     private sealed class SaveList : CheckedListBox
     {
         internal event Action? SelectAllRequested;
+
+        protected override void OnDrawItem(DrawItemEventArgs e)
+        {
+            if (!DesktopTheme.CustomColors)
+            {
+                base.OnDrawItem(e);
+                return;
+            }
+            if (e.Index < 0 || e.Index >= Items.Count) return;
+
+            var selected = Focused && (e.State & DrawItemState.Selected) != 0;
+            using var fill = new SolidBrush(selected ? DesktopTheme.AccentTint : BackColor);
+            e.Graphics.FillRectangle(fill, e.Bounds);
+            var size = DesktopTheme.Px(this, DesktopTheme.Space16);
+            var gap = DesktopTheme.Px(this, DesktopTheme.Space8);
+            var glyph = new Rectangle(e.Bounds.Left, e.Bounds.Top + (e.Bounds.Height - size) / 2, size, size);
+            DesktopTheme.PaintCheckBox(e.Graphics, this, glyph, GetItemCheckState(e.Index), selected);
+
+            var textBounds = Rectangle.FromLTRB(glyph.Right + gap, e.Bounds.Top, e.Bounds.Right, e.Bounds.Bottom);
+            TextRenderer.DrawText(e.Graphics, GetItemText(Items[e.Index]), e.Font, textBounds,
+                DesktopTheme.Text, TextFormatFlags.NoPrefix | TextFormatFlags.VerticalCenter |
+                TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
+            if (ShowFocusCues) e.DrawFocusRectangle();
+        }
 
         protected override bool ProcessCmdKey(ref Message message, Keys keys)
         {
@@ -100,7 +151,7 @@ internal sealed class WorkspaceSaveSelection : ThemedDialog
 
         public override int ItemHeight
         {
-            get => DesktopTheme.Px(this, 32);
+            get => DesktopTheme.Px(this, DesktopTheme.ControlHeight);
             set { }
         }
     }
