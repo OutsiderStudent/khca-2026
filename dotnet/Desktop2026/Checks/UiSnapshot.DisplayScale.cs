@@ -108,8 +108,6 @@ internal static partial class UiSnapshot
                         workspace.Activate();
                         await Task.Delay(70);
                         active = workspace.ActiveAnalysis ?? throw new InvalidOperationException("도구가 열리지 않았습니다.");
-                        if (active.DeviceDpi != dpi)
-                            throw new InvalidOperationException($"컨트롤이 {dpi} DPI에 맞춰 배치되지 않았습니다.");
 
                         if (stage == "before" && width == 1280 && workspace.SnapshotCommand("편람 예제") is ToolStripDropDownItem { DropDownItems.Count: > 0 } handbook)
                             handbook.DropDownItems[0].PerformClick();
@@ -134,6 +132,14 @@ internal static partial class UiSnapshot
                         continue;
                     }
 
+                    // A slow child DPI update is an assertion, not a reason to discard both captures.
+                    for (var attempt = 0; attempt < 10 && active.DeviceDpi != dpi; attempt++)
+                        await Task.Delay(50);
+                    CheckDpiTool(errors, target.Name, () =>
+                    {
+                        if (active.DeviceDpi != dpi)
+                            throw new InvalidOperationException($"컨트롤이 {dpi} DPI에 맞춰 배치되지 않았습니다. 실제 {active.DeviceDpi} DPI입니다.");
+                    });
                     CheckDpiTool(errors, target.Name, () => CheckInputLayout(active, target.Title));
                     if (stage != "restored" && active is SignalWindow optimizer)
                         CheckDpiTool(errors, target.Name, () => CheckSignalOptimizer(workspace, optimizer, dpi, width, folder, log));

@@ -274,12 +274,17 @@ internal sealed class ReferenceField : TableLayoutPanel
         }
 
         private const int EditorInset = 2;
-        internal Rectangle EditorBounds => Rectangle.Inflate(FrameBounds, -EditorInset, -EditorInset);
-        internal int ClosedComboHeight(ComboBox combo)
+        internal Rectangle EditorBounds
         {
-            var height = FacilityInputLayout.FieldSize(this).Height - 2 * EditorInset;
-            return combo is SurveyTimeEditor ? Math.Min(height, combo.PreferredHeight) : height;
+            get
+            {
+                var inset = DesktopTheme.Px(this, EditorInset);
+                return Rectangle.Inflate(FrameBounds, -inset, -inset);
+            }
         }
+
+        internal int ClosedComboHeight(ComboBox combo) =>
+            DesktopTheme.Px(combo, combo is SurveyTimeEditor ? 22 : DesktopTheme.ControlHeight - 2 * EditorInset);
 
         internal Rectangle FrameBounds
         {
@@ -300,7 +305,7 @@ internal sealed class ReferenceField : TableLayoutPanel
             var bounds = EditorBounds;
             bounds.Offset(-editor.Left, -editor.Top);
             bounds.Intersect(editor.ClientRectangle);
-            var radius = Math.Max(1, Math.Min(DesktopTheme.Px(this, DesktopTheme.Radius) - 2,
+            var radius = Math.Max(1, Math.Min(DesktopTheme.Px(this, DesktopTheme.Radius - EditorInset),
                 Math.Min(bounds.Width, bounds.Height) / 2));
             if (comboClip == (bounds, radius)) return;
             comboClip = (bounds, radius);
