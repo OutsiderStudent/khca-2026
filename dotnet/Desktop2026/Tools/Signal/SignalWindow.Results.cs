@@ -444,13 +444,29 @@ internal sealed partial class SignalWindow
                 (needsScrollbar ? SystemInformation.HorizontalScrollBarHeight : 0);
             if (table.Height != height) table.Height = height;
         }
-        table.HandleCreated += (_, _) => Fit();
-        table.VisibleChanged += (_, _) => { if (table.Visible) Fit(); };
-        table.SizeChanged += (_, _) => Fit();
-        table.FontChanged += (_, _) => Fit();
-        table.DpiChangedAfterParent += (_, _) => Fit();
-        table.ColumnHeadersHeightChanged += (_, _) => Fit();
-        Fit();
+        var fitPending = false;
+        void QueueFit()
+        {
+            if (fitPending || table.IsDisposed || !table.IsHandleCreated || !table.Visible) return;
+            fitPending = true;
+            // SizeChanged can run while the grid is still resizing its fill columns.
+            table.BeginInvoke(() =>
+            {
+                try
+                {
+                    if (!table.IsDisposed && table.IsHandleCreated && table.Visible) Fit();
+                }
+                finally { fitPending = false; }
+            });
+        }
+
+        table.HandleCreated += (_, _) => QueueFit();
+        table.VisibleChanged += (_, _) => QueueFit();
+        table.SizeChanged += (_, _) => QueueFit();
+        table.FontChanged += (_, _) => QueueFit();
+        table.DpiChangedAfterParent += (_, _) => QueueFit();
+        table.ColumnHeadersHeightChanged += (_, _) => QueueFit();
+        QueueFit();
     }
 
     private static string ApproachName(SignalApproachResult approach) => string.IsNullOrEmpty(approach.Name)

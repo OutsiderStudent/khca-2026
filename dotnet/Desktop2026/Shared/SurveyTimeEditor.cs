@@ -13,6 +13,18 @@ internal sealed class SurveyTimeEditor : ComboBox
         for (var hour = 0; hour < 24; hour++) Items.Add(Display(new TimeOnly(hour, 0)));
     }
 
+    protected override void OnHandleCreated(EventArgs e)
+    {
+        base.OnHandleCreated(e);
+        ClearInitialHighlight();
+    }
+
+    protected override void OnTextChanged(EventArgs e)
+    {
+        base.OnTextChanged(e);
+        if (!ContainsFocus) ClearInitialHighlight();
+    }
+
     protected override void OnSelectionChangeCommitted(EventArgs e)
     {
         base.OnSelectionChangeCommitted(e);
@@ -28,18 +40,43 @@ internal sealed class SurveyTimeEditor : ComboBox
     protected override void OnVisibleChanged(EventArgs e)
     {
         base.OnVisibleChanged(e);
-        if (Visible) ClearHighlightAfterNativeMessage(allowFocus: false);
+        if (Visible) ClearInitialHighlight();
+        else Application.Idle -= ClearHighlightOnIdle;
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing) Application.Idle -= ClearHighlightOnIdle;
+        base.Dispose(disposing);
+    }
+
+    private void ClearInitialHighlight()
+    {
+        if (!IsHandleCreated || !Visible) return;
+        ClearHighlightAfterNativeMessage(allowFocus: false);
+        // The first window layout can restore the selection after the posted callback.
+        Application.Idle -= ClearHighlightOnIdle;
+        Application.Idle += ClearHighlightOnIdle;
+    }
+
+    private void ClearHighlightOnIdle(object? sender, EventArgs e)
+    {
+        Application.Idle -= ClearHighlightOnIdle;
+        ClearHighlight(allowFocus: false);
     }
 
     private void ClearHighlightAfterNativeMessage(bool allowFocus)
     {
-        if (!IsHandleCreated) return;
-        BeginInvoke(() =>
-        {
-            if (IsDisposed || (!allowFocus && ContainsFocus)) return;
-            Select(Text.Length, 0);
-            NativeChrome.ClearComboEditSelection(this, Text.Length);
-        });
+        if (IsHandleCreated) BeginInvoke(() => ClearHighlight(allowFocus));
+    }
+
+    private void ClearHighlight(bool allowFocus)
+    {
+        if (IsDisposed || !IsHandleCreated || !Visible || (!allowFocus && ContainsFocus) || SelectionLength == 0)
+            return;
+        var caret = Text.Length;
+        Select(caret, 0);
+        NativeChrome.ClearComboEditSelection(this, caret);
     }
 
     internal static string Display(TimeOnly? time)
