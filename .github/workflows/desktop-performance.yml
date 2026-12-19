@@ -171,6 +171,7 @@ jobs:
       - name: 144 DPI · 동일 러너에서 main과 후보 7회 교대 측정
         shell: pwsh
         env:
+          PYTHONUTF8: "1"
           PACKAGED: ${{ github.head_ref == 'codex/startup-speed' }}
         run: |
           $ErrorActionPreference = 'Stop'

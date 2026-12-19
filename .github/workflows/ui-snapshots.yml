@@ -84,6 +84,7 @@ jobs:
       - name: 빌드 및 숫자 입력 검사
         shell: pwsh
         env:
+          PYTHONUTF8: "1"
           TOOL: ${{ matrix.tool }}
           EXAMPLE_PREFIX: ${{ inputs.numeric_scope == '오르막차로' && '예제 5 · 오르막차로 설치' || '' }}
         run: |
@@ -133,6 +134,7 @@ jobs:
         if: ${{ !inputs.motion_only && !inputs.resources_only && !inputs.workspace_only }}
         shell: pwsh
         env:
+          PYTHONUTF8: "1"
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           $out = Join-Path $PWD 'artifacts/snapshots'
@@ -173,6 +175,8 @@ jobs:
       - name: 공용 결과 화면과 분석지 확인
         if: ${{ !inputs.motion_only && !inputs.resources_only && !inputs.workspace_only }}
         shell: pwsh
+        env:
+          PYTHONUTF8: "1"
         run: |
           & ./scripts/set-check-desktop.ps1 -MinWidth 1280 -MinHeight 850
           $folder = Join-Path $PWD 'artifacts/snapshots/facility-results'
@@ -188,6 +192,8 @@ jobs:
       - name: 도구 전환 시간과 부분 프레임 검사
         if: ${{ !inputs.motion_only && !inputs.resources_only && !inputs.workspace_only }}
         shell: pwsh
+        env:
+          PYTHONUTF8: "1"
         run: |
           ./scripts/set-check-desktop.ps1 -MinWidth 1280 -MinHeight 850
           $folder = Join-Path $PWD 'artifacts/snapshots/tool-switch'
@@ -215,6 +221,8 @@ jobs:
       - name: 두 창 크기의 통합 검토 화면
         if: github.head_ref == 'codex/overnight-integration' && !inputs.motion_only && !inputs.resources_only && !inputs.workspace_only
         shell: pwsh
+        env:
+          PYTHONUTF8: "1"
         run: |
           ./scripts/set-check-desktop.ps1 -MinWidth 1280 -MinHeight 850
           $folder = Join-Path $PWD 'artifacts/snapshots/full-review'
@@ -241,6 +249,8 @@ jobs:
       - name: 14개 도구 반복 분석 흐름 측정
         if: ${{ !inputs.motion_only && !inputs.resources_only && !inputs.workspace_only }}
         shell: pwsh
+        env:
+          PYTHONUTF8: "1"
         run: |
           $folder = Join-Path $PWD 'artifacts/snapshots/repeat-analysis'
           $process = Start-Process -FilePath artifacts/app/KHCA-2026.exe -ArgumentList '--ui-snapshot', "`"$folder`"", 'repeat-analysis' -PassThru
@@ -277,6 +287,8 @@ jobs:
       - name: 공용 모션과 모션 줄이기 화면
         if: always() && steps.build_app.outcome == 'success' && !inputs.resources_only && !inputs.workspace_only
         shell: pwsh
+        env:
+          PYTHONUTF8: "1"
         run: |
           ./scripts/set-check-desktop.ps1 -MinWidth 1280 -MinHeight 850
           $folder = Join-Path $PWD 'artifacts/snapshots/motion-review'

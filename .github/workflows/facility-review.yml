@@ -129,6 +129,7 @@ jobs:
       - name: Capture both window sizes at 96 DPI
         shell: pwsh
         env:
+          PYTHONUTF8: "1"
           REVIEW_TOOL: ${{ matrix.tool }}
           FULL_REVIEW: ${{ inputs.full_review }}
           REPORTS_ONLY: ${{ inputs.report_tools != '' }}

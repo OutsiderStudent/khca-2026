@@ -132,6 +132,8 @@ jobs:
       - name: 비신호교차로 화면 검증
         if: steps.scope.outputs.unsignalized == 'true'
         shell: pwsh
+        env:
+          PYTHONUTF8: "1"
         run: |
           $app = (Resolve-Path 'dotnet/Desktop2026/bin/Release/net8.0-windows/KHCA-2026.exe').Path
           $out = Join-Path $PWD 'artifacts/unsignalized-screen'
@@ -169,6 +171,8 @@ jobs:
       - name: 회전교차로 화면 검증
         if: steps.scope.outputs.roundabout == 'true'
         shell: pwsh
+        env:
+          PYTHONUTF8: "1"
         run: |
           ./scripts/set-check-desktop.ps1
           $app = (Resolve-Path 'dotnet/Desktop2026/bin/Release/net8.0-windows/KHCA-2026.exe').Path
@@ -238,6 +242,8 @@ jobs:
       - name: 툴바 넘침 검증과 Windows 직접 캡처
         if: steps.scope.outputs.toolbar == 'true'
         shell: pwsh
+        env:
+          PYTHONUTF8: "1"
         run: |
           ./scripts/set-check-desktop.ps1 -MinWidth 1280 -MinHeight 850
           $app = (Resolve-Path 'dotnet/Desktop2026/bin/Release/net8.0-windows/KHCA-2026.exe').Path

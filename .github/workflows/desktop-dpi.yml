@@ -67,6 +67,7 @@ jobs:
       - name: Windows 실배율 96·144·168 DPI와 실행 중 변경
         shell: pwsh
         env:
+          PYTHONUTF8: "1"
           DPI_PROBE: ${{ inputs.probe }}
           DPI_LAYOUT_192: ${{ inputs.layout_192 }}
         run: |
