@@ -90,18 +90,31 @@ internal static class FacilityInputLayout
         Text = title, Dock = DockStyle.Fill, Padding = new Padding(12, 10, 12, 3), Controls = { grid },
     };
 
+    private static readonly Dictionary<int, (int Height, int Gap)> FieldSizes = new();
+
+    internal static (int Height, int Gap) FieldSize(Control control)
+    {
+        var dpi = control.DeviceDpi;
+        if (!FieldSizes.TryGetValue(dpi, out var size))
+            FieldSizes[dpi] = size = (DesktopTheme.Px(control, DesktopTheme.ControlHeight),
+                DesktopTheme.Px(control, DesktopTheme.Space4));
+        return size;
+    }
+
     internal sealed class FieldRows : TableLayoutPanel
     {
         protected override void OnLayout(LayoutEventArgs args)
         {
             base.OnLayout(args);
             if (!IsHandleCreated || !Visible || ColumnCount < 2) return;
-            // Both the label and editor are centered by the table with matching vertical margins.
-            // Keep the native combo's closed height independent of its drop-down item height.
-            var height = DesktopTheme.Px(this, DesktopTheme.ControlHeight);
             foreach (Control item in Controls)
-                if (DesktopTheme.CustomColors && item is ComboBox { Visible: true, DropDownStyle: not ComboBoxStyle.Simple } combo)
-                    NativeChrome.FitClosedComboHeight(combo, height);
+            {
+                if (item is not FieldLabel { Visible: true, Editor: { Visible: true } editor } label ||
+                    editor.Parent != this) continue;
+                // A native editor can snap to its final height after the table measures its cell.
+                var top = editor.Top + editor.Height / 2 - label.Height / 2;
+                if (Math.Abs(label.Top - top) > 1) label.Top = top;
+            }
         }
     }
 
@@ -123,17 +136,18 @@ internal static class FacilityInputLayout
             "최대부하 탑승인원 (정류장 자료가 없을 때)" => "최대부하 탑승인원",
             _ => caption,
         };
-        var gap = DesktopTheme.Px(table, DesktopTheme.Space4);
+        var (height, gap) = FieldSize(table);
         var label = new FieldLabel
         {
             Editor = editor, Text = shortCaption, TextAlign = ContentAlignment.MiddleLeft, Anchor = AnchorStyles.Left | AnchorStyles.Right, AutoSize = false, AutoEllipsis = false, Margin = new Padding(3, gap, 8, gap),
             UseMnemonic = false,
             MinimumSize = editor is TextBox or UpDownBase or ComboBox
-                ? new Size(0, DesktopTheme.Px(table, DesktopTheme.ControlHeight)) : Size.Empty,
+                ? new Size(0, height) : Size.Empty,
         };
         editor.AccessibleName = caption;
         editor.Anchor = AnchorStyles.Left | AnchorStyles.Right;
         editor.Margin = new Padding(3, gap, 3, gap);
+        if (editor is ComboBox combo && DesktopTheme.CustomColors) NativeChrome.PrepareComboList(combo);
         var row = table.Controls.OfType<Label>().Count();
         table.Controls.Add(label, 0, row);
         table.Controls.Add(editor, 1, row);
@@ -238,6 +252,8 @@ internal static class FacilityInputLayout
         protected override void OnDpiChangedAfterParent(EventArgs e)
         {
             base.OnDpiChangedAfterParent(e);
+            if (Editor is TextBox or UpDownBase or ComboBox)
+                MinimumSize = new Size(0, FieldSize(this).Height);
             Fit();
         }
 
@@ -278,11 +294,9 @@ internal static class FacilityInputLayout
             var layout = string.Join("\n", lines);
             // Budget the 32px editor plus the row margins even before its native handle
             // has been created. Hidden fields still collapse with the auto-sized row.
-            var minimum = Editor is TextBox or UpDownBase or ComboBox
-                ? DesktopTheme.Px(this, DesktopTheme.ControlHeight) : 0;
+            var minimum = MinimumSize.Height;
             var maximum = new Size(width, Math.Max(minimum, Math.Max(2, lines.Count) * Font.Height + 4));
             if (MaximumSize != maximum) MaximumSize = maximum;
-            if (MinimumSize.Height != minimum) MinimumSize = new Size(0, minimum);
             var needed = Math.Max(minimum, Math.Max(1, lines.Count) * Font.Height + 2);
             if (Height != needed) Height = needed;
             if (base.Text != layout) base.Text = layout;

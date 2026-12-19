@@ -85,11 +85,12 @@ internal static partial class NativeChrome
             input.Anchor = AnchorStyles.Left | AnchorStyles.Right;
         }
         var across = DesktopTheme.Px(input, 8);
+        var facilityRow = parent is FacilityInputLayout.FieldRows;
         (int Top, int Bottom) FieldPadding()
         {
-            var spare = Math.Max(0, DesktopTheme.Px(input, DesktopTheme.ControlHeight) - input.Height);
+            var spare = Math.Max(0, FacilityInputLayout.FieldSize(input).Height - input.Height);
             // Typed text sits slightly above the middle of its line box.
-            var nudge = parent is FacilityInputLayout.FieldRows ? 0 : DesktopTheme.Px(input, 2);
+            var nudge = facilityRow ? 0 : DesktopTheme.Px(input, 2);
             var top = Math.Min(spare, spare / 2 + nudge);
             return (top, spare - top);
         }
@@ -98,7 +99,9 @@ internal static partial class NativeChrome
             (input.Anchor & (AnchorStyles.Left | AnchorStyles.Right)) == (AnchorStyles.Left | AnchorStyles.Right);
         if (!stretched) input.Width = Math.Max(DesktopTheme.Px(input, 24), input.Width - 2 * across);
         var margin = input.Margin;
-        input.Margin = new Padding(margin.Left + across, margin.Top + top, margin.Right + across, margin.Bottom + bottom);
+        // The facility table already budgets the full painted height via the label.
+        input.Margin = new Padding(margin.Left + across, margin.Top + (facilityRow ? 0 : top),
+            margin.Right + across, margin.Bottom + (facilityRow ? 0 : bottom));
         Pilled.Add(input, input);
         MotionClock? focusMotion = null;
         var targetFocus = input.ContainsFocus;
@@ -205,6 +208,23 @@ internal static partial class NativeChrome
         }
     }
 
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ComboBox, object> ThemedLists = new();
+    private const int GetComboItemHeight = 0x0154, SetComboItemHeight = 0x0153;
+
+    private static int ComboListRowHeight(ComboBox combo) => combo is DataGridViewComboBoxEditingControl
+        ? DesktopTheme.Px(combo, 26) : FacilityInputLayout.FieldSize(combo).Height;
+
+    internal static void PrepareComboList(ComboBox combo)
+    {
+        if (combo.DropDownStyle == ComboBoxStyle.Simple || combo.DrawMode != DrawMode.Normal) return;
+        // In Normal mode the ItemHeight setter only stores the value. Setting it
+        // after OwnerDrawFixed would immediately create or resize the native window.
+        combo.ItemHeight = ComboListRowHeight(combo);
+        combo.IntegralHeight = false;
+        ThemedLists.Add(combo, combo);
+        combo.DrawMode = DrawMode.OwnerDrawFixed;
+    }
+
     // Drop-down list rows: taller, inset text, accent tint for the highlighted row instead of system blue.
     private static void StyleList(ComboBox combo)
     {
@@ -230,26 +250,8 @@ internal static partial class NativeChrome
                 tooltip.SetToolTip(combo, clipped ? combo.Text : null);
             };
         }
-        if (combo.DrawMode != DrawMode.Normal) return;
-        combo.DrawMode = DrawMode.OwnerDrawFixed;
-        var gridEditor = combo is DataGridViewComboBoxEditingControl;
-        void FitRowHeight()
-        {
-            // WinForms sends a native message when setting ItemHeight in owner-drawn mode.
-            // In a phase card still being built, that would create an unparented native list.
-            if (!combo.IsHandleCreated) return;
-            var rowHeight = gridEditor ? 26 : DesktopTheme.ControlHeight;
-            combo.ItemHeight = Math.Max(DesktopTheme.Px(combo, rowHeight), combo.Font.Height + DesktopTheme.Px(combo, DesktopTheme.Space4));
-            if (!gridEditor)
-            {
-                var height = ReferenceField.FramedComboHeight(combo) ?? DesktopTheme.Px(combo, DesktopTheme.ControlHeight);
-                FitClosedComboHeight(combo, height);
-            }
-        }
-        combo.HandleCreated += (_, _) => FitRowHeight();
-        combo.FontChanged += (_, _) => FitRowHeight();
-        combo.DpiChangedAfterParent += (_, _) => FitRowHeight();
-        FitRowHeight();
+        PrepareComboList(combo);
+        if (!ThemedLists.TryGetValue(combo, out _)) return;
         combo.DrawItem += (_, e) =>
         {
             if (e.Index < 0) return;
@@ -271,13 +273,12 @@ internal static partial class NativeChrome
 
         // Setting ItemHeight also changes the closed selection area in OwnerDrawFixed.
         // Resize that area independently so the list keeps its own row height.
-        const int getItemHeight = 0x0154, setItemHeight = 0x0153;
-        var selectionHeight = (int)SendMessage(combo.Handle, getItemHeight, -1, IntPtr.Zero);
+        var selectionHeight = (int)SendMessage(combo.Handle, GetComboItemHeight, -1, IntPtr.Zero);
         if (selectionHeight < 0) return;
         var chrome = Math.Max(0, combo.Height - selectionHeight);
         var content = Math.Max(1, height - chrome);
         if (content != selectionHeight)
-            SendMessage(combo.Handle, setItemHeight, -1, (IntPtr)content);
+            SendMessage(combo.Handle, SetComboItemHeight, -1, (IntPtr)content);
     }
 
     private static void FitListPopup(ComboBox combo)
@@ -287,7 +288,7 @@ internal static partial class NativeChrome
         var available = Math.Max(area.Bottom - anchor.Bottom, anchor.Top - area.Top);
         var rows = Math.Min(combo.Items.Count, combo.MaxDropDownItems);
         var border = 2 * SystemInformation.BorderSize.Height;
-        var rowHeight = combo.ItemHeight;
+        var rowHeight = ThemedLists.TryGetValue(combo, out _) ? ComboListRowHeight(combo) : combo.ItemHeight;
         rows = Math.Clamp((available - border) / rowHeight, 1, Math.Max(1, rows));
         combo.DropDownHeight = rows * rowHeight + border;
         var widest = combo.Items.Cast<object>().Select(item => TextRenderer.MeasureText(combo.GetItemText(item), combo.Font).Width)
@@ -312,8 +313,35 @@ internal static partial class NativeChrome
             combo.DropDownClosed += (_, _) => combo.Invalidate();
             // Native themed hover can paint before WM_PAINT. Keep the popup and keyboard native,
             // but let the closed field's painter own its appearance.
-            combo.HandleCreated += (_, _) => RemoveNativeHover();
-            if (combo.IsHandleCreated) RemoveNativeHover();
+            combo.HandleCreated += (_, _) => InitializeCombo();
+            combo.DpiChangedAfterParent += (_, _) => ApplyComboHeights();
+            if (combo.IsHandleCreated) InitializeCombo();
+        }
+
+        private void InitializeCombo()
+        {
+            RemoveNativeHover();
+            if (!ThemedLists.TryGetValue(combo, out _)) return;
+            var handle = combo.Handle;
+            // WinForms initializes its owner-drawn selection height after raising
+            // HandleCreated. Apply the two native heights once after that setup.
+            combo.BeginInvoke(() =>
+            {
+                if (combo.IsHandleCreated && combo.Handle == handle) ApplyComboHeights();
+            });
+        }
+
+        private void ApplyComboHeights()
+        {
+            if (!combo.IsHandleCreated || !ThemedLists.TryGetValue(combo, out _)) return;
+            var rowHeight = ComboListRowHeight(combo);
+            if ((int)SendMessage(combo.Handle, GetComboItemHeight, 0, IntPtr.Zero) != rowHeight)
+                SendMessage(combo.Handle, SetComboItemHeight, 0, (IntPtr)rowHeight);
+            if (combo is not DataGridViewComboBoxEditingControl)
+            {
+                var height = ReferenceField.FramedComboHeight(combo) ?? FacilityInputLayout.FieldSize(combo).Height;
+                FitClosedComboHeight(combo, height);
+            }
         }
 
         private void RemoveNativeHover()
