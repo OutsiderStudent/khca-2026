@@ -32,6 +32,11 @@ internal sealed class RoundaboutPlan : Control
     internal event Action<int>? ApproachSelected;
     internal event Action<int>? BypassSelected;
     private readonly List<(int Index, PointF[] Polygon)> bypassPaths = [];
+    private RectangleF[]? bypassBadgeSlots;
+    internal RectangleF BypassBounds { get; private set; }
+
+    private sealed record BypassDrawing(int Approach, ChannelizedTurn Turn, PointF[] Pavement, PointF[]? Merge);
+
     internal event Action<int, int>? LaneSelected;
     internal event Action<int, int>? LaneCountRequested;
     internal Func<int, int, bool>? CanChangeLanes { get; set; }
@@ -145,6 +150,8 @@ internal sealed class RoundaboutPlan : Control
     {
         arms = [];
         bypassPaths.Clear();
+        bypassBadgeSlots = null;
+        BypassBounds = RectangleF.Empty;
         Invalidate();
     }
 
@@ -186,16 +193,18 @@ internal sealed class RoundaboutPlan : Control
         if (Focused && ShowFocusCues) ControlPaint.DrawFocusRectangle(graphics, ClientRectangle);
         arms = [];
         bypassPaths.Clear();
+        bypassBadgeSlots = null;
+        BypassBounds = RectangleF.Empty;
         if (rows.Length < 2 || ClientSize.Width < 120 || ClientSize.Height < 120) return;
         var (w, ring, inner, reach, gap, center) = PlanGeometry(shape);
         if (w < 1 || reach <= ring + w) return;
         var horizontal = Math.Max(reach, ClientSize.Width / 2f - DesktopTheme.Px(this, 42));
         var vertical = Math.Max(reach, (ClientSize.Height - DesktopTheme.Px(this, 26)) / 2f - Font.Height);
         var length = Math.Min(horizontal, vertical);
-        arms = rows.Select((leg, i) =>
+        (RoadArm Entry, RoadArm Exit, Leg Leg)[] BuildArms(float scale) => rows.Select((leg, i) =>
         {
             var outward = SignalDrawingMap.Outward((int)BearingAt(rows, i));
-            var half = leg.Splitter ? gap / 2 : 0;
+            var half = leg.Splitter ? gap * scale / 2 : 0;
             leg = leg with { Bearing = BearingAt(rows, i) };
             var end = length;
             if (CanChangeLanes is not null && IsCardinal(outward))
@@ -205,42 +214,83 @@ internal sealed class RoundaboutPlan : Control
                     Math.Min(center.Y - DesktopTheme.Px(this, 22), ClientSize.Height - center.Y) - 2 * badge.Height;
                 end = Math.Min(length, room - DesktopTheme.Px(this, 10));
             }
-            return (new RoadArm(i, leg.EntryLanes, leg.ExitLanes, Beside(center, outward, -half), w, ring, end, outward),
-                new RoadArm(i, leg.EntryLanes, leg.ExitLanes, Beside(center, outward, half), w, ring, end, outward), leg);
+            return (new RoadArm(i, leg.EntryLanes, leg.ExitLanes, Beside(center, outward, -half), w * scale, ring * scale, end * scale, outward),
+                new RoadArm(i, leg.EntryLanes, leg.ExitLanes, Beside(center, outward, half), w * scale, ring * scale, end * scale, outward), leg);
         }).ToArray();
+
+        arms = BuildArms(1);
+        var scale = 1f;
+        var bypasses = BuildBypasses(scale);
+        if (bypasses.Count > 0)
+        {
+            // Keep end labels and their hit rectangles in the original space reserved for them.
+            bypassBadgeSlots = Enumerable.Range(0, arms.Length).Select(BadgeBounds).ToArray();
+            var labels = new List<RectangleF>(bypassBadgeSlots);
+            if (CanChangeLanes is not null)
+                for (var i = 0; i < arms.Length; i++)
+                {
+                    var (minus, plus) = StepperBounds(i);
+                    labels.Add(minus);
+                    labels.Add(plus);
+                }
+
+            var available = RectangleF.FromLTRB(0, textBounds.Bottom, ClientSize.Width, ClientSize.Height);
+            while (true)
+            {
+                using var pavement = BypassPavement(bypasses);
+                var inkMargin = Math.Max(3.4f, w * scale * .31f) / 2 + 1;
+                var bounds = RectangleF.Inflate(pavement.GetBounds(graphics), inkMargin, inkMargin);
+                BypassBounds = bounds;
+                if (available.Contains(bounds) && labels.All(label => !pavement.IsVisible(RectangleF.Inflate(label, inkMargin, inkMargin))))
+                    break;
+                // Do not reduce a lane below one drawable pixel in a collapsed control.
+                if (w * scale * .92f < 1) break;
+                scale *= .92f;
+                arms = BuildArms(scale);
+                bypasses = BuildBypasses(scale);
+            }
+        }
+        w *= scale;
+        ring *= scale;
+        inner *= scale;
+        length *= scale;
+        gap *= scale;
+
         using var strip = Shoulder(w);
         graphics.DrawEllipse(strip, center.X - ring, center.Y - ring, ring * 2, ring * 2);
-        var yieldMarkings = new List<ChannelizedTurn>();
+        using var bypassPavement = bypasses.Count > 0 ? BypassPavement(bypasses) : null;
 
-        // Right-turn bypass lanes (2013 RightTurn slip lane and island); a free bypass merges with an added lane.
-        using (var pavement = new SolidBrush(Asphalt))
-        using (var kerb = new Pen(Color.WhiteSmoke, 1.15f) { LineJoin = LineJoin.Round })
-        using (var islandFill = new SolidBrush(Island))
+        if (bypassPavement is not null)
         {
-            for (var i = 0; i < arms.Length; i++)
+            using var pavement = new SolidBrush(Asphalt);
+            using var kerb = new Pen(Color.WhiteSmoke, 1.15f) { LineJoin = LineJoin.Round };
+            using var islandFill = new SolidBrush(Island);
+            foreach (var bypass in bypasses)
             {
-                var destination = (i + arms.Length - 1) % arms.Length;
-                if (arms[i].Leg.Bypass == RoundaboutBypass.None || arms[i].Leg.EntryLanes == 0) continue;
-                var free = arms[i].Leg.Bypass == RoundaboutBypass.Free;
-                var plan = RoadPlanGeometry.RightTurn(arms[i].Entry, arms[destination].Exit, 0, free ? 40 : 0);
-                PointF[] polygon = [.. plan.OuterKerb, .. plan.InnerKerb.Reverse()];
-                // Use the approach shoulder under the bypass pavement as well.
-                // Approach pavement covers the joined ends when the arms are drawn.
-                graphics.DrawLines(strip, plan.OuterKerb);
-                graphics.FillPolygon(pavement, polygon);
-                bypassPaths.Add((i, polygon));
-                graphics.DrawLines(kerb, plan.OuterKerb);
-                graphics.FillPolygon(islandFill, plan.Island);
-                graphics.DrawLines(kerb, [plan.Island[^2], plan.Island[^1], plan.Island[0]]);
-                if (free)
+                graphics.DrawLines(strip, bypass.Turn.OuterKerb);
+                bypassPaths.Add((bypass.Approach, bypass.Pavement));
+                if (bypass.Merge is { } merge)
                 {
-                    var added = RoadPlanGeometry.AuxiliaryLaneOutline(arms[destination].Exit, false, 40, plan.ExitJoin);
-                    graphics.DrawLines(strip, added[1..]);
-                    graphics.FillPolygon(pavement, added);
-                    bypassPaths.Add((i, added));
-                    graphics.DrawLines(kerb, added[1..]);
+                    graphics.DrawLines(strip, merge[1..]);
+                    bypassPaths.Add((bypass.Approach, merge));
                 }
-                else yieldMarkings.Add(plan);
+            }
+            graphics.FillRegion(pavement, bypassPavement);
+            // Draw only the exposed kerb. The overlap between the slip lane and
+            // its merge taper is paved continuously.
+            var state = graphics.Save();
+            graphics.ExcludeClip(bypassPavement);
+            foreach (var bypass in bypasses)
+            {
+                graphics.DrawLines(kerb, bypass.Turn.OuterKerb);
+                if (bypass.Merge is { } merge) graphics.DrawLines(kerb, merge[1..]);
+            }
+            graphics.Restore(state);
+            foreach (var bypass in bypasses)
+            {
+                var island = bypass.Turn.Island;
+                graphics.FillPolygon(islandFill, island);
+                graphics.DrawLines(kerb, [island[^2], island[^1], island[0]]);
             }
         }
 
@@ -250,7 +300,7 @@ internal sealed class RoundaboutPlan : Control
         foreach (var (entry, exit, leg) in arms)
         {
             var offset = leg.Bearing == enteringApproach ? (float)(1 - approachProgress) * (length - ring) : 0;
-            DrawLeg(graphics, entry, exit, leg, gap, offset);
+            DrawLeg(graphics, entry, exit, leg, gap, offset, bypassPavement);
         }
         if (interactive && approachProgress >= 1) enteringApproach = null;
 
@@ -285,7 +335,8 @@ internal sealed class RoundaboutPlan : Control
             }
         }
         // Paint the bypass markings after the approach pavement, which covers the end of the slip lane.
-        foreach (var marking in yieldMarkings) DrawBypassYield(graphics, marking, w);
+        foreach (var bypass in bypasses)
+            if (bypass.Merge is null) DrawBypassYield(graphics, bypass.Turn, w);
         // Anticlockwise circulation arrows on the roadway.
         using (var tip = new AdjustableArrowCap(2.6f, 2.6f))
         using (var arrow = new Pen(Color.WhiteSmoke, Math.Max(1.2f, w * 0.12f)) { CustomEndCap = tip })
@@ -300,6 +351,42 @@ internal sealed class RoundaboutPlan : Control
             }
         }
         if (movement is { } highlighted) DrawMovement(graphics, highlighted, center, ring - circulating * w / 2);
+    }
+
+    private List<BypassDrawing> BuildBypasses(float scale)
+    {
+        var bypasses = new List<BypassDrawing>();
+        for (var i = 0; i < arms.Length; i++)
+        {
+            if (arms[i].Leg.Bypass == RoundaboutBypass.None || arms[i].Leg.EntryLanes == 0) continue;
+            var destination = (i + arms.Length - 1) % arms.Length;
+            var exit = arms[destination].Exit;
+            var free = arms[i].Leg.Bypass == RoundaboutBypass.Free;
+            var mergeLength = (int)MathF.Round(40 * scale);
+            var turn = RoadPlanGeometry.RightTurn(arms[i].Entry, exit, 0, free ? mergeLength : 0);
+            PointF[] polygon = [.. turn.OuterKerb, .. turn.InnerKerb.Reverse()];
+            var merge = free ? RoadPlanGeometry.AuxiliaryLaneOutline(exit, false, mergeLength, turn.ExitJoin) : null;
+            bypasses.Add(new BypassDrawing(i, turn, polygon, merge));
+        }
+        return bypasses;
+    }
+
+    private static Region BypassPavement(List<BypassDrawing> bypasses)
+    {
+        using var path = new GraphicsPath(FillMode.Winding);
+        var pavement = new Region();
+        pavement.MakeEmpty();
+        foreach (var bypass in bypasses)
+        {
+            path.AddPolygon(bypass.Pavement);
+            pavement.Union(path);
+            path.Reset();
+            if (bypass.Merge is not { } merge) continue;
+            path.AddPolygon(merge);
+            pavement.Union(path);
+            path.Reset();
+        }
+        return pavement;
     }
 
     private static void DrawBypassYield(Graphics graphics, ChannelizedTurn turn, float laneWidth)
@@ -388,7 +475,7 @@ internal sealed class RoundaboutPlan : Control
     private static Pen Shoulder(float width) =>
         new(Color.FromArgb(127, 142, 146), Math.Max(3.4f, width * .31f)) { LineJoin = LineJoin.Round };
 
-    private void DrawLeg(Graphics graphics, RoadArm entry, RoadArm exit, Leg leg, float gap, float offset)
+    private void DrawLeg(Graphics graphics, RoadArm entry, RoadArm exit, Leg leg, float gap, float offset, Region? bypassPavement)
     {
         var w = entry.LaneWidth;
         var half = leg.Splitter ? gap / 2 : 0;
@@ -401,6 +488,13 @@ internal sealed class RoundaboutPlan : Control
         using var transform = new Matrix(-entry.Outward.Y, entry.Outward.X, -entry.Outward.X, -entry.Outward.Y,
             (entry.Center.X + exit.Center.X) / 2 - entry.Outward.X * offset,
             (entry.Center.Y + exit.Center.Y) / 2 - entry.Outward.Y * offset);
+        using var mergePavement = bypassPavement?.Clone();
+        if (mergePavement is not null)
+        {
+            using var inverse = transform.Clone();
+            inverse.Invert();
+            mergePavement.Transform(inverse);
+        }
         graphics.MultiplyTransform(transform);
         using var strip = Shoulder(w);
         using var background = new SolidBrush(isSelected ? SelectedRoad : Asphalt);
@@ -412,20 +506,28 @@ internal sealed class RoundaboutPlan : Control
             var cx = Math.Abs(x) + r;
             if (cx >= radius) continue;
             var cy = -MathF.Sqrt(radius * radius - cx * cx);
-            var saved = graphics.Save();
-            if (x < 0) graphics.ScaleTransform(-1, 1);
             using var path = new GraphicsPath();
             path.AddLine(Math.Abs(x), far, Math.Abs(x), cy);
             path.AddArc(cx - r, cy - r, 2 * r, 2 * r, 180, -MathF.Atan2(-cy, cx) * 180 / MathF.PI);
+            if (x < 0)
+            {
+                using var mirror = new Matrix(-1, 0, 0, 1, 0, 0);
+                path.Transform(mirror);
+            }
+            var saved = graphics.Save();
+            if (mergePavement is not null) graphics.ExcludeClip(mergePavement);
             graphics.DrawPath(strip, path);
-            path.AddLine(path.GetLastPoint(), new PointF(Math.Abs(x), near));
-            graphics.FillPath(background, path);
             graphics.Restore(saved);
+            path.AddLine(path.GetLastPoint(), new PointF(x, near));
+            graphics.FillPath(background, path);
         }
         graphics.FillRectangle(background, left, far, right - left, near - far);
         using var edge = new Pen(isSelected ? Color.LightSkyBlue : Color.FromArgb(222, 227, 231), 1.2f);
+        var edgeState = graphics.Save();
+        if (mergePavement is not null) graphics.ExcludeClip(mergePavement);
         graphics.DrawLine(edge, left, far, left, near);
         graphics.DrawLine(edge, right, far, right, near);
+        graphics.Restore(edgeState);
 
         var ring = -entry.Junction;
         var yieldAt = ring - Math.Max(2, w * 0.35f);
@@ -521,6 +623,7 @@ internal sealed class RoundaboutPlan : Control
 
     private RectangleF BadgeBounds(int index)
     {
+        if (bypassBadgeSlots is { } slots) return slots[index];
         var (entry, exit, leg) = arms[index];
         if (CanChangeLanes is not null && IsCardinal(entry.Outward))
         {

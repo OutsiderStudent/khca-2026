@@ -110,6 +110,8 @@ internal static partial class RoundaboutScreenCheck
                 var restored = RoundaboutFiles.Read(file);
                 require(restored.SurveyDate == day && restored.SurveyTime == time && surveyTime.Text == "09:15~10:15",
                     $"{name} 조사일시 저장·재열기");
+                var coefficientFields = DesktopTheme.Descendants(page).OfType<RoundedGroupBox>().Single(group => group.Text == "분석 계수");
+                require(DesktopTheme.Descendants(coefficientFields).OfType<ReferenceField>().Count(field => field.MinimumSize.Width > 0 && field.Width >= field.MinimumSize.Width) == 3, $"{size.Width}px 분석 계수 입력칸 최소 폭");
                 Capture("01-intersection");
                 if (input.Approaches.Count == 4)
                 {
@@ -277,6 +279,8 @@ internal static partial class RoundaboutScreenCheck
                     require(SelectedBypass() == RoundaboutBypass.Yield && IsChecked(buttons["양보형"]), "우회로 양보형 선택 반영");
                     Application.DoEvents();
                     Capture("06-bypass-yield");
+                    sketch.Refresh();
+                    var yieldBounds = sketch.BypassBounds;
                     var viewport = (Panel)strip.Parent!;
                     var laneCard = DesktopTheme.Descendants(scroll).OfType<RoundedGroupBox>()
                         .Single(group => group.AccessibleName == "차로 구성");
@@ -290,6 +294,8 @@ internal static partial class RoundaboutScreenCheck
                         $"카드 {cardArea}, 토글 {toggleArea}, 선택 {typesArea}");
                     SelectBypass(RoundaboutBypass.Free);
                     Capture("07-bypass-free");
+                    sketch.Refresh();
+                    require(!yieldBounds.IsEmpty && !sketch.BypassBounds.IsEmpty && ((RectangleF)sketch.ClientRectangle).Contains(yieldBounds) && ((RectangleF)sketch.ClientRectangle).Contains(sketch.BypassBounds), $"{size.Width}px 양보형·비양보형 우회로가 도면 안에 표시");
                     SelectBypass(RoundaboutBypass.None);
                     workspace.SnapshotCommand("저장")!.PerformClick();
                     var disabledInput = RoundaboutFiles.Read(file);

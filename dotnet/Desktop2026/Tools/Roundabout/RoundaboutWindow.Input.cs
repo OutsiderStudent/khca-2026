@@ -27,7 +27,7 @@ internal sealed partial class RoundaboutWindow
         period.PlaceholderText = $"{defaults.Period:0.00} (기본값)";
         phf.PlaceholderText = $"{defaults.PeakHourFactor:0.00} (기본값)";
         equivalent.PlaceholderText = $"{defaults.HeavyEquivalent:0.00} (기본값)";
-        var coefficients = BuildFields([18, 36, 46], ("PHF", phf), ("중차량 환산계수", equivalent), ("회전차로 수 (기록)", circulation));
+        var coefficients = BuildFields([34, 33, 33], ("PHF", phf), ("중차량 환산계수", equivalent), ("회전차로 수 (기록)", circulation));
         var factorField = ReferenceField.Of(phf);
         factorField.AddRestoreButton(DefaultHints.TextReset(phf, defaults.PeakHourFactor.ToString("0.00", CultureInfo.CurrentCulture)));
         circulation.AccessibleName = "회전차로 수 (기록)";
@@ -40,6 +40,7 @@ internal sealed partial class RoundaboutWindow
         };
 
         fields.Controls.Add(coefficientCard);
+        FitCoefficientFields(fields, coefficientCard, coefficients);
 
         plan.Dock = DockStyle.Fill;
         plan.MinimumSize = new Size(0, DesktopTheme.Px(this, 320));
@@ -87,6 +88,60 @@ internal sealed partial class RoundaboutWindow
         body.Controls.Add(lanes);
         body.Controls.Add(geometry);
         return new Panel { Name = "roundaboutInputScroll", Dock = DockStyle.Fill, AutoScroll = true, Controls = { body } };
+    }
+
+    private void FitCoefficientFields(TableLayoutPanel fields, RoundedGroupBox card, TableLayoutPanel grid)
+    {
+        var editors = new Control[] { phf, equivalent, circulation };
+        var items = editors.Select(ReferenceField.Of).ToArray();
+        var captions = new[] { "PHF", "중차량 환산계수", "회전차로 수 (기록)" };
+        var previous = (Columns: 0, Gap: 0, First: 0, Second: 0, Third: 0);
+        void Fit()
+        {
+            var gap = DesktopTheme.Px(grid, 8);
+            var minimums = items.Select((field, index) =>
+            {
+                var captionWidth = TextRenderer.MeasureText(captions[index], field.Font).Width + gap;
+                var valueWidth = TextRenderer.MeasureText(index < 2 ? "0.00 (기본값)" : "2", editors[index].Font).Width;
+                var chrome = DesktopTheme.Px(grid, index == 0 ? 48 : 16);
+                return Math.Max(captionWidth, valueWidth + chrome);
+            }).ToArray();
+            var available = fields.DisplayRectangle.Width - card.Margin.Horizontal - card.Padding.Horizontal;
+            var columns = available >= minimums.Sum() + 2 * gap ? 3 : 2;
+
+            var layout = (columns, gap, minimums[0], minimums[1], minimums[2]);
+            if (layout == previous) return;
+            previous = layout;
+
+            grid.SuspendLayout();
+            try
+            {
+                grid.SetColumnSpan(items[2], 1);
+                if (columns == 3) grid.ColumnCount = 3;
+                else grid.RowCount = 2;
+                grid.SetCellPosition(items[2], columns == 3 ? new(2, 0) : new(0, 1));
+                if (columns == 3) grid.RowCount = 1;
+                else grid.ColumnCount = 2;
+                grid.SetColumnSpan(items[2], columns == 3 ? 1 : 2);
+                grid.ColumnStyles.Clear();
+                for (var index = 0; index < columns; index++)
+                {
+                    var width = minimums[index] + (index < columns - 1 ? gap : 0);
+                    grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, width));
+                }
+                for (var index = 0; index < items.Length; index++)
+                {
+                    var right = index < columns - 1 ? gap : 0;
+                    items[index].Margin = new Padding(0, 0, right, DesktopTheme.Px(grid, 4));
+                    items[index].MinimumSize = new Size(minimums[index], 0);
+                }
+            }
+            finally { grid.ResumeLayout(true); }
+        }
+        fields.SizeChanged += (_, _) => Fit();
+        grid.DpiChangedAfterParent += (_, _) => Fit();
+        grid.FontChanged += (_, _) => Fit();
+        Fit();
     }
 
     private Control BuildRoadCard()
