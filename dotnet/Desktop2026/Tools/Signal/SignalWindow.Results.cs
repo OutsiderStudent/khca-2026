@@ -113,7 +113,7 @@ internal sealed partial class SignalWindow
         (string Label, string Value)[] metrics = [
             ("교통량 (대/시)", Volume(result.Volume)), ("평균접근지체 (초/대)", ResultNumber.Format(result.Delay, 1, ResultMeasure.LowerInclusive)),
             ("서비스수준", result.Los ?? "—"), ("신호 주기 (초)", cycleDisplay)];
-        resultLayout.Controls.Add(new KeyFigures(metrics.Take(3).ToArray()));
+        resultLayout.Controls.Add(new KeyFigures(metrics.Take(3).ToArray()) { PlainCardSpacing = true });
         AnalysisPresentation.Set(this, result.Los, "2026 도로용량편람", metrics);
         {
             const string mode = "2026 도로용량편람";
@@ -378,19 +378,30 @@ internal sealed partial class SignalWindow
     internal static string ApproachLabel(SignalApproachResult approach) => ApproachName(approach);
     internal static IReadOnlyList<SignalDirection> ApproachOrder => TabOrder;
 
+    private static (int Diagram, int Line, int Padding) PhaseRowMetrics(DataGridView table)
+    {
+        var padding = DesktopTheme.Px(table, 5);
+        return (DesktopTheme.Px(table, 64), Math.Max(DesktopTheme.Px(table, 20), table.Font.Height + padding), padding);
+    }
+
+    internal static int MinimumPhaseResultHeight(DataGridView table)
+    {
+        var (diagram, line, padding) = PhaseRowMetrics(table);
+        return diagram + 3 * line + 2 * padding;
+    }
+
     private void PaintResultPhaseTimes(DataGridView table, int phaseCount)
     {
         var manyLegs = fiveLegTemplate is not null;
         var rows = (manyLegs ? fivePhases : phases).Rows.Cast<DataGridViewRow>().ToArray();
-        var pictogram = DesktopTheme.Px(table, 64);
-        var pad = DesktopTheme.Px(table, 5);
-        var lineHeight = Math.Max(DesktopTheme.Px(table, 20), table.Font.Height + pad);
-        table.Rows[0].Height = pictogram + 3 * lineHeight + 2 * pad;
+        if (table is PresentationGrid phaseGrid)
+            phaseGrid.MinimumResultRowHeight = () => MinimumPhaseResultHeight(table);
         table.CellPainting += (_, e) =>
         {
             if (e.RowIndex != 0 || e.ColumnIndex < 0 || e.ColumnIndex > phaseCount || e.Graphics is not { } g) return;
             e.Paint(e.ClipBounds, DataGridViewPaintParts.All & ~DataGridViewPaintParts.ContentForeground);
             var bounds = e.CellBounds;
+            var (pictogram, lineHeight, pad) = PhaseRowMetrics(table);
             if (e.ColumnIndex > 0 && e.ColumnIndex <= rows.Length && bounds.Width > 2 * pad &&
                 rows[e.ColumnIndex - 1].DataGridView is not null)
             {
@@ -421,9 +432,25 @@ internal sealed partial class SignalWindow
             }
             e.Handled = true;
         };
-        void Fit() => table.Height = table.ColumnHeadersHeight + table.Rows.GetRowsHeight(DataGridViewElementStates.Visible) + 3;
-        Fit();
+        void Fit()
+        {
+            if (table.Rows.Count == 0) return;
+            var minimum = MinimumPhaseResultHeight(table);
+            var row = table.Rows[0];
+            if (row.MinimumHeight != minimum) row.MinimumHeight = minimum;
+            if (row.Height != minimum) row.Height = minimum;
+            var needsScrollbar = table.Columns.GetColumnsWidth(DataGridViewElementStates.Visible) > table.ClientSize.Width;
+            var height = table.ColumnHeadersHeight + row.Height + 3 +
+                (needsScrollbar ? SystemInformation.HorizontalScrollBarHeight : 0);
+            if (table.Height != height) table.Height = height;
+        }
+        table.HandleCreated += (_, _) => Fit();
+        table.VisibleChanged += (_, _) => { if (table.Visible) Fit(); };
+        table.SizeChanged += (_, _) => Fit();
+        table.FontChanged += (_, _) => Fit();
+        table.DpiChangedAfterParent += (_, _) => Fit();
         table.ColumnHeadersHeightChanged += (_, _) => Fit();
+        Fit();
     }
 
     private static string ApproachName(SignalApproachResult approach) => string.IsNullOrEmpty(approach.Name)
@@ -434,7 +461,7 @@ internal sealed partial class SignalWindow
         csv!.Add([title]);
         csv.Add(headers);
         csv.AddRange(rows.Select(row => row.Select(cell => cell.Replace('\n', ' ')).ToArray()));
-        var table = AnalysisResultTable.Card(title, headers, rows);
+        var table = AnalysisResultTable.Card(title, headers, rows, hideIdleSelection: true);
         var grid = table.Controls.OfType<PresentationGrid>().FirstOrDefault();
         if (explain is not null && grid is not null) CalculationDialog.Bind(grid, explain);
         resultLayout.Controls.Add(table);

@@ -13,6 +13,35 @@ internal sealed class SurveyTimeEditor : ComboBox
         for (var hour = 0; hour < 24; hour++) Items.Add(Display(new TimeOnly(hour, 0)));
     }
 
+    protected override void OnSelectionChangeCommitted(EventArgs e)
+    {
+        base.OnSelectionChangeCommitted(e);
+        ClearHighlightAfterNativeMessage(allowFocus: true);
+    }
+
+    protected override void OnLeave(EventArgs e)
+    {
+        base.OnLeave(e);
+        ClearHighlightAfterNativeMessage(allowFocus: false);
+    }
+
+    protected override void OnVisibleChanged(EventArgs e)
+    {
+        base.OnVisibleChanged(e);
+        if (Visible) ClearHighlightAfterNativeMessage(allowFocus: false);
+    }
+
+    private void ClearHighlightAfterNativeMessage(bool allowFocus)
+    {
+        if (!IsHandleCreated) return;
+        BeginInvoke(() =>
+        {
+            if (IsDisposed || (!allowFocus && ContainsFocus)) return;
+            Select(Text.Length, 0);
+            NativeChrome.ClearComboEditSelection(this, Text.Length);
+        });
+    }
+
     internal static string Display(TimeOnly? time)
     {
         if (time is not { } start) return "";

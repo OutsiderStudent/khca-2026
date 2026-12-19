@@ -795,7 +795,7 @@ internal static partial class NativeChrome
         public IntPtr hwndCombo, hwndItem, hwndList;
     }
 
-    internal static void ClearComboEditSelection(ComboBox combo)
+    internal static void ClearComboEditSelection(ComboBox combo, int caret = 0)
     {
         if (combo.DropDownStyle != ComboBoxStyle.DropDown || !combo.IsHandleCreated) return;
         var info = new COMBOBOXINFO { cbSize = Marshal.SizeOf<COMBOBOXINFO>() };
@@ -804,7 +804,7 @@ internal static partial class NativeChrome
             // Clear the native EDIT child. CB_SETEDITSEL can leave a stale full
             // selection when the themed editable combo was shown without focus.
             const int setEditSelection = 0x00B1;
-            SendMessage(info.hwndItem, setEditSelection, IntPtr.Zero, IntPtr.Zero);
+            SendMessage(info.hwndItem, setEditSelection, (IntPtr)caret, (IntPtr)caret);
         }
     }
 

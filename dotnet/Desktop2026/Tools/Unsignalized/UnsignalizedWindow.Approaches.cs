@@ -6,7 +6,7 @@ internal sealed partial class UnsignalizedWindow
 {
     private readonly TabControl approachTabs = new() { Dock = DockStyle.Top, AccessibleName = "교통량 입력 접근로" };
     private readonly LaneRoadStrip approachStrip = new(showLaneInputs: false);
-    private readonly DataGridView approachVolumes = Grid(readOnly: false);
+    private readonly PresentationGrid approachVolumes = Grid(readOnly: false);
     private LaneCountEditor approachLaneCount = null!;
     private Approach? selectedApproach;
     private bool syncingApproach;
@@ -27,6 +27,7 @@ internal sealed partial class UnsignalizedWindow
         var laneCard = approachLaneCount.InCard();
         laneCard.Margin = new Padding(0, 0, 8, 0);
 
+        approachVolumes.HideIdleSelection = true;
         approachVolumes.Dock = DockStyle.Top;
         approachVolumes.RowHeadersVisible = true;
         approachVolumes.RowHeadersWidth = 54;
@@ -65,7 +66,7 @@ internal sealed partial class UnsignalizedWindow
             Text = "교통량", Dock = DockStyle.Top, AutoSize = true,
             Controls = { approachVolumes },
         };
-        var cards = JunctionInputLayout.Columns(laneCard, volumes, 54);
+        var cards = JunctionInputLayout.Columns(laneCard, volumes, 54, alignBottom: true);
         var stack = Stack();
         stack.Dock = DockStyle.Top;
         stack.AutoSize = true;

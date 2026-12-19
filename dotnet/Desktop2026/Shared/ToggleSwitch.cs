@@ -17,6 +17,9 @@ internal sealed class ToggleSwitch : CheckBox
             ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.Opaque, true);
     }
 
+    // ReferenceField supplies its own frame. Standalone fields opt in to the same outline here.
+    internal bool Boxed { get; init; }
+
     private (string Caption, Font Font, int Dpi) lastCaption;
     private Size preferred;
 
@@ -26,7 +29,9 @@ internal sealed class ToggleSwitch : CheckBox
         if (key == lastCaption) return preferred;
         lastCaption = key;
         var caption = TextRenderer.MeasureText(Text, Font, Size.Empty, CaptionFlags);
-        return preferred = new Size(DesktopTheme.Px(this, DesktopTheme.Space32 + DesktopTheme.Space8 + DesktopTheme.Space4) + caption.Width, Math.Max(caption.Height, DesktopTheme.Px(this, 22)));
+        var width = DesktopTheme.Space32 + DesktopTheme.Space8 + DesktopTheme.Space4 + (Boxed ? 2 * DesktopTheme.Space8 : 0);
+        var height = Boxed ? DesktopTheme.ControlHeight : 22;
+        return preferred = new Size(DesktopTheme.Px(this, width) + caption.Width, Math.Max(caption.Height, DesktopTheme.Px(this, height)));
     }
 
     protected override void OnCheckedChanged(EventArgs e)
@@ -62,7 +67,15 @@ internal sealed class ToggleSwitch : CheckBox
         e.Graphics.FillRectangle(background, ClientRectangle);
         var custom = DesktopTheme.CustomColors;
         var height = DesktopTheme.Px(this, DesktopTheme.Space16);
-        var track = new Rectangle(1, (Height - height) / 2, DesktopTheme.Px(this, DesktopTheme.Space32), height);
+        var padding = Boxed ? DesktopTheme.Px(this, DesktopTheme.Space8) : 0;
+        if (Boxed)
+        {
+            var frame = Rectangle.Inflate(ClientRectangle, -1, -1);
+            var fill = custom ? (Enabled ? DesktopTheme.Surface : DesktopTheme.DisabledFill) : SystemColors.Window;
+            var border = custom ? DesktopTheme.InputBorder : SystemColors.WindowText;
+            DesktopTheme.Round(e.Graphics, frame, DesktopTheme.Px(this, DesktopTheme.Radius), fill, border);
+        }
+        var track = new Rectangle(1 + padding, (Height - height) / 2, DesktopTheme.Px(this, DesktopTheme.Space32), height);
         var on = custom ? DesktopTheme.Accent : SystemColors.Highlight;
         var off = custom ? DesktopTheme.DisabledFill : SystemColors.Window;
         var position = ThumbPosition();
@@ -78,7 +91,7 @@ internal sealed class ToggleSwitch : CheckBox
         e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
         e.Graphics.FillEllipse(thumb, x, track.Top + inset, diameter, diameter);
 
-        var caption = Rectangle.FromLTRB(DesktopTheme.Px(this, DesktopTheme.Space32 + DesktopTheme.Space8 + DesktopTheme.Space4), 0, Width, Height);
+        var caption = Rectangle.FromLTRB(DesktopTheme.Px(this, DesktopTheme.Space32 + DesktopTheme.Space8 + DesktopTheme.Space4) + padding, 0, Math.Max(0, Width - padding), Height);
         var ink = Enabled ? (custom ? DesktopTheme.Text : SystemColors.WindowText) : SystemColors.GrayText;
         TextRenderer.DrawText(e.Graphics, Text, Font, caption, ink, CaptionFlags);
         if (Focused && ShowFocusCues)

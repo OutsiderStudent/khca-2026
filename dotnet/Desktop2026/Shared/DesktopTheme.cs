@@ -582,6 +582,8 @@ internal static class DesktopTheme
             var multiline = grid.ReadOnly && row.Cells.Cast<DataGridViewCell>().Any(cell =>
                 cell.Value is string value && value.Contains('\n'));
             var minimum = multiline ? Math.Max(height, 2 * grid.Font.Height + Px(grid, 12)) : height;
+            if (grid is PresentationGrid { MinimumResultRowHeight: { } customHeight })
+                minimum = Math.Max(minimum, customHeight());
             row.MinimumHeight = minimum;
             if (grid.AutoSizeRowsMode == DataGridViewAutoSizeRowsMode.None && row.Height != minimum)
                 row.Height = minimum;
@@ -690,7 +692,8 @@ internal static class DesktopTheme
         if (e.RowIndex == -1 || e.ColumnIndex == -1 && e.RowIndex >= 0)
         {
             var header = e.RowIndex == -1;
-            var current = !header && !input && grid.CurrentCell?.RowIndex == e.RowIndex;
+            var current = !header && !input && grid is not PresentationGrid { ShowSelection: false } &&
+                grid.CurrentCell?.RowIndex == e.RowIndex;
             using (var fill = new SolidBrush(current ? AccentTint : HeaderFill))
                 e.Graphics.FillRectangle(fill, bounds);
             using (var rule = new Pen(header ? Border : Divider))

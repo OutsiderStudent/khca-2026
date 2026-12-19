@@ -115,21 +115,6 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         };
         KeyDown += (_, e) => { if (e.KeyCode == Keys.F5) { run.PerformClick(); e.SuppressKeyPress = true; } };
         // A late layout pass can reselect the edit text after the document is mounted.
-        // Discard the native selection until the field gains focus for editing.
-        void ClearInitialHourSelection(object? sender, EventArgs args)
-        {
-            if (!hour.IsHandleCreated || !hour.Visible) return;
-            if (hour.ContainsFocus)
-            {
-                Application.Idle -= ClearInitialHourSelection;
-                return;
-            }
-            if (hour.SelectionLength == 0) return;
-            hour.Select(0, 0);
-            NativeChrome.ClearComboEditSelection(hour);
-        }
-        Application.Idle += ClearInitialHourSelection;
-        Disposed += (_, _) => Application.Idle -= ClearInitialHourSelection;
         FormClosing += (_, e) => e.Cancel = !ConfirmLeave();
         var examples = AnalysisToolbarRenderer.HandbookExamples();
         // Only the examples of the handbook (제8장 4. 예제, 표 8-87; user request 2026-12-01). The other cases stay

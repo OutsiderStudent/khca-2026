@@ -430,9 +430,11 @@ internal static class AppMessage
         private readonly MessageBoxIcon icon;
         private readonly bool customChoices;
         private readonly Label message;
+        private readonly CheckBox? remember;
+        internal bool RememberChecked => remember?.Checked == true;
 
         internal MessageDialog(string text, string caption, MessageBoxButtons buttons, MessageBoxIcon icon, MessageBoxDefaultButton defaultButton,
-            string? yes = null, string? no = null)
+            string? yes = null, string? no = null, string? rememberLabel = null)
             : base(caption)
         {
             this.icon = icon;
@@ -451,6 +453,11 @@ internal static class AppMessage
             row.Controls.Add(mark, 0, 0);
             row.Controls.Add(message, 1, 0);
             Body.Controls.Add(row);
+            if (rememberLabel is not null)
+            {
+                remember = new CheckBox { Text = rememberLabel, AutoSize = true, Anchor = AnchorStyles.Left };
+                Body.Controls.Add(remember);
+            }
 
             (string Text, DialogResult Result)[] choices = buttons switch
             {

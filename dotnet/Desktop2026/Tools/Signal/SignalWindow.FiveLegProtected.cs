@@ -139,7 +139,7 @@ internal sealed partial class SignalWindow
             (fivePhases.CurrentRow is { } row && FivePhaseOwner(row) is { } owner ? LegId(owner) : null))));
         var leftMode = new ToggleSwitch
         {
-            Text = "비보호 좌회전 설정", AutoSize = true, Enabled = false, Margin = new Padding(6, 0, 0, 0),
+            Boxed = true, Text = "비보호 좌회전 설정", AutoSize = true, Enabled = false, Margin = new Padding(6, 0, 0, 0),
             AccessibleDescription = "5·6지 현시의 좌회전은 보호 이동으로 지정합니다.",
         };
         for (var index = 0; index < roads.Length; index++)
