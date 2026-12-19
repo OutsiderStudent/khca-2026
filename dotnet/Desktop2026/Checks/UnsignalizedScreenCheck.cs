@@ -364,6 +364,11 @@ internal static class UnsignalizedScreenCheck
             var movementDetails = DesktopTheme.Descendants(tabs.SelectedTab!).OfType<RoundedGroupBox>()
                 .Single(group => group.Text == "이동류 상세");
             var movementTable = movementDetails.Controls.OfType<DataGridView>().Single();
+            var movementVertical = movementTable.Controls.OfType<VScrollBar>().FirstOrDefault();
+            var lastMovementColumn = movementTable.Columns[^1];
+            log.WriteLine($"1280px 이동류 상세 · ClientSize.Width={movementTable.ClientSize.Width}, DisplayRectangle.Width={movementTable.DisplayRectangle.Width}, " +
+                $"보이는 열 폭 합계={movementTable.Columns.GetColumnsWidth(DataGridViewElementStates.Visible)}, 행 머리글 폭={movementTable.RowHeadersWidth} (표시={movementTable.RowHeadersVisible}), " +
+                $"세로 스크롤바 표시={movementVertical?.Visible == true}, 폭={movementVertical?.Width ?? 0}, 마지막 열 AutoSizeMode={lastMovementColumn.AutoSizeMode}, 폭={lastMovementColumn.Width}");
             Require(!movementTable.Controls.OfType<HScrollBar>().Any(bar => bar.Visible), "1280px 이동류 상세 가로 스크롤 숨김");
             Require(movementDetails.Controls.OfType<Label>().Any(label =>
                 label.AccessibleName == "이동류 상세 주석" && label.Text.Contains("보정교통량", StringComparison.Ordinal)),

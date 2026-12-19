@@ -44,6 +44,22 @@ internal sealed class SurveyTimeEditor : ComboBox
         else Application.Idle -= ClearHighlightOnIdle;
     }
 
+    protected override void OnLayout(LayoutEventArgs e)
+    {
+        base.OnLayout(e);
+        if (!ContainsFocus) ClearHighlightAfterNativeMessage(allowFocus: false);
+    }
+
+    protected override void WndProc(ref Message message)
+    {
+        const int wmSize = 0x0005;
+        const int wmWindowPosChanged = 0x0047;
+        base.WndProc(ref message);
+        // The native editable combo can select its text again during a resize.
+        if (message.Msg is wmSize or wmWindowPosChanged)
+            ClearHighlight(allowFocus: false);
+    }
+
     protected override void Dispose(bool disposing)
     {
         if (disposing) Application.Idle -= ClearHighlightOnIdle;

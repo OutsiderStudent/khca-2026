@@ -365,32 +365,69 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
         movements.Dock = DockStyle.Top;
         movements.KeepCompactColumns = true;
         movements.ScrollBars = ScrollBars.Horizontal;
-        movements.Columns[^1].DefaultCellStyle.WrapMode = DataGridViewTriState.False;
-        // Fill distributes the viewport among the columns. Keep the last column's
-        // cell text clipped so its full explanation remains available on click.
-        void FitMovementColumns()
+        movements.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.None;
+        var resistance = movements.Columns[^1];
+        resistance.AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill;
+        resistance.DefaultCellStyle.WrapMode = DataGridViewTriState.False;
+
+        var fitPending = false;
+        void QueueMovementFit()
         {
-            var minimum = DesktopTheme.Px(movements, DesktopTheme.ControlHeight + DesktopTheme.Space8);
-            foreach (DataGridViewColumn column in movements.Columns)
-                if (column.MinimumWidth != minimum) column.MinimumWidth = minimum;
+            if (fitPending || !movements.IsHandleCreated || !movements.Visible || movements.IsDisposed) return;
+            fitPending = true;
+            movements.BeginInvoke(() =>
+            {
+                try
+                {
+                    if (!movements.IsDisposed && movements.Visible) FitMovements();
+                }
+                finally { fitPending = false; }
+            });
         }
-        FitMovementColumns();
+
         void FitMovements()
         {
-            var border = movements.BorderStyle == BorderStyle.None ? 0 : SystemInformation.BorderSize.Width * 2;
-            var overflow = movements.Columns.GetColumnsWidth(DataGridViewElementStates.Visible) > movements.ClientSize.Width - border;
+            var columns = movements.Columns.Cast<DataGridViewColumn>().Where(column => column.Visible).ToArray();
+            if (columns.Length == 0) return;
+            var border = movements.BorderStyle switch
+            {
+                BorderStyle.FixedSingle => 2 * SystemInformation.BorderSize.Width,
+                BorderStyle.Fixed3D => 2 * SystemInformation.Border3DSize.Width,
+                _ => 0,
+            };
+            var vertical = movements.Controls.OfType<VScrollBar>().FirstOrDefault(bar => bar.Visible)?.Width ?? 0;
+            var rowHeader = movements.RowHeadersVisible ? movements.RowHeadersWidth : 0;
+            var available = Math.Max(0, Math.Min(movements.ClientSize.Width, movements.DisplayRectangle.Width) -
+                border - rowHeader - vertical);
+            var minimum = DesktopTheme.Px(movements, DesktopTheme.ControlHeight + DesktopTheme.Space8);
+            var resistanceMinimum = DesktopTheme.Px(movements, DesktopTheme.ControlHeight);
+            var fixedWidth = Math.Max(minimum, available / columns.Length);
+            var wantedWidth = 0;
+            foreach (var column in columns)
+            {
+                var isResistance = column == resistance;
+                var columnMinimum = isResistance ? resistanceMinimum : minimum;
+                if (column.MinimumWidth != columnMinimum) column.MinimumWidth = columnMinimum;
+                if (!isResistance && column.Width != fixedWidth) column.Width = fixedWidth;
+                // The Fill column gets the remainder, down to its minimum.
+                wantedWidth += isResistance ? resistanceMinimum : fixedWidth;
+            }
+
             var height = movements.ColumnHeadersHeight + movements.Rows.GetRowsHeight(DataGridViewElementStates.Visible) +
-                (overflow ? SystemInformation.HorizontalScrollBarHeight : 0) + DesktopTheme.Px(movements, DesktopTheme.Space4);
+                (wantedWidth > available ? SystemInformation.HorizontalScrollBarHeight : 0) + DesktopTheme.Px(movements, DesktopTheme.Space4);
             if (movements.Height != height) movements.Height = height;
         }
-        movements.HandleCreated += (_, _) => FitMovements();
-        movements.DpiChangedAfterParent += (_, _) => { FitMovementColumns(); FitMovements(); };
-        movements.ClientSizeChanged += (_, _) => FitMovements();
-        movements.ColumnWidthChanged += (_, _) => FitMovements();
-        movements.ColumnHeadersHeightChanged += (_, _) => FitMovements();
-        movements.RowHeightChanged += (_, _) => FitMovements();
-        movements.RowsAdded += (_, _) => FitMovements();
-        movements.RowsRemoved += (_, _) => FitMovements();
+
+        movements.HandleCreated += (_, _) => QueueMovementFit();
+        movements.VisibleChanged += (_, _) => QueueMovementFit();
+        movements.ClientSizeChanged += (_, _) => QueueMovementFit();
+        movements.DpiChangedAfterParent += (_, _) => QueueMovementFit();
+        // The shared numeric sizing pass can raise a minimum after the values are loaded.
+        movements.ColumnMinimumWidthChanged += (_, _) => QueueMovementFit();
+        movements.ColumnHeadersHeightChanged += (_, _) => QueueMovementFit();
+        movements.RowHeightChanged += (_, _) => QueueMovementFit();
+        movements.RowsAdded += (_, _) => QueueMovementFit();
+        movements.RowsRemoved += (_, _) => QueueMovementFit();
 
         void FitNotice()
         {
