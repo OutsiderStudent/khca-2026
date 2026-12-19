@@ -70,3 +70,4 @@
 | `v0.1.0-beta.64` | 2026-12-13T07:58:34Z | <code>KHCA-2026-0.1.0-beta.64-win-x64.zip</code> (69,134,058 bytes)<br><code>KHCA-2026-Setup-0.1.0-beta.64.exe</code> (51,277,837 bytes)<br><code>SHA256SUMS.txt</code> (204 bytes) |
 | `v0.1.0-beta.65` | 2026-12-13T11:01:54Z | <code>KHCA-2026-0.1.0-beta.65-win-x64.zip</code> (69,178,227 bytes)<br><code>KHCA-2026-Setup-0.1.0-beta.65.exe</code> (51,315,253 bytes)<br><code>SHA256SUMS.txt</code> (204 bytes) |
 | `v0.1.0-beta.66` | 2026-12-13T12:34:57Z | <code>KHCA-2026-0.1.0-beta.66-win-x64.zip</code> (69,122,073 bytes)<br><code>KHCA-2026-Setup-0.1.0-beta.66.exe</code> (51,280,370 bytes)<br><code>SHA256SUMS.txt</code> (204 bytes) |
+| `v0.1.0-beta.67` | 2026-12-13T13:41:06Z | <code>KHCA-2026-0.1.0-beta.67-win-x64.zip</code> (73,691,612 bytes)<br><code>KHCA-2026-screens-0.1.0-beta.67.zip</code> (27,552,265 bytes)<br><code>KHCA-2026-Setup-0.1.0-beta.67.exe</code> (54,931,423 bytes)<br><code>SHA256SUMS.txt</code> (204 bytes) |
