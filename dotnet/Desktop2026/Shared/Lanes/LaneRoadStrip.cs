@@ -172,7 +172,7 @@ internal sealed class LaneRoadStrip : Control
 
     private void FitSize()
     {
-        var minimumWidth = HasWidthChoice ? 0 : 55 * lanes.Length + 16;
+        var minimumWidth = !ShowsLaneInputs || HasWidthChoice ? 0 : 55 * lanes.Length + 16;
         MinimumSize = new Size(DesktopTheme.Px(this, minimumWidth), 0);
         var height = RowTop(ShowsLaneInputs ? 1 + (HasQueueInput ? 1 : 0) + (hasThrough ? 1 : 0) : 0);
         if (Height != height) Height = height;

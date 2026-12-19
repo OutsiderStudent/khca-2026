@@ -63,65 +63,91 @@ internal sealed partial class RoundaboutWindow
         body.Controls.Add(heading);
         body.Controls.Add(warning);
         body.Controls.Add(stepper);
-        return new RoundedGroupBox
+        var card = new RoundedGroupBox
         {
             AccessibleName = "차로 구성", Dock = DockStyle.Top, AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink, Padding = new Padding(DesktopTheme.CardPadding), Controls = { body },
         };
+        Control? viewport = null;
+        void FitCardWidth(object? sender, EventArgs e)
+        {
+            if (viewport is null || viewport.ClientSize.Width <= 0) return;
+            var width = viewport.ClientSize.Width - viewport.Padding.Horizontal;
+            if (viewport is TableLayoutPanel table)
+            {
+                var column = table.GetColumn(card);
+                var columns = table.GetColumnWidths();
+                if (column >= 0 && column < columns.Length && columns[column] > 0)
+                    width = Math.Min(width, columns[column]);
+            }
+            var maximum = new Size(Math.Max(1, width - card.Margin.Horizontal), 0);
+            if (card.MaximumSize != maximum) card.MaximumSize = maximum;
+        }
+        card.ParentChanged += (_, _) =>
+        {
+            if (viewport is not null)
+            {
+                viewport.Layout -= FitCardWidth;
+                viewport.ClientSizeChanged -= FitCardWidth;
+            }
+            viewport = card.Parent;
+            if (viewport is not null)
+            {
+                viewport.Layout += FitCardWidth;
+                viewport.ClientSizeChanged += FitCardWidth;
+            }
+            FitCardWidth(card, EventArgs.Empty);
+        };
+        card.SizeChanged += FitCardWidth;
+        return card;
     }
 
     private Control BuildLaneHeading()
     {
-        var header = new TableLayoutPanel
+        var header = new LaneCardHeading
         {
             Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            Margin = new Padding(0, 0, 0, DesktopTheme.Space8), ColumnCount = 3, RowCount = 2,
-            ColumnStyles = { new ColumnStyle(SizeType.Percent, 100), new ColumnStyle(SizeType.AutoSize), new ColumnStyle(SizeType.AutoSize) },
-            RowStyles = { new RowStyle(SizeType.AutoSize), new RowStyle(SizeType.AutoSize) },
+            Margin = new Padding(0, 0, 0, DesktopTheme.Space8),
         };
-        var title = new Label { Text = "차로 구성", AutoSize = true, Anchor = AnchorStyles.Left };
-        header.Controls.Add(title, 0, 0);
-        var enabled = bypassToggle = new ToggleSwitch
-        {
-            Text = "우회로", AutoSize = true, Margin = Padding.Empty, Anchor = AnchorStyles.Right,
-        };
+        var title = new Label { Text = "차로 구성", AutoSize = false, AutoEllipsis = true, TextAlign = ContentAlignment.MiddleLeft };
+        var enabled = bypassToggle = new ToggleSwitch { Text = "우회로", AutoSize = true, Margin = Padding.Empty };
         var types = new FlowLayoutPanel
         {
-            AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false, Margin = Padding.Empty,
-            AccessibleName = "우회로 형식", Anchor = AnchorStyles.Right,
+            AutoSize = false, WrapContents = false, Margin = Padding.Empty, AccessibleName = "우회로 형식",
         };
         var yield = JunctionInputLayout.ChoiceCard(BypassTypes[(int)RoundaboutBypass.Yield]);
         var free = JunctionInputLayout.ChoiceCard(BypassTypes[(int)RoundaboutBypass.Free]);
         types.Controls.AddRange([yield, free]);
-        header.Controls.Add(enabled, 1, 0);
-        header.Controls.Add(types, 2, 0);
-        types.Margin = new Padding(DesktopTheme.Space8, 0, 0, 0);
-        var stacked = false;
+        types.Visible = false;
+        header.Controls.AddRange([title, enabled, types]);
+
+        var fitting = false;
         void FitHeading()
         {
-            var available = header.Parent?.ClientSize.Width ?? 0;
-            if (available <= 0) return;
-            var gap = DesktopTheme.Px(header, DesktopTheme.Space8);
-            var preferred = title.GetPreferredSize(Size.Empty).Width + title.Margin.Horizontal +
-                enabled.GetPreferredSize(Size.Empty).Width + types.GetPreferredSize(Size.Empty).Width + 2 * gap;
-            // Leave room for the title and control gaps before using one line.
-            var narrow = types.Visible && available < Math.Max(preferred, DesktopTheme.Px(header, 416));
-            if (narrow == stacked) return;
-            stacked = narrow;
-            header.SuspendLayout();
-            if (stacked)
+            var available = header.ClientSize.Width;
+            if (fitting || available <= 0) return;
+            fitting = true;
+            try
             {
-                header.SetCellPosition(types, new TableLayoutPanelCellPosition(0, 1));
-                header.SetColumnSpan(types, 3);
-                types.Margin = new Padding(0, gap, 0, 0);
+                var gap = DesktopTheme.Px(header, DesktopTheme.Space8);
+                var titleSize = title.GetPreferredSize(Size.Empty);
+                var toggleSize = enabled.GetPreferredSize(Size.Empty);
+                var typeSize = types.Visible ? types.GetPreferredSize(Size.Empty) : Size.Empty;
+                var stacked = types.Visible && titleSize.Width + toggleSize.Width + typeSize.Width + 2 * gap > available;
+                var rowHeight = Math.Max(DesktopTheme.Px(header, DesktopTheme.ControlHeight),
+                    Math.Max(titleSize.Height, Math.Max(toggleSize.Height, stacked ? 0 : typeSize.Height)));
+                var typeWidth = Math.Min(available, typeSize.Width);
+                var toggleRight = available - (types.Visible && !stacked ? typeWidth + gap : 0);
+                var toggleLeft = Math.Max(0, toggleRight - toggleSize.Width);
+                title.SetBounds(0, 0, Math.Max(0, toggleLeft - gap), rowHeight);
+                enabled.Location = new Point(toggleLeft, (rowHeight - toggleSize.Height) / 2);
+                if (types.Visible)
+                    types.SetBounds(available - typeWidth, stacked ? rowHeight + gap : (rowHeight - typeSize.Height) / 2,
+                        typeWidth, typeSize.Height);
+                var height = rowHeight + (stacked ? gap + typeSize.Height : 0);
+                if (header.Height != height) header.Height = height;
             }
-            else
-            {
-                header.SetColumnSpan(types, 1);
-                header.SetCellPosition(types, new TableLayoutPanelCellPosition(2, 0));
-                types.Margin = new Padding(gap, 0, 0, 0);
-            }
-            header.ResumeLayout(performLayout: true);
+            finally { fitting = false; }
         }
         header.Layout += (_, _) => FitHeading();
         types.VisibleChanged += (_, _) => FitHeading();
@@ -131,6 +157,7 @@ internal sealed partial class RoundaboutWindow
             enabled.MinimumSize = new Size(0, height);
             yield.MinimumSize = new Size(yield.MinimumSize.Width, height);
             free.MinimumSize = new Size(free.MinimumSize.Width, height);
+            FitHeading();
         }
         header.DpiChangedAfterParent += (_, _) => FitHeight();
         FitHeight();
@@ -162,8 +189,14 @@ internal sealed partial class RoundaboutWindow
             bypassHints.ShowAlways = true;
             bypassHints.SetToolTip(enabled, entry ? null : "진출 전용 접근로에는 진입 우회로를 설정할 수 없습니다.");
         };
-        types.Visible = false;
         return header;
+    }
+
+    // The card gives the heading its width. Only the row heights contribute
+    // to the card's preferred size, regardless of the controls in the heading.
+    private sealed class LaneCardHeading : Panel
+    {
+        public override Size GetPreferredSize(Size proposedSize) => new(0, Height);
     }
 
     private void SetBypass(int approach, RoundaboutBypass value) => geometry.Rows[approach].Cells[4].Value = BypassTypes[(int)value];
