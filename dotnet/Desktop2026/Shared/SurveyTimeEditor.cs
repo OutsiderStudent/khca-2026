@@ -4,13 +4,15 @@ namespace Khcm.Desktop;
 
 internal sealed class SurveyTimeEditor : ComboBox
 {
-    internal SurveyTimeEditor(bool allowBlank = true)
+    internal SurveyTimeEditor(bool allowBlank = true, bool quarterHourChoices = false)
     {
         DropDownStyle = ComboBoxStyle.DropDown;
         MaxLength = 11;
         MaxDropDownItems = 8;
         if (allowBlank) Items.Add("");
-        for (var hour = 0; hour < 24; hour++) Items.Add(Display(new TimeOnly(hour, 0)));
+        var increment = quarterHourChoices ? 15 : 60;
+        for (var minute = 0; minute < 24 * 60; minute += increment)
+            Items.Add(Display(new TimeOnly(minute / 60, minute % 60)));
     }
 
     protected override void OnHandleCreated(EventArgs e)

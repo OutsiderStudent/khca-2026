@@ -1742,9 +1742,9 @@ internal static class SignalPhaseCheck
     private static void CheckTrafficConditions(TabPage page, Action<bool, string> check)
     {
         var group = Descendants(page).OfType<GroupBox>().Single(item => item.Visible && item.Text == "교통 조건");
-        var field = Descendants(group).OfType<ReferenceField>().Single();
+        var field = Descendants(group).OfType<ReferenceField>().Single(item => item.FullLabel == "첨두시간계수 (PHF)");
         check(field.Visible && field.FullLabel == "첨두시간계수 (PHF)" && field.Width > 0 &&
-            Descendants(page).OfType<RoundedButton>().Any(button => button.Visible && button.AccessibleName == "추가 조사값"),
+            Descendants(group).OfType<DisclosureHeader>().Any(button => button.Visible && button.AccessibleName == "추가 조사값"),
             "교통 조건에는 PHF, 도착률과 포화도는 추가 조사값에 표시");
     }
 
@@ -2358,21 +2358,21 @@ internal static class SignalPhaseCheck
             trafficDirections.SelectedTab = trafficDirections.TabPages.Cast<TabPage>().Single(page => Equals(page.Tag, SignalDirection.Southbound));
             Pump();
             var surveyPage = MainPage("trafficPage");
-            var surveyToggle = Descendants(surveyPage).OfType<RoundedButton>().Single(button => button.AccessibleName == "추가 조사값");
+            var surveyToggle = Descendants(surveyPage).OfType<DisclosureHeader>().Single(button => button.AccessibleName == "추가 조사값");
             TextBox SurveyEditor(string name) => Descendants(surveyPage).OfType<TextBox>().Single(box => box.AccessibleName == name);
             var auxiliaryQueue = SurveyEditor("우회전 부가차로 초기대기 (대)");
             var throughQueue = SurveyEditor("2차로 직진 초기대기차량 (대)");
             check(!auxiliaryQueue.Visible && !throughQueue.Visible &&
                 drawing.Deceleration?.Invoke(SignalDirection.Southbound) == 35 &&
                 Southbound().RightTiming?.Geometry?.AuxiliaryMetres == 35, "공용차로와 부가차로 길이가 있어도 기본 화면은 추가 조사값을 접음");
-            surveyToggle.PerformClick();
+            surveyToggle.AccessibilityObject.DoDefaultAction();
             Pump();
             throughQueue.Text = "0";
             auxiliaryQueue.Text = "2";
             check(auxiliaryQueue.Visible && auxiliaryQueue.Enabled && throughQueue.Visible &&
                 Southbound().Lanes[1].ThroughQueue == 0 &&
                 Southbound().RightTiming?.Geometry?.AuxiliaryInitialQueue == 2, "추가 조사값에서 조사값 0과 부가차로 초기대기를 분석에 반영");
-            surveyToggle.PerformClick();
+            surveyToggle.AccessibilityObject.DoDefaultAction();
             Pump();
             check(!auxiliaryQueue.Visible && !throughQueue.Visible && Southbound().Lanes[1].ThroughQueue == 0 &&
                 Southbound().RightTiming?.Geometry?.AuxiliaryInitialQueue == 2, "추가 조사값을 접어도 관측값 유지");
@@ -2410,9 +2410,8 @@ internal static class SignalPhaseCheck
                     var hasAuxiliary = metres != "0";
                     check(islandField.Visible == channel && auxiliaryWidthField.Visible == hasAuxiliary,
                         $"{width}×{captureHeight} {name}: 도류화·부가차로 조건부 입력 표시");
-                    var visibleFields = new[] { islandField, auxiliaryWidthField }.Where(field => field.Visible).ToArray();
-                    check(visibleFields.Length < 2 || GeometryFieldsAligned(visibleFields[0].EditorControl, visibleFields[1].EditorControl, paired),
-                        $"{width}×{captureHeight} {name}: 표시된 조건부 입력을 두 칸씩 정렬");
+                    check(islandField.Parent == auxiliaryWidthField.Parent && islandField.Parent is TableLayoutPanel { ColumnCount: 3 },
+                        $"{width}×{captureHeight} {name}: 조건부 입력을 공통 3열에 배치");
                     if (!Screen.FromControl(workspace).Bounds.Contains(workspace.Bounds) || workspace.Size != new Size(width, captureHeight))
                         throw new InvalidOperationException($"직접 캡처에 필요한 Windows 화면 크기: {width}×{captureHeight}");
                     SaveVisibleForm(workspace, shotFolder, $"{width}x{captureHeight}-{name}");
@@ -2508,15 +2507,26 @@ internal static class SignalPhaseCheck
                 "횡단보도 길이 없이 보행녹색이 필요할 때 해당 현시 카드의 보행 칸으로 이동");
             signalTabs.SelectedTab = MainPage("inputPage");
             Pump();
-            var basic = Descendants(signal).OfType<ReferenceField>().ToArray();
-            var survey = basic.First(field => field.FullLabel == "조사시간 시작");
-            var end = basic.First(field => field.FullLabel == "조사시간 종료");
+            var surveyFile = Path.Combine(folder, "조사시간 호환.khca26");
+            var surveyed = SignalExamples.ManualIntersection() with
+            {
+                Name = Path.GetFileNameWithoutExtension(surveyFile), Hour = 8, HourMinute = 5,
+                SurveyWindow = new SignalSurveyWindow("09:15", "09:45"),
+            };
+            SignalFiles.Write(surveyFile, surveyed);
+            typeof(SignalWindow).GetMethod("ApplyInput", Private)!.Invoke(signal,
+                [SignalFiles.ReadForAnalysis(surveyFile), surveyFile, MainPage("inputPage")]);
+            Pump();
+            var basic = Descendants(MainPage("inputPage")).OfType<ReferenceField>().ToArray();
             var speed = basic.First(field => field.FullLabel == "보행속도");
-            var basicLayout = (TableLayoutPanel)speed.Parent!;
-            check(survey.Parent == end.Parent && basicLayout.GetRow(speed) == basicLayout.GetRow(survey.Parent!) &&
-                survey.EditorControl.Parent!.Height == speed.EditorControl.Parent!.Height &&
-                end.EditorControl.Parent!.Height == speed.EditorControl.Parent!.Height,
-                "조사시간 시작·종료와 보행속도의 입력 높이 일치");
+            var basicTime = (ComboBox)basic.First(field => field.FullLabel == "분석시간대").EditorControl;
+            var savedSurvey = typeof(SignalWindow).GetMethod("Save", Private)!.Invoke(signal, [false]) is true;
+            var reopenedSurvey = SignalFiles.ReadForAnalysis(surveyFile);
+            check(savedSurvey && basicTime.Text == "09:15~09:45" && basicTime.Items.Contains("09:15~10:15") &&
+                !Descendants(MainPage("inputPage")).Any(control => control.Text == "별도 기록") &&
+                !basic.Any(field => field.FullLabel is "조사시간 시작" or "조사시간 종료") &&
+                reopenedSurvey.SurveyWindow == surveyed.SurveyWindow && reopenedSurvey.Hour == surveyed.Hour &&
+                reopenedSurvey.HourMinute == surveyed.HourMinute, "별도 기록 제거 및 조사시간 파일 왕복");
             check(!Descendants(MainPage("inputPage")).OfType<ToggleSwitch>().Any(toggle => Equals(toggle.Tag, "보행녹색 시작·지속시간 (우회전·유턴)")),
                 "기본 정보에서 특수입력 카드 제거");
             var hourField = basic.First(field => field.FullLabel == "분석시간대");

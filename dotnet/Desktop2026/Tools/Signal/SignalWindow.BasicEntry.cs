@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text;
 using Khcm.Edition2026;
 
 namespace Khcm.Desktop;
@@ -7,37 +6,31 @@ namespace Khcm.Desktop;
 
 internal sealed partial class SignalWindow
 {
+    private SignalSurveyWindow? loadedSurveyWindow;
+    private TimeOnly loadedAnalysisTime;
+    private string loadedSurveyDisplay = "";
+
     private Control BuildBasic()
     {
         var panel = Stack();
         panel.SuspendLayout();
         panel.Padding = new Padding(12);
-        var fields = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 3, Padding = new Padding(10, 7, 0, 0) };
+        var fields = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 3, Padding = new Padding(DesktopTheme.Space8, DesktopTheme.Space8, 0, 0) };
         fields.SuspendLayout();
         for (var col = 0; col < fields.ColumnCount; col++)
             fields.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / fields.ColumnCount));
-        var surveyTimes = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 3, RowCount = 1, Margin = Padding.Empty };
-        surveyTimes.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        surveyTimes.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
-        surveyTimes.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
-        separateSurvey.Anchor = AnchorStyles.Bottom | AnchorStyles.Left;
-        surveyTimes.Controls.Add(separateSurvey, 0, 0);
-        surveyTimes.Controls.Add(new ReferenceField("조사시간 시작", surveyStart, 0), 1, 0);
-        surveyTimes.Controls.Add(new ReferenceField("조사시간 종료", surveyEnd, 1), 2, 0);
         (string Label, Control Editor)[] inputs = [
-            ("교차로명", name), ("조사자명", surveyor), ("조사일자", surveyDate),
-            ("분석자명", analyst), ("분석일자", analysisDate), ("분석시간대", hour),
+            ("교차로명", name), ("조사자명", surveyor), ("분석자명", analyst),
+            ("조사일자", surveyDate), ("분석시간대", hour), ("분석일자", analysisDate),
             ("출발손실시간 (초)", loss), ("진입신호 연장시간 (초)", extension), ("분석기간 (시간)", period)];
         for (var i = 0; i < inputs.Length; i++)
             fields.Controls.Add(new ReferenceField(inputs[i].Label, inputs[i].Editor, i), i % 3, i / 3);
         foreach (var editor in BasicTimingEditors)
             editor.TextChanged += (_, _) => ReferenceField.Of(editor).SetValidationMessage(BasicTimingMessage(editor));
-        fields.Controls.Add(surveyTimes, 0, 3);
-        fields.SetColumnSpan(surveyTimes, 2);
         // The crosswalk estimate uses walking speed when no surveyed green is supplied.
         walkingSpeed.SelectedIndex = 0;
         walkingSpeed.SelectedIndexChanged += (_, _) => Changed();
-        fields.Controls.Add(new ReferenceField("보행속도", walkingSpeed, inputs.Length + 1), 2, 3);
+        fields.Controls.Add(new ReferenceField("보행속도", walkingSpeed, inputs.Length), 0, 3);
         walkingSpeed.AccessibleDescription = "보행녹색 추정에 사용합니다. 7초에 횡단보도 길이를 보행속도로 나눈 시간을 더합니다.";
         fields.ResumeLayout(true);
         panel.Controls.Add(new RoundedGroupBox { Text = "교차로 기본 정보", Dock = DockStyle.Top, AutoSize = true, Controls = { fields } });
@@ -62,7 +55,7 @@ internal sealed partial class SignalWindow
     private string? BasicTimingMessage(Control editor)
     {
         if (editor == hour)
-            return SurveyTimeEditor.TryReadStart(editor.Text, out _) ? null : AnalysisTimeError;
+            return TryReadSurveyTime(out _, out _) ? null : AnalysisTimeError;
         var name = editor.AccessibleName;
         if (!TrySignalNumber(editor.Text, out var value)) return $"{name}은 숫자여야 합니다.";
         if (editor == period)
@@ -83,15 +76,34 @@ internal sealed partial class SignalWindow
         return false;
     }
 
+    private bool TryReadSurveyTime(out TimeOnly time, out SignalSurveyWindow? window)
+    {
+        window = loadedSurveyWindow;
+        if (window is not null && string.Equals(hour.Text, loadedSurveyDisplay, StringComparison.Ordinal))
+        {
+            // SurveyWindow and the analysis start were independent in existing files.
+            time = loadedAnalysisTime;
+            return true;
+        }
+
+        if (!SurveyTimeEditor.TryReadStart(hour.Text, out time)) return false;
+        if (window is not null)
+        {
+            var display = SurveyTimeEditor.Display(time);
+            window = new(display[..5], display[6..]);
+        }
+        return true;
+    }
+
     private SignalInput ReadBasic(IReadOnlyList<SignalApproach> approaches)
     {
-        if (!SurveyTimeEditor.TryReadStart(hour.Text, out var time))
+        if (!TryReadSurveyTime(out var time, out var surveyWindow))
             throw new InvalidDataException(AnalysisTimeError);
         return new SignalInput
         {
             CrossRoadA = legacyCrossRoads.A, CrossRoadB = legacyCrossRoads.B, CrossRoadC = legacyCrossRoads.C,
             Name = name.Text, Surveyor = surveyor.Text, Analyst = analyst.Text, Hour = time.Hour, HourMinute = time.Minute,
-            SurveyWindow = separateSurvey.Checked ? new(surveyStart.Text, surveyEnd.Text) : null,
+            SurveyWindow = surveyWindow,
             SinglePointSurveyTime = singlePointSurveyTime,
             SurveyDate = DateOnly.FromDateTime(surveyDate.Value),
             SurveyDateOmitted = surveyDate.ShowCheckBox && !surveyDate.Checked,
@@ -114,13 +126,15 @@ internal sealed partial class SignalWindow
         loss.Text = F(input.StartupLoss);
         extension.Text = F(input.Extension);
         period.Text = F(input.AnalysisPeriod);
-        hour.Text = SurveyTimeEditor.Display(new TimeOnly(input.Hour, input.HourMinute));
+        loadedAnalysisTime = new TimeOnly(input.Hour, input.HourMinute);
+        loadedSurveyWindow = input.SurveyWindow;
+        loadedSurveyDisplay = loadedSurveyWindow is { } recorded && (!string.IsNullOrEmpty(recorded.Start) || !string.IsNullOrEmpty(recorded.End))
+            ? $"{recorded.Start}~{recorded.End}"
+            : SurveyTimeEditor.Display(loadedAnalysisTime);
+        hour.Text = loadedSurveyDisplay;
         hour.SelectionLength = 0;
         var speedIndex = Array.FindIndex(WalkingSpeeds, item => Math.Abs(item.Speed - (input.PedestrianWalkingSpeed ?? 1.0)) < 1e-9);
         walkingSpeed.SelectedIndex = speedIndex >= 0 ? speedIndex : 0;
-        surveyStart.Text = input.SurveyWindow?.Start ?? "";
-        surveyEnd.Text = input.SurveyWindow?.End ?? "";
-        separateSurvey.Checked = input.SurveyWindow is not null;
         singlePointSurveyTime = input.SinglePointSurveyTime;
         singlePointSurveyNote.Visible = !string.IsNullOrWhiteSpace(singlePointSurveyTime);
         singlePointSurveyNote.Text = singlePointSurveyNote.Visible

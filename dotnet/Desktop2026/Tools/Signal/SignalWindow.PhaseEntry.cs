@@ -74,7 +74,7 @@ internal sealed partial class SignalWindow
     private void UpdatePhaseScrollHeight()
     {
         var uTurnHeight = movementTable.RowCount > movementTable.ColumnCount ? 66 : 0;
-        var minimum = DesktopTheme.Px(phasePage, 730 + uTurnHeight) +
+        var minimum = DesktopTheme.Px(phasePage, 730 + DesktopTheme.Space8 + uTurnHeight) +
             phaseCards.PreferredHeaderHeight - DesktopTheme.Px(phasePage, PhaseCardStrip.HeaderHeight);
         if (cardinalPhaseLayout is { } layout)
         {

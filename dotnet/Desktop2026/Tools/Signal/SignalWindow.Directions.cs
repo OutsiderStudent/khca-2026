@@ -84,25 +84,21 @@ internal sealed partial class SignalWindow
         laneEditor.Controls.Add(laneCountEditor.InCard());
         laneEditor.Controls.Add(queueImportNote);
         laneEditor.Controls.Add(lanes);
-        var geometryFields = FieldFlow();
+        var geometryFields = TrafficConditionRow(rows: 5);
         Bind(geometryFields, "접근로 도로명", d => traffic[1, (int)d], lanePage: true);
         Bind(geometryFields, "접근 경사 (%)", d => traffic[7, (int)d], lanePage: true);
-        geometryFields.SetFlowBreak(geometryFields.Controls[^1], true);
         var leftEquivalent = BuildLeftEquivalentChoice(() => LaneTabDirection is { } direction ? traffic[8, (int)direction] : null);
-        geometryFields.Controls.Add(leftEquivalent);
-        geometryFields.SetFlowBreak(leftEquivalent, true);
-        Bind(geometryFields, "대향진출로 곡선반경 (m)", d => traffic[8, (int)d], lanePage: true);
-        Bind(geometryFields, OpposingLanesLabel, d => traffic[9, (int)d], lanePage: true, always: true);
-        geometryFields.SetFlowBreak(geometryFields.Controls[^1], true);
-        var rightTurnFields = FieldPair(geometryFields);
-        Bind(rightTurnFields, "우회전 도류화", d => rightTraffic[RightChannelizedColumn, (int)d], lanePage: true, always: true, toggle: true);
-        Bind(rightTurnFields, "우회전 부가차로 길이 (m)", RightAuxiliaryLengthCell, lanePage: true, always: true);
-        var firstOptional = geometryFields.Controls.Count;
-        Bind(geometryFields, "교통섬 대기공간 길이 (m)", d => rightTraffic[RightIslandColumn, (int)d], lanePage: true);
-        Bind(geometryFields, "우회전 부가차로 폭 (m)", d => rightTraffic[RightAuxiliaryWidthColumn, (int)d], lanePage: true);
-        PackOptionalFieldRows(geometryFields, firstOptional);
-        Bind(geometryFields, "유턴 허용구간 길이 (m)", d => uTurnTraffic[UTurnZoneColumn, (int)d], lanePage: true);
-        Bind(geometryFields, "유턴 부가차로 길이 (m)", d => uTurnTraffic[UTurnAuxColumn, (int)d], lanePage: true);
+        geometryFields.Controls.Add(leftEquivalent, 0, 1);
+        geometryFields.SetColumnSpan(leftEquivalent, 3);
+        geometryFields.SetCellPosition(Bind(geometryFields, "대향진출로 곡선반경 (m)", d => traffic[8, (int)d], lanePage: true), new(0, 2));
+        geometryFields.SetCellPosition(Bind(geometryFields, OpposingLanesLabel, d => traffic[9, (int)d], lanePage: true, always: true), new(1, 2));
+        var channel = Bind(geometryFields, "우회전 도류화", d => rightTraffic[RightChannelizedColumn, (int)d], lanePage: true, always: true, toggle: true);
+        geometryFields.SetCellPosition(channel, new TableLayoutPanelCellPosition(0, 3));
+        geometryFields.SetCellPosition(Bind(geometryFields, "우회전 부가차로 길이 (m)", RightAuxiliaryLengthCell, lanePage: true, always: true), new(1, 3));
+        geometryFields.SetCellPosition(Bind(geometryFields, "교통섬 대기공간 길이 (m)", d => rightTraffic[RightIslandColumn, (int)d], lanePage: true), new(0, 4));
+        geometryFields.SetCellPosition(Bind(geometryFields, "우회전 부가차로 폭 (m)", d => rightTraffic[RightAuxiliaryWidthColumn, (int)d], lanePage: true), new(2, 3));
+        geometryFields.SetCellPosition(Bind(geometryFields, "유턴 허용구간 길이 (m)", d => uTurnTraffic[UTurnZoneColumn, (int)d], lanePage: true), new(1, 4));
+        geometryFields.SetCellPosition(Bind(geometryFields, "유턴 부가차로 길이 (m)", d => uTurnTraffic[UTurnAuxColumn, (int)d], lanePage: true), new(2, 4));
         laneEditor.Controls.Add(new RoundedGroupBox { Text = "접근로 기하구조", Dock = DockStyle.Top, AutoSize = true, Controls = { geometryFields } });
         // The approach's crosswalk in its own group, shown for every approach (user request 2026-12-01). The
         // pedestrian green serves right turns and U-turns on red alike (편람 표 8-10).
@@ -156,13 +152,12 @@ internal sealed partial class SignalWindow
         });
         var conditions = TrafficConditionRow();
         var phf = Bind(conditions, "첨두시간계수 (PHF)", d => traffic[6, (int)d], lanePage: false);
-        trafficEditor.Controls.Add(new RoundedGroupBox { Text = "교통 조건", Dock = DockStyle.Top, AutoSize = true, Controls = { conditions } });
-        trafficEditor.Controls.Add(BuildBulkPhf(() => Geometry().Keys.Select(direction => traffic[6, (int)direction]).ToArray(), phf));
+        var bulk = BuildBulkPhf(() => Geometry().Keys.Select(direction => traffic[6, (int)direction]).ToArray(), phf);
         var surveys = FieldFlow();
         Bind(surveys, "녹색신호 도착률", d => traffic[11, (int)d], lanePage: false);
         Bind(surveys, "상류 포화도", d => traffic[10, (int)d], lanePage: false);
         Bind(surveys, AuxiliaryQueueLabel, d => rightTraffic[RightAuxiliaryQueueColumn, (int)d], lanePage: false);
-        trafficEditor.Controls.Add(BuildSurveyValues(surveys));
+        trafficEditor.Controls.Add(TrafficConditionsCard(conditions, bulk, BuildSurveyValues(surveys)));
         trafficEditor.Controls.Add(WrappedNote("우회전 금지와 전용신호, 보행녹색은 ‘현시 시간·이동’에서 설정합니다."));
         trafficDirections.SelectedIndexChanged += (_, _) => ShowTrafficDirection();
         trafficDirections.HandleCreated += (_, _) => BeginInvoke(ShowTrafficDirection);
@@ -239,12 +234,12 @@ internal sealed partial class SignalWindow
         return note;
     }
 
-    private static TableLayoutPanel TrafficConditionRow()
+    private static TableLayoutPanel TrafficConditionRow(int rows = 1)
     {
         var row = new TableLayoutPanel
         {
             Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            ColumnCount = 3, RowCount = 1, GrowStyle = TableLayoutPanelGrowStyle.FixedSize,
+            ColumnCount = 3, RowCount = rows, GrowStyle = TableLayoutPanelGrowStyle.FixedSize,
             Padding = new Padding(8, 6, 0, 0),
         };
         for (var column = 0; column < row.ColumnCount; column++)
@@ -267,67 +262,6 @@ internal sealed partial class SignalWindow
         flow.Layout += (_, _) => { if (flow.IsHandleCreated) flow.BeginInvoke(Fit); };
         flow.HandleCreated += (_, _) => Fit();
         return flow;
-    }
-
-    private static TableLayoutPanel FieldPair(FlowLayoutPanel parent)
-    {
-        var columns = parent.Controls.OfType<ReferenceField>().Take(2).ToArray();
-        var pair = new TableLayoutPanel { ColumnCount = 3, RowCount = 2, Margin = Padding.Empty };
-        pair.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute));
-        pair.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute));
-        pair.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        pair.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        pair.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        var fitting = false;
-        void Fit()
-        {
-            if (fitting) return;
-            fitting = true;
-            try
-            {
-                var width = Math.Max(1, parent.ClientSize.Width - parent.Padding.Horizontal);
-                var first = columns[0].Width + columns[0].Margin.Horizontal;
-                var second = columns[1].Width + columns[1].Margin.Horizontal;
-                var stacked = width < first + second;
-                if (pair.Controls.Count == 2)
-                {
-                    var position = new TableLayoutPanelCellPosition(stacked ? 0 : 1, stacked ? 1 : 0);
-                    if (!pair.GetCellPosition(pair.Controls[1]).Equals(position))
-                        pair.SetCellPosition(pair.Controls[1], position);
-                }
-                SetColumnWidth(0, Math.Min(width, first));
-                SetColumnWidth(1, stacked ? 0 : second);
-                var size = new Size(width, pair.GetPreferredSize(new Size(width, 0)).Height);
-                if (pair.Size != size) pair.Size = size;
-            }
-            finally { fitting = false; }
-        }
-
-        void SetColumnWidth(int index, int width)
-        {
-            if (pair.ColumnStyles[index].Width != width) pair.ColumnStyles[index].Width = width;
-        }
-        // A full-width row starts at the left edge. Its two fields use the same widths as the rows above.
-        parent.Layout += (_, _) => Fit();
-        pair.Layout += (_, _) => Fit();
-        parent.Controls.Add(pair);
-        Fit();
-        return pair;
-    }
-
-    private static void PackOptionalFieldRows(FlowLayoutPanel parent, int start)
-    {
-        var fields = parent.Controls.Cast<Control>().Skip(start).ToArray();
-        void Fit()
-        {
-            if (!parent.Visible) return;
-            var visible = fields.Where(field => field.Visible).ToArray();
-            for (var i = 0; i < visible.Length; i++)
-                parent.SetFlowBreak(visible[i], i % 2 == 1 || i == visible.Length - 1);
-        }
-        foreach (var field in fields) field.VisibleChanged += (_, _) => Fit();
-        parent.VisibleChanged += (_, _) => Fit();
-        Fit();
     }
 
     private ReferenceField Bind(Control parent, string label, Func<SignalDirection, DataGridViewCell> cell, bool lanePage,
@@ -364,7 +298,7 @@ internal sealed partial class SignalWindow
                 ComboBox combo => combo.SelectedItem?.ToString() ?? "",
                 _ => editor.Text.Trim(),
             };
-            if ((target.Value?.ToString() ?? "") != value)
+            if (!SameConditionText(label, target.Value?.ToString(), value))
             {
                 target.Value = value;
                 if (label == "우회전 부가차로 길이 (m)" && target.ColumnIndex == 5)
@@ -384,7 +318,16 @@ internal sealed partial class SignalWindow
     {
         if (TrafficConditionMinimum(label) is null) return;
         editor.TextChanged += (_, _) => host.SetValidationMessage(TrafficConditionMessage(label, editor.Text));
+        if (label == "첨두시간계수 (PHF)")
+            editor.Leave += (_, _) =>
+            {
+                if (TryPhf(editor.Text, out var phf)) editor.Text = DisplayPhf(phf);
+            };
     }
+
+    private static bool SameConditionText(string label, string? current, string? value) =>
+        string.Equals(current ?? "", value ?? "", StringComparison.Ordinal) ||
+        label == "첨두시간계수 (PHF)" && TryPhf(current, out var stored) && TryPhf(value, out var entered) && stored == entered;
 
     private static double? TrafficConditionMinimum(string label) => label switch
     {
@@ -594,6 +537,7 @@ internal sealed partial class SignalWindow
                     SetLeftEquivalentField(field.Host, cell, isRadius: cell.ColumnIndex == 8, useRadius: UsesLeftRadius(traffic[8, (int)direction]));
                 else field.Editor.Enabled = !cell.ReadOnly;
                 var value = cell.Value?.ToString() ?? "";
+                if (field.Label == "첨두시간계수 (PHF)" && !field.Editor.Focused && TryPhf(value, out var factor)) value = DisplayPhf(factor);
                 if (field.Label == "횡단보도 길이 (m)") field.Editor.Enabled &= CrosswalkEnabled(cell);
                 if (field.Editor is ToggleSwitch check) check.Checked = value == Channelized;
                 else if (field.Editor is OpposingLanesEditor opposing)

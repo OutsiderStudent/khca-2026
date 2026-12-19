@@ -19,19 +19,21 @@ internal sealed partial class SignalWindow
         {
             var frame = field.Parent!;
             if (frame.Height == 0) return;
-            var margin = new Padding(0, input.Margin.Top + frame.Top, DesktopTheme.Px(flow, 8), input.Margin.Bottom);
-            if (apply.Margin == margin && apply.MinimumSize.Height == frame.Height) return;
+            var height = DesktopTheme.Px(flow, DesktopTheme.ControlHeight);
+            var top = input.Margin.Top + frame.Top + Math.Max(0, (frame.Height - height) / 2);
+            var margin = new Padding(0, top, DesktopTheme.Px(flow, 8), input.Margin.Bottom);
+            if (apply.Margin == margin && apply.MinimumSize.Height == height) return;
             flow.SuspendLayout();
             try
             {
                 foreach (var button in new[] { apply, undo })
                 {
                     if (button.Margin != margin) button.Margin = margin;
-                    if (button.MinimumSize.Height != frame.Height)
+                    if (button.MinimumSize.Height != height)
                     {
-                        button.MinimumSize = new Size(0, frame.Height);
-                        button.MaximumSize = new Size(0, frame.Height);
-                        button.Height = frame.Height;
+                        button.MinimumSize = new Size(0, height);
+                        button.MaximumSize = new Size(0, height);
+                        button.Height = height;
                     }
                 }
             }
@@ -56,7 +58,7 @@ internal sealed partial class SignalWindow
             if (snapshot.SequenceEqual(previous)) return;
             previous = snapshot;
             field.Text = snapshot.Length > 0 && TryPhf(snapshot[0].Value, out var first) &&
-                snapshot.All(item => TryPhf(item.Value, out var next) && next == first) ? F(first) : "";
+                snapshot.All(item => TryPhf(item.Value, out var next) && next == first) ? DisplayPhf(first) : "";
             field.AccessibleDescription = field.Text.Length == 0 ? "접근로별" : "";
         }
 
@@ -115,6 +117,9 @@ internal sealed partial class SignalWindow
         else refreshCardinalBulkPhf = Refresh;
         return flow;
     }
+
+    private static string DisplayPhf(double value) =>
+        value == Math.Round(value, 2) ? value.ToString("0.00", CultureInfo.CurrentCulture) : F(value);
 
     private static bool TryPhf(string? text, out double value) =>
         double.TryParse(text, NumberStyles.Float, CultureInfo.CurrentCulture, out value) && value is >= .01 and <= 1;
