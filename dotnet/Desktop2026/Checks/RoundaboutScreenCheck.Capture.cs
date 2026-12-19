@@ -278,11 +278,16 @@ internal static partial class RoundaboutScreenCheck
                     Application.DoEvents();
                     Capture("06-bypass-yield");
                     var viewport = (Panel)strip.Parent!;
+                    var laneCard = DesktopTheme.Descendants(scroll).OfType<RoundedGroupBox>()
+                        .Single(group => group.AccessibleName == "차로 구성");
+                    var cardArea = laneCard.RectangleToScreen(laneCard.ClientRectangle);
+                    var toggleArea = toggle.RectangleToScreen(toggle.ClientRectangle);
+                    var typesArea = types.RectangleToScreen(types.ClientRectangle);
                     require(viewport.ClientSize.Width >= strip.Width && !viewport.HorizontalScroll.Visible &&
-                        types.Visible && toggle.Visible && types.Parent!.ClientRectangle.Contains(types.Bounds) &&
-                        types.Parent.ClientRectangle.Contains(toggle.Bounds),
+                        types.Visible && toggle.Visible && cardArea.Contains(typesArea) && cardArea.Contains(toggleArea),
                         $"{size.Width}px 차로 구성 가로 스크롤 없음·우회로 선택 전체 표시 · " +
-                        $"보기 {viewport.ClientSize.Width}, 카드 {strip.ClientRectangle}, 선택 {types.Bounds}");
+                        $"보기 {viewport.ClientSize.Width}, 가로 스크롤 {viewport.HorizontalScroll.Visible}, " +
+                        $"카드 {cardArea}, 토글 {toggleArea}, 선택 {typesArea}");
                     SelectBypass(RoundaboutBypass.Free);
                     Capture("07-bypass-free");
                     SelectBypass(RoundaboutBypass.None);

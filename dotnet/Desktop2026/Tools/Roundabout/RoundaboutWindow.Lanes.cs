@@ -75,26 +75,56 @@ internal sealed partial class RoundaboutWindow
         var header = new TableLayoutPanel
         {
             Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            Margin = new Padding(0, 0, 0, DesktopTheme.Space8), ColumnCount = 2,
-            ColumnStyles = { new ColumnStyle(SizeType.Percent, 100), new ColumnStyle(SizeType.AutoSize) },
+            Margin = new Padding(0, 0, 0, DesktopTheme.Space8), ColumnCount = 3, RowCount = 2,
+            ColumnStyles = { new ColumnStyle(SizeType.Percent, 100), new ColumnStyle(SizeType.AutoSize), new ColumnStyle(SizeType.AutoSize) },
+            RowStyles = { new RowStyle(SizeType.AutoSize), new RowStyle(SizeType.AutoSize) },
         };
-        header.Controls.Add(new Label { Text = "차로 구성", AutoSize = true, Anchor = AnchorStyles.Left }, 0, 0);
-        var actions = new FlowLayoutPanel
+        var title = new Label { Text = "차로 구성", AutoSize = true, Anchor = AnchorStyles.Left };
+        header.Controls.Add(title, 0, 0);
+        var enabled = bypassToggle = new ToggleSwitch
         {
-            AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false,
-            Margin = Padding.Empty, Anchor = AnchorStyles.Right,
+            Text = "우회로", AutoSize = true, Margin = Padding.Empty, Anchor = AnchorStyles.Right,
         };
-        var enabled = bypassToggle = new ToggleSwitch { Text = "우회로", AutoSize = true, Margin = new Padding(0, 0, DesktopTheme.Space8, 0) };
         var types = new FlowLayoutPanel
         {
             AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false, Margin = Padding.Empty,
-            AccessibleName = "우회로 형식",
+            AccessibleName = "우회로 형식", Anchor = AnchorStyles.Right,
         };
         var yield = JunctionInputLayout.ChoiceCard(BypassTypes[(int)RoundaboutBypass.Yield]);
         var free = JunctionInputLayout.ChoiceCard(BypassTypes[(int)RoundaboutBypass.Free]);
         types.Controls.AddRange([yield, free]);
-        actions.Controls.AddRange([enabled, types]);
-        header.Controls.Add(actions, 1, 0);
+        header.Controls.Add(enabled, 1, 0);
+        header.Controls.Add(types, 2, 0);
+        types.Margin = new Padding(DesktopTheme.Space8, 0, 0, 0);
+        var stacked = false;
+        void FitHeading()
+        {
+            var available = header.Parent?.ClientSize.Width ?? 0;
+            if (available <= 0) return;
+            var gap = DesktopTheme.Px(header, DesktopTheme.Space8);
+            var preferred = title.GetPreferredSize(Size.Empty).Width + title.Margin.Horizontal +
+                enabled.GetPreferredSize(Size.Empty).Width + types.GetPreferredSize(Size.Empty).Width + 2 * gap;
+            // Leave room for the title and control gaps before using one line.
+            var narrow = types.Visible && available < Math.Max(preferred, DesktopTheme.Px(header, 416));
+            if (narrow == stacked) return;
+            stacked = narrow;
+            header.SuspendLayout();
+            if (stacked)
+            {
+                header.SetCellPosition(types, new TableLayoutPanelCellPosition(0, 1));
+                header.SetColumnSpan(types, 3);
+                types.Margin = new Padding(0, gap, 0, 0);
+            }
+            else
+            {
+                header.SetColumnSpan(types, 1);
+                header.SetCellPosition(types, new TableLayoutPanelCellPosition(2, 0));
+                types.Margin = new Padding(gap, 0, 0, 0);
+            }
+            header.ResumeLayout(performLayout: true);
+        }
+        header.Layout += (_, _) => FitHeading();
+        types.VisibleChanged += (_, _) => FitHeading();
         void FitHeight()
         {
             var height = DesktopTheme.Px(header, DesktopTheme.ControlHeight);
