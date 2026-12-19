@@ -27,7 +27,7 @@ internal sealed partial class RoundaboutWindow
         period.PlaceholderText = $"{defaults.Period:0.00} (기본값)";
         phf.PlaceholderText = $"{defaults.PeakHourFactor:0.00} (기본값)";
         equivalent.PlaceholderText = $"{defaults.HeavyEquivalent:0.00} (기본값)";
-        var coefficients = BuildFields(3, ("PHF", phf), ("중차량 환산계수", equivalent), ("회전차로 수 (기록)", circulation));
+        var coefficients = BuildFields([18, 36, 46], ("PHF", phf), ("중차량 환산계수", equivalent), ("회전차로 수 (기록)", circulation));
         var factorField = ReferenceField.Of(phf);
         factorField.AddRestoreButton(DefaultHints.TextReset(phf, defaults.PeakHourFactor.ToString("0.00", CultureInfo.CurrentCulture)));
         circulation.AccessibleName = "회전차로 수 (기록)";
@@ -99,7 +99,7 @@ internal sealed partial class RoundaboutWindow
             (5, operation), (SplitterIslandColumn, island) })
             BindRoadEditor(column, editor);
         var contents = InputStack();
-        contents.Controls.Add(BuildFields(3, ("접근로명", roadName), ("운영 방식", ChoiceCards("운영 방식", operation)),
+        contents.Controls.Add(BuildFields([34, 33, 33], ("접근로명", roadName), ("운영 방식", ChoiceCards("운영 방식", operation)),
             ("횡단보행자 (인/시)", pedestrian), ("상충 차로", conflict),
             ("분리섬", island)));
         contents.Controls.Add(new Label { Text = "선택한 접근로의 운영 방식과 도로 제원을 입력하세요.", AutoSize = true });
@@ -208,19 +208,23 @@ internal sealed partial class RoundaboutWindow
         ColumnStyles = { new ColumnStyle(SizeType.Percent, 100) },
     };
 
-    private static TableLayoutPanel BuildFields(int columns, params (string Label, Control Editor)[] fields)
+    private static TableLayoutPanel BuildFields(int[] columnWidths, params (string Label, Control Editor)[] fields)
     {
+        var columns = columnWidths.Length;
         var grid = new TableLayoutPanel
         {
             Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
             ColumnCount = columns, Margin = Padding.Empty,
         };
-        for (var column = 0; column < columns; column++)
-            grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / columns));
+        foreach (var width in columnWidths)
+            grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, width));
         for (var i = 0; i < fields.Length; i++)
         {
             var field = new ReferenceField(fields[i].Label, fields[i].Editor, i);
             field.Margin = new Padding(0, 0, DesktopTheme.Px(grid, 8), DesktopTheme.Px(grid, 4));
+            // Keep the edit frames on the same baseline when a caption needs a second line.
+            field.Dock = DockStyle.None;
+            field.Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Bottom;
             grid.Controls.Add(field, i % columns, i / columns);
         }
         return grid;
