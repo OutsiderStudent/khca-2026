@@ -30,8 +30,8 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
     private readonly SurveyTimeEditor surveyTime = new();
     private readonly TextBox hours = new() { PlaceholderText = "1.00 (기본값)" };
     private readonly MotionToolTip inputTips = new();
-    private readonly ToggleSwitch majorRight = new() { Text = "주도로 우회전 전용차로" };
-    private readonly ToggleSwitch minorRight = new() { Text = "부도로 우회전 광폭·양보 조건" };
+    private readonly ToggleSwitch majorRight = new() { Boxed = true, Text = "주도로 우회전 전용차로" };
+    private readonly ToggleSwitch minorRight = new() { Boxed = true, Text = "부도로 우회전 광폭·양보 조건" };
     private readonly RoundedGroupBox specialInputs;
     private readonly TextBox majorWidth = new() { Width = 100 };
     private readonly TextBox majorShoulder = new() { Width = 100 };
@@ -224,12 +224,6 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
         };
         hours.Leave += (_, _) => FormatHours(exactHoursText ?? hours.Text);
         surveyDate.TextChanged += (_, _) => Changed();
-        Shown += (_, _) => BeginInvoke(() =>
-        {
-            if (surveyTime.IsDisposed) return;
-            surveyTime.SelectionStart = 0;
-            surveyTime.SelectionLength = 0;
-        });
         surveyTime.TextChanged += (_, _) => Changed();
         majorRight.CheckedChanged += (_, _) =>
         {
@@ -296,8 +290,9 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
         var modes = new TableLayoutPanel
         {
             AccessibleName = "운영 유형", AccessibleRole = AccessibleRole.Grouping,
-            ColumnCount = 2, RowCount = 1, Dock = DockStyle.Top, Height = DesktopTheme.Px(this, 58), Margin = new Padding(0, 0, 4, 10),
+            ColumnCount = 2, RowCount = 1, Dock = DockStyle.Top, Height = DesktopTheme.Px(this, JunctionInputLayout.AnalysisChoiceHeight), Margin = new Padding(0, 0, 4, 10),
         };
+        modes.DpiChangedAfterParent += (_, _) => modes.Height = DesktopTheme.Px(modes, JunctionInputLayout.AnalysisChoiceHeight);
         modes.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
         modes.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
         modes.Controls.Add(twoWayStop, 0, 0);
@@ -579,6 +574,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
                 ("전체 관측 교통량 (대/시)", result.Observed.ToString("N0"))];
         resultOverview.Controls.Add(new KeyFigures(summary)
         {
+            PlainCardSpacing = true,
             OpenCalculation = index => CalculationDialog.Show(this, IntersectionExplanation(input, calculation, summary[index].Label)),
         });
         var notes = new List<string> { IsStop || result.MajorShare is not null
@@ -887,8 +883,9 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
     }
     private static Label Caption(string text) => new() { Text = text, AutoSize = true, Padding = new Padding(0, 4, 4, 4) };
     private static TableLayoutPanel Stack() => new() { Dock = DockStyle.Fill, ColumnCount = 1, GrowStyle = TableLayoutPanelGrowStyle.AddRows };
-    private static DataGridView Grid(bool readOnly = true) => new()
+    private static PresentationGrid Grid(bool readOnly = true) => new()
     {
+        HoverOnly = false, HideIdleSelection = readOnly,
         Dock = DockStyle.Fill, BackgroundColor = SystemColors.Window, ReadOnly = readOnly, RowHeadersVisible = false,
         AllowUserToAddRows = false, AllowUserToDeleteRows = false, AllowUserToResizeRows = false,
         AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill, AutoSizeRowsMode = DataGridViewAutoSizeRowsMode.AllCells,

@@ -137,6 +137,9 @@ internal static partial class Program
             "--check-signal-phases" or "--check-signal-movements" or "--check-unsignalized" or "--check-roundabout" or
             "--capture-signal-plan-comparison" or "--measure-signal-lanes" or "--measure-lanes" or "--render-signal-drawings"
             ? args[1] : null;
+        DisplayScaleNotice.AutomatedSession = checkFolder is not null ||
+            Environment.GetEnvironmentVariable("CI")?.Equals("true", StringComparison.OrdinalIgnoreCase) == true ||
+            Environment.GetEnvironmentVariable("GITHUB_ACTIONS")?.Equals("true", StringComparison.OrdinalIgnoreCase) == true;
         UnhandledErrors.Install(checkFolder);
         SheetPdfDocument.ValidateGlyphsForChecks = checkFolder is not null;
         if (args.Length >= 2 && args[0] is "--check-save-location" or "--check-startup-splash")
@@ -243,6 +246,7 @@ internal static partial class Program
         var workspace = (WorkspaceWindow)windows.MainForm!;
         instance.Listen(workspace, paths => windows.OpenProjects(paths, foreground: true));
         windows.OpenProjects(files);
+        DisplayScaleNotice.Attach(workspace);
         Application.Run(windows);
     }
 }

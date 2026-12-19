@@ -19,6 +19,22 @@ internal sealed class PresentationGrid : DataGridView
     private int linkedScrollFrom, linkedScrollTo;
     private bool revealingLink, settingLinkedScroll;
     internal bool HoverOnly { get; set; } = true;
+    internal bool HideIdleSelection { get; set; }
+    internal bool ShowSelection => !HideIdleSelection || ContainsFocus;
+
+    protected override void OnEnter(EventArgs e)
+    {
+        base.OnEnter(e);
+        if (HideIdleSelection) Invalidate();
+    }
+
+    protected override void OnLeave(EventArgs e)
+    {
+        base.OnLeave(e);
+        if (HideIdleSelection) Invalidate();
+    }
+
+    internal Func<int>? MinimumResultRowHeight { get; set; }
     internal bool FacilityResults { get; set; }
 
     internal void TrackRebuiltRows(string[] columns, string[][] rows, int keyColumns)
@@ -186,7 +202,13 @@ internal sealed class PresentationGrid : DataGridView
     {
         base.OnCellFormatting(e);
         var resultChanged = changed.ContainsKey((e.RowIndex, e.ColumnIndex));
-        if ((!HoverOnly && e.RowIndex != linkedRow && !resultChanged) || e.CellStyle is not { } style) return;
+        if (e.CellStyle is not { } style) return;
+        if (!ShowSelection)
+        {
+            style.SelectionBackColor = style.BackColor;
+            style.SelectionForeColor = style.ForeColor;
+        }
+        if (!HoverOnly && e.RowIndex != linkedRow && !resultChanged) return;
         if (FacilityResults)
         {
             var title = Columns[e.ColumnIndex].HeaderText;

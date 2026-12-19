@@ -2,6 +2,8 @@ namespace Khcm.Desktop;
 
 internal static class JunctionInputLayout
 {
+    internal const int AnalysisChoiceHeight = 56;
+
     internal static RadioButton ChoiceCard(string label)
     {
         var button = new ChoiceRadio
@@ -69,7 +71,7 @@ internal static class JunctionInputLayout
         }
     }
 
-    internal static TableLayoutPanel Columns(Control left, Control right, float leftPercent)
+    internal static TableLayoutPanel Columns(Control left, Control right, float leftPercent, bool alignBottom = false)
     {
         var columns = new TableLayoutPanel
         {
@@ -77,6 +79,15 @@ internal static class JunctionInputLayout
         };
         columns.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, leftPercent));
         columns.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100 - leftPercent));
+        if (alignBottom)
+        {
+            // Both cards contribute their preferred height to the auto-sized row.
+            left.Dock = right.Dock = DockStyle.Fill;
+            // Equal bottom margins keep the visible card borders aligned.
+            var bottom = Math.Max(left.Margin.Bottom, right.Margin.Bottom);
+            left.Margin = new Padding(left.Margin.Left, left.Margin.Top, left.Margin.Right, bottom);
+            right.Margin = new Padding(right.Margin.Left, right.Margin.Top, right.Margin.Right, bottom);
+        }
         columns.Controls.Add(left, 0, 0);
         columns.Controls.Add(right, 1, 0);
         return columns;

@@ -2,7 +2,7 @@ namespace Khcm.Desktop;
 
 // The three key figures at the top of a result tab, read left to right as cause and effect:
 // demand → performance measure → level of service (2026-11-29 canvas, "분석 결과").
-// Wide: three equal cards joined by arrows. Narrow: a numbered list, one figure per row with the
+// Wide: three equal cards. Narrow: a numbered list, one figure per row with the
 // value on the right ("분석 결과 (좁은 창)"). A label may end with its unit in parentheses,
 // "교통량 (대/시)"; the unit is then drawn small after the value. A value that is a grade A–F gets
 // its grade colour.
@@ -78,6 +78,9 @@ internal sealed class KeyFigures : Control
     }
 
     internal bool KeepThreeColumns { get; init; }
+    internal bool PlainCardSpacing { get; init; }
+    private int CardGap => PlainCardSpacing ? DesktopTheme.Px(this, DesktopTheme.Space16) : Gap(this);
+    private int ListGap => DesktopTheme.Px(this, PlainCardSpacing ? DesktopTheme.Space16 : RowGap);
 
     internal static int Gap(Control control) => DesktopTheme.Px(control, Arrow);
 
@@ -85,7 +88,7 @@ internal sealed class KeyFigures : Control
 
     private int HeightFor(int width) => Wide(width)
         ? DesktopTheme.Px(this, CardHeight)
-        : figures.Length * DesktopTheme.Px(this, RowHeight) + Math.Max(0, figures.Length - 1) * DesktopTheme.Px(this, RowGap);
+        : figures.Length * DesktopTheme.Px(this, RowHeight) + Math.Max(0, figures.Length - 1) * ListGap;
 
     public override Size GetPreferredSize(Size proposedSize)
     {
@@ -123,12 +126,12 @@ internal sealed class KeyFigures : Control
 
     private Rectangle CardBounds(int index, bool wide)
     {
-        var arrow = Gap(this);
-        var width = (Width - arrow * (figures.Length - 1)) / figures.Length;
+        var gap = CardGap;
+        var width = (Width - gap * (figures.Length - 1)) / figures.Length;
         var rowHeight = DesktopTheme.Px(this, RowHeight);
         return wide
-            ? new Rectangle(index * (width + arrow) + 1, 1, width - 2, Height - DesktopTheme.Px(this, 4) - 1)
-            : new Rectangle(1, index * (rowHeight + DesktopTheme.Px(this, RowGap)), Width - 3, rowHeight - 2);
+            ? new Rectangle(index * (width + gap) + 1, 1, width - 2, Height - DesktopTheme.Px(this, 4) - 1)
+            : new Rectangle(1, index * (rowHeight + ListGap), Width - 3, rowHeight - 2);
     }
 
     protected override void OnPaint(PaintEventArgs e)
@@ -148,7 +151,6 @@ internal sealed class KeyFigures : Control
         var surface = custom ? DesktopTheme.Surface : SystemColors.Window;
         var radius = DesktopTheme.Px(this, DesktopTheme.Radius);
         var wide = Wide(Width);
-        var arrow = Gap(this);
         var inset = DesktopTheme.Px(this, 16);
         var progress = motion.At(MotionClock.Normal, 0, MotionClock.Out);
         Color Fade(Color color) => DesktopTheme.Blend(background, color, progress);
@@ -175,9 +177,9 @@ internal sealed class KeyFigures : Control
                 TextRenderer.DrawText(e.Graphics, caption, Font, labelBox, muted, Flags);
                 var line = new Rectangle(top.X, top.Bottom + DesktopTheme.Px(this, 4), top.Width, bounds.Bottom - top.Bottom - DesktopTheme.Px(this, 12));
                 DrawValue(e.Graphics, value, unit, grade, valueFont, line, false, ink, muted, radius);
-                if (i < figures.Length - 1)
+                if (!PlainCardSpacing && i < figures.Length - 1)
                 {
-                    var gapBox = new Rectangle(bounds.Right, bounds.Y, arrow, bounds.Height);
+                    var gapBox = new Rectangle(bounds.Right, bounds.Y, CardGap, bounds.Height);
                     TextRenderer.DrawText(e.Graphics, "→", Font, gapBox, muted,
                         TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
                 }

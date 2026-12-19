@@ -2619,6 +2619,13 @@ internal static class SignalPhaseCheck
                 check(signalTabs.SelectedTab != results, $"{entry.Text} · 불러온 입력 확인");
                 if (run is not null) AnalysisRunButton.RunImmediately(run);
                 Pump();
+                if (index < 2)
+                {
+                    var phaseResult = Descendants(results).OfType<GroupBox>().Single(group => group.Text == "신호 현시와 주기")
+                        .Controls.OfType<DataGridView>().Single();
+                    check(signalTabs.SelectedTab == results && phaseResult.Rows[0].Height >= SignalWindow.MinimumPhaseResultHeight(phaseResult),
+                        $"{entry.Text} · 결과 탭 첫 표시의 현시 그림과 시간 세 줄 높이 확보");
+                }
                 var loadedName = (TextBox)typeof(SignalWindow).GetField("name", Private)!.GetValue(signal)!;
                 check(loadedName.Text == entry.Text && Descendants(results).OfType<KeyFigures>().Any() && notice.Length == 0,
                     $"{entry.Text} · 메뉴에서 열고 분석");
@@ -2731,7 +2738,7 @@ internal static class SignalPhaseCheck
 
                 AnalysisPresentation.Set(preview, "C", "2026 도로용량편람", sample.Metrics);
                 var state = AnalysisPresentation.Get(preview)!;
-                var export = Descendants(sidebar).OfType<RoundedButton>().Single(button => button.Text == "분석지 내보내기");
+                var export = Descendants(sidebar).OfType<RoundedButton>().Single(button => button.Text == "모두 내보내기");
                 sidebar.Update(state, resultsTab: false, canExport: true);
                 var hiddenOnInput = !export.Visible;
                 sidebar.Update(state, resultsTab: true, canExport: false);

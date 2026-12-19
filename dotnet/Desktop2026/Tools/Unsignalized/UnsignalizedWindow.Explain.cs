@@ -11,7 +11,7 @@ internal sealed partial class UnsignalizedWindow
     private void AddExplainedResult(string title, string[] headers, string[][] rows, Func<int, string, Explanation> explain,
         int? wrapColumn = null)
     {
-        var card = AnalysisResultTable.Card(title, headers, rows, wrapColumn);
+        var card = AnalysisResultTable.Card(title, headers, rows, wrapColumn, hideIdleSelection: true);
         var grid = card.Controls.OfType<PresentationGrid>().Single();
         CalculationDialog.Bind(grid, (row, column) => CalculationDialog.Show(this, explain(row, column)));
         resultOverview.Controls.Add(card);

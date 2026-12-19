@@ -146,7 +146,12 @@ internal sealed class ResultSidebar : Panel
     private readonly LosBadge badge = new();
     private readonly FlowLayoutPanel grades = new() { Dock = DockStyle.Top, AutoSize = true, WrapContents = false };
     private readonly TableLayoutPanel metrics = new() { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 2 };
-    private readonly RoundedButton export = new() { Text = "분석지 내보내기", AutoSize = true, Anchor = AnchorStyles.Right, Visible = false };
+    private readonly RoundedButton export = new()
+    {
+        Text = "모두 내보내기", AccessibleName = "모두 내보내기",
+        AccessibleDescription = "열린 분석의 분석지를 한 번에 내보냅니다.",
+        AutoSize = true, Anchor = AnchorStyles.Right, Visible = false,
+    };
     // One card per open analysis of the tool, in tab order (user decision 2026-12-01), then the files of a batch run.
     private readonly FlowLayoutPanel list = new() { Dock = DockStyle.Top, AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false };
     private readonly List<ResultCard> cards = [];
@@ -183,6 +188,9 @@ internal sealed class ResultSidebar : Panel
         header.Controls.Add(title, 0, 0);
         header.Controls.Add(export, 1, 0);
         status.Margin = new Padding(0, 7, 0, 13);
+        var exportTip = new MotionToolTip();
+        exportTip.SetToolTip(export, export.AccessibleDescription);
+        Disposed += (_, _) => exportTip.Dispose();
         export.Click += (_, _) => ExportRequested?.Invoke(this, EventArgs.Empty);
         metrics.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 55));
         metrics.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 45));

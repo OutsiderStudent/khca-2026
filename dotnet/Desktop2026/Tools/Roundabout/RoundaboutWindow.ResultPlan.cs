@@ -173,6 +173,7 @@ internal sealed partial class RoundaboutWindow
             ("평균제어지체 (초/대)", Delay(result.Delay)), ("서비스수준", RoundaboutAnalysis.LosText(result))];
         keyFigures = new KeyFigures(headline)
         {
+            PlainCardSpacing = true,
             OpenCalculation = i => ShowCalculation(new(null, null, []), new[] { "교차로 교통량", "평균제어지체", "서비스수준" }[i]),
         };
         keyFigures.EnableKeyboardCalculation();
@@ -276,7 +277,7 @@ internal sealed partial class RoundaboutWindow
 
     private DataGridView AddResultTable(string title, string[] headers, string[] keys, ResultRow[] rows, int? wrap = null)
     {
-        var card = AnalysisResultTable.Card(title, headers, rows.Select(row => row.Cells).ToArray(), wrap);
+        var card = AnalysisResultTable.Card(title, headers, rows.Select(row => row.Cells).ToArray(), wrap, hideIdleSelection: true);
         var grid = card.Controls.OfType<DataGridView>().Single();
         grid.AccessibleName = title;
         // Adding the card applies the common table formatting before the document's previous-result override.

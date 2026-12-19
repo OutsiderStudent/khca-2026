@@ -110,7 +110,7 @@ internal sealed partial class RoundaboutWindow
             Margin = new Padding(0, 0, 0, DesktopTheme.Space8),
         };
         var title = new Label { Text = "차로 구성", AutoSize = false, AutoEllipsis = true, TextAlign = ContentAlignment.MiddleLeft };
-        var enabled = bypassToggle = new ToggleSwitch { Text = "우회로", AutoSize = true, Margin = Padding.Empty };
+        var enabled = bypassToggle = new ToggleSwitch { Boxed = true, Text = "우회로", AutoSize = true, Margin = Padding.Empty };
         var types = new FlowLayoutPanel
         {
             AutoSize = false, WrapContents = false, Margin = Padding.Empty, AccessibleName = "우회로 형식",

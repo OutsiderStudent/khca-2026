@@ -53,7 +53,7 @@ internal sealed partial class SignalWindow
 
     private static ToggleSwitch CreateRightRestrictionSwitch() => new()
     {
-        Text = NoRedRightLabel + " 설정", AccessibleName = NoRedRightLabel + " 설정",
+        Boxed = true, Text = NoRedRightLabel + " 설정", AccessibleName = NoRedRightLabel + " 설정",
         AutoSize = true, Margin = new Padding(6, 0, 0, 0),
     };
 

@@ -24,16 +24,20 @@ on:
         type: boolean
         default: false
         description: 선택 검사 · 192 DPI 지원 여부만 확인
+      layout_168:
+        type: boolean
+        default: false
+        description: 선택 검사 · 168 DPI에서 전체 화면 검사
       layout_192:
         type: boolean
         default: false
-        description: 선택 검사 · 168 DPI 대신 192 DPI에서 전체 화면 검사
+        description: 선택 검사 · 192 DPI에서 전체 화면 검사
 
 permissions:
   contents: read
 
 concurrency:
-  group: desktop-dpi-${{ github.ref }}-${{ inputs.runner || 'windows-2025' }}-${{ inputs.probe || false }}-${{ inputs.layout_192 || false }}
+  group: desktop-dpi-${{ github.ref }}-${{ inputs.runner || 'windows-2025' }}-${{ inputs.probe || false }}-${{ inputs.layout_168 || false }}-${{ inputs.layout_192 || false }}
   cancel-in-progress: true
 
 jobs:
@@ -64,19 +68,21 @@ jobs:
           dotnet-version: 8.0.x
       - name: 데스크톱 빌드
         run: dotnet build dotnet/Desktop2026/Desktop2026.csproj -c Release -o artifacts/app
-      - name: Windows 실배율 96·144·168 DPI와 실행 중 변경
+      - name: Windows 실배율 96·120·144 DPI와 실행 중 변경
         shell: pwsh
         env:
           PYTHONUTF8: "1"
           DPI_PROBE: ${{ inputs.probe }}
+          DPI_LAYOUT_168: ${{ inputs.layout_168 }}
           DPI_LAYOUT_192: ${{ inputs.layout_192 }}
         run: |
           & ./scripts/set-check-desktop.ps1 -LargestAvailable
           $folder = Join-Path $PWD 'artifacts/dpi'
           $mode = if ($env:DPI_PROBE -eq 'true') { 'dpi-probe' } else { 'dpi-layout' }
-          $highDpi = if ($env:DPI_LAYOUT_192 -eq 'true') { 192 } else { 168 }
+          $highDpi = if ($env:DPI_LAYOUT_192 -eq 'true') { 192 } elseif ($env:DPI_LAYOUT_168 -eq 'true') { 168 } else { 144 }
+          $runtimeDpi = if ($highDpi -eq 144) { 120 } else { 144 }
           $arguments = @('--ui-snapshot', ('"{0}"' -f $folder), $mode)
-          if ($highDpi -eq 192) { $arguments += '--192-dpi' }
+          if ($highDpi -gt 144) { $arguments += "--$highDpi-dpi" }
           $process = Start-Process -FilePath artifacts/app/KHCA-2026.exe -ArgumentList $arguments -PassThru
           $resultPath = Join-Path $folder 'dpi-result.txt'
           $wait = [Diagnostics.Stopwatch]::StartNew()
@@ -102,7 +108,7 @@ jobs:
           }
           if ($mode -eq 'dpi-layout') {
             foreach ($capture in @(
-              @{ Prefix = 'dpi-96-before-'; Count = 56 }, @{ Prefix = 'dpi-144-runtime-'; Count = 56 },
+              @{ Prefix = 'dpi-96-before-'; Count = 56 }, @{ Prefix = "dpi-$runtimeDpi-runtime-"; Count = 56 },
               @{ Prefix = 'dpi-96-restored-'; Count = 56 }, @{ Prefix = "dpi-$highDpi-large-"; Count = 56 }
             )) {
               $actual = @(Get-ChildItem $folder -Filter "$($capture.Prefix)*.png").Count

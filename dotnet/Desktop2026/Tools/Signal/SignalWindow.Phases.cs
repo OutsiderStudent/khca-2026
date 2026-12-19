@@ -32,7 +32,7 @@ internal sealed partial class SignalWindow
     private readonly ToggleSwitch cardinalRightRestriction = CreateRightRestrictionSwitch();
     private readonly ToggleSwitch permissiveMode = new()
     {
-        Text = "비보호 좌회전 설정", AutoSize = true, Anchor = AnchorStyles.Right, Margin = new Padding(6, 0, 0, 0),
+        Boxed = true, Text = "비보호 좌회전 설정", AutoSize = true, Anchor = AnchorStyles.Right, Margin = new Padding(6, 0, 0, 0),
         AccessibleDescription = "켜면 좌회전 칸을 눌러 비보호/보호 좌회전을 바꿉니다.",
     };
 

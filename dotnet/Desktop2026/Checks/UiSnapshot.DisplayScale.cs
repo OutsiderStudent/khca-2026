@@ -9,6 +9,10 @@ internal static partial class UiSnapshot
     {
         if (Screen.AllScreens.Length != 1)
             throw new InvalidOperationException("배율 검사는 CI의 단일 모니터에서 실행하세요.");
+        if (!DisplayScaleNotice.AutomatedSession || DisplayScaleNotice.ShouldWarn(168, DisplayScaleNotice.AutomatedSession) ||
+            DisplayScaleNotice.ShouldWarn(144, automated: false) || !DisplayScaleNotice.ShouldWarn(145, automated: false))
+            throw new InvalidOperationException("자동 검사에서는 배율 안내를 생략하고, 일반 실행에서는 144 DPI 초과에서만 안내합니다.");
+        var runtimeDpi = highDpi == 144 ? 120 : 144;
         var display = DisplayScale.Primary();
         var original = workspace.DeviceDpi;
         using var bounds = new CaptureBounds(workspace);
@@ -36,18 +40,18 @@ internal static partial class UiSnapshot
                 return;
             }
             // Exercise the same live transition before the capture sequence.
-            await SetDpi(144);
+            await SetDpi(runtimeDpi);
             workspace.Activate();
             await CaptureAt(96, "before");
             await CheckFirstOpenFrames(96,folder,log, errors);
-            await CaptureAt(144, "runtime");
-            await CheckFirstOpenFrames(144,folder,log, errors);
+            await CaptureAt(runtimeDpi, "runtime");
+            await CheckFirstOpenFrames(runtimeDpi,folder,log, errors);
             await CaptureAt(highDpi, "large");
             await CheckFirstOpenFrames(highDpi,folder,log, errors);
             await CaptureAt(96, "restored");
-            if (!changes.Contains("96→144") || !changes.Contains($"144→{highDpi}") || !changes.Contains($"{highDpi}→96"))
+            if (!changes.Contains($"96→{runtimeDpi}") || !changes.Contains($"{runtimeDpi}→{highDpi}") || !changes.Contains($"{highDpi}→96"))
                 throw new InvalidOperationException("실행 중 WM_DPICHANGED 두 방향을 확인하지 못했습니다.");
-            foreach (var dpi in new[] { 96, 144, highDpi })
+            foreach (var dpi in new[] { 96, runtimeDpi, highDpi })
             {
                 await SetDpi(dpi);
                 CheckSaveSelection(workspace, dpi, folder, log);
