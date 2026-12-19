@@ -111,7 +111,7 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnaly
         plan.BypassSelected += index =>
         {
             if (!SelectApproach(index)) return;
-            bypassChoice?.Focus();
+            bypassToggle?.Focus();
         };
         plan.TrafficMovement = SelectedMovement;
         plan.MovementTitle = (origin, destination) => MovementColumn(origin, destination).Title;
@@ -146,16 +146,6 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnaly
             plan.Invalidate();
             if (!loadingInput) UpdateLaneCard();
         };
-        geometry.CurrentCellChanged += (_, _) =>
-        {
-            plan.Invalidate();
-            if (!loadingInput && !selectingOverview && geometry.ContainsFocus && geometry.CurrentRow is { } row)
-            {
-                ApproachIndex = row.Index;
-                RefreshApproachEditors();
-            }
-        };
-        geometry.VisibleChanged += (_, _) => { if (!loadingInput && !WorkspaceWindow.Restoring(this)) SyncOverview(); };
         geometry.CellValueChanged += (_, e) =>
         {
             plan.Invalidate();
@@ -306,7 +296,6 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnaly
             }
             ApproachIndex = geometry.Rows.Count > 0 ? 0 : null;
             FillLaneRows(input);
-            SyncOverview();
             FilterLaneRows();
         }
         finally { loadingInput = false; }

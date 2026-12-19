@@ -14,10 +14,10 @@
 | Highway | 16 |
 | Multilane | 27 |
 | Pedestrian | 2 |
-| Roundabout | 36 |
+| Roundabout | 24 |
 | Signal | 178 |
 | Transit | 0 |
 | TwoLane | 27 |
 | Unsignalized | 39 |
 | Weaving | 17 |
-| 합계 | 425 |
+| 합계 | 413 |

@@ -224,6 +224,9 @@ internal sealed class RoundaboutPlan : Control
                 var free = arms[i].Leg.Bypass == RoundaboutBypass.Free;
                 var plan = RoadPlanGeometry.RightTurn(arms[i].Entry, arms[destination].Exit, 0, free ? 40 : 0);
                 PointF[] polygon = [.. plan.OuterKerb, .. plan.InnerKerb.Reverse()];
+                // Use the approach shoulder under the bypass pavement as well.
+                // Approach pavement covers the joined ends when the arms are drawn.
+                graphics.DrawLines(strip, plan.OuterKerb);
                 graphics.FillPolygon(pavement, polygon);
                 bypassPaths.Add((i, polygon));
                 graphics.DrawLines(kerb, plan.OuterKerb);
@@ -232,6 +235,7 @@ internal sealed class RoundaboutPlan : Control
                 if (free)
                 {
                     var added = RoadPlanGeometry.AuxiliaryLaneOutline(arms[destination].Exit, false, 40, plan.ExitJoin);
+                    graphics.DrawLines(strip, added[1..]);
                     graphics.FillPolygon(pavement, added);
                     bypassPaths.Add((i, added));
                     graphics.DrawLines(kerb, added[1..]);

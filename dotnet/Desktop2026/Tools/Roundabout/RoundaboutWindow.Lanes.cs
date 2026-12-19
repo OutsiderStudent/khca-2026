@@ -4,7 +4,8 @@ namespace Khcm.Desktop;
 
 internal sealed partial class RoundaboutWindow
 {
-    private ComboBox? bypassChoice;
+    private Action<RoundaboutBypass, bool>? syncBypassEditor;
+    private ToggleSwitch? bypassToggle;
     private readonly MotionToolTip bypassHints = new();
     private LaneRoadStrip? laneStrip;
     private LaneCountEditor? laneStepper;
@@ -14,7 +15,7 @@ internal sealed partial class RoundaboutWindow
 
     private Control BuildLaneCard()
     {
-        var strip = laneStrip = new LaneRoadStrip { MarkingStyle = RoadMarkingStyle.General };
+        var strip = laneStrip = new LaneRoadStrip(showLaneInputs: false) { MarkingStyle = RoadMarkingStyle.General };
         strip.SelectedLaneChanged += () => InputPlan.Invalidate();
         strip.LaneClicked += lane =>
         {
@@ -26,7 +27,7 @@ internal sealed partial class RoundaboutWindow
             if (ApproachIndex is int index)
                 Guard(() => ChangeLaneCount(index, Convert.ToInt32(geometry.Rows[index].Cells[1].Value) + direction));
         }
-        AttachBypassEditor(strip);
+        var heading = BuildLaneHeading();
         var warning = new Label
         {
             AccessibleName = "허용 진입 차로 없음", Dock = DockStyle.Top, Height = 0,
@@ -58,26 +59,81 @@ internal sealed partial class RoundaboutWindow
             warningMotion.Start(MotionClock.Normal);
             LayoutWarning();
         };
-        return new RoundedGroupBox { Text = "차로 구성", Dock = DockStyle.Top, AutoSize = true, Controls = { stepper, warning } };
+        var body = InputStack();
+        body.Controls.Add(heading);
+        body.Controls.Add(warning);
+        body.Controls.Add(stepper);
+        return new RoundedGroupBox
+        {
+            AccessibleName = "차로 구성", Dock = DockStyle.Top, AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink, Padding = new Padding(DesktopTheme.CardPadding), Controls = { body },
+        };
     }
 
-    private void AttachBypassEditor(LaneRoadStrip strip)
+    private Control BuildLaneHeading()
     {
-        var choice = bypassChoice = Choice(BypassTypes);
-        choice.AccessibleName = "차로 구성 우회전 우회로 형식";
-        choice.SelectionChangeCommitted += (_, _) =>
+        var header = new TableLayoutPanel
         {
-            if (syncingLanes || ApproachIndex is not int index || choice.SelectedIndex < 0) return;
-            var selected = (RoundaboutBypass)choice.SelectedIndex;
-            if (selected == RoundaboutBypass.None &&
-                !Equals(geometry[4, index].Value, BypassTypes[0]) && !ConfirmBypassOff(index))
+            Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            Margin = new Padding(0, 0, 0, DesktopTheme.Space8), ColumnCount = 2,
+            ColumnStyles = { new ColumnStyle(SizeType.Percent, 100), new ColumnStyle(SizeType.AutoSize) },
+        };
+        header.Controls.Add(new Label { Text = "차로 구성", AutoSize = true, Anchor = AnchorStyles.Left }, 0, 0);
+        var actions = new FlowLayoutPanel
+        {
+            AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false,
+            Margin = Padding.Empty, Anchor = AnchorStyles.Right,
+        };
+        var enabled = bypassToggle = new ToggleSwitch { Text = "우회로", AutoSize = true, Margin = new Padding(0, 0, DesktopTheme.Space8, 0) };
+        var types = new FlowLayoutPanel
+        {
+            AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false, Margin = Padding.Empty,
+            AccessibleName = "우회로 형식",
+        };
+        var yield = JunctionInputLayout.ChoiceCard(BypassTypes[(int)RoundaboutBypass.Yield]);
+        var free = JunctionInputLayout.ChoiceCard(BypassTypes[(int)RoundaboutBypass.Free]);
+        types.Controls.AddRange([yield, free]);
+        actions.Controls.AddRange([enabled, types]);
+        header.Controls.Add(actions, 1, 0);
+        void FitHeight()
+        {
+            var height = DesktopTheme.Px(header, DesktopTheme.ControlHeight);
+            enabled.MinimumSize = new Size(0, height);
+            yield.MinimumSize = new Size(yield.MinimumSize.Width, height);
+            free.MinimumSize = new Size(free.MinimumSize.Width, height);
+        }
+        header.DpiChangedAfterParent += (_, _) => FitHeight();
+        FitHeight();
+        enabled.CheckedChanged += (_, _) =>
+        {
+            if (syncingLanes || ApproachIndex is not int index) return;
+            if (!enabled.Checked && !ConfirmBypassOff(index))
             {
                 UpdateLaneCard();
                 return;
             }
-            SetBypass(index, selected);
+            SetBypass(index, enabled.Checked ? RoundaboutBypass.Yield : RoundaboutBypass.None);
         };
-        strip.AttachWidthChoice(choice, "우회로");
+        yield.CheckedChanged += (_, _) => SelectType(RoundaboutBypass.Yield, yield.Checked);
+        free.CheckedChanged += (_, _) => SelectType(RoundaboutBypass.Free, free.Checked);
+        void SelectType(RoundaboutBypass type, bool selected)
+        {
+            if (selected && !syncingLanes && enabled.Checked && ApproachIndex is int index)
+                SetBypass(index, type);
+        }
+        syncBypassEditor = (type, entry) =>
+        {
+            enabled.Enabled = entry;
+            enabled.Checked = type != RoundaboutBypass.None;
+            types.Visible = enabled.Checked;
+            types.Enabled = entry;
+            yield.Checked = type == RoundaboutBypass.Yield;
+            free.Checked = type == RoundaboutBypass.Free;
+            bypassHints.ShowAlways = true;
+            bypassHints.SetToolTip(enabled, entry ? null : "진출 전용 접근로에는 진입 우회로를 설정할 수 없습니다.");
+        };
+        types.Visible = false;
+        return header;
     }
 
     private void SetBypass(int approach, RoundaboutBypass value) => geometry.Rows[approach].Cells[4].Value = BypassTypes[(int)value];
@@ -153,13 +209,7 @@ internal sealed partial class RoundaboutWindow
             var count = Convert.ToInt32(source.Cells[1].Value);
             var bypass = Array.IndexOf(BypassTypes, Convert.ToString(source.Cells[4].Value));
             var entry = !Equals(source.Cells[5].Value, Operations[(int)RoundaboutApproachOperation.ExitOnly]);
-            if (bypassChoice is { } choice)
-            {
-                choice.Enabled = entry;
-                choice.SelectedIndex = bypass;
-                bypassHints.ShowAlways = true;
-                bypassHints.SetToolTip(choice, entry ? null : "진출 전용 접근로에는 진입 우회로를 설정할 수 없습니다.");
-            }
+            syncBypassEditor?.Invoke(bypass > 0 ? (RoundaboutBypass)bypass : RoundaboutBypass.None, entry);
             var rows = LanesFor(index);
             UpdateLaneTrafficWarning(index, bypass > 0, rows);
             var settings = rows.Select(row => RoundaboutPlan.DiagramMarking(LaneMarking(index, row))).ToArray();
