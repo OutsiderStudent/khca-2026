@@ -1,6 +1,6 @@
 # KHCA 2026 현재 상태
 
-최신 배포는 **v0.1.0-beta.69** Windows x64 공개 베타입니다. [다운로드와 Windows 배율 캡처](https://github.com/OutsiderStudent/khca-2026/releases/tag/v0.1.0-beta.69)
+최신 배포는 **v0.1.0-beta.70** Windows x64 공개 베타입니다. [다운로드와 Windows 배율 캡처](https://github.com/OutsiderStudent/khca-2026/releases/tag/v0.1.0-beta.70)
 
 | 도구 | 상태 | 검증 근거 |
 | --- | --- | --- |
@@ -37,9 +37,9 @@ beta.66 실기기 확인 완료(Claude, Surface Laptop 7, x64 에뮬레이션).
 
 beta.67 실기기는 사용자 결정(2026-12-13)으로 생략했고 [Windows CI](https://github.com/OutsiderStudent/khca-2026/actions/runs/49115374290)로 갈음합니다. [공개 해시와 beta.66 시작·도움말 업데이트 검사 기록](https://github.com/OutsiderStudent/khca-2026/actions/runs/49116802643). Microsoft Excel 인쇄 PDF는 미실행입니다.
 
-beta.69 실기기 확인은 미실행입니다. [Windows 배포 검사](https://github.com/OutsiderStudent/khca-2026/actions/runs/50294998055) · [공개 해시와 beta.68 시작·도움말 업데이트 검사](https://github.com/OutsiderStudent/khca-2026/actions/runs/50297021212).
+beta.70은 수치 1,726줄, Excel 13개 도구, 왕복 108건과 Windows 96·144·168 DPI를 확인했습니다. [배포 검사](https://github.com/OutsiderStudent/khca-2026/actions/runs/50459402606) · [공개 해시와 beta.69 업데이트 검사](https://github.com/OutsiderStudent/khca-2026/actions/runs/50460696865). 회전교차로 성능 재측정은 [#172 사용자 수용](https://github.com/OutsiderStudent/khca-2026/pull/172#issuecomment-7862945395). 실기기는 미실행입니다.
 
 ## 참조
 
 - [문서 목록](README.md) · [사용자 결정](DECISIONS.md) · [배포 절차](RELEASING.md) · [저작권 점검](COPYRIGHT-REVIEW.md)
-- 최근 릴리스 노트 [beta.69](release-notes/0.1.0-beta.69.md) · [beta.68](release-notes/0.1.0-beta.68.md) · [beta.67](release-notes/0.1.0-beta.67.md) · [beta.66](release-notes/0.1.0-beta.66.md) · [beta.65](release-notes/0.1.0-beta.65.md) · [beta.64](release-notes/0.1.0-beta.64.md) · [beta.63](release-notes/0.1.0-beta.63.md) · [beta.62](release-notes/0.1.0-beta.62.md) · [beta.61](release-notes/0.1.0-beta.61.md) · [beta.59](release-notes/0.1.0-beta.59.md) · [beta.58](release-notes/0.1.0-beta.58.md)
+- 최근 릴리스 노트 [beta.70](release-notes/0.1.0-beta.70.md) · [beta.69](release-notes/0.1.0-beta.69.md) · [beta.68](release-notes/0.1.0-beta.68.md) · [beta.67](release-notes/0.1.0-beta.67.md) · [beta.66](release-notes/0.1.0-beta.66.md) · [beta.65](release-notes/0.1.0-beta.65.md) · [beta.64](release-notes/0.1.0-beta.64.md) · [beta.63](release-notes/0.1.0-beta.63.md) · [beta.62](release-notes/0.1.0-beta.62.md) · [beta.61](release-notes/0.1.0-beta.61.md)
