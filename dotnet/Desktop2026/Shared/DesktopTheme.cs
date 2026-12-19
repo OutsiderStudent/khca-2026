@@ -601,7 +601,8 @@ internal static class DesktopTheme
         // Every cell, names in the first column included, is centred unless a column asks otherwise.
         if (column.DefaultCellStyle.Alignment == DataGridViewContentAlignment.NotSet)
             column.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleCenter;
-        if (grid.ScrollBars is ScrollBars.Both or ScrollBars.Horizontal && column.HeaderText.Length > 0)
+        if (grid is not PresentationGrid { KeepCompactColumns: true } &&
+            grid.ScrollBars is ScrollBars.Both or ScrollBars.Horizontal && column.HeaderText.Length > 0)
         {
             var font = grid.ColumnHeadersDefaultCellStyle.Font ?? grid.Font;
             var widest = SplitHeader(column.HeaderText).Split('\n')
