@@ -158,6 +158,7 @@ internal sealed class LaneRoadStrip : Control
     internal int InputRowHeight => HasWidthChoice
         ? NativeChrome.ClosedComboHeight(widthChoice!) + DesktopTheme.Px(this, DesktopTheme.Space8)
         : Math.Max(DesktopTheme.Px(this, 24), Font.Height + DesktopTheme.Px(this, DesktopTheme.Space8));
+    internal bool PlainRoad { get; init; }
     internal bool ShowsLaneInputs { get; }
     internal bool HasQueueInput => ShowsLaneInputs && (rows.Length == 0 || queueColumn >= 0);
     internal bool HasThroughInput => hasThrough;
@@ -199,8 +200,10 @@ internal sealed class LaneRoadStrip : Control
         if (editors is null || editors.Count == 0 || LaneWidth <= 0) return;
         for (var i = 0; i < editors.Count; i++)
         {
-            var left = (int)Math.Round(Road.Left + LaneWidth * i) + DesktopTheme.Px(this, 5);
-            var width = Math.Max(1, (int)LaneWidth - DesktopTheme.Px(this, 10));
+            var inset = DesktopTheme.Px(this, 5);
+            var left = (int)Math.Round(Road.Left + LaneWidth * i) + inset;
+            var right = (int)Math.Round(Road.Left + LaneWidth * (i + 1)) - inset;
+            var width = Math.Max(1, right - left);
             var (queue, size, through) = editors[i];
             PlaceInput(queue, 0);
             PlaceInput(size, HasQueueInput ? 1 : 0);
@@ -289,14 +292,18 @@ internal sealed class LaneRoadStrip : Control
         if (lanes.Length == 0) return;
         var road = Road;
         var lane = LaneWidth;
-        using (var asphalt = new SolidBrush(Asphalt)) graphics.FillRectangle(asphalt, road);
+        var surface = DesktopTheme.CustomColors ? DesktopTheme.Surface : SystemColors.Window;
+        using (var pavement = new SolidBrush(PlainRoad ? surface : Asphalt)) graphics.FillRectangle(pavement, road);
         var highlight = selected >= 0 ? selected : -1;
         for (var i = 0; i < lanes.Length; i++)
         {
             var box = new RectangleF(road.Left + i * lane, road.Top, lane, road.Height);
             if (i == highlight || i == hovered)
             {
-                using var tint = new SolidBrush(i == highlight ? Selected : Color.FromArgb(60, Selected));
+                var selectedFill = PlainRoad
+                    ? DesktopTheme.CustomColors ? DesktopTheme.AccentTint : SystemColors.Control
+                    : Selected;
+                using var tint = new SolidBrush(i == highlight ? selectedFill : Color.FromArgb(60, selectedFill));
                 graphics.FillRectangle(tint, box);
             }
             if (lanes[i] != SignalTurn.None)
@@ -304,7 +311,8 @@ internal sealed class LaneRoadStrip : Control
                 var state = graphics.Save();
                 graphics.TranslateTransform(box.X + box.Width / 2, box.Y + box.Height / 2);
                 graphics.RotateTransform(180);
-                CardMarking.DrawMarking(graphics, lanes[i], new RectangleF(-box.Width * .32f, -box.Height / 2 + 6, box.Width * .64f, box.Height - 12));
+                CardMarking.DrawMarking(graphics, lanes[i], new RectangleF(-box.Width * .32f, -box.Height / 2 + 6, box.Width * .64f, box.Height - 12),
+                    PlainRoad ? (DesktopTheme.CustomColors ? DesktopTheme.Text : SystemColors.WindowText) : null);
                 graphics.Restore(state);
             }
             var caption = new Rectangle((int)box.Left, (int)road.Bottom + DesktopTheme.Px(this, 3), (int)box.Width, Font.Height + 4);
@@ -320,7 +328,7 @@ internal sealed class LaneRoadStrip : Control
 
             void DrawInput(TextBox editor)
             {
-                var boxBounds = Rectangle.Inflate(editor.Bounds, DesktopTheme.Px(this, 1), DesktopTheme.Px(this, 3));
+                var boxBounds = Rectangle.Inflate(editor.Bounds, DesktopTheme.Px(this, PlainRoad ? DesktopTheme.Space4 : 1), DesktopTheme.Px(this, 3));
                 if (ReferenceEquals(editor, width) && widthChoice is { } choice)
                 {
                     var height = NativeChrome.ClosedComboHeight(choice);
@@ -338,18 +346,21 @@ internal sealed class LaneRoadStrip : Control
             for (var i = 1; i < lanes.Length; i++)
             {
                 var x = (int)Math.Round(road.Left + i * lane);
-                graphics.DrawLine(divider, x, (int)Math.Ceiling(road.Bottom), x, Height - 1);
+                graphics.DrawLine(divider, x, PlainRoad ? (int)Math.Floor(road.Top) : (int)Math.Ceiling(road.Bottom), x, Height - 1);
             }
         graphics.Restore(lineState);
 
-        // Centre line on the left (yellow), road edge on the right, dashed lane lines between.
-        using (var centre = new Pen(Color.FromArgb(0xF2, 0xB1, 0x1F), DesktopTheme.Px(this, 3)))
-            graphics.DrawLine(centre, road.Left + 1, road.Top, road.Left + 1, road.Bottom);
-        using (var edge = new Pen(Color.WhiteSmoke, DesktopTheme.Px(this, 2)))
-            graphics.DrawLine(edge, road.Right - 1, road.Top, road.Right - 1, road.Bottom);
-        using (var dash = new Pen(Color.WhiteSmoke, DesktopTheme.Px(this, 2)) { DashPattern = [4, 3] })
-            for (var i = 1; i < lanes.Length; i++)
-                graphics.DrawLine(dash, road.Left + i * lane, road.Top, road.Left + i * lane, road.Bottom);
+        if (!PlainRoad)
+        {
+            // Centre line on the left (yellow), road edge on the right, dashed lane lines between.
+            using (var centre = new Pen(Color.FromArgb(0xF2, 0xB1, 0x1F), DesktopTheme.Px(this, 3)))
+                graphics.DrawLine(centre, road.Left + 1, road.Top, road.Left + 1, road.Bottom);
+            using (var edge = new Pen(Color.WhiteSmoke, DesktopTheme.Px(this, 2)))
+                graphics.DrawLine(edge, road.Right - 1, road.Top, road.Right - 1, road.Bottom);
+            using (var dash = new Pen(Color.WhiteSmoke, DesktopTheme.Px(this, 2)) { DashPattern = [4, 3] })
+                for (var i = 1; i < lanes.Length; i++)
+                    graphics.DrawLine(dash, road.Left + i * lane, road.Top, road.Left + i * lane, road.Bottom);
+        }
         if (Focused)
         {
             using var focus = new Pen(DesktopTheme.Accent, DesktopTheme.Px(this, 2)) { DashStyle = DashStyle.Dot };

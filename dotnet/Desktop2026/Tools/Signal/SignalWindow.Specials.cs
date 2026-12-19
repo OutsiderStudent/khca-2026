@@ -36,12 +36,16 @@ internal sealed partial class SignalWindow
         var body = Stack();
         body.Controls.Add(fields);
         if (!five) body.Controls.Add(throughQueueFields);
-        var toggle = new RoundedButton { AccessibleName = SurveyValuesLabel, AutoSize = true };
+        var toggle = new DisclosureHeader
+        {
+            Text = SurveyValuesLabel, AccessibleName = SurveyValuesLabel, Dock = DockStyle.Top,
+            Height = DesktopTheme.Px(this, DesktopTheme.ControlHeight),
+        };
+        toggle.DpiChangedAfterParent += (_, _) => toggle.Height = DesktopTheme.Px(toggle, DesktopTheme.ControlHeight);
         void Update()
         {
             body.Visible = additionalSurveyExpanded;
-            toggle.Text = (additionalSurveyExpanded ? "▾ " : "▸ ") + SurveyValuesLabel;
-            toggle.AccessibleDescription = additionalSurveyExpanded ? "펼침" : "접힘";
+            toggle.Expanded = additionalSurveyExpanded;
         }
         toggle.Click += (_, _) => SetSurveyExpanded(!additionalSurveyExpanded);
         if (five)
@@ -58,6 +62,17 @@ internal sealed partial class SignalWindow
         host.Controls.Add(body);
         Update();
         return host;
+    }
+
+    private static Control TrafficConditionsCard(Control conditions, Control bulk, Control surveys)
+    {
+        var content = Stack();
+        content.Controls.AddRange([conditions, bulk, surveys]);
+        return new RoundedGroupBox
+        {
+            Text = "교통 조건", Dock = DockStyle.Top, AutoSize = true,
+            Padding = new Padding(DesktopTheme.CardPadding), Controls = { content },
+        };
     }
 
     private void RefreshThroughQueueFields(SignalDirection direction)
@@ -114,10 +129,21 @@ internal sealed partial class SignalWindow
         var count = new RadioButton { Text = "대향진출로 차로 수 (기본)", AutoSize = true };
         var radius = new RadioButton { Text = "곡선반경", AutoSize = true };
         var options = FieldFlow();
-        options.AutoSize = true;
+        options.Padding = Padding.Empty;
+        options.Margin = Padding.Empty;
         options.Controls.Add(new Label { AutoSize = true, Text = "좌회전 환산 기준", Margin = new Padding(0, 4, 12, 0) });
         options.Controls.Add(count);
         options.Controls.Add(radius);
+        var status = new Label
+        {
+            AccessibleName = "좌회전 환산 기준 안내", Dock = DockStyle.Top, AutoEllipsis = true,
+            TextAlign = ContentAlignment.MiddleLeft, Margin = new Padding(0, 0, 0, DesktopTheme.Space4),
+            Height = DesktopTheme.Px(this, DesktopTheme.Space24),
+        };
+        status.DpiChangedAfterParent += (_, _) => status.Height = DesktopTheme.Px(status, DesktopTheme.Space24);
+        var host = Stack();
+        host.Margin = Padding.Empty;
+        host.Controls.AddRange([options, status]);
         var synchronizing = false;
         void Update()
         {
@@ -128,6 +154,7 @@ internal sealed partial class SignalWindow
                 options.Enabled = cell is { ReadOnly: false };
                 radius.Checked = cell is not null && UsesLeftRadius(cell);
                 count.Checked = !radius.Checked;
+                status.Text = radius.Checked ? "곡선반경 적용 중" : "대향진출로 차로 수 적용 중";
             }
             finally { synchronizing = false; }
         }
@@ -145,7 +172,7 @@ internal sealed partial class SignalWindow
             options.Disposed += (_, _) => { if (updateFiveLeftEquivalent == Update) updateFiveLeftEquivalent = null; };
         }
         else updateCardinalLeftEquivalent = Update;
-        return options;
+        return host;
     }
 
     private static bool UsesLeftRadius(DataGridViewCell cell) =>
@@ -155,7 +182,7 @@ internal sealed partial class SignalWindow
     {
         bool active = isRadius == useRadius;
         field.EditorControl.Enabled = active && !cell.ReadOnly;
-        field.SetSupportingMessage(active ? null : useRadius ? "곡선반경 적용 중" : "대향진출로 차로 수 적용 중");
+
     }
 
     private static double ReadLeftRadius(DataGridViewRow row, int column)

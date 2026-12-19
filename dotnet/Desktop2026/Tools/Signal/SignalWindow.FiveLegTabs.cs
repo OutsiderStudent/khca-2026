@@ -49,33 +49,29 @@ internal sealed partial class SignalWindow
         var legTabs = fiveLegTabs = new TabControl { Dock = DockStyle.Fill };
         var laneEditor = fiveLaneEditor = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, AutoScroll = true };
         laneEditor.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        var roadFields = FieldFlow();
+        var roadFields = TrafficConditionRow(rows: 6);
         BindFive(roadFields, "접근로 도로명", () => fiveRoads, 1, true);
         BindFive(roadFields, "갈래 방위", () => fiveRoads, 2, true);
         BindFive(roadFields, "진입 허용", () => fiveRoads, 19, true);
         BindFive(roadFields, "진출 허용", () => fiveRoads, 20, true);
         BindFive(roadFields, "접근 경사 (%)", () => fiveRoads, 4, true);
-        roadFields.SetFlowBreak(roadFields.Controls[^1], true);
         var leftEquivalent = BuildLeftEquivalentChoice(
             () => FiveLegTab(fiveLegTabs) is int id ? LegRow(fiveRoads, id)?.Cells[5] : null,
             five: true);
-        roadFields.Controls.Add(leftEquivalent);
-        roadFields.SetFlowBreak(leftEquivalent, true);
-        BindFive(roadFields, "좌회전 곡선반경 (m)", () => fiveRoads, 5, true);
-        BindFive(roadFields, OpposingLanesLabel, () => fiveRoads, 6, true);
-        BindFive(roadFields, "우회전 대기공간 (m)", () => fiveRoads, 13, true);
-        var rightTurnFields = FieldPair(roadFields);
-        BindFive(rightTurnFields, "교통섬", () => fiveRoads, 15, true);
-        BindFive(rightTurnFields, "우회전 부가차로 길이 (m)", () => fiveRoads, 16, true);
-        var firstOptional = roadFields.Controls.Count;
-        BindFive(roadFields, "교통섬 대기공간 (m)", () => fiveRoads, 14, true);
-        BindFive(roadFields, "우회전 부가차로 폭 (m)", () => fiveRoads, 17, true);
-        PackOptionalFieldRows(roadFields, firstOptional);
+        roadFields.Controls.Add(leftEquivalent, 0, 2);
+        roadFields.SetColumnSpan(leftEquivalent, 3);
+        roadFields.SetCellPosition(BindFive(roadFields, "좌회전 곡선반경 (m)", () => fiveRoads, 5, true), new(0, 3));
+        roadFields.SetCellPosition(BindFive(roadFields, OpposingLanesLabel, () => fiveRoads, 6, true), new(1, 3));
+        roadFields.SetCellPosition(BindFive(roadFields, "우회전 대기공간 (m)", () => fiveRoads, 13, true), new(2, 3));
+        roadFields.SetCellPosition(BindFive(roadFields, "교통섬", () => fiveRoads, 15, true), new(0, 4));
+        roadFields.SetCellPosition(BindFive(roadFields, "우회전 부가차로 길이 (m)", () => fiveRoads, 16, true), new(1, 4));
+        roadFields.SetCellPosition(BindFive(roadFields, "교통섬 대기공간 (m)", () => fiveRoads, 14, true), new(0, 5));
+        roadFields.SetCellPosition(BindFive(roadFields, "우회전 부가차로 폭 (m)", () => fiveRoads, 17, true), new(2, 4));
         var crosswalkFields = FieldFlow();
         var hasCrosswalk = AddCrosswalkSwitch(crosswalkFields, () => !syncingFive &&
             FiveLegTab(fiveLegTabs) is int id && LegRow(fiveRoads, id) is { } row ? row.Cells[FiveCrosswalkColumn] : null);
         BindFive(crosswalkFields, "횡단보도 길이 (m)", () => fiveRoads, FiveCrosswalkColumn, true);
-        var strip = new LaneRoadStrip { Margin = new Padding(0, 0, 0, 6) };
+        var strip = new LaneRoadStrip { PlainRoad = true, Margin = new Padding(0, 0, 0, 6) };
         strip.LaneClicked += index => { if (FiveLegTab(fiveLegTabs) is int id) markLane(id, index); };
         fiveLanes.Visible = false;
         foreach (var row in new[] { RowStyle(), RowStyle(), RowStyle(), RowStyle(), RowStyle(), RowStyle() }) laneEditor.RowStyles.Add(row);
@@ -174,14 +170,13 @@ internal sealed partial class SignalWindow
         });
         var conditions = TrafficConditionRow();
         var phf = BindFive(conditions, "첨두시간계수 (PHF)", () => fiveRoads, 3, false);
-        trafficEditor.Controls.Add(new RoundedGroupBox { Text = "교통 조건", Dock = DockStyle.Top, AutoSize = true, Controls = { conditions } });
-        trafficEditor.Controls.Add(BuildBulkPhf(() => fiveRoads.Rows.Cast<DataGridViewRow>()
-            .Where(road => road.Cells[19].Value is true).Select(road => road.Cells[3]).ToArray(), phf, five: true));
+        var bulk = BuildBulkPhf(() => fiveRoads.Rows.Cast<DataGridViewRow>()
+            .Where(road => road.Cells[19].Value is true).Select(road => road.Cells[3]).ToArray(), phf, five: true);
         var surveys = FieldFlow();
         BindFive(surveys, "녹색신호 도착률", () => fiveRoads, 9, false);
         BindFive(surveys, "상류 포화도", () => fiveRoads, 10, false);
         BindFive(surveys, AuxiliaryQueueLabel, () => fiveRoads, 18, false);
-        trafficEditor.Controls.Add(BuildSurveyValues(surveys, five: true));
+        trafficEditor.Controls.Add(TrafficConditionsCard(conditions, bulk, BuildSurveyValues(surveys, five: true)));
         trafficEditor.Controls.Add(WrappedNote("우회전 금지와 전용신호, 보행녹색은 ‘현시 시간·이동’에서 설정합니다."));
         foreach (var note in traffic.OfType<Label>())
         {
@@ -297,7 +292,7 @@ internal sealed partial class SignalWindow
                 ComboBox combo => combo.SelectedItem?.ToString() ?? "",
                 _ => editor.Text.Trim(),
             };
-            if (!Equals(cell.Value?.ToString(), value.ToString())) cell.Value = value;
+            if (!SameConditionText(label, cell.Value?.ToString(), value.ToString())) cell.Value = value;
         }
         switch (editor)
         {
@@ -359,6 +354,7 @@ internal sealed partial class SignalWindow
                         break;
                     default:
                         var value = cell.Value?.ToString() ?? "";
+                        if (label == "첨두시간계수 (PHF)" && !editor.Focused && TryPhf(value, out var factor)) value = DisplayPhf(factor);
                         if (editor.Text != value) editor.Text = value;
                         if (label == RightSignalGreenLabel && shown && editor is TextBox rightGreen)
                         {

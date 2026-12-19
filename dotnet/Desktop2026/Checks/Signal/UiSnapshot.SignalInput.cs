@@ -28,16 +28,14 @@ internal static partial class UiSnapshot
                 {
                     Name = $"합성 {legCount}지 조사값",
                     Approaches = source.Approaches.Select(approach => approach with
-                        { LeftRadius = 15, AutomaticOpposingLanes = true, GreenArrival = .4, UpstreamSaturation = .7 }).ToArray(),
+                        { Phf = 1, LeftRadius = 15, AutomaticOpposingLanes = true, GreenArrival = .4, UpstreamSaturation = .7 }).ToArray(),
                 };
                 typeof(SignalWindow).GetMethod("ApplyInput", instancePrivate)!.Invoke(tool, [input, null, tabs.TabPages[0]]);
                 await Task.Delay(70);
                 var prefix = $"signal-input-{dpi}-{width}-{legCount}leg";
-                var start = Field(tabs.SelectedTab!, "조사시간 시작");
-                var end = Field(tabs.SelectedTab!, "조사시간 종료");
+                var time = Field(tabs.SelectedTab!, "분석시간대");
                 var walk = Field(tabs.SelectedTab!, "보행속도");
-                Require(start.EditorControl.Parent!.Height == walk.EditorControl.Parent!.Height &&
-                    end.EditorControl.Parent!.Height == walk.EditorControl.Parent!.Height, "조사시간 입력 높이");
+                Require(time.EditorControl.Parent!.Height == walk.EditorControl.Parent!.Height, "분석시간대와 보행속도의 입력 높이");
                 await capture(prefix + "-basic");
 
                 tabs.SelectedTab = Member<TabPage>(tool, "lanePage");
@@ -47,6 +45,8 @@ internal static partial class UiSnapshot
                 var approachIndex = laneTabs.SelectedIndex;
                 var radius = Field(lanePage, legCount == 5 ? "좌회전 곡선반경 (m)" : "대향진출로 곡선반경 (m)");
                 var count = Field(lanePage, "대향진출로 차로 수 (차로)");
+                var channel = Field(lanePage, legCount == 5 ? "교통섬" : "우회전 도류화");
+                var channelTop = channel.Top;
                 var countCombo = (ComboBox)count.EditorControl;
                 var radiusOption = Option("곡선반경");
                 var countOption = Option("대향진출로 차로 수 (기본)");
@@ -59,17 +59,18 @@ internal static partial class UiSnapshot
 
                 Require(radiusOption.Checked && radius.EditorControl.Enabled && radius.EditorControl.Text == "15" &&
                     !countCombo.Enabled && countCombo.Text.StartsWith("자동 (", StringComparison.Ordinal) &&
-                    HasHint(count, "곡선반경 적용 중"),
+                    HasHint(lanePage, "곡선반경 적용 중"),
                     $"파일의 양수 반경으로 환산 기준 선택 · 반경 {radiusOption.Checked}/{radius.EditorControl.Enabled}/{radius.EditorControl.Text}, " +
-                    $"차로 {countCombo.Enabled}/{countCombo.Text}, 안내 {HasHint(count, "곡선반경 적용 중")}");
+                    $"차로 {countCombo.Enabled}/{countCombo.Text}, 안내 {HasHint(lanePage, "곡선반경 적용 중")}");
                 TabReaches(radiusOption, radius.EditorControl, countCombo);
                 CheckUnitBoundary();
                 ScrollTo(radius);
                 await capture(prefix + "-lane");
 
                 Choose(countOption);
+                Require(channel.Top == channelTop, "좌회전 환산 기준을 변경해도 도류화 줄 위치 유지");
                 Require(countOption.Checked && countCombo.Enabled && !radius.EditorControl.Enabled &&
-                    radius.EditorControl.Text == "15" && HasHint(radius, "대향진출로 차로 수 적용 중") &&
+                    radius.EditorControl.Text == "15" && HasHint(lanePage, "대향진출로 차로 수 적용 중") &&
                     ReadApproach().LeftRadius == 0, "차로 수 기준에서 반경 입력과 분석값 분리");
                 TabReaches(countOption, countCombo, radius.EditorControl);
                 countCombo.SelectedItem = "4";
@@ -122,13 +123,15 @@ internal static partial class UiSnapshot
                 tabs.SelectedTab = Member<TabPage>(tool, "trafficPage");
                 await Task.Delay(65);
                 var traffic = tabs.SelectedTab;
-                var header = DesktopTheme.Descendants(traffic).OfType<RoundedButton>()
+                var header = DesktopTheme.Descendants(traffic).OfType<DisclosureHeader>()
                     .Single(button => button.Visible && button.AccessibleName == "추가 조사값");
                 var arrival = Field(traffic, "녹색신호 도착률").EditorControl;
-                var bulk = Field(traffic, "PHF 일괄 적용").EditorControl.Parent!;
+                var bulk = Field(traffic, "PHF 일괄 적용").EditorControl;
+                var phf = Field(traffic, "첨두시간계수 (PHF)").EditorControl;
+                Require(bulk.Text == "1.00" && bulk.Text == phf.Text, "교통 조건과 일괄 적용 PHF 표기 일치");
                 var actions = DesktopTheme.Descendants(traffic).OfType<RoundedButton>()
                     .Where(button => button.Visible && button.Text is "모든 접근로에 적용" or "일괄 적용 취소").ToArray();
-                Require(actions.Length == 2 && actions.All(button => button.Height == bulk.Height), "PHF 일괄 입력과 버튼 높이");
+                Require(actions.Length == 2 && actions.All(button => button.Height == DesktopTheme.Px(bulk, DesktopTheme.ControlHeight)), "PHF 일괄 입력과 버튼 높이");
                 Require(arrival.Visible && arrival.Text == "0.4", "불러온 추가 조사값 펼침");
                 ScrollTo(ReferenceField.Of(arrival));
                 await capture(prefix + "-traffic");
@@ -147,8 +150,9 @@ internal static partial class UiSnapshot
         }
         finally { AppSettings.ReduceMotion = reduceMotion; }
 
-        static bool HasHint(ReferenceField field, string text) =>
-            field.Controls.OfType<Label>().Any(label => label.Visible && label.Text == text);
+        static bool HasHint(Control page, string text) =>
+            DesktopTheme.Descendants(page).OfType<Label>().Any(label =>
+                label.Visible && label.AccessibleName == "좌회전 환산 기준 안내" && label.Text == text);
 
         static ReferenceField Field(Control parent, string label) =>
             DesktopTheme.Descendants(parent).OfType<ReferenceField>().Single(field => field.Visible && field.FullLabel == label);

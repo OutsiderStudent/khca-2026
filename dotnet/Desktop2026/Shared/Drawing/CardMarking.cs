@@ -1,4 +1,5 @@
 using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
 using Khcm.Edition2026;
 
 namespace Khcm.Desktop;
@@ -10,7 +11,7 @@ internal static class CardMarking
     // Painted part of each marking image: the images are 70×61 with margins, wider than a lane is long.
     private static readonly RectangleF[] MarkingBounds = Markings.Select(Bounds).ToArray();
 
-    internal static void DrawMarking(Graphics graphics, SignalTurn turns, RectangleF box)
+    internal static void DrawMarking(Graphics graphics, SignalTurn turns, RectangleF box, Color? ink = null)
     {
         if (SignalDrawingMap.MarkingCode(turns) is int code && code > 0 && Markings[code] is { } symbol)
         {
@@ -22,11 +23,18 @@ internal static class CardMarking
             var x = box.X + (box.Width - width) / 2;
             var y = box.Bottom - height;
             // Rotated half a turn: the image points up, traffic here runs towards larger y.
+            using var tint = ink.HasValue ? new ImageAttributes() : null;
+            if (tint is not null && ink is { } foreground)
+                tint.SetColorMatrix(new ColorMatrix
+                {
+                    Matrix00 = 0, Matrix11 = 0, Matrix22 = 0,
+                    Matrix40 = foreground.R / 255f, Matrix41 = foreground.G / 255f, Matrix42 = foreground.B / 255f,
+                });
             graphics.DrawImage(symbol, [new PointF(x + width, y + height), new PointF(x, y + height), new PointF(x + width, y)],
-                source, GraphicsUnit.Pixel);
+                source, GraphicsUnit.Pixel, tint);
         }
         else if (turns != SignalTurn.None)
-            DrawVectorMarking(graphics, turns, box);
+            DrawVectorMarking(graphics, turns, box, ink ?? Color.WhiteSmoke);
     }
 
     private static RectangleF Bounds(Image? image)
@@ -45,12 +53,12 @@ internal static class CardMarking
 
     // Movements the marking images do not cover (U-turn only, right with U-turn...). Local coordinates:
     // the vehicle drives towards smaller y; its left is +x because the plan is mirrored for drawing.
-    private static void DrawVectorMarking(Graphics graphics, SignalTurn turns, RectangleF box)
+    private static void DrawVectorMarking(Graphics graphics, SignalTurn turns, RectangleF box, Color ink)
     {
         // Arrow heads stay inside the lane: inset the box by the head size.
         box = RectangleF.Inflate(box, -box.Width * 0.2f, -box.Height * 0.06f);
         using var tip = new AdjustableArrowCap(2.4f, 2.6f);
-        using var pen = new Pen(Color.WhiteSmoke, Math.Max(1f, box.Width * 0.14f)) { CustomEndCap = tip };
+        using var pen = new Pen(ink, Math.Max(1f, box.Width * 0.14f)) { CustomEndCap = tip };
         // Traffic runs from the upstream end (small y) towards the stop line (large y).
         var cx = box.X + box.Width / 2;
         var start = new PointF(cx, box.Y);
