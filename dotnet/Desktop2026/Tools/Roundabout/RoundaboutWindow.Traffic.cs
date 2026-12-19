@@ -8,7 +8,6 @@ internal sealed partial class RoundaboutWindow
     private bool refreshingApproach;
     private int? trafficOrigin;
     private int? ApproachIndex { get; set; }
-    private bool selectingOverview;
 
     private void ConfigureTraffic()
     {
@@ -52,18 +51,9 @@ internal sealed partial class RoundaboutWindow
         if (index < 0 || index >= geometry.Rows.Count || !traffic.EndEdit() || !geometry.EndEdit() || !lanes.EndEdit())
             return false;
         ApproachIndex = index;
-        SyncOverview();
         RefreshApproachEditors();
         InputPlan.Invalidate();
         return true;
-    }
-
-    private void SyncOverview()
-    {
-        if (!geometry.Visible || ApproachIndex is not int index || geometry.CurrentRow?.Index == index) return;
-        selectingOverview = true;
-        try { geometry.CurrentCell = geometry.Rows[index].Cells[0]; }
-        finally { selectingOverview = false; }
     }
 
     private string ApproachLabel(int index)

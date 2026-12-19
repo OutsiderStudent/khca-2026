@@ -79,7 +79,8 @@ internal sealed class LaneRoadStrip : Control
         SuspendLayout();
         try
         {
-            while (editors.Count > rows.Length)
+            var editorCount = ShowsLaneInputs ? rows.Length : 0;
+            while (editors.Count > editorCount)
             {
                 var removed = editors[^1];
                 editors.RemoveAt(editors.Count - 1);
@@ -87,12 +88,12 @@ internal sealed class LaneRoadStrip : Control
                 removed.Width.Dispose();
                 removed.Through.Dispose();
             }
-            while (editors.Count < rows.Length)
+            while (editors.Count < editorCount)
             {
                 var lane = editors.Count;
                 editors.Add((Editor(lane, () => queueColumn), Editor(lane, () => widthColumn), Editor(lane, () => throughColumn)));
             }
-            for (var i = 0; i < rows.Length; i++)
+            for (var i = 0; i < editorCount; i++)
             {
                 var editor = editors[i];
                 editor.Queue.TabIndex = i;
@@ -171,7 +172,7 @@ internal sealed class LaneRoadStrip : Control
 
     private void FitSize()
     {
-        var minimumWidth = HasWidthChoice ? 0 : 55 * lanes.Length + 16;
+        var minimumWidth = !ShowsLaneInputs || HasWidthChoice ? 0 : 55 * lanes.Length + 16;
         MinimumSize = new Size(DesktopTheme.Px(this, minimumWidth), 0);
         var height = RowTop(ShowsLaneInputs ? 1 + (HasQueueInput ? 1 : 0) + (hasThrough ? 1 : 0) : 0);
         if (Height != height) Height = height;

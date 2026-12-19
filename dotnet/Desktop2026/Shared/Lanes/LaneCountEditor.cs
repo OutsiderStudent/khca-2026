@@ -87,14 +87,15 @@ internal sealed class LaneCountEditor : TableLayoutPanel
         SetRowHeight(1, strip.HasQueueInput ? strip.InputRowHeight : 0);
         SetRowHeight(2, strip.ShowsLaneInputs ? strip.InputRowHeight : 0);
         SetRowHeight(3, strip.HasThroughInput ? strip.InputRowHeight : 0);
-        if (viewport.AutoScroll == strip.HasWidthChoice)
+        var scrolls = strip.ShowsLaneInputs && !strip.HasWidthChoice;
+        if (viewport.AutoScroll != scrolls)
         {
-            viewport.AutoScroll = !strip.HasWidthChoice;
+            viewport.AutoScroll = scrolls;
             strip.Location = Point.Empty;
         }
         var width = Math.Max(viewport.ClientSize.Width, strip.MinimumSize.Width);
         if (width > 0 && strip.Width != width) strip.Width = width;
-        SetRowHeight(4, strip.HasWidthChoice ? 0 : ScrollbarSpace);
+        SetRowHeight(4, scrolls ? ScrollbarSpace : 0);
         Invalidate();
     }
 

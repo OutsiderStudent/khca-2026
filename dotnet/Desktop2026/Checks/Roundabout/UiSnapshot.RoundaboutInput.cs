@@ -65,11 +65,18 @@ internal static partial class UiSnapshot
             await capture($"roundabout-input-{dpi}-{width}-{type}-plan");
 
             var strip = Member<LaneRoadStrip>(roundabout, "laneStrip");
-            var choice = strip.Controls.OfType<ComboBox>().Single();
-            Require(choice.Items.Cast<string>().SequenceEqual(new[] { "없음", "양보형", "비양보형" }),
-                "The bypass selector offers the three saved types");
+            var toggle = Member<ToggleSwitch>(roundabout, "bypassToggle");
+            var choices = DesktopTheme.Descendants(roundabout)
+                .Single(control => control.AccessibleName == "우회로 형식");
+            var choiceButtons = choices.Controls.OfType<ButtonBase>().ToDictionary(button => button.Text);
+            Require(choiceButtons.Keys.ToHashSet().SetEquals(["양보형", "비양보형"]),
+                "The bypass selector offers both saved bypass types");
+            var widthInputs = strip.Controls.OfType<TextBox>().Where(box => box.Visible &&
+                box.AccessibleName is { } name && name.EndsWith("차로 폭 (m)", StringComparison.Ordinal));
+            Require(!widthInputs.Any(), "차로폭 입력 행 없음");
             var expectedLanes = input.Approaches[0].EntryLanes;
             var pavement = typeof(LaneRoadStrip).GetProperty("Road", flags)!;
+            geometry[4, 0].Value = "없음";
             foreach (var (captionText, bypass, state) in new[]
             {
                 ("없음", RoundaboutBypass.None, "none"),
@@ -78,19 +85,17 @@ internal static partial class UiSnapshot
             })
             {
                 scroll.AutoScrollPosition = Point.Empty;
-                geometry[4, 0].Value = captionText;
+                if (bypass != RoundaboutBypass.None)
+                {
+                    toggle.Checked = true;
+                    typeof(Control).GetMethod("OnClick", flags)!.Invoke(choiceButtons[captionText], [EventArgs.Empty]);
+                }
                 roundabout.Update();
                 plan.Refresh();
                 var visibleLegs = Member<(RoadArm Entry, RoadArm Exit, RoundaboutPlan.Leg Leg)[]>(plan, "arms");
-                Require(choice.Visible && choice.Enabled && choice.Text == captionText && visibleLegs[0].Leg.Bypass == bypass,
-                    $"The {state} selector still updates the plan");
-                var widthInputs = strip.Controls.OfType<TextBox>().Where(box => box.Visible &&
-                    box.AccessibleName is { } name && name.EndsWith("차로 폭 (m)", StringComparison.Ordinal)).ToArray();
-                Require(widthInputs.Length == expectedLanes, $"The {type} strip has {expectedLanes} lane width inputs");
-                Require(strip.ClientRectangle.Contains(choice.Bounds) && widthInputs.All(box => box.Right < choice.Left &&
-                    Math.Abs(box.Top + box.Height / 2 - choice.Top - choice.Height / 2) <= strip.LogicalToDeviceUnits(2)),
-                    $"The {state} selector fits to the right on the lane-width row at {dpi} DPI ({width}, {type}) · " +
-                    $"strip {strip.ClientRectangle}, choice {choice.Bounds}, lane inputs {string.Join(" / ", widthInputs.Select(box => box.Bounds))}");
+                Require(toggle.Visible && toggle.Enabled && toggle.Checked == (bypass != RoundaboutBypass.None) &&
+                    choices.Visible == toggle.Checked && Equals(geometry[4, 0].Value, captionText) &&
+                    visibleLegs[0].Leg.Bypass == bypass, $"The {state} selector still updates the plan");
 
                 // A bypass used to add another asphalt rectangle to this strip without adding a width editor.
                 var roadBounds = (RectangleF)pavement.GetValue(strip)!;
@@ -106,10 +111,12 @@ internal static partial class UiSnapshot
                     var color = image.GetPixel(x, y);
                     return color.R < 85 && color.G < 150 && color.B < 170 && color.R < color.G && color.G < color.B;
                 }
-                Require(widthInputs.All(box => AsphaltAt(box.Left + box.Width / 2)) &&
+                var laneCenters = Enumerable.Range(0, expectedLanes)
+                    .Select(lane => (int)(roadBounds.Left + roadBounds.Width * (lane + .5f) / expectedLanes)).ToArray();
+                Require(laneCenters.All(AsphaltAt) &&
                     !Enumerable.Range((int)Math.Ceiling(roadBounds.Right), image.Width - (int)Math.Ceiling(roadBounds.Right))
                         .Any(AsphaltAt), $"Exactly {expectedLanes} entry lanes are painted for bypass {state} · " +
-                    $"road {roadBounds}, lane centers {string.Join(", ", widthInputs.Select(box => image.GetPixel(box.Left + box.Width / 2, y)))}");
+                    $"road {roadBounds}, lane centers {string.Join(", ", laneCenters.Select(x => image.GetPixel(x, y)))}");
                 scroll.ScrollControlIntoView(strip);
                 await capture($"roundabout-input-{dpi}-{width}-{type}-bypass-{state}");
             }
