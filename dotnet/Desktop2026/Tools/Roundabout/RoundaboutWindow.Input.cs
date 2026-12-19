@@ -67,7 +67,9 @@ internal sealed partial class RoundaboutWindow
             Text = "교통량", Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(DesktopTheme.CardPadding), Controls = { TightGrid(traffic) },
         };
         var laneCard = BuildLaneCard();
-        laneCard.Margin = new Padding(0, 0, 8, 0);
+        // The shared row matches the bottom margins. Match the top margins as well
+        // so the two card titles start together when the bypass options wrap.
+        laneCard.Margin = new Padding(0, trafficCard.Margin.Top, 8, 0);
         ConfigureInputGrid(lanes, "차로별 허용 이동");
         lanes.Columns[0].Visible = false;
 

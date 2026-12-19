@@ -291,9 +291,13 @@ internal static partial class RoundaboutScreenCheck
                     var laneCard = DesktopTheme.Descendants(scroll).OfType<RoundedGroupBox>()
                         .Single(group => group.AccessibleName == "차로 구성");
                     var trafficCard = (RoundedGroupBox)traffic.Parent!;
-                    require(Math.Abs(laneCard.PointToScreen(new Point(0, DesktopTheme.GroupTitleTop(laneCard))).Y -
-                        trafficCard.PointToScreen(new Point(0, DesktopTheme.GroupTitleTop(trafficCard))).Y) <= 1, $"{size.Width}px 차로 구성과 교통량 제목 위치 일치");
                     var cardArea = laneCard.RectangleToScreen(laneCard.ClientRectangle);
+                    var trafficArea = trafficCard.RectangleToScreen(trafficCard.ClientRectangle);
+                    var laneTitleTop = laneCard.PointToScreen(new Point(0, DesktopTheme.GroupTitleTop(laneCard))).Y;
+                    var trafficTitleTop = trafficCard.PointToScreen(new Point(0, DesktopTheme.GroupTitleTop(trafficCard))).Y;
+                    var sideBySide = laneCard.Parent == trafficCard.Parent && Math.Abs(cardArea.Top - trafficArea.Top) <= 1;
+                    log.WriteLine($"{size.Width}px 차로 구성·교통량 위쪽={cardArea.Top}/{trafficArea.Top}, 제목 위쪽={laneTitleTop}/{trafficTitleTop}, 나란함={sideBySide}");
+                    require(Math.Abs(laneTitleTop - trafficTitleTop) <= 1, $"{size.Width}px 차로 구성과 교통량 제목 위치 일치");
                     var toggleArea = toggle.RectangleToScreen(toggle.ClientRectangle);
                     var typesArea = types.RectangleToScreen(types.ClientRectangle);
                     require(viewport.ClientSize.Width >= strip.Width && !viewport.HorizontalScroll.Visible &&
