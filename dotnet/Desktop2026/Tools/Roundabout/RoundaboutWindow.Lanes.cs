@@ -164,12 +164,13 @@ internal sealed partial class RoundaboutWindow
         enabled.CheckedChanged += (_, _) =>
         {
             if (syncingLanes || ApproachIndex is not int index) return;
-            if (!enabled.Checked && !ConfirmBypassOff(index))
+            var requested = enabled.Checked ? RoundaboutBypass.Yield : RoundaboutBypass.None;
+            if (requested == RoundaboutBypass.None && !ConfirmBypassOff(index))
             {
                 UpdateLaneCard();
                 return;
             }
-            SetBypass(index, enabled.Checked ? RoundaboutBypass.Yield : RoundaboutBypass.None);
+            SetBypass(index, requested);
         };
         yield.CheckedChanged += (_, _) => SelectType(RoundaboutBypass.Yield, yield.Checked);
         free.CheckedChanged += (_, _) => SelectType(RoundaboutBypass.Free, free.Checked);

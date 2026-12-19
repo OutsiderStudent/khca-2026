@@ -457,6 +457,7 @@ internal static partial class RoundaboutScreenCheck
                             PressDialogKey(dialog, Keys.Enter);
                             return dialog.DialogResult == DialogResult.Yes;
                         });
+                        log.WriteLine($"우회로 해제 권장 선택 후 선택={SelectedBypass()}, 1차로 동쪽 진출={EastOnLane(0).Value}, 2차로 동쪽 진출={EastOnLane(1).Value}, 경고 표시={warning.Visible}, 문구={warning.Text}");
                         require(SelectedBypass() == RoundaboutBypass.None && EastOnLane(1).Value is true && EastOnLane(0).Value is false &&
                             warning.Visible && warning.Text.Contains("식 11-13·11-17", StringComparison.Ordinal) &&
                             !warning.Text.Contains("받을 차로가 없습니다", StringComparison.Ordinal),
