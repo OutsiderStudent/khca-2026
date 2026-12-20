@@ -349,7 +349,7 @@ internal sealed partial class SignalWindow
 
     private static Form BuildCycleSearch(SignalInput input, double? limit, IReadOnlyDictionary<SignalDirection, double> individuals)
     {
-        var dialog = OptimizationForm("신호 최적화 · 주기 범위 검색", new Size(936, 720), new Size(760, 560));
+        var dialog = OptimizationForm("신호 최적화 · 주기 범위 검색", new Size(936, 720), new Size(710, 460));
         var content = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, Padding = new Padding(10) };
         content.ColumnStyles.Add(new(SizeType.Percent, 100));
         content.RowStyles.Add(new(SizeType.AutoSize));
@@ -357,10 +357,11 @@ internal sealed partial class SignalWindow
         content.RowStyles.Add(new(SizeType.Percent, 100));
         var detailRow = new RowStyle(SizeType.Absolute, 0);
         content.RowStyles.Add(detailRow);
-        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2 };
+        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3 };
         layout.ColumnStyles.Add(new(SizeType.Percent, 100));
         layout.RowStyles.Add(new(SizeType.Percent, 100));
         layout.RowStyles.Add(new(SizeType.AutoSize));
+        layout.RowStyles.Add(new(SizeType.Absolute, OptimizationControlHeight + 16));
         content.Margin = Padding.Empty;
         layout.Controls.Add(content, 0, 0);
         dialog.Controls.Add(layout);
@@ -493,8 +494,10 @@ internal sealed partial class SignalWindow
                     + DesktopTheme.Px(details, 54) + SystemInformation.HorizontalScrollBarHeight;
             if (details.SelectedTab == chartTab) needed = referenceChart.ContentHeight + selectedChart.ContentHeight + 40;
             var available = Math.Max(0, content.ClientSize.Height - content.Padding.Bottom - trialPane.Top - trialPane.Margin.Vertical - details.Margin.Vertical);
-            var trialMinimum = grid.ColumnHeadersHeight + grid.RowTemplate.Height + SystemInformation.HorizontalScrollBarHeight;
-            var height = details.Visible ? Math.Min(needed, Math.Max(available / 2, available - trialMinimum)) : 0;
+            var trialMinimum = Math.Max(DesktopTheme.Px(grid, 88),
+                grid.ColumnHeadersHeight + grid.RowTemplate.Height + SystemInformation.HorizontalScrollBarHeight);
+            var detailMinimum = DesktopTheme.Px(details, 112);
+            var height = details.Visible ? Math.Min(Math.Max(needed, detailMinimum), Math.Max(0, available - trialMinimum)) : 0;
             if (detailRow.Height != height) detailRow.Height = height;
         }
         content.SizeChanged += (_, _) => FitDetails();
@@ -512,25 +515,21 @@ internal sealed partial class SignalWindow
         selectedChart.PhaseSelected += SelectChartPhase;
         const string instructions = "끝 주기를 포함해 최대 120개를 검색합니다.";
         var status = Note(instructions);
-        var footer = new TableLayoutPanel { Dock = DockStyle.Top, ColumnCount = 2, RowCount = 1, AutoSize = true };
+        status.Margin = new Padding(12, 0, 12, 0);
+        layout.Controls.Add(status, 0, 1);
+        var footer = new TableLayoutPanel
+        {
+            Name = "cycleFooter", Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1,
+            Margin = Padding.Empty, Padding = new Padding(10, 0, 10, 8),
+        };
         footer.ColumnStyles.Add(new(SizeType.Percent, 100));
         footer.ColumnStyles.Add(new(SizeType.AutoSize));
+        footer.RowStyles.Add(new(SizeType.Percent, 100));
         var buttons = OptimizationBar();
-        var close = OptimizationBar();
+        buttons.Dock = DockStyle.Fill;
+        buttons.AutoSize = false;
         footer.Controls.Add(buttons, 0, 0);
-        footer.Controls.Add(close, 1, 0);
-        var bottom = new TableLayoutPanel
-        {
-            Dock = DockStyle.Bottom, ColumnCount = 1, RowCount = 2, AutoSize = true,
-            Padding = new Padding(10, 0, 10, 8),
-        };
-        bottom.ColumnStyles.Add(new(SizeType.Percent, 100));
-        bottom.Controls.Add(status, 0, 0);
-        bottom.Controls.Add(footer, 0, 1);
-        bottom.Margin = Padding.Empty;
-        bottom.RowStyles.Add(new(SizeType.AutoSize));
-        bottom.RowStyles.Add(new(SizeType.AutoSize));
-        layout.Controls.Add(bottom, 0, 1);
+        layout.Controls.Add(footer, 0, 2);
 
         SignalCycleTrial? reference = null;
         SignalCycleTrial? Selected() => grid.CurrentRow?.Tag as SignalCycleTrial;
@@ -545,7 +544,14 @@ internal sealed partial class SignalWindow
         var pin = OptimizationButton(buttons, "기준 후보 고정");
         var unpin = OptimizationButton(buttons, "고정 해제");
         pin.Enabled = unpin.Enabled = false;
-        dialog.CancelButton = OptimizationButton(close, "닫기", () => dialog.DialogResult = DialogResult.Cancel);
+        var close = new RoundedButton
+        {
+            Text = "닫기", AutoSize = true, Anchor = AnchorStyles.Right, Margin = new Padding(3, 4, 3, 4),
+            MinimumSize = new Size(80, OptimizationControlHeight), MaximumSize = new Size(0, OptimizationControlHeight),
+        };
+        close.Click += (_, _) => dialog.DialogResult = DialogResult.Cancel;
+        footer.Controls.Add(close, 1, 0);
+        dialog.CancelButton = close;
 
         void SetReference(SignalCycleTrial? trial)
         {

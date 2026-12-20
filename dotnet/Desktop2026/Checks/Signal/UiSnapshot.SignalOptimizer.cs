@@ -64,7 +64,10 @@ internal static partial class UiSnapshot
                     var gridBounds = range.RectangleToClient(grid.RectangleToScreen(grid.ClientRectangle));
                     Require(close.Visible && close.Width > 0 && close.Height > 0 && range.ClientRectangle.Contains(closeBounds) &&
                         gridBounds.Bottom <= closeBounds.Top,
-                        "The close button remains visible below the grid inside the narrow dialog");
+                        $"The close button remains visible below the grid inside the narrow dialog · " +
+                        $"ClientRectangle={range.ClientRectangle}, MinimumSize={range.MinimumSize}, " +
+                        $"close.Visible={close.Visible}, closeBounds={closeBounds}, cycleTrials gridBounds={gridBounds}, " +
+                        $"footer.Bounds={close.Parent?.Bounds}, details.Bounds={range.Controls.Find("cycleDetails", true).FirstOrDefault()?.Bounds}");
                     var approaches = (DataGridView)range.Controls.Find("cycleApproaches", true).Single();
                     Require(approaches.ScrollBars is ScrollBars.Both or ScrollBars.Vertical,
                         "주기별 접근로 표에서 마지막 행까지 세로 스크롤 가능");
