@@ -6,6 +6,7 @@ namespace Khcm.Desktop;
 // The boxes share the width; in a narrow window they wrap to two rows.
 internal sealed class AnalysisFlowChart : Control
 {
+    private const int BoxHeight = 96, RowHeight = 112;
     private readonly (string Title, string Detail)[] steps;
 
     internal AnalysisFlowChart(params (string Title, string Detail)[] steps)
@@ -21,7 +22,7 @@ internal sealed class AnalysisFlowChart : Control
 
     private int PerRow(int width) => width < DesktopTheme.Px(this, 760) ? (steps.Length + 1) / 2 : steps.Length;
 
-    private int Measure(int width) => (steps.Length + PerRow(width) - 1) / PerRow(width) * DesktopTheme.Px(this, 96) + DesktopTheme.Px(this, 8);
+    private int Measure(int width) => (steps.Length + PerRow(width) - 1) / PerRow(width) * DesktopTheme.Px(this, RowHeight) + DesktopTheme.Px(this, 8);
 
     protected override void OnSizeChanged(EventArgs e)
     {
@@ -37,9 +38,9 @@ internal sealed class AnalysisFlowChart : Control
         g.SmoothingMode = SmoothingMode.AntiAlias;
         var perRow = PerRow(Width);
         var gap = DesktopTheme.Px(this, 26);
-        var rowHeight = DesktopTheme.Px(this, 96);
+        var rowHeight = DesktopTheme.Px(this, RowHeight);
         var boxWidth = (Width - DesktopTheme.Px(this, 4) - gap * (perRow - 1)) / (float)perRow;
-        var boxHeight = DesktopTheme.Px(this, 82);
+        var boxHeight = DesktopTheme.Px(this, BoxHeight);
         var accent = DesktopTheme.CustomColors ? DesktopTheme.Accent : SystemColors.Highlight;
         var fill = DesktopTheme.CustomColors ? DesktopTheme.AccentTint : SystemColors.Window;
         var text = DesktopTheme.CustomColors ? DesktopTheme.Text : SystemColors.WindowText;
@@ -59,7 +60,8 @@ internal sealed class AnalysisFlowChart : Control
                 g.FillPath(brush, path);
                 g.DrawPath(outline, path);
             }
-            var inner = RectangleF.Inflate(box, -DesktopTheme.Px(this, 8), -DesktopTheme.Px(this, 6));
+            var inset = DesktopTheme.Px(this, DesktopTheme.CardPadding);
+            var inner = RectangleF.Inflate(box, -Math.Min(inset, Math.Max(0, (box.Width - 1) / 2)), -inset);
             TextRenderer.DrawText(g, $"{i + 1}. {steps[i].Title}", bold, Rectangle.Round(new RectangleF(inner.X, inner.Y, inner.Width, inner.Height * .4f)),
                 text, TextFormatFlags.HorizontalCenter | TextFormatFlags.Bottom | TextFormatFlags.EndEllipsis);
             TextRenderer.DrawText(g, steps[i].Detail, small, Rectangle.Round(new RectangleF(inner.X, inner.Y + inner.Height * .45f, inner.Width, inner.Height * .55f)),

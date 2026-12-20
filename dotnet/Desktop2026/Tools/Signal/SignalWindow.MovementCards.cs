@@ -7,7 +7,7 @@ internal sealed partial class SignalWindow
     {
         var card = PhaseSection(DockStyle.Fill);
         card.AccessibleName = "이동 설정";
-        card.Padding = new Padding(10, 4, 10, 9);
+        card.Padding = new Padding(10, 4, 10, DesktopTheme.CardPadding);
         var content = new TableLayoutPanel
         {
             Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 4, Margin = Padding.Empty,
@@ -111,9 +111,13 @@ internal sealed partial class SignalWindow
         editor.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 0));
         editor.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         plan.Dock = DockStyle.Fill;
-        plan.Margin = new Padding(6, 0, 0, 0);
+        plan.Margin = Padding.Empty;
+        var planCard = PhaseSection(DockStyle.Fill);
+        planCard.Padding = new Padding(DesktopTheme.CardPadding);
+        planCard.Margin = new Padding(DesktopTheme.Space8, 0, 0, 0);
+        planCard.Controls.Add(plan);
         editor.Controls.Add(card, 0, 0);
-        editor.Controls.Add(plan, 1, 0);
+        editor.Controls.Add(planCard, 1, 0);
         editor.ClientSizeChanged += (_, _) => Fit();
         Fit();
         return editor;

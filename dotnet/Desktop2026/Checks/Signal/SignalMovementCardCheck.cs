@@ -116,8 +116,10 @@ internal static class SignalMovementCardCheck
         require(switches.Length == 2 &&
             switches.All(toggle => bounds.Contains(toggle.RectangleToScreen(toggle.ClientRectangle))) &&
             switches[0].PointToScreen(Point.Empty).Y == switches[1].PointToScreen(Point.Empty).Y, "두 토글 한 줄");
-        var plan = card.Parent!.Controls.OfType<SignalPlanSketch>().Single();
-        require(plan.Top == card.Top && plan.Height == card.Height && plan.Left > card.Left, "이동 카드와 오른쪽 도면 상단·높이 일치");
+        var (planCard, plan) = card.Parent!.Controls.OfType<RoundedGroupBox>().Where(group => group != card)
+            .SelectMany(group => group.Controls.OfType<SignalPlanSketch>().Select(sketch => (group, sketch))).Single();
+        require(planCard.Left > card.Left && planCard.DisplayRectangle.Contains(plan.Bounds), "이동 카드 오른쪽 도면을 카드 안에 표시");
+        require(Math.Abs(planCard.Top - card.Top) <= 1 && Math.Abs(planCard.Bottom - card.Bottom) <= 1, "도면 카드와 이동 설정 카드 위·아래 끝 일치");
 
         var diagonals = Enumerable.Range(1, legs).Select(i => matrix.GetControlFromPosition(i, i)).ToArray();
         require(diagonals.All(cell => cell is Label { Text: "—", TabStop: false, CanSelect: false }), "대각선은 클릭·포커스 제외");

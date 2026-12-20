@@ -260,7 +260,8 @@ internal sealed class ReferenceField : TableLayoutPanel
             var combo = DesktopTheme.CustomColors && editor is ComboBox { DropDownStyle: not ComboBoxStyle.Simple } dropDown
                 ? dropDown : null;
             var fillsEditorRow = combo is not null || editor is SurveyDateEditor or DateTimePicker;
-            var height = combo is not null ? NativeChrome.FittedComboHeight(combo) : fillsEditorRow ? inner.Height :
+            var height = combo is not null ? NativeChrome.FittedComboHeight(combo) :
+                editor is DateTimePicker date ? Math.Min(inner.Height, date.PreferredHeight) : fillsEditorRow ? inner.Height :
                 Math.Min(Height, editor.GetPreferredSize(new Size(width, Height)).Height);
             // Text and numeric edits sit slightly above the center of their line box.
             var nudge = editor is TextBox or UpDownBase ? DesktopTheme.Px(this, 2) : 0;

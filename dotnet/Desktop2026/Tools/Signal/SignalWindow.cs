@@ -70,11 +70,8 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
     private (string? A, string? B, string? C) legacyCrossRoads;
     private readonly TextBox name = new(), surveyor = new(), analyst = new(), loss = new(), extension = new(), period = new();
     private readonly DateTimePicker surveyDate = Calendar(), analysisDate = Calendar();
-    private readonly SurveyTimeEditor hour = new(allowBlank: false);
+    private readonly SurveyTimeEditor hour = new(allowBlank: false, quarterHourChoices: true);
     private readonly ComboBox walkingSpeed = Choose(WalkingSpeeds.Select(item => item.Label).ToArray());
-    private readonly ToggleSwitch separateSurvey = new() { Text = "별도 기록", AutoSize = true };
-    private readonly TextBox surveyStart = new() { Width = 86, AccessibleName = "조사 시작시간", Enabled = false };
-    private readonly TextBox surveyEnd = new() { Width = 86, AccessibleName = "조사 종료시간", Enabled = false };
     private readonly Label singlePointSurveyNote = new() { AutoSize = true, MaximumSize = new Size(650, 0), Padding = new Padding(6, 7, 6, 7) };
     private readonly Label queueImportNote = Note("");
     private Label? fiveQueueImportNote;
@@ -82,7 +79,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
     private Dictionary<SignalDirection, SignalRightGeometry> rightGeometries = [];
     private string? singlePointSurveyTime;
     private readonly ComboBox addDirection = Choose(Directions.Select(SignalDrawingMap.DirectionLabel).ToArray());
-    private readonly LaneRoadStrip laneStrip = new() { Margin = new Padding(0, 0, 0, 6) };
+    private readonly LaneRoadStrip laneStrip = new() { PlainRoad = true, Margin = new Padding(0, 0, 0, 6) };
     private readonly DataGridView lanes = Grid(), traffic = Grid(), phases = Grid(), rightTraffic = Grid(), uTurnTraffic = Grid();
     private readonly Label cycle = new() { AutoSize = true };
     private readonly TableLayoutPanel resultLayout = Stack();
@@ -310,13 +307,8 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         layout.Controls.Add(bar);
         Controls.Add(layout);
 
-        foreach (var control in new[] { name, surveyor, analyst, loss, extension, period, surveyStart, surveyEnd })
+        foreach (var control in new[] { name, surveyor, analyst, loss, extension, period })
             control.TextChanged += (_, _) => Changed();
-        separateSurvey.CheckedChanged += (_, _) =>
-        {
-            surveyStart.Enabled = surveyEnd.Enabled = separateSurvey.Checked;
-            Changed();
-        };
         surveyDate.ValueChanged += (_, _) => Changed();
         analysisDate.ValueChanged += (_, _) => Changed();
         hour.TextChanged += (_, _) => Changed();

@@ -69,11 +69,9 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
     internal event Action? HeaderHeightChanged;
     internal int PreferredHeaderHeight => LogicalToDeviceUnits(HeaderHeight) + PedestrianHeight +
         (warning.Text.Length > 0 ? warning.Height : 0) + (timingError.Text.Length > 0 ? timingError.Height : 0);
-    private int PedestrianHeight => hasPedestrianGreens
-        ? Math.Max(LogicalToDeviceUnits(PedestrianRowHeight),
+    private int PedestrianHeight => Math.Max(LogicalToDeviceUnits(PedestrianRowHeight),
             Controls.OfType<Card>().FirstOrDefault()?.PedestrianControlHeight ?? 0)
-            + LogicalToDeviceUnits(PedestrianTopInset) + LogicalToDeviceUnits(PedestrianBottomInset)
-        : 0;
+            + LogicalToDeviceUnits(PedestrianTopInset) + LogicalToDeviceUnits(PedestrianBottomInset);
 
     internal event Action<int>? PhaseSelected;
     internal event Action? AddRequested;
@@ -511,6 +509,11 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
         {
             UseMnemonic = false, Visible = false, TabIndex = 11, Padding = new Padding(2, 1, 2, 1),
         };
+        private readonly Label noPedestrian = new()
+        {
+            Text = "보행 없음", TextAlign = ContentAlignment.MiddleCenter,
+            ForeColor = DesktopTheme.CustomColors ? DesktopTheme.Muted : SystemColors.WindowText,
+        };
         private PedestrianGreen[] pedestrianGreens = [];
 
         internal bool HasPedestrianGreens => pedestrianGreens.Length != 0;
@@ -539,6 +542,7 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
                     pedestrianDirection.SelectedIndex = Math.Max(0, Array.IndexOf(directions, selection));
             }
             pedestrianDirection.Visible = pedestrianTime.Visible = HasPedestrianGreens;
+            noPedestrian.Visible = !HasPedestrianGreens;
             pedestrianDirection.DropDownWidth = directions.Select(direction =>
                 TextRenderer.MeasureText(direction, pedestrianDirection.Font).Width + LogicalToDeviceUnits(20))
                 .DefaultIfEmpty(Math.Max(1, pedestrianDirection.Width)).Max();
@@ -608,6 +612,7 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
             };
             Controls.Add(pedestrianDirection);
             Controls.Add(pedestrianTime);
+            Controls.Add(noPedestrian);
             strip.Forward(this);
             // 5·6-leg phases have no minimum green of their own.
             times[3].Visible = strip.minimumGreen;
@@ -671,6 +676,7 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
             var directionWidth = Math.Max(LogicalToDeviceUnits(MinimumPedestrianDirectionWidth), strip.pedestrianDirectionWidth);
             var gap = LogicalToDeviceUnits(4);
             var topOfPedestrianRow = LogicalToDeviceUnits(CardHeight) + LogicalToDeviceUnits(PedestrianTopInset);
+            noPedestrian.SetBounds(timeBounds.Left, topOfPedestrianRow, timeBounds.Width, PedestrianControlHeight);
             pedestrianDirection.SetBounds(timeBounds.Left, topOfPedestrianRow, directionWidth, PedestrianControlHeight);
             pedestrianTime.SetBounds(timeBounds.Left + directionWidth + gap, topOfPedestrianRow,
                 Math.Max(1, timeBounds.Width - directionWidth - gap), pedestrianDirection.Height);
