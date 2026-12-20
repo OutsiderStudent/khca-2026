@@ -357,7 +357,13 @@ internal sealed partial class SignalWindow
         content.RowStyles.Add(new(SizeType.Percent, 100));
         var detailRow = new RowStyle(SizeType.Absolute, 0);
         content.RowStyles.Add(detailRow);
-        dialog.Controls.Add(content);
+        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2 };
+        layout.ColumnStyles.Add(new(SizeType.Percent, 100));
+        layout.RowStyles.Add(new(SizeType.Percent, 100));
+        layout.RowStyles.Add(new(SizeType.AutoSize));
+        content.Margin = Padding.Empty;
+        layout.Controls.Add(content, 0, 0);
+        dialog.Controls.Add(layout);
 
         var settings = OptimizationBar();
         content.Controls.Add(settings);
@@ -407,6 +413,8 @@ internal sealed partial class SignalWindow
         var grid = AnalysisResultTable.Grid(["주기 (초)", "평균접근지체 (초/대)", "현재 대비 (초/대)", "서비스수준", "검토 결과",
             "고정 대비 (초/대)"], []);
         grid.Name = "cycleTrials";
+        grid.MinimumSize = Size.Empty;
+        grid.Dock = DockStyle.Fill;
         grid.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
         var statusColumn = grid.Columns[4];
         for (var index = 0; index < grid.Columns.Count; index++)
@@ -484,10 +492,13 @@ internal sealed partial class SignalWindow
                 : approachGrid.ColumnHeadersHeight + approachGrid.Rows.GetRowsHeight(DataGridViewElementStates.Visible)
                     + DesktopTheme.Px(details, 54) + SystemInformation.HorizontalScrollBarHeight;
             if (details.SelectedTab == chartTab) needed = referenceChart.ContentHeight + selectedChart.ContentHeight + 40;
-            var height = details.Visible ? Math.Clamp(needed, 165, Math.Max(165, content.ClientSize.Height * 9 / 20)) : 0;
+            var available = Math.Max(0, content.ClientSize.Height - content.Padding.Bottom - trialPane.Top - trialPane.Margin.Vertical - details.Margin.Vertical);
+            var trialMinimum = grid.ColumnHeadersHeight + grid.RowTemplate.Height + SystemInformation.HorizontalScrollBarHeight;
+            var height = details.Visible ? Math.Min(needed, Math.Max(available / 2, available - trialMinimum)) : 0;
             if (detailRow.Height != height) detailRow.Height = height;
         }
         content.SizeChanged += (_, _) => FitDetails();
+        trialPane.LocationChanged += (_, _) => FitDetails();
         details.SelectedIndexChanged += (_, _) => FitDetails();
         void SyncChartPhase()
         {
@@ -516,7 +527,10 @@ internal sealed partial class SignalWindow
         bottom.ColumnStyles.Add(new(SizeType.Percent, 100));
         bottom.Controls.Add(status, 0, 0);
         bottom.Controls.Add(footer, 0, 1);
-        dialog.Controls.Add(bottom);
+        bottom.Margin = Padding.Empty;
+        bottom.RowStyles.Add(new(SizeType.AutoSize));
+        bottom.RowStyles.Add(new(SizeType.AutoSize));
+        layout.Controls.Add(bottom, 0, 1);
 
         SignalCycleTrial? reference = null;
         SignalCycleTrial? Selected() => grid.CurrentRow?.Tag as SignalCycleTrial;
