@@ -1,0 +1,75 @@
+namespace Khcm.Desktop;
+
+// Keep the native editor and the approach model in sync before focus or ownership changes.
+internal class VolumeEntryGrid : DataGridView
+{
+    private Form? owner;
+    private readonly List<TabControl> parents = [];
+    private bool ending;
+    internal bool IsVolumeEntry { get; set; }
+
+    internal bool FinishVolume()
+    {
+        if (!IsCurrentCellInEditMode || ending) return true;
+        ending = true;
+        try { return EndEdit(); }
+        finally { ending = false; }
+    }
+
+    private bool FinishLastRow(Keys key) =>
+        IsVolumeEntry && key == Keys.Enter && CurrentCell is { } cell &&
+        cell.RowIndex == RowCount - 1 && (IsCurrentCellInEditMode || IsCurrentCellDirty);
+
+    protected override bool ProcessDialogKey(Keys keyData)
+    {
+        if (!FinishLastRow(keyData)) return base.ProcessDialogKey(keyData);
+        FinishVolume();
+        return true;
+    }
+
+    protected override bool ProcessDataGridViewKey(KeyEventArgs e)
+    {
+        if (!FinishLastRow(e.KeyData)) return base.ProcessDataGridViewKey(e);
+        FinishVolume();
+        return true;
+    }
+
+    protected override void OnEnter(EventArgs e)
+    {
+        base.OnEnter(e);
+        if (!IsVolumeEntry || owner != null) return;
+        owner = TopLevelControl as Form;
+        if (owner != null) owner.Deactivate += CommitOnDeactivate;
+        for (var node = Parent; node != null; node = node.Parent)
+            if (node is TabControl tabs)
+            {
+                parents.Add(tabs);
+                tabs.Deselecting += CommitOnTabChange;
+            }
+    }
+
+    private void CommitOnTabChange(object? sender, TabControlCancelEventArgs e) => e.Cancel |= !FinishVolume();
+
+    private void CommitOnDeactivate(object? sender, EventArgs e) => FinishVolume();
+
+    protected override void OnLeave(EventArgs e)
+    {
+        DetachOwner();
+        if (IsVolumeEntry && !Disposing && !IsDisposed) FinishVolume();
+        base.OnLeave(e);
+    }
+
+    private void DetachOwner()
+    {
+        if (owner != null) owner.Deactivate -= CommitOnDeactivate;
+        owner = null;
+        foreach (var tabs in parents) tabs.Deselecting -= CommitOnTabChange;
+        parents.Clear();
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing) DetachOwner();
+        base.Dispose(disposing);
+    }
+}

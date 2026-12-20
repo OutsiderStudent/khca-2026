@@ -28,7 +28,8 @@ internal static class RoundaboutAnalysisSheet
         var name = input.Name;
         var timestamp = analyzedAt.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
         const string subtitle = "";
-        var summary = $"회전교차로 평균제어지체 {ResultNumber.Format(result.Delay, 2, ResultMeasure.LowerInclusive, grouped: false)} 초/대   ·   서비스수준 (LOS) {RoundaboutAnalysis.LosText(result)}";
+        var empty = result.Volume == 0;
+        var summary = empty ? "회전교차로 평균제어지체 미산정   ·   서비스수준 (LOS) 미산정" : $"회전교차로 평균제어지체 {ResultNumber.Format(result.Delay, 2, ResultMeasure.LowerInclusive, grouped: false)} 초/대   ·   서비스수준 (LOS) {RoundaboutAnalysis.LosText(result)}";
 
         List<IReadOnlyList<SheetCell>> rows = [[Styled(title, FieldSheetStyle.Title)], [Styled(subtitle, FieldSheetStyle.Subtitle)], []];
         var pageStarts = new List<int>();
@@ -200,16 +201,16 @@ internal static class RoundaboutAnalysisSheet
         if (twoLanes) NextPage();
         Section("9. 평균제어지체 산정");
         Numbers();
-        GroupResults("평균제어지체(초/대),\n〈식 11-41〉 참조", ResultMeasure.LowerInclusive, [.. EntryRows("진입로", lane => lane.Delay, "0.0"),
-            ("우회로", i => Bypass(i, lane => lane.Delay), "0.00"), ("접근로", i => Approach(i, road => road.Delay), "0.0")]);
-        Field($"교차로 전체 평균제어지체, 〈식 11-{(twoLanes ? 50 : 45)}〉 참조", result.Delay, "0.00", ResultMeasure.LowerInclusive);
+        GroupResults("평균제어지체(초/대),\n〈식 11-41〉 참조", ResultMeasure.LowerInclusive, [.. EntryRows("진입로", lane => empty ? "미산정" : lane.Delay, "0.0"),
+            ("우회로", i => Bypass(i, lane => empty ? "미산정" : lane.Delay), "0.00"), ("접근로", i => Approach(i, road => empty ? "미산정" : road.Delay), "0.0")]);
+        Field($"교차로 전체 평균제어지체, 〈식 11-{(twoLanes ? 50 : 45)}〉 참조", empty ? "미산정" : result.Delay, "0.00", ResultMeasure.LowerInclusive);
         Gap();
         if (!twoLanes) NextPage();
         Section("10. 서비스수준");
         Numbers();
-        Group("서비스수준,\n〈표 11-4〉 참조", [.. EntryRows("진입로", lane => lane.Los, "0"),
-            ("우회로", i => Bypass(i, lane => lane.Los), "0"), ("접근로", i => Approach(i, road => road.Los), "0")]);
-        Field("교차로 서비스수준", RoundaboutAnalysis.LosText(result));
+        Group("서비스수준,\n〈표 11-4〉 참조", [.. EntryRows("진입로", lane => empty ? "미산정" : lane.Los, "0"),
+            ("우회로", i => Bypass(i, lane => empty ? "미산정" : lane.Los), "0"), ("접근로", i => Approach(i, road => empty ? "미산정" : road.Los), "0")]);
+        Field("교차로 서비스수준", empty ? "미산정" : RoundaboutAnalysis.LosText(result));
         Gap();
         Section("[참고] 적용 회귀식 · 계수 · 차로별 중차량환산계수");
         Numbers();

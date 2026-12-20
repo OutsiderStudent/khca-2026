@@ -228,6 +228,7 @@ internal sealed partial class SignalWindow
             RefreshFiveFields(id, lanePage: false);
             refreshFiveBulkPhf?.Invoke();
         }
+        trafficTabs.Deselecting += (_, e) => e.Cancel |= !matrix.FinishVolume();
         trafficTabs.SelectedIndexChanged += (_, _) => ShowTraffic();
         trafficTabs.HandleCreated += (_, _) => BeginInvoke(ShowTraffic);
         refreshFiveTabs = () => { ShowLeg(); ShowTraffic(); };

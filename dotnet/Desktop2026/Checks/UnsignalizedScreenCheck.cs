@@ -521,8 +521,11 @@ internal static class UnsignalizedScreenCheck
             SignalFiles.Write(signalProject, SignalExamples.ManualIntersection());
             context.ShowSignal(signalProject);
             var signal = (SignalWindow)workspace.ActiveAnalysis!;
-            Require(workspace.SnapshotCommand("분석지 내보내기")?.Enabled == true && signal.BuildAnalysisSheet() is null &&
-                signal.AnalyzeForExport()?.Title == "신호교차로 용량·서비스수준 분석",
+            Require(workspace.SnapshotCommand("분석지 내보내기")?.Enabled == true && signal.BuildAnalysisSheet() is null, "모두 내보내기 전 신호 미분석");
+            var exportFailures = new List<string>();
+            messages.Clear();
+            var batch = workspace.PrepareAllSheets([roundabout, signal], exportFailures);
+            Require(exportFailures.Count == 1 && messages.Count == 0 && batch.Count == 1 && batch[0].Sheet.Title == "신호교차로 용량·서비스수준 분석",
                 "신호교차로 내보내기에서 분석을 자동 실행하고 전용 분석지를 생성");
             var signalPeriod = DesktopTheme.Descendants(signal).OfType<ReferenceField>()
                 .Single(field => field.FullLabel == "분석기간 (시간)").EditorControl;
@@ -531,6 +534,7 @@ internal static class UnsignalizedScreenCheck
             Require(signal.AnalyzeForExport() is null && messages is [{ Text: var signalError }] &&
                 signalError.StartsWith(AppMessage.AnalysisSheetFailure, StringComparison.Ordinal),
                 "신호교차로에서도 자동 분석 실패 시 분석지 오류창 하나만 표시");
+            IntersectionEntryCheck.Run(folder, Require);
             return 0;
         }
         catch (Exception error)

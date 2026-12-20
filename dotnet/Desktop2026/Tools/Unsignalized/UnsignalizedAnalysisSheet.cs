@@ -51,6 +51,7 @@ internal static class UnsignalizedAnalysisSheet
         if (stop) AddTwoWayStop(blocks, result, hours);
         else AddUncontrolled(blocks, result, axis, adjusted);
 
+        if (result.Adjusted == 0 && !blocks.OfType<SheetResult>().Any()) blocks.Add(new SheetResult("서비스수준 (LOS) 미산정"));
         var report = new AnalysisSheet($"{heading} 서비스수준 분석",
             $"한국도로용량편람 2026 · {Program.ProductName}   ·   {input.Name}   ·   분석 일시 {timestamp}", blocks)
         {

@@ -529,7 +529,11 @@ internal static class SignalPhaseCheck
             AppMessage.Automatic = (text, _) => { messages.Add(text); return DialogResult.OK; };
             window.RunImmediately();
             Pump();
-            Check(messages.Any(text => text.Contains("교통량", StringComparison.Ordinal)), $"교통량 없이 분석 → \"{string.Join(" / ", messages)}\"");
+            Check(messages.Count == 0, $"교통량 없이 분석 시 안내창 없음 · {string.Join(" / ", messages)}");
+            Check(AnalysisPresentation.Get(window)?.Metrics.Any(metric =>
+                metric.Label == "서비스수준" && metric.Value == "미산정") == true, "교통량 없이 분석 → 서비스수준 미산정");
+            Check(DesktopTheme.Descendants(window).Any(control => control.Visible &&
+                control.Text == "교통량이 없어 지체와 서비스수준을 미산정으로 표시합니다."), "교통량 없이 분석 → 결과 안내 표시");
             messages.Clear();
             for (var row = 0; row < 4; row++)
             {

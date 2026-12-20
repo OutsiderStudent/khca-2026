@@ -307,7 +307,7 @@ internal static class AppMessage
     [ThreadStatic]
     private static (Form Owner, Action<string, string?, MessageBoxIcon, MessageBoxDefaultButton> Capture)? analysisWarning;
 
-    internal static bool RunForAnalysisSheet(Form owner, Func<bool> analyze)
+    internal static bool RunForAnalysisSheet(Form owner, Func<bool> analyze, bool quiet = false)
     {
         var previous = analysisWarning;
         var messages = new List<(string Text, string? Caption, MessageBoxIcon Icon, MessageBoxDefaultButton DefaultButton)>();
@@ -321,6 +321,12 @@ internal static class AppMessage
             succeeded = false;
         }
         finally { analysisWarning = previous; }
+        if (quiet)
+        {
+            if (!succeeded && messages.Count > 0)
+                throw new InvalidDataException(string.Join(" · ", messages.Select(message => message.Text).Distinct()));
+            return succeeded;
+        }
 
         if (succeeded)
         {

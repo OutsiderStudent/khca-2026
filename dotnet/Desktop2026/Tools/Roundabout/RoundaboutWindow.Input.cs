@@ -51,6 +51,7 @@ internal sealed partial class RoundaboutWindow
         {
             Dock = DockStyle.Top, AccessibleName = "교통량 입력 접근로", Height = DesktopTheme.Px(this, DesktopTheme.TabHeight),
         };
+        approachTabs.Deselecting += (_, e) => e.Cancel |= !syncingApproachTabs && !loadingInput && !traffic.FinishVolume();
         approachTabs.SelectedIndexChanged += (_, _) =>
         {
             if (syncingApproachTabs || loadingInput || approachTabs.SelectedIndex < 0) return;
@@ -67,6 +68,22 @@ internal sealed partial class RoundaboutWindow
             Text = "교통량", Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(DesktopTheme.CardPadding), Controls = { TightGrid(traffic) },
         };
         var laneCard = BuildLaneCard();
+        bool pendingLanes = false;
+        laneCard.VisibleChanged += FitVisibleLanes;
+        laneCard.HandleCreated += FitVisibleLanes;
+        void FitVisibleLanes(object? sender, EventArgs e)
+        {
+            if (pendingLanes || !laneCard.Visible || loadingInput || !laneCard.IsHandleCreated) return;
+            pendingLanes = true;
+            laneCard.BeginInvoke((Action)(() =>
+            {
+                pendingLanes = false;
+                if (laneCard.IsDisposed || !laneCard.Visible || loadingInput) return;
+                UpdateLaneCard();
+                laneCard.PerformLayout();
+                laneCard.Parent?.PerformLayout();
+            }));
+        }
         // The shared row matches the bottom margins. Match the top margins as well
         // so the two card titles start together when the bypass options wrap.
         laneCard.Margin = new Padding(0, trafficCard.Margin.Top, 8, 0);

@@ -29,6 +29,8 @@ internal sealed partial class UnsignalizedWindow
 
         approachVolumes.HideIdleSelection = true;
         approachVolumes.Dock = DockStyle.Top;
+        approachVolumes.IsVolumeEntry = true;
+        approachTabs.Deselecting += (_, e) => e.Cancel |= !syncingApproach && !approachVolumes.FinishVolume();
         approachVolumes.RowHeadersVisible = true;
         approachVolumes.RowHeadersWidth = 54;
         approachVolumes.RowHeadersWidthSizeMode = DataGridViewRowHeadersWidthSizeMode.DisableResizing;
@@ -37,7 +39,7 @@ internal sealed partial class UnsignalizedWindow
         approachVolumes.AccessibleDescription = "교통량 입력칸을 선택하면 도면에 해당 이동류의 유도선이 표시됩니다.";
         plan.SelectedTrafficMovement = () =>
             approachVolumes.ContainsFocus && approachVolumes.CurrentCell is { Visible: true, ReadOnly: false } cell &&
-            selectedApproach is { } origin ? (origin, Turns[cell.ColumnIndex]) : null;
+            cell.ColumnIndex >= 0 && cell.ColumnIndex < Turns.Length && selectedApproach is { } origin && origin != missingArm ? (origin, Turns[cell.ColumnIndex]) : null;
         approachVolumes.CurrentCellChanged += (_, _) => plan.Invalidate();
         approachVolumes.Enter += (_, _) => plan.Invalidate();
         approachVolumes.Leave += (_, _) => plan.Invalidate();
@@ -169,6 +171,7 @@ internal sealed partial class UnsignalizedWindow
                 {
                     var cell = source.Cells[2 + 2 * column + row];
                     var editor = approachVolumes[column, row];
+                    if (editor.IsInEditMode) continue;
                     var displayed = cell.ReadOnly ? null : cell.Value;
                     if (!Equals(editor.Value, displayed)) editor.Value = displayed;
                     SetTrafficCellEnabled(editor, !cell.ReadOnly);

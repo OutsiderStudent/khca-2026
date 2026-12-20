@@ -3,7 +3,7 @@ using System.Globalization;
 namespace Khcm.Desktop;
 
 // Topology blocks new values. A value loaded from an older file remains visible and can be corrected to zero.
-internal sealed class TrafficVolumeGrid : DataGridView
+internal sealed class TrafficVolumeGrid : VolumeEntryGrid
 {
     private readonly MotionToolTip explanations = new();
     private (int Row, int Column) tooltipCell = (-2, -2);
@@ -11,6 +11,7 @@ internal sealed class TrafficVolumeGrid : DataGridView
 
     internal TrafficVolumeGrid()
     {
+        IsVolumeEntry = true;
         AllowUserToAddRows = AllowUserToDeleteRows = AllowUserToResizeRows = MultiSelect = false;
         AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
         ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.AutoSize;
@@ -27,6 +28,7 @@ internal sealed class TrafficVolumeGrid : DataGridView
     internal void ShowVolume(int column, int row, string? stored, string? missing)
     {
         var cell = this[column, row];
+        if (cell.IsInEditMode) return;
         var invalid = missing is not null && HasStoredVolume(stored);
         cell.Tag = missing;
         cell.ReadOnly = missing is not null && !invalid;

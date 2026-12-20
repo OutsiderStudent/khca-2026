@@ -1,7 +1,7 @@
 namespace Khcm.Desktop;
 
 // Keep the current cell for keyboard navigation and calculation links.
-internal sealed class PresentationGrid : DataGridView
+internal sealed class PresentationGrid : VolumeEntryGrid
 {
     private const int ChangeHighlightMilliseconds = 1500;
     private const int LinkedRowHighlightMilliseconds = 1000;

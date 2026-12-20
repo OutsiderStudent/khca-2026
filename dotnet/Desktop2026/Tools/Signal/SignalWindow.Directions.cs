@@ -164,6 +164,7 @@ internal sealed partial class SignalWindow
         Bind(surveys, AuxiliaryQueueLabel, d => rightTraffic[RightAuxiliaryQueueColumn, (int)d], lanePage: false);
         trafficEditor.Controls.Add(TrafficConditionsCard(conditions, bulk, BuildSurveyValues(surveys)));
         trafficEditor.Controls.Add(WrappedNote("우회전 금지와 전용신호, 보행녹색은 ‘현시 시간·이동’에서 설정합니다."));
+        trafficDirections.Deselecting += (_, e) => e.Cancel |= !volumeMatrix.FinishVolume();
         trafficDirections.SelectedIndexChanged += (_, _) => ShowTrafficDirection();
         trafficDirections.HandleCreated += (_, _) => BeginInvoke(ShowTrafficDirection);
         trafficDirections.VisibleChanged += (_, _) => { if (trafficDirections.Visible) ShowTrafficDirection(); };

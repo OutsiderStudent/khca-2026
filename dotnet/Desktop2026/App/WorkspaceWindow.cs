@@ -160,7 +160,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         };
         navigationHover = new MotionClock(RefreshNavigationHover, animateTabs: true, owner: navigation);
         sidebar = new ResultSidebar { Dock = DockStyle.Fill };
-        sidebar.ExportRequested += (_, _) => FindExport()?.PerformClick();
+        sidebar.ExportRequested += async (_, _) => await ExportAllAsync();
         summaryHost.Controls.Add(sidebar);
         AutoHideScroll.Attach(sidebar);
         summaryHost.Visible = false;

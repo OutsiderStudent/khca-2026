@@ -21,7 +21,11 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnaly
     private readonly DataGridView geometry = Grid("접근로명", "진입 차로", "상충 차로", "횡단보행자\n(인/시)", "우회로", "운영 방식",
         "출발 지점", "도착 지점", "접근로 폭 (m)");
     private readonly DataGridView lanes = Grid("접근로 번호", "차로\n번호", "차로폭\n(m)");
-    private readonly DataGridView traffic = Grid();
+    private readonly VolumeEntryGrid traffic = new()
+    {
+        IsVolumeEntry = true, Dock = DockStyle.Fill, AllowUserToAddRows = false, AllowUserToDeleteRows = false,
+        AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill, BackgroundColor = SystemColors.Window,
+    };
     private readonly List<List<RoundaboutMovement>> movements = [];
     private bool loadingInput;
     private readonly TextBox name = new() { Width = 125 };
@@ -252,6 +256,7 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnaly
         return blank with
         {
             SurveyDate = DateOnly.FromDateTime(DateTime.Today),
+            SurveyTime = TimeOnly.MinValue,
             Approaches = blank.Approaches.Select((approach, index) => approach with
             {
                 Lanes = RoundaboutFiles.DefaultLanes(index, blank.Approaches.Count, approach)
@@ -312,6 +317,7 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnaly
             refreshResultPlan?.Invoke();
         }
         tabs.SelectedTab = inputPage;
+        UpdateLaneCard();
         edits.Reset(replaceInput: true);
         UpdateTitle(source is null ? "입력값을 확인하고 분석 실행(F5)을 누르세요." : $"{Path.GetFileName(source)} 열기 완료");
     }
