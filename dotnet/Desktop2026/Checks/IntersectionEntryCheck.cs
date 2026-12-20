@@ -46,6 +46,17 @@ internal static class IntersectionEntryCheck
         {
             var strip = Field<LaneRoadStrip>(form, form is UnsignalizedWindow ? "approachStrip" : "laneStrip");
             Reveal(strip);
+            if (form is SignalWindow)
+            {
+                // 새 신호 분석은 차로가 없어 노면 영역이 접혀 있을 수 있다.
+                var card = strip.Parent;
+                while (card != null && card is not RoundedGroupBox) card = card.Parent;
+                require(card is { Visible: true, Width: > 0, Height: > 0 } &&
+                    DesktopTheme.Descendants(card).OfType<Label>().Any(label =>
+                        label.AccessibleName == "현재 차로 수" && label.Visible && label.Text == "0"),
+                    "신호교차로 새 분석 차로 구성 카드 표시 및 차로 수 0");
+                return;
+            }
             require(strip.Visible && strip.Width > 0 && strip.Height > 0, $"{form.Text} 새 분석 차로 구성 표시");
             if (form is not RoundaboutWindow) return;
             using var image = new Bitmap(strip.Width, strip.Height);
