@@ -654,6 +654,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
         });
         var notes = new List<string> { IsStop || result.MajorShare is not null
             ? $"보정교통량 {Number(result.Adjusted)} pcph · 주도로 {AxisLabels[(int)result.Major]}."
+            : result.Adjusted == 0 ? "교통량이 없어 지체와 서비스수준을 미산정으로 표시합니다."
             : $"보정교통량 {Number(result.Adjusted)} pcph · 주도로 미산정." };
         if (IsStop)
         {

@@ -261,7 +261,7 @@ internal sealed partial class RoundaboutWindow
     internal static IEnumerable<string> TrafficNotices(RoundaboutInput input, RoundaboutResult result)
     {
         if (result.Volume == 0)
-            yield return "분석에 적용된 교통량이 0대/시입니다. 평균제어지체와 서비스수준은 미산정입니다.";
+            yield return "분석에 적용된 교통량이 0대/시입니다. 교통량이 없어 지체와 서비스수준을 미산정으로 표시합니다.";
 
         for (var origin = 0; origin < input.Approaches.Count; origin++)
         {

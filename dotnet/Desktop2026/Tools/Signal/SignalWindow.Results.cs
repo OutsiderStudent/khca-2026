@@ -13,6 +13,7 @@ internal sealed partial class SignalWindow
     {
         NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals,
     };
+    private const string EmptyTrafficNotice = "교통량이 없어 지체와 서비스수준을 미산정으로 표시합니다.";
     private AnalysisSheet? emptySignalSheet;
     private byte[]? analyzedSignalInput;
     private int analysisGeneration;
@@ -107,6 +108,7 @@ internal sealed partial class SignalWindow
             ("교통량 (대/시)", "0"), ("평균접근지체 (초/대)", "미산정"),
             ("서비스수준", "미산정"), ("신호 주기 (초)", cycle)];
         resultLayout.Controls.Add(new KeyFigures(metrics.Take(3).ToArray()) { PlainCardSpacing = true });
+        resultLayout.Controls.Add(WrappedNote(EmptyTrafficNotice));
         AddResult("교차로 요약", ["교통량 (대/시)", "평균접근지체 (초/대)", "서비스수준"],
             [["0", "미산정", "미산정"]]);
         emptySignalSheet = new AnalysisSheet("신호교차로 용량·서비스수준 분석", input.Name,
@@ -410,7 +412,7 @@ internal sealed partial class SignalWindow
     {
         export.Enabled = true;
         tabs.SelectedTab = resultPage;
-        SetStatus("분석 완료 · 신호교차로 운영분석");
+        SetStatus(emptySignalSheet is null ? "분석 완료 · 신호교차로 운영분석" : EmptyTrafficNotice);
     }
 
     internal static string ApproachLabel(SignalApproachResult approach) => ApproachName(approach);
