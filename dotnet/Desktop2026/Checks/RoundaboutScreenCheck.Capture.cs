@@ -94,6 +94,7 @@ internal static partial class RoundaboutScreenCheck
                 var card = DesktopTheme.Descendants(page).OfType<TabControl>().Single();
                 var sketch = DesktopTheme.Descendants(page).OfType<RoundaboutPlan>().Single();
                 var traffic = DesktopTheme.Descendants(scroll).OfType<DataGridView>().Single(grid => grid.AccessibleName == "접근로별 첨두 교통량 입력표");
+                require(FacilityInputLayout.IsInputGrid(traffic) && !traffic.ContainsFocus, "교통량 첫 표시 선택 강조 없음");
                 var laneGrid = DesktopTheme.Descendants(scroll).OfType<DataGridView>().Single(grid => grid.AccessibleName == "차로별 허용 이동");
                 var strip = DesktopTheme.Descendants(page).OfType<LaneRoadStrip>().Single();
                 var surveyTime = DesktopTheme.Descendants(page).OfType<ComboBox>().Single(box => box.AccessibleName == "분석시간대");
@@ -295,11 +296,12 @@ internal static partial class RoundaboutScreenCheck
                     var trafficCard = (RoundedGroupBox)traffic.Parent!;
                     var cardArea = laneCard.RectangleToScreen(laneCard.ClientRectangle);
                     var trafficArea = trafficCard.RectangleToScreen(trafficCard.ClientRectangle);
-                    var laneTitleTop = laneCard.PointToScreen(new Point(0, DesktopTheme.GroupTitleTop(laneCard))).Y;
+                    var titleLabel = laneCard.Controls.OfType<Label>().Single(label => label.Name == "laneCardTitle");
+                    var laneTitleTop = titleLabel.PointToScreen(Point.Empty).Y;
                     var trafficTitleTop = trafficCard.PointToScreen(new Point(0, DesktopTheme.GroupTitleTop(trafficCard))).Y;
                     var sideBySide = laneCard.Parent == trafficCard.Parent && Math.Abs(cardArea.Top - trafficArea.Top) <= 1;
                     log.WriteLine($"{size.Width}px 차로 구성·교통량 위쪽={cardArea.Top}/{trafficArea.Top}, 제목 위쪽={laneTitleTop}/{trafficTitleTop}, 나란함={sideBySide}");
-                    require(Math.Abs(laneTitleTop - trafficTitleTop) <= 1, $"{size.Width}px 차로 구성과 교통량 제목 위치 일치");
+                    require(titleLabel.Visible && titleLabel.Text == "차로 구성" && Math.Abs(laneTitleTop - trafficTitleTop) <= 1, $"{size.Width}px 차로 구성과 교통량 제목 위치 일치");
                     var toggleArea = toggle.RectangleToScreen(toggle.ClientRectangle);
                     var typesArea = types.RectangleToScreen(types.ClientRectangle);
                     require(viewport.ClientSize.Width >= strip.Width && !viewport.HorizontalScroll.Visible &&

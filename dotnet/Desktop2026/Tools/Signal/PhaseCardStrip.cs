@@ -584,13 +584,14 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
                 times[field].MouseClick += (_, _) => times[column].SelectAll();
                 times[field].TextChanged += (_, _) =>
                 {
+                    MotionToolTip.HideShown();
                     if (refreshing) return;
                     TimeEdited = true;
                     strip.writeTime(Index, column, times[column].Text);
                 };
                 times[field].Enter += (_, _) => { if (strip.selected() != Index) strip.PhaseSelected?.Invoke(Index); };
                 times[field].GotFocus += (_, _) => Invalidate();
-                times[field].LostFocus += (_, _) => Invalidate();
+                times[field].LostFocus += (_, _) => { MotionToolTip.HideShown(); Invalidate(); };
                 Controls.Add(captions[field]);
                 Controls.Add(times[field]);
                 strip.Forward(captions[field]);
@@ -754,6 +755,7 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
             var graphics = e.Graphics;
             graphics.SmoothingMode = SmoothingMode.AntiAlias;
             graphics.Clear(Parent?.BackColor ?? SystemColors.Control);
+            if (ContainsFocus) MotionToolTip.HideShown();
             var data = strip.content(Index);
             var timesText = string.Join(" · ", TimeNames.Take(strip.minimumGreen ? 4 : 3).Select((name, field) => $"{name} {strip.readTime(Index, field)}"));
             AccessibleName = $"{data.Title} · {timesText}";

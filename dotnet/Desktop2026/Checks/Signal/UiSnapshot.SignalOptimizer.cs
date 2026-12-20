@@ -29,6 +29,9 @@ internal static partial class UiSnapshot
                 Require(cycle.Controls.OfType<TextBoxBase>().All(child => child.BackColor == cycle.BackColor) &&
                     (!DesktopTheme.CustomColors || !cycle.Visible),
                     "Disabled native editor is hidden and the frame owns the entire fill");
+                if (dpi == 144)
+                    Require(cycle.Parent.Width >= TextRenderer.MeasureText("100.0", cycle.Font).Width + dialog.LogicalToDeviceUnits(16),
+                        "검토 주기 100.0과 양쪽 여백 확보");
                 var toggle = (ToggleSwitch)dialog.Controls.Find("changeCycle", true).Single();
                 Require(toggle.Boxed && toggle.Focus(), "상자형 검토 주기 지정 토글에 포커스 이동");
                 SendKeys.SendWait(" ");
@@ -60,6 +63,20 @@ internal static partial class UiSnapshot
                     Require(searchButton.Focused, "Tab reaches Search after the three number fields");
                     Require(Math.Abs(field.Parent!.Height - searchButton.Height) <= range.LogicalToDeviceUnits(2),
                         "The numeric fields and search buttons have the same height");
+                    if (dpi == 144)
+                    {
+                        foreach (var name in new[] { "firstCycle", "lastCycle", "cycleInterval" })
+                        {
+                            var number = (NumericUpDown)range.Controls.Find(name, true).Single();
+                            Require(number.Controls.OfType<TextBoxBase>().Single().ClientSize.Width >= TextRenderer.MeasureText("115.0", number.Font).Width,
+                                $"{name}에 115.0 전체 표시");
+                        }
+                        var footer = range.Controls.Find("cycleFooter", true).Single();
+                        var buttons = DesktopTheme.Descendants(footer).OfType<Button>().ToArray();
+                        Require(buttons.Length == 4 && buttons.All(button => button.Visible &&
+                            range.ClientRectangle.Contains(range.RectangleToClient(button.RectangleToScreen(button.ClientRectangle)))),
+                            "주기 검색 하단 버튼 네 개가 창 안에 표시됨");
+                    }
                     var closeBounds = range.RectangleToClient(close.RectangleToScreen(close.ClientRectangle));
                     var gridBounds = range.RectangleToClient(grid.RectangleToScreen(grid.ClientRectangle));
                     Require(close.Visible && close.Width > 0 && close.Height > 0 && range.ClientRectangle.Contains(closeBounds) &&

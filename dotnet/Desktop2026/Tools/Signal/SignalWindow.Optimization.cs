@@ -349,7 +349,7 @@ internal sealed partial class SignalWindow
 
     private static Form BuildCycleSearch(SignalInput input, double? limit, IReadOnlyDictionary<SignalDirection, double> individuals)
     {
-        var dialog = OptimizationForm("신호 최적화 · 주기 범위 검색", new Size(936, 720), new Size(710, 460));
+        var dialog = OptimizationForm("신호 최적화 · 주기 범위 검색", new Size(936, 736), new Size(710, 460));
         var content = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, Padding = new Padding(10) };
         content.ColumnStyles.Add(new(SizeType.Percent, 100));
         content.RowStyles.Add(new(SizeType.AutoSize));
@@ -552,6 +552,21 @@ internal sealed partial class SignalWindow
         close.Click += (_, _) => dialog.DialogResult = DialogResult.Cancel;
         footer.Controls.Add(close, 1, 0);
         dialog.CancelButton = close;
+        void FitFooter()
+        {
+            var height = DesktopTheme.Px(footer, OptimizationControlHeight);
+            var gap = DesktopTheme.Px(footer, 4);
+            footer.Padding = new Padding(2 * gap, 0, 2 * gap, 2 * gap);
+            foreach (var button in new[] { compare, pin, unpin, close })
+            {
+                button.Margin = new Padding(gap);
+                button.MaximumSize = new Size(0, height);
+                button.MinimumSize = new Size(button == close ? DesktopTheme.Px(footer, 80) : 0, height);
+            }
+            layout.RowStyles[2].Height = height + 2 * gap + footer.Padding.Vertical;
+        }
+        dialog.Shown += (_, _) => FitFooter();
+        dialog.DpiChanged += (_, _) => dialog.BeginInvoke((Action)FitFooter);
 
         void SetReference(SignalCycleTrial? trial)
         {
@@ -805,6 +820,17 @@ internal sealed partial class SignalWindow
                 Width = width, Height = OptimizationControlHeight, Margin = new Padding(3, 4, 3, 4),
                 Anchor = AnchorStyles.Left, TabStop = false, Controls = { this },
             };
+            void FitWidth()
+            {
+                var sample = TextRenderer.MeasureText("115.0", Font).Width;
+                var gutter = Math.Max(0, Width - Controls.OfType<TextBoxBase>().Single().Width);
+                Frame.Width = Math.Max(DesktopTheme.Px(Frame, width), sample + DesktopTheme.Px(Frame, 24) +
+                    Math.Max(gutter, DesktopTheme.Px(Frame, 20)));
+            }
+            Frame.HandleCreated += (_, _) => FitWidth();
+            Frame.DpiChangedAfterParent += (_, _) => FitWidth();
+            Frame.FontChanged += (_, _) => FitWidth();
+            Frame.VisibleChanged += (_, _) => { if (Frame.Visible) FitWidth(); };
             Frame.Layout += (_, _) =>
             {
                 var inset = DesktopTheme.Px(Frame, 8);
@@ -819,9 +845,7 @@ internal sealed partial class SignalWindow
                     DesktopTheme.Px(Frame, DesktopTheme.Radius), BackColor, stroke);
                 if (!Enabled)
                 {
-                    var edit = Controls.OfType<TextBoxBase>().Single();
-                    var textArea = edit.Bounds;
-                    textArea.Offset(Left - DesktopTheme.Px(Frame, 1), Top);
+                    var textArea = Rectangle.Inflate(Frame.ClientRectangle, -DesktopTheme.Px(Frame, 8), 0);
                     TextRenderer.DrawText(e.Graphics, Text, Font, textArea, DesktopTheme.DisabledText,
                         TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix |
                         TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
