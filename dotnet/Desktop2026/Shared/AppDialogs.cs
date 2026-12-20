@@ -321,7 +321,12 @@ internal static class AppMessage
             succeeded = false;
         }
         finally { analysisWarning = previous; }
-        if (quiet) return succeeded;
+        if (quiet)
+        {
+            if (!succeeded && messages.Count > 0)
+                throw new InvalidDataException(string.Join(" · ", messages.Select(message => message.Text).Distinct()));
+            return succeeded;
+        }
 
         if (succeeded)
         {

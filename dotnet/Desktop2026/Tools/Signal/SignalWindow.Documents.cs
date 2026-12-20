@@ -312,8 +312,8 @@ internal sealed partial class SignalWindow
         });
     }
 
-    internal AnalysisSheet? BuildAnalysisSheet() => explainedInput is { } input && explainedResult is { } result && csv is not null
-        ? SignalAnalysisSheet.Build(input, result) : null;
+    internal AnalysisSheet? BuildAnalysisSheet() => emptySignalSheet ?? (explainedInput is { } input && explainedResult is { } result && csv is not null
+        ? SignalAnalysisSheet.Build(input, result) : null);
 
     private Task RunBatch() => AnalysisBatchCommand.Run<SignalInput, SignalResult>(
         this, batch, "신호교차로", SignalBatch.Files,

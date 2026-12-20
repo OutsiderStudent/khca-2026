@@ -29,8 +29,20 @@ internal static class IntersectionEntryCheck
 
         windows.ShowSignal();
         CheckLaneCard(workspace.ActiveAnalysis!);
+        var blank = SignalExamples.FourLegBlank();
+        var badFile = Path.Combine(folder, "현시오류-신호.khca26");
+        SignalFiles.Write(badFile, blank with
+        {
+            Stages = blank.Stages.Select(stage => stage with { Green = 0, MinimumGreen = 0 }).ToArray()
+        });
+        windows.ShowSignal(badFile);
+        var invalid = workspace.ActiveAnalysis!;
+        var failures = new List<string>();
+        require(workspace.PrepareAllSheets([invalid], failures).Count == 0 && failures.Count == 1 &&
+            failures[0].Contains("신호교차로") && failures[0].Contains("녹색"),
+            "신호 새 분석의 현시 오류는 모두 내보내기 실패 목록에 이름과 이유 표시");
         var file = Path.Combine(folder, "교통량-신호.khca26");
-        SignalFiles.Write(file, SignalExamples.FourLegBlank());
+        SignalFiles.Write(file, blank);
         windows.ShowSignal(file);
         var signal = workspace.ActiveAnalysis!;
         CheckEmpty(signal);
@@ -38,8 +50,24 @@ internal static class IntersectionEntryCheck
 
         void CheckEmpty(Form form)
         {
-            require(workspace.AnalyzeForExport(form) != null && AnalysisPresentation.Get(form)!.Metrics
-                .Any(metric => metric.Label == "서비스수준" && metric.Value == "미산정"), $"{form.Text} 교통량 0 미산정");
+            var previous = AppMessage.Automatic;
+            var messages = new List<string>();
+            AnalysisSheet? sheet;
+            try
+            {
+                AppMessage.Automatic = (text, buttons) =>
+                {
+                    messages.Add(text.ReplaceLineEndings(" "));
+                    return previous?.Invoke(text, buttons) ?? DialogResult.OK;
+                };
+                sheet = workspace.AnalyzeForExport(form);
+            }
+            finally { AppMessage.Automatic = previous; }
+            require(sheet != null, $"{form.Text} AnalyzeForExport null={sheet is null} · 입력 검증 {string.Join(" / ", messages)}");
+            var metrics = AnalysisPresentation.Get(form)!.Metrics;
+            require(metrics.Any(metric => metric.Label == "서비스수준" && metric.Value == "미산정") &&
+                metrics.Any(metric => metric.Label.Contains("지체") && metric.Value == "미산정"),
+                $"{form.Text} 교통량 0 서비스수준·지체 미산정");
         }
 
         void CheckLaneCard(Form form)

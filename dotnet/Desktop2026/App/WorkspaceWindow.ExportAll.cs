@@ -18,6 +18,11 @@ internal sealed partial class WorkspaceWindow
                     continue;
                 }
             }
+            catch (InvalidDataException error)
+            {
+                failures.Add($"{name} — {error.Message}");
+                continue;
+            }
             catch (Exception error) { UnhandledErrors.WriteAppError(error); }
             failures.Add(name);
         }

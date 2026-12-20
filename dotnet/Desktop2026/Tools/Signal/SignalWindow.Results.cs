@@ -13,6 +13,7 @@ internal sealed partial class SignalWindow
     {
         NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals,
     };
+    private AnalysisSheet? emptySignalSheet;
     private byte[]? analyzedSignalInput;
     private int analysisGeneration;
     private Dictionary<string, (string[] Headers, string[][] Rows)> resultTableValues = new(StringComparer.Ordinal);
@@ -21,6 +22,7 @@ internal sealed partial class SignalWindow
     private void ClearResult()
     {
         analysisGeneration++;
+        emptySignalSheet = null;
         analyzedSignalInput = null;
         if (csv is null && resultPrompt.Visible) return;
         csv = null;
@@ -78,7 +80,40 @@ internal sealed partial class SignalWindow
             SelectCompletedResult();
             return null;
         }
+        if (input.Approaches.Count > 0 && input.Stages.Count > 0 &&
+            input.Stages.All(stage => stage.Green > 0 && stage.MinimumGreen <= stage.Green) &&
+            input.Approaches.All(a => a.Left.IsEmpty() && a.Through.IsEmpty() && a.Right.IsEmpty() && a.UTurn.IsEmpty()))
+        {
+            ShowEmptyTraffic(input);
+            analyzedSignalInput = snapshot;
+            return null;
+        }
         return (input, snapshot);
+    }
+
+    // No traffic-weighted delay exists. Do not fabricate lane capacities or a calculated LOS.
+    private void ShowEmptyTraffic(SignalInput input)
+    {
+        analysisGeneration++;
+        resultPrompt.Hide();
+        resultView.Show();
+        EmptyResults();
+        resultTableValues.Clear();
+        explainedInput = null;
+        explainedResult = null;
+        csv = [[input.Name]];
+        var cycle = DisplayCycle(input.Cycle);
+        (string Label, string Value)[] metrics = [
+            ("교통량 (대/시)", "0"), ("평균접근지체 (초/대)", "미산정"),
+            ("서비스수준", "미산정"), ("신호 주기 (초)", cycle)];
+        resultLayout.Controls.Add(new KeyFigures(metrics.Take(3).ToArray()) { PlainCardSpacing = true });
+        AddResult("교차로 요약", ["교통량 (대/시)", "평균접근지체 (초/대)", "서비스수준"],
+            [["0", "미산정", "미산정"]]);
+        emptySignalSheet = new AnalysisSheet("신호교차로 용량·서비스수준 분석", input.Name,
+            [new SheetFields([("교통량 (대/시)", "0"), ("신호 주기 (초)", cycle)]),
+             new SheetResult("교차로 평균접근지체 미산정   ·   서비스수준 (LOS) 미산정")]);
+        AnalysisPresentation.Set(this, null, "2026 도로용량편람", metrics);
+        SelectCompletedResult();
     }
 
     private void PublishAnalysis(SignalInput input, byte[] snapshot, SignalResult result)
@@ -91,6 +126,7 @@ internal sealed partial class SignalWindow
     {
         analysisGeneration++;
         // Optimization also renders results here. Only the regular analysis command populates the cache.
+        emptySignalSheet = null;
         analyzedSignalInput = null;
         previousResultTableValues = resultTableValues;
         resultTableValues = new(StringComparer.Ordinal);
