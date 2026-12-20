@@ -103,14 +103,16 @@ internal static class SpecialInputCard
         guide.Disposed += (_, _) => switchFont.Dispose();
         foreach (var (toggle, when) in rows)
         {
-            var row = new FlowLayoutPanel
+            var row = new TableLayoutPanel
             {
-                Dock = DockStyle.Top, AutoSize = true, WrapContents = false, Margin = Padding.Empty,
+                Dock = DockStyle.Top, AutoSize = true, ColumnCount = 1, Margin = Padding.Empty,
             };
             toggle.AutoSize = true;
             toggle.Font = switchFont;
             toggle.Margin = new Padding(4, 6, 4, 6);
             toggle.AccessibleDescription = when;
+            row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            toggle.Dock = DockStyle.Top;
             row.Controls.Add(toggle);
             guide.Controls.Add(row);
             tips.SetToolTip(toggle, when);

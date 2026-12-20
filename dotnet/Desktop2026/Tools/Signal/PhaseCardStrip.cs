@@ -581,6 +581,7 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
                     TextAlign = HorizontalAlignment.Center, BorderStyle = BorderStyle.None,
                     AccessibleName = $"{index + 1}현시 {TimeNames[field]} (초)",
                 };
+                times[field].MouseClick += (_, _) => times[column].SelectAll();
                 times[field].TextChanged += (_, _) =>
                 {
                     if (refreshing) return;
@@ -669,7 +670,7 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
             var directionWidth = Math.Max(LogicalToDeviceUnits(MinimumPedestrianDirectionWidth), strip.pedestrianDirectionWidth);
             var gap = LogicalToDeviceUnits(4);
             var topOfPedestrianRow = LogicalToDeviceUnits(CardHeight) + LogicalToDeviceUnits(PedestrianTopInset);
-            noPedestrian.SetBounds(timeBounds.Left, topOfPedestrianRow, timeBounds.Width, PedestrianControlHeight);
+            noPedestrian.SetBounds(timeBounds.Left, topOfPedestrianRow, timeBounds.Width, strip.PedestrianHeight);
             pedestrianDirection.SetBounds(timeBounds.Left, topOfPedestrianRow, directionWidth, PedestrianControlHeight);
             pedestrianTime.SetBounds(timeBounds.Left + directionWidth + gap, topOfPedestrianRow,
                 Math.Max(1, timeBounds.Width - directionWidth - gap), pedestrianDirection.Height);

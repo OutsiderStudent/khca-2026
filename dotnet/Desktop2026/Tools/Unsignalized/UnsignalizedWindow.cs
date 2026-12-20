@@ -684,6 +684,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
                 [[volume, Number(result.MajorShare * 100), ResultNumber.Format(result.Conflicts, 1, ResultMeasure.LowerInclusive), result.Grade ?? NotCalculated]],
                 (_, column) => IntersectionExplanation(input, calculation, column));
         }
+        for (var i = 4; i < movements.ColumnCount; i++) movements.Columns[i].Visible = IsStop;
         resultNotice.Text = string.Join(Environment.NewLine + Environment.NewLine, notes);
         foreach (var movement in result.Movements)
         {

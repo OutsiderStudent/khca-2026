@@ -52,10 +52,12 @@ internal static partial class RoundaboutScreenCheck
         bool freshPhfDefault;
         using (var fresh = new RoundaboutWindow(context))
         {
+            fresh.Show();
+            fresh.PerformLayout();
             var freshControls = DesktopTheme.Descendants(fresh).ToArray();
             var freshPhf = freshControls.OfType<TextBox>().Single(box => box.AccessibleName == "PHF");
             freshPhfDefault = decimal.TryParse(freshPhf.Text, out var phfValue) && phfValue == 1 &&
-                freshPhf.AccessibleDescription == "기본값";
+                UiSnapshot.HasDefaultMark(freshPhf, out _);
             require(freshControls.OfType<TabControl>().Single(tab =>
                 tab.AccessibleName == "교통량 입력 접근로").SelectedIndex == 0, "새 분석은 첫 접근로에서 시작");
             var freshInput = (RoundaboutInput)typeof(RoundaboutWindow).GetMethod("ReadInput",
@@ -117,7 +119,7 @@ internal static partial class RoundaboutScreenCheck
                 var coefficientFields = DesktopTheme.Descendants(page).OfType<RoundedGroupBox>().Single(group => group.Text == "분석 계수");
                 require(DesktopTheme.Descendants(coefficientFields).OfType<ReferenceField>().Count(field => field.MinimumSize.Width > 0 && field.Width >= field.MinimumSize.Width) == 3, $"{size.Width}px 분석 계수 입력칸 최소 폭");
                 var phf = DesktopTheme.Descendants(coefficientFields).OfType<TextBox>().Single(box => box.AccessibleName == "PHF");
-                require(freshPhfDefault && phf.Controls.OfType<Label>().Any(hint => hint.Text == "(기본값)" && hint.Visible) == (input.PeakHourFactor == 1), $"{name} · PHF 1.00일 때만 기본값을 표시");
+                require(freshPhfDefault && UiSnapshot.HasDefaultMark(phf, out _) == (input.PeakHourFactor == 1), $"{name} · PHF 1.00일 때만 기본값을 표시");
                 Capture("01-intersection");
                 if (input.Approaches.Count == 4)
                 {

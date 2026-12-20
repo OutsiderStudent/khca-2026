@@ -122,6 +122,8 @@ internal sealed class LaneRoadStrip : Control
     private TextBox Editor(int lane, Func<int> column)
     {
         var box = new TextBox { BorderStyle = BorderStyle.None, TextAlign = HorizontalAlignment.Center };
+        box.Enter += (_, _) => box.SelectAll();
+        box.MouseClick += (_, _) => box.SelectAll();
         box.TextChanged += (_, _) =>
         {
             if (!syncing && lane < rows.Length && column() is >= 0 and var index && box.Enabled)
@@ -288,7 +290,7 @@ internal sealed class LaneRoadStrip : Control
     {
         var graphics = e.Graphics;
         graphics.SmoothingMode = SmoothingMode.AntiAlias;
-        graphics.Clear(Parent?.BackColor is { A: 255 } background ? background :
+        graphics.Clear(ShowsLaneInputs && DesktopTheme.CustomColors ? DesktopTheme.Surface : Parent?.BackColor is { A: 255 } background ? background :
             DesktopTheme.CustomColors ? DesktopTheme.Surface : SystemColors.Window);
         if (lanes.Length == 0) return;
         var road = Road;
@@ -329,7 +331,7 @@ internal sealed class LaneRoadStrip : Control
 
             void DrawInput(TextBox editor)
             {
-                var boxBounds = Rectangle.Inflate(editor.Bounds, DesktopTheme.Px(this, PlainRoad ? DesktopTheme.Space4 : 1), DesktopTheme.Px(this, 3));
+                var boxBounds = Rectangle.Inflate(editor.Bounds, DesktopTheme.Px(this, ShowsLaneInputs ? DesktopTheme.Space4 : 1), DesktopTheme.Px(this, 3));
                 if (ReferenceEquals(editor, width) && widthChoice is { } choice)
                 {
                     var height = NativeChrome.ClosedComboHeight(choice);

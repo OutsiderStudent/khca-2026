@@ -79,7 +79,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
     private Dictionary<SignalDirection, SignalRightGeometry> rightGeometries = [];
     private string? singlePointSurveyTime;
     private readonly ComboBox addDirection = Choose(Directions.Select(SignalDrawingMap.DirectionLabel).ToArray());
-    private readonly LaneRoadStrip laneStrip = new() { PlainRoad = true, Margin = new Padding(0, 0, 0, 6) };
+    private readonly LaneRoadStrip laneStrip = new() { Margin = new Padding(0, 0, 0, 6) };
     private readonly DataGridView lanes = Grid(), traffic = Grid(), phases = Grid(), rightTraffic = Grid(), uTurnTraffic = Grid();
     private readonly Label cycle = new() { AutoSize = true };
     private readonly TableLayoutPanel resultLayout = Stack();
@@ -483,7 +483,9 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         pendingStatus = null;
     }
 
-    private bool Guard(Action action)
+    private bool Guard(Action action) => Guard(action, "입력 및 파일 확인");
+
+    private bool Guard(Action action, string dialogTitle)
     {
         try { action(); return true; }
         catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or
@@ -491,7 +493,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         {
             if (error is InvalidDataException && PhasePedestrianAnalysisError(error.Message) is { } conflict)
             {
-                if (AppMessage.ShowWarningWithAction(this, conflict.Analysis, "입력 및 파일 확인", "해당 현시로 이동"))
+                if (AppMessage.ShowWarningWithAction(this, conflict.Analysis, dialogTitle, "해당 현시로 이동"))
                     GoToPedestrianConflict(conflict);
                 return false;
             }
@@ -500,27 +502,27 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
                 var message = error.Message;
                 if (message == AnalysisTimeError)
                 {
-                    AppMessage.Show(this, message, "입력 및 파일 확인", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    AppMessage.Show(this, message, dialogTitle, MessageBoxButtons.OK, MessageBoxIcon.Warning);
                     tabs.SelectedIndex = 0;
                     hour.Focus();
                     return false;
                 }
                 if (RightPedestrianWarningDirection(message) is { } direction)
                 {
-                    if (AppMessage.ShowWarningWithAction(this, DescribeInputError(message), "입력 및 파일 확인", "해당 현시로 이동"))
+                    if (AppMessage.ShowWarningWithAction(this, DescribeInputError(message), dialogTitle, "해당 현시로 이동"))
                         FocusRightPedestrianInput(direction);
                     return false;
                 }
                 if (RightOperationWarningDirection(message) is { } approach)
                 {
-                    if (AppMessage.ShowWarningWithAction(this, DescribeInputError(message), "입력 및 파일 확인", "해당 현시로 이동"))
+                    if (AppMessage.ShowWarningWithAction(this, DescribeInputError(message), dialogTitle, "해당 현시로 이동"))
                         FocusRightMovementInput(approach);
                     return false;
                 }
                 LocatePhaseError(message);
             }
             AppMessage.Show(this, error is InvalidDataException ? DescribeInputError(error.Message) : error.Message,
-                "입력 및 파일 확인", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                dialogTitle, MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return false;
         }
     }

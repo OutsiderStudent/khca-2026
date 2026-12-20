@@ -71,7 +71,7 @@ internal sealed partial class SignalWindow
         var hasCrosswalk = AddCrosswalkSwitch(crosswalkFields, () => !syncingFive &&
             FiveLegTab(fiveLegTabs) is int id && LegRow(fiveRoads, id) is { } row ? row.Cells[FiveCrosswalkColumn] : null);
         BindFive(crosswalkFields, "횡단보도 길이 (m)", () => fiveRoads, FiveCrosswalkColumn, true);
-        var strip = new LaneRoadStrip { PlainRoad = true, Margin = new Padding(0, 0, 0, 6) };
+        var strip = new LaneRoadStrip { Margin = new Padding(0, 0, 0, 6) };
         strip.LaneClicked += index => { if (FiveLegTab(fiveLegTabs) is int id) markLane(id, index); };
         fiveLanes.Visible = false;
         foreach (var row in new[] { RowStyle(), RowStyle(), RowStyle(), RowStyle(), RowStyle(), RowStyle() }) laneEditor.RowStyles.Add(row);

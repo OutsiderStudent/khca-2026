@@ -234,8 +234,15 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         Move += (_, _) => MotionToolTip.HideShown();
         Deactivate += (_, _) => MotionToolTip.HideShown();
         analysisMenu.DropDownOpening += (_, _) => FillMenu(analysisMenu, item => (item.Text ?? "").Contains("실행") ||
-            (item.Text ?? "").Contains("최적화") || (item.Text ?? "").Contains("예제") || (item.Text ?? "").Contains("비교"));
-        resultMenu.DropDownOpening += (_, _) => FillMenu(resultMenu, item => (item.Text ?? "").Contains("분석지") || (item.Text ?? "").Contains("CSV"));
+            (item.Text ?? "").Contains("최적화") || (item.Text ?? "").Contains("예제") || (item.Text ?? "").Contains("비교") ||
+            item.Text is "일괄 분석" or Program.ConvertKhcsCommand);
+        resultMenu.DropDownOpening += (_, _) =>
+        {
+            FillMenu(resultMenu, item => (item.Text ?? "").Contains("분석지") || (item.Text ?? "").Contains("CSV"));
+            var all = new ToolStripMenuItem(exportingAll == null ? "모두 내보내기" : "내보내기 중지");
+            all.Click += async (_, _) => await ExportAllAsync();
+            resultMenu.DropDownItems.Add(all);
+        };
         // WinForms exposes Invoke and ExpandCollapse before a menu opens only if it
         // has a child. The commands themselves are rebuilt for the active analysis on opening.
         foreach (var contextualMenu in new[] { fileMenu, analysisMenu, resultMenu })

@@ -4,6 +4,22 @@ namespace Khcm.Desktop;
 
 internal static partial class UiSnapshot
 {
+    internal static bool HasDefaultMark(Control editor, out Label? inlineMark)
+    {
+        var text = editor is NumericUpDown number ? number.Controls.OfType<TextBox>().Single() : (TextBox)editor;
+        var mark = editor.Parent?.Controls.OfType<Label>().FirstOrDefault(label => label.Name == "phfDefaultMark");
+        inlineMark = mark;
+        return
+            (mark is { Visible: true, Text: "(기본값)" } && mark.Parent!.ClientRectangle.Contains(mark.Bounds) &&
+                !mark.Parent.Controls.OfType<RoundedButton>().Any(button => button.Visible && button.Bounds.IntersectsWith(mark.Bounds))) ||
+            text.Controls.OfType<Label>().Any(label => label.Visible && label.Text == "(기본값)") ||
+            (editor.Parent is TableLayoutPanel rows &&
+                rows.GetControlFromPosition(0, rows.GetRow(editor)) is Label caption && caption.Visible &&
+                caption.Text.Contains("(기본값)", StringComparison.Ordinal)) ||
+            (editor.Parent?.Parent is ReferenceField frame &&
+                frame.Controls.OfType<Label>().Any(label => label.Visible && label.Text == "(기본값)"));
+    }
+
     private static async Task CaptureDefaultPhf(WorkspaceWindow workspace, int dpi, int width, Func<string, Task> capture, List<string> errors)
     {
         var tools = new[]
@@ -30,15 +46,13 @@ internal static partial class UiSnapshot
                     if (parent is ScrollableControl { AutoScroll: true } scroll) scroll.ScrollControlIntoView(editor);
                 await Task.Delay(140);
                 var text = editor is NumericUpDown number ? number.Controls.OfType<TextBox>().Single() : (TextBox)editor;
-                bool HasDefaultMark() =>
-                    text.Controls.OfType<Label>().Any(label => label.Visible && label.Text == "(기본값)") ||
-                    (editor.Parent is TableLayoutPanel rows &&
-                        rows.GetControlFromPosition(0, rows.GetRow(editor)) is Label caption && caption.Visible &&
-                        caption.Text.Contains("(기본값)", StringComparison.Ordinal)) ||
-                    (editor.Parent?.Parent is ReferenceField frame &&
-                        frame.Controls.OfType<Label>().Any(label => label.Visible && label.Text == "(기본값)"));
-                if (!editor.Visible || text.Text != expected || !HasDefaultMark())
-                    throw new InvalidOperationException($"{tool} {dpi} DPI {width}px · 새 PHF {text.Text} 및 기본값 표시를 확인하세요.");
+                var hasMark = HasDefaultMark(editor, out var inlineMark);
+                if (!editor.Visible || text.Text != expected || !hasMark)
+                {
+                    var mark = inlineMark ?? text.Controls.OfType<Label>().FirstOrDefault(label => label.Text == "(기본값)");
+                    throw new InvalidOperationException($"{tool} {dpi} DPI {width}px · 새 PHF {text.Text} 및 기본값 표시를 확인하세요. " +
+                        $"라벨 Visible={mark?.Visible}, Bounds={mark?.Bounds}, 부모={mark?.Parent?.GetType().Name ?? "없음"}");
+                }
 
                 await capture($"phf-default-{dpi}-{width}-{tool}");
                 if (editor is NumericUpDown numeric) numeric.Value = .91m;

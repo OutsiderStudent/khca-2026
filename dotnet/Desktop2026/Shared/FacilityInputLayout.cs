@@ -494,6 +494,24 @@ internal static class FacilityInputLayout
 // Keep the editor's range, increment and underlying decimal value while omitting padding in its display.
 internal sealed class FacilityNumberInput(bool trimDecimalPadding) : NumericUpDown
 {
+    protected override void OnCreateControl()
+    {
+        base.OnCreateControl();
+        foreach (var text in Controls.OfType<TextBox>())
+        {
+            text.MouseClick -= SelectValue;
+            text.MouseClick += SelectValue;
+        }
+    }
+
+    private static void SelectValue(object? sender, MouseEventArgs e) => ((TextBox)sender!).SelectAll();
+
+    protected override void OnEnter(EventArgs e)
+    {
+        base.OnEnter(e);
+        Select(0, Text.Length);
+    }
+
     protected override void UpdateEditText()
     {
         base.UpdateEditText();
