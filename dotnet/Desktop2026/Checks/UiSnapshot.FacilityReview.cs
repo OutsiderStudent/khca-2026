@@ -733,7 +733,7 @@ internal static partial class UiSnapshot
         }
         finally { timer.Stop(); AppMessage.Automatic = automatic; }
         if (failure is FacilityReviewFailure reviewFailure) throw reviewFailure;
-        if (failure is not null) throw new InvalidOperationException("대화상자 캡처 실패", failure);
+        if (failure is not null) throw new InvalidOperationException($"대화상자 캡처 실패: {failure.Message}", failure);
         return captured;
     }
 

@@ -103,7 +103,7 @@ internal sealed partial class SignalWindow
         content.RowStyles.Add(new(SizeType.AutoSize));
         content.RowStyles.Add(new(SizeType.Percent, 100));
         content.RowStyles.Add(new(SizeType.AutoSize));
-        var searchOptions = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 6 };
+        var searchOptions = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 5 };
         for (var i = 0; i < searchOptions.ColumnCount; i++) searchOptions.ColumnStyles.Add(new(SizeType.AutoSize));
         content.Controls.Add(new RoundedGroupBox
         {
@@ -123,11 +123,13 @@ internal sealed partial class SignalWindow
             toggle.Text = label;
             toggle.Anchor = AnchorStyles.Left | AnchorStyles.Right;
             searchOptions.Controls.Add(toggle, 0, row);
-            searchOptions.SetColumnSpan(toggle, 2);
-            searchOptions.Controls.Add(OptimizationLabel(detail), 2, row);
-            searchOptions.Controls.Add(number.Frame, 3, row);
-            searchOptions.Controls.Add(OptimizationLabel(unit), 4, row);
-            searchOptions.Controls.Add(commands, 5, row);
+            toggle.TabIndex = row * 3;
+            number.Frame.TabIndex = row * 3 + 1;
+            commands.TabIndex = row * 3 + 2;
+            searchOptions.Controls.Add(OptimizationLabel(detail), 1, row);
+            searchOptions.Controls.Add(number.Frame, 2, row);
+            searchOptions.Controls.Add(OptimizationLabel(unit), 3, row);
+            searchOptions.Controls.Add(commands, 4, row);
         }
         AddOption(0, changeCycle, "검토 주기 지정", "", requestedCycle, "초", cycleCommands);
         AddOption(1, restrict, "접근로별 지체 증가 제한", "공통 한도", maximum, "초/대", limitCommands);
@@ -442,6 +444,9 @@ internal sealed partial class SignalWindow
             ["접근로", "현재", "후보", "증감", "적용 한도", "한도 여유", "고정 후보", "고정 대비"],
             input.Approaches.Select(_ => new[] { "", "", "", "", "", "", "", "" }).ToArray());
         var approachGrid = approachTable.Controls.OfType<DataGridView>().Single();
+        approachTable.AutoSize = false;
+        approachTable.Dock = DockStyle.Fill;
+        approachGrid.Dock = DockStyle.Fill;
         approachGrid.Name = "cycleApproaches";
         approachGrid.ScrollBars = ScrollBars.Both;
         approachGrid.Columns[0].FillWeight = 115;
@@ -476,7 +481,8 @@ internal sealed partial class SignalWindow
         {
             var needed = details.SelectedTab == phaseTab
                 ? phaseGrid.ColumnHeadersHeight + phaseGrid.Rows.GetRowsHeight(DataGridViewElementStates.Visible) + 40
-                : approachGrid.ColumnHeadersHeight + approachGrid.Rows.GetRowsHeight(DataGridViewElementStates.Visible) + 54;
+                : approachGrid.ColumnHeadersHeight + approachGrid.Rows.GetRowsHeight(DataGridViewElementStates.Visible)
+                    + DesktopTheme.Px(details, 54) + SystemInformation.HorizontalScrollBarHeight;
             if (details.SelectedTab == chartTab) needed = referenceChart.ContentHeight + selectedChart.ContentHeight + 40;
             var height = details.Visible ? Math.Clamp(needed, 165, Math.Max(165, content.ClientSize.Height * 9 / 20)) : 0;
             if (detailRow.Height != height) detailRow.Height = height;

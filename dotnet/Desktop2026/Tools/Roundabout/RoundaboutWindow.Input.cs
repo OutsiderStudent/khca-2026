@@ -29,8 +29,9 @@ internal sealed partial class RoundaboutWindow
         var coefficients = BuildFields([34, 33, 33], ("PHF", phf), ("중차량 환산계수", equivalent), ("회전차로 수 (기록)", circulation));
         var factorField = ReferenceField.Of(phf);
         var defaultPhf = defaults.PeakHourFactor.ToString("0.00", CultureInfo.CurrentCulture);
-        factorField.AddInlineRestore(DefaultHints.TextReset(phf, defaultPhf));
-        DefaultHints.RecordInline(phf, defaultPhf);
+        var resetPhf = DefaultHints.TextReset(phf, defaultPhf);
+        factorField.AddInlineRestore(resetPhf);
+        PlacePhfDefaultMark(resetPhf, defaultPhf);
         circulation.AccessibleName = "회전차로 수 (기록)";
         circulation.Enabled = false;
         fields.Controls.Add(laneWarning);
@@ -110,6 +111,34 @@ internal sealed partial class RoundaboutWindow
         return new Panel { Name = "roundaboutInputScroll", Dock = DockStyle.Fill, AutoScroll = true, Controls = { body } };
     }
 
+    private void PlacePhfDefaultMark(RoundedButton reset, string defaultText)
+    {
+        var frame = phf.Parent!;
+        var mark = new Label
+        {
+            Name = "phfDefaultMark", Text = "(기본값)", AutoSize = true,
+            ForeColor = SystemColors.GrayText, BackColor = phf.BackColor, Font = phf.Font,
+        };
+        frame.Controls.Add(mark);
+        mark.BringToFront();
+        mark.Click += (_, _) => phf.Focus();
+        phf.TextAlign = HorizontalAlignment.Left;
+        void Fit()
+        {
+            mark.Visible = phf.Text == defaultText;
+            if (phf.Text != defaultText) return;
+            var gap = DesktopTheme.Px(phf, 4);
+            var valueWidth = TextRenderer.MeasureText(defaultText, phf.Font).Width;
+            var right = reset.Left - gap;
+            mark.Location = new Point(Math.Min(phf.Left + valueWidth + gap, right - mark.PreferredWidth),
+                phf.Top + (phf.Height - mark.PreferredHeight) / 2);
+        }
+        phf.TextChanged += (_, _) => Fit();
+        phf.FontChanged += (_, _) => { mark.Font = phf.Font; Fit(); };
+        frame.Layout += (_, _) => Fit();
+        Fit();
+    }
+
     private void FitCoefficientFields(TableLayoutPanel fields, RoundedGroupBox card, TableLayoutPanel grid)
     {
         var editors = new Control[] { phf, equivalent, circulation };
@@ -123,7 +152,9 @@ internal sealed partial class RoundaboutWindow
             {
                 var captionWidth = TextRenderer.MeasureText(captions[index], field.Font).Width + gap;
                 var valueWidth = TextRenderer.MeasureText(index < 2 ? "0.00 (기본값)" : "2", editors[index].Font).Width;
-                var chrome = DesktopTheme.Px(grid, index == 0 ? 48 : 16);
+                if (index == 0)
+                    valueWidth = TextRenderer.MeasureText("1.00", phf.Font).Width + TextRenderer.MeasureText("(기본값)", phf.Font).Width;
+                var chrome = DesktopTheme.Px(grid, index == 0 ? 56 : 16);
                 return Math.Max(captionWidth, valueWidth + chrome);
             }).ToArray();
             var available = fields.DisplayRectangle.Width - card.Margin.Horizontal - card.Padding.Horizontal;

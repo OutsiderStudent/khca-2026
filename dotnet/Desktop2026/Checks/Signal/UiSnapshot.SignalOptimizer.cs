@@ -30,8 +30,10 @@ internal static partial class UiSnapshot
                     (!DesktopTheme.CustomColors || !cycle.Visible),
                     "Disabled native editor is hidden and the frame owns the entire fill");
                 var toggle = (ToggleSwitch)dialog.Controls.Find("changeCycle", true).Single();
-                toggle.Focus();
-                SendKeys.SendWait(" {TAB}");
+                Require(toggle.Boxed && toggle.Focus(), "상자형 검토 주기 지정 토글에 포커스 이동");
+                SendKeys.SendWait(" ");
+                Require(toggle.Checked && cycle.Enabled, "Space로 검토 주기 입력 활성화");
+                SendKeys.SendWait("{TAB}");
                 Require(cycle.Enabled && cycle.ContainsFocus, "Space enables the editor and Tab moves into it");
                 Save(dialog, folder, $"optimizer-comparison-{dpi}-{width}", log, includePopups: true);
                 var search = DesktopTheme.Descendants(dialog).OfType<Button>().Single(button => button.Text == "주기 범위 검색");
@@ -63,6 +65,9 @@ internal static partial class UiSnapshot
                     Require(close.Visible && close.Width > 0 && close.Height > 0 && range.ClientRectangle.Contains(closeBounds) &&
                         gridBounds.Bottom <= closeBounds.Top,
                         "The close button remains visible below the grid inside the narrow dialog");
+                    var approaches = (DataGridView)range.Controls.Find("cycleApproaches", true).Single();
+                    Require(approaches.ScrollBars is ScrollBars.Both or ScrollBars.Vertical,
+                        "주기별 접근로 표에서 마지막 행까지 세로 스크롤 가능");
                     Save(range, folder, $"optimizer-range-{dpi}-{width}", log, includePopups: true);
                 }), "The range search is available from comparison");
             }), "Signal timing comparison opens");
