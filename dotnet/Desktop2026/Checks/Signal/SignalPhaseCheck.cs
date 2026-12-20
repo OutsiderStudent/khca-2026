@@ -2400,15 +2400,41 @@ internal static class SignalPhaseCheck
                     Pump();
                     laneEdit.ScrollControlIntoView(geometryCard);
                     Pump();
-                    var paired = Math.Abs(roadNameField.PointToScreen(Point.Empty).Y - gradeField.PointToScreen(Point.Empty).Y) <= 2;
-                    var aligned = channelizedField.Parent is TableLayoutPanel { ColumnCount: 3 } grid
-                        ? GeometryGridFieldsAligned(grid, channelizedField, lengthField)
-                        : GeometryFieldsAligned(channelized, auxiliaryLength, paired) &&
-                            channelizedField.PointToScreen(Point.Empty).X == roadNameField.PointToScreen(Point.Empty).X &&
-                            (!paired || lengthField.PointToScreen(Point.Empty).X == gradeField.PointToScreen(Point.Empty).X);
-                    check(aligned && channelizedField.Height == roadNameField.Height &&
-                        auxiliaryLength.Parent!.Height == radiusField.EditorControl.Parent!.Height,
-                        $"{width}×{captureHeight} {name}: 도류화와 부가차로 길이를 기존 입력 열에 정렬");
+                    var grid = channelizedField.Parent as TableLayoutPanel;
+                    var columnStarts = grid is null ? Array.Empty<int>() : GeometryGridColumnStarts(grid);
+                    var channelHeight = channelizedField.Height;
+                    var roadNameHeight = roadNameField.Height;
+                    var lengthHeight = auxiliaryLength.Parent!.Height;
+                    var radiusHeight = radiusField.EditorControl.Parent!.Height;
+                    var capture = $"{width}×{captureHeight} {name}";
+                    var measurements = $"열 시작 화면 X=[{string.Join(", ", columnStarts)}] · " +
+                        $"{GeometryFieldMeasurement("도류화", channelizedField)} · {GeometryFieldMeasurement("부가차로 길이", lengthField)} · " +
+                        $"{GeometryFieldMeasurement("도로명", roadNameField)} · {GeometryFieldMeasurement("경사", gradeField)} · " +
+                        $"높이 도류화/도로명={channelHeight}/{roadNameHeight}, 부가차로 길이/곡선반경 편집칸 부모={lengthHeight}/{radiusHeight}";
+                    if (grid is { ColumnCount: 3 })
+                    {
+                        check(GeometryGridFieldAligned(grid, channelizedField, columnStarts),
+                            $"{capture} ① 도류화 X를 격자 열 시작점에 정렬 · {measurements}");
+                        check(GeometryGridFieldAligned(grid, lengthField, columnStarts),
+                            $"{capture} ② 부가차로 길이 X를 격자 열 시작점에 정렬 · {measurements}");
+                        var channelCell = grid.GetCellPosition(channelizedField);
+                        var lengthCell = grid.GetCellPosition(lengthField);
+                        check(channelCell.Row != lengthCell.Row ||
+                            (channelCell.Column < lengthCell.Column && Math.Abs(channelizedField.Top - lengthField.Top) <= 2),
+                            $"{capture} 도류화와 부가차로 길이의 같은 행 정렬 · {measurements}");
+                    }
+                    else
+                    {
+                        var paired = Math.Abs(roadNameField.PointToScreen(Point.Empty).Y - gradeField.PointToScreen(Point.Empty).Y) <= 2;
+                        check(channelizedField.PointToScreen(Point.Empty).X == roadNameField.PointToScreen(Point.Empty).X,
+                            $"{capture} ① 도류화 X를 도로명 열에 정렬 · {measurements}");
+                        check(!paired || lengthField.PointToScreen(Point.Empty).X == gradeField.PointToScreen(Point.Empty).X,
+                            $"{capture} ② 같은 행의 부가차로 길이 X를 경사 열에 정렬 · {measurements}");
+                        check(GeometryFieldsAligned(channelized, auxiliaryLength, paired),
+                            $"{capture} 도류화와 부가차로 길이의 2열 정렬 · {measurements}");
+                    }
+                    check(channelHeight == roadNameHeight, $"{capture} ③ 도류화와 도로명 높이 일치 · {measurements}");
+                    check(lengthHeight == radiusHeight, $"{capture} ④ 부가차로 길이와 곡선반경 편집칸 부모 높이 일치 · {measurements}");
                     var hasAuxiliary = metres != "0";
                     check(islandField.Visible == channel && auxiliaryWidthField.Visible == hasAuxiliary,
                         $"{width}×{captureHeight} {name}: 도류화·부가차로 조건부 입력 표시");
@@ -2886,23 +2912,31 @@ internal static class SignalPhaseCheck
         }
     }
 
-    private static bool GeometryGridFieldsAligned(TableLayoutPanel grid, Control first, Control second)
+    private static int[] GeometryGridColumnStarts(TableLayoutPanel grid)
     {
-        if (second.Parent != grid)
-            return false;
-
-        var firstPosition = grid.GetPositionFromControl(first);
-        var secondPosition = grid.GetPositionFromControl(second);
         var columnWidths = grid.GetColumnWidths();
-
-        bool AtColumnStart(Control field, int column) =>
-            column >= 0 && column < columnWidths.Length &&
-            Math.Abs(field.Left - (grid.DisplayRectangle.Left + columnWidths.Take(column).Sum())) <= 1;
-
-        return AtColumnStart(first, firstPosition.Column) && AtColumnStart(second, secondPosition.Column) &&
-            (firstPosition.Row != secondPosition.Row ||
-                (firstPosition.Column < secondPosition.Column && Math.Abs(first.Top - second.Top) <= 2));
+        var starts = new int[columnWidths.Length];
+        // This grid has no cell borders or scrolling. Its first cell starts at the padded client edge.
+        var x = grid.PointToScreen(new Point(grid.Padding.Left, 0)).X;
+        for (var column = 0; column < columnWidths.Length; column++)
+        {
+            starts[column] = x;
+            x += columnWidths[column];
+        }
+        return starts;
     }
+
+    private static bool GeometryGridFieldAligned(TableLayoutPanel grid, Control field, int[] columnStarts)
+    {
+        if (field.Parent != grid)
+            return false;
+        var column = grid.GetCellPosition(field).Column;
+        return column >= 0 && column < columnStarts.Length &&
+            Math.Abs(field.PointToScreen(Point.Empty).X - columnStarts[column]) <= 1;
+    }
+
+    private static string GeometryFieldMeasurement(string label, Control field) =>
+        $"{label}(X={field.PointToScreen(Point.Empty).X}, W={field.Width}, Dock={field.Dock}, Anchor={field.Anchor}, Margin={field.Margin})";
 
     private static bool GeometryFieldsAligned(Control first, Control second, bool paired)
     {
