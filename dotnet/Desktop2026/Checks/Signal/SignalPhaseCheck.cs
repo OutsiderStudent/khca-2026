@@ -2438,8 +2438,8 @@ internal static class SignalPhaseCheck
                     var hasAuxiliary = metres != "0";
                     check(islandField.Visible == channel && auxiliaryWidthField.Visible == hasAuxiliary,
                         $"{width}×{captureHeight} {name}: 도류화·부가차로 조건부 입력 표시");
-                    check(islandField.Parent == auxiliaryWidthField.Parent && islandField.Parent is TableLayoutPanel { ColumnCount: 3 },
-                        $"{width}×{captureHeight} {name}: 조건부 입력을 공통 3열에 배치");
+                    check(islandField.Parent == auxiliaryWidthField.Parent && islandField.Parent is TableLayoutPanel { ColumnCount: 2 or 3 },
+                        $"{width}×{captureHeight} {name}: 조건부 입력을 같은 기하구조 격자에 배치");
                     if (!Screen.FromControl(workspace).Bounds.Contains(workspace.Bounds) || workspace.Size != new Size(width, captureHeight))
                         throw new InvalidOperationException($"직접 캡처에 필요한 Windows 화면 크기: {width}×{captureHeight}");
                     SaveVisibleForm(workspace, shotFolder, $"{width}x{captureHeight}-{name}");

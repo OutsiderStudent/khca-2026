@@ -95,10 +95,15 @@ internal sealed partial class SignalWindow
         var channel = Bind(geometryFields, "우회전 도류화", d => rightTraffic[RightChannelizedColumn, (int)d], lanePage: true, always: true, toggle: true);
         geometryFields.SetCellPosition(channel, new TableLayoutPanelCellPosition(0, 3));
         geometryFields.SetCellPosition(Bind(geometryFields, "우회전 부가차로 길이 (m)", RightAuxiliaryLengthCell, lanePage: true, always: true), new(1, 3));
-        geometryFields.SetCellPosition(Bind(geometryFields, "교통섬 대기공간 길이 (m)", d => rightTraffic[RightIslandColumn, (int)d], lanePage: true), new(0, 4));
-        geometryFields.SetCellPosition(Bind(geometryFields, "우회전 부가차로 폭 (m)", d => rightTraffic[RightAuxiliaryWidthColumn, (int)d], lanePage: true), new(2, 3));
-        geometryFields.SetCellPosition(Bind(geometryFields, "유턴 허용구간 길이 (m)", d => uTurnTraffic[UTurnZoneColumn, (int)d], lanePage: true), new(1, 4));
-        geometryFields.SetCellPosition(Bind(geometryFields, "유턴 부가차로 길이 (m)", d => uTurnTraffic[UTurnAuxColumn, (int)d], lanePage: true), new(2, 4));
+        var island = Bind(geometryFields, "교통섬 대기공간 길이 (m)", d => rightTraffic[RightIslandColumn, (int)d], lanePage: true);
+        geometryFields.SetCellPosition(island, new(0, 4));
+        var auxiliaryWidth = Bind(geometryFields, "우회전 부가차로 폭 (m)", d => rightTraffic[RightAuxiliaryWidthColumn, (int)d], lanePage: true);
+        geometryFields.SetCellPosition(auxiliaryWidth, new(2, 3));
+        var uTurnZone = Bind(geometryFields, "유턴 허용구간 길이 (m)", d => uTurnTraffic[UTurnZoneColumn, (int)d], lanePage: true);
+        geometryFields.SetCellPosition(uTurnZone, new(1, 4));
+        var uTurnAux = Bind(geometryFields, "유턴 부가차로 길이 (m)", d => uTurnTraffic[UTurnAuxColumn, (int)d], lanePage: true);
+        geometryFields.SetCellPosition(uTurnAux, new(2, 4));
+        FitApproachGeometryColumns(geometryFields, leftEquivalent, island, auxiliaryWidth, uTurnZone, uTurnAux);
         laneEditor.Controls.Add(new RoundedGroupBox { Text = "접근로 기하구조", Dock = DockStyle.Top, AutoSize = true, Controls = { geometryFields } });
         // The approach's crosswalk in its own group, shown for every approach (user request 2026-12-01). The
         // pedestrian green serves right turns and U-turns on red alike (편람 표 8-10).
@@ -232,6 +237,61 @@ internal sealed partial class SignalWindow
         note.TextChanged += (_, _) => Fit();
         note.VisibleChanged += (_, _) => Fit();
         return note;
+    }
+
+    private static void FitApproachGeometryColumns(TableLayoutPanel grid, Control leftEquivalent,
+        ReferenceField island, ReferenceField auxiliaryWidth, ReferenceField uTurnZone, ReferenceField uTurnAux)
+    {
+        const int minimumColumnWidth = 160;
+        bool queued = false;
+
+        void Schedule()
+        {
+            if (!grid.IsHandleCreated || queued) return;
+            queued = true;
+            grid.BeginInvoke((Action)(() =>
+            {
+                queued = false;
+                if (grid.IsDisposed || grid.ClientSize.Width <= grid.Padding.Horizontal) return;
+
+                var columnWidth = (grid.ClientSize.Width - grid.Padding.Horizontal) / 3;
+                var columns = columnWidth >= DesktopTheme.Px(grid, minimumColumnWidth) &&
+                    grid.Controls.OfType<ReferenceField>().All(field =>
+                        field.GetPreferredSize(new Size(columnWidth - field.Margin.Horizontal, 0)).Height <=
+                        field.GetPreferredSize(new Size(4096, 0)).Height)
+                    ? 3 : 2;
+                if (columns == grid.ColumnCount) return;
+
+                grid.SuspendLayout();
+                try
+                {
+                    var wide = columns == 3;
+                    if (wide)
+                    {
+                        grid.ColumnCount = 3;
+                        grid.SetColumnSpan(leftEquivalent, 3);
+                    }
+                    grid.SetCellPosition(island, wide ? new(0, 4) : new(1, 4));
+                    grid.SetCellPosition(auxiliaryWidth, wide ? new(2, 3) : new(0, 4));
+                    grid.SetCellPosition(uTurnZone, wide ? new(1, 4) : new(0, 5));
+                    grid.SetCellPosition(uTurnAux, wide ? new(2, 4) : new(1, 5));
+                    grid.SetColumnSpan(leftEquivalent, columns);
+                    grid.ColumnCount = columns;
+                    grid.RowCount = wide ? 5 : 6;
+                    grid.ColumnStyles.Clear();
+                    for (var column = 0; column < columns; column++)
+                        grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / columns));
+                }
+                finally
+                {
+                    grid.ResumeLayout();
+                }
+            }));
+        }
+
+        grid.HandleCreated += (_, _) => Schedule();
+        grid.SizeChanged += (_, _) => Schedule();
+        grid.DpiChangedAfterParent += (_, _) => Schedule();
     }
 
     private static TableLayoutPanel TrafficConditionRow(int rows = 1)
