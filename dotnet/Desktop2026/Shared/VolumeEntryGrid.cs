@@ -3,6 +3,17 @@ namespace Khcm.Desktop;
 // Keep the native editor and the approach model in sync before focus or ownership changes.
 internal class VolumeEntryGrid : DataGridView
 {
+    protected override void OnEditingControlShowing(DataGridViewEditingControlShowingEventArgs e)
+    {
+        base.OnEditingControlShowing(e);
+        if (!IsVolumeEntry || e.Control is not TextBox editor) return;
+        editor.MouseClick -= SelectVolume;
+        editor.MouseClick += SelectVolume;
+        editor.SelectAll();
+    }
+
+    private static void SelectVolume(object? sender, MouseEventArgs e) => ((TextBox)sender!).SelectAll();
+
     private Form? owner;
     private readonly List<TabControl> parents = [];
     private bool ending;

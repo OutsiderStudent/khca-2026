@@ -10,6 +10,13 @@ internal sealed partial class SignalWindow
     private void Optimize() => Guard(() =>
     {
         var input = ReadInput();
+        if (pedestrianMinimum.Checked && input.Stages.Any(stage => stage.MinimumGreen == 0) &&
+            !input.Approaches.Any(approach => approach.CrosswalkMetres > 0))
+        {
+            AppMessage.Show(this, "횡단보도 길이가 없어 보행 최소녹색을 계산할 수 없습니다. 현시별 최소녹색을 입력하거나 횡단보도 길이를 입력하세요.",
+                "신호 최적화", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
         if (input.FiveLegGeometry is not null)
         {
             // The 5·6-leg cards have no per-phase minimum-green editor.
@@ -32,7 +39,7 @@ internal sealed partial class SignalWindow
         DesktopTheme.Apply(dialog);
         if (dialog.ShowDialog(this) != DialogResult.OK || dialog.Tag is not SignalTimingResult timing) return;
         CommitOptimizedTiming(input, timing.Input, timing.Candidate);
-    });
+    }, "신호 최적화");
 
     private void CommitOptimizedTiming(SignalInput original, SignalInput applied, SignalResult result)
     {
@@ -89,7 +96,7 @@ internal sealed partial class SignalWindow
 
     private Form BuildTimingComparison(SignalInput input, SignalTimingResult timing)
     {
-        var dialog = OptimizationForm("신호 최적화 · 현시 비교", new Size(870, 660), new Size(740, 535));
+        var dialog = OptimizationForm("신호 최적화 · 현시 비교", new Size(870, 568), new Size(740, 535));
         var content = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, Padding = new Padding(10) };
         content.ColumnStyles.Add(new(SizeType.Percent, 100));
         content.RowStyles.Add(new(SizeType.AutoSize));
@@ -103,8 +110,8 @@ internal sealed partial class SignalWindow
             Text = "최적화 조건", Dock = DockStyle.Top, AutoSize = true,
             Padding = new Padding(8, 4, 8, 3), Controls = { searchOptions },
         });
-        var changeCycle = new ToggleSwitch { Name = "changeCycle", AccessibleName = "검토 주기 지정", AutoSize = true, Anchor = AnchorStyles.Left };
-        var restrict = new ToggleSwitch { Name = "limitApproachDelay", AccessibleName = "접근로별 지체 증가 제한", AutoSize = true, Anchor = AnchorStyles.Left };
+        var changeCycle = new ToggleSwitch { Boxed = true, Name = "changeCycle", AccessibleName = "검토 주기 지정", AutoSize = true, Anchor = AnchorStyles.Left };
+        var restrict = new ToggleSwitch { Boxed = true, Name = "limitApproachDelay", AccessibleName = "접근로별 지체 증가 제한", AutoSize = true, Anchor = AnchorStyles.Left };
         var requestedCycle = new OptimizationNumber { Name = "requestedCycle", AccessibleName = "검토 주기 (초)",
             Value = (decimal)input.Cycle, Enabled = false };
         var maximum = new OptimizationNumber { Name = "maxApproachDelayIncrease", AccessibleName = "공통 지체 증가 한도 (초/대)",
@@ -113,10 +120,10 @@ internal sealed partial class SignalWindow
         var limitCommands = OptimizationBar();
         void AddOption(int row, ToggleSwitch toggle, string label, string detail, OptimizationNumber number, string unit, FlowLayoutPanel commands)
         {
-            var caption = OptimizationLabel(label);
-            caption.Click += (_, _) => toggle.Checked = !toggle.Checked;
+            toggle.Text = label;
+            toggle.Anchor = AnchorStyles.Left | AnchorStyles.Right;
             searchOptions.Controls.Add(toggle, 0, row);
-            searchOptions.Controls.Add(caption, 1, row);
+            searchOptions.SetColumnSpan(toggle, 2);
             searchOptions.Controls.Add(OptimizationLabel(detail), 2, row);
             searchOptions.Controls.Add(number.Frame, 3, row);
             searchOptions.Controls.Add(OptimizationLabel(unit), 4, row);
@@ -133,6 +140,11 @@ internal sealed partial class SignalWindow
             "증감 (초/대)", "서비스수준", "개별 한도 (초/대)"], timing.Original.Approaches.Select(before =>
                 new[] { ApproachName(before), Volume(before.Volume), ResultNumber.Format(before.Delay, 1, ResultMeasure.LowerInclusive), "", "", "", "" }).ToArray());
         var approachGrid = approachDetail.Controls.OfType<DataGridView>().Single();
+        foreach (var table in new[] { summaryValues.DataGridView!, approachGrid })
+        {
+            if (table is PresentationGrid presentation) presentation.HideIdleSelection = true;
+            dialog.Shown += (_, _) => { table.CurrentCell = null; table.ClearSelection(); };
+        }
         approachGrid.ReadOnly = false;
         approachGrid.EditMode = DataGridViewEditMode.EditOnEnter;
         foreach (DataGridViewColumn column in approachGrid.Columns) column.ReadOnly = true;
@@ -335,7 +347,7 @@ internal sealed partial class SignalWindow
 
     private static Form BuildCycleSearch(SignalInput input, double? limit, IReadOnlyDictionary<SignalDirection, double> individuals)
     {
-        var dialog = OptimizationForm("신호 최적화 · 주기 범위 검색", new Size(820, 565), new Size(710, 475));
+        var dialog = OptimizationForm("신호 최적화 · 주기 범위 검색", new Size(936, 720), new Size(760, 560));
         var content = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, Padding = new Padding(10) };
         content.ColumnStyles.Add(new(SizeType.Percent, 100));
         content.RowStyles.Add(new(SizeType.AutoSize));
@@ -397,6 +409,9 @@ internal sealed partial class SignalWindow
         var statusColumn = grid.Columns[4];
         for (var index = 0; index < grid.Columns.Count; index++)
             grid.Columns[index].AutoSizeMode = index == 4 ? DataGridViewAutoSizeColumnMode.Fill : DataGridViewAutoSizeColumnMode.AllCells;
+        grid.ColumnHeadersDefaultCellStyle.WrapMode = DataGridViewTriState.False;
+        foreach (DataGridViewColumn column in grid.Columns.Cast<DataGridViewColumn>().Take(3))
+            column.MinimumWidth = TextRenderer.MeasureText(column.HeaderText, grid.ColumnHeadersDefaultCellStyle.Font ?? grid.Font).Width + DesktopTheme.Px(grid, 24);
         statusColumn.MinimumWidth = 96;
         grid.Columns[3].AutoSizeMode = DataGridViewAutoSizeColumnMode.None;
         void FitLosHeader() => grid.Columns[3].Width = Math.Max(DesktopTheme.Px(grid, 100),
@@ -428,6 +443,7 @@ internal sealed partial class SignalWindow
             input.Approaches.Select(_ => new[] { "", "", "", "", "", "", "", "" }).ToArray());
         var approachGrid = approachTable.Controls.OfType<DataGridView>().Single();
         approachGrid.Name = "cycleApproaches";
+        approachGrid.ScrollBars = ScrollBars.Both;
         approachGrid.Columns[0].FillWeight = 115;
         approachGrid.Columns[5].ToolTipText = "적용 한도에서 현재안 대비 지체 증감을 뺀 값입니다.";
         approachGrid.Columns[6].Visible = approachGrid.Columns[7].Visible = false;

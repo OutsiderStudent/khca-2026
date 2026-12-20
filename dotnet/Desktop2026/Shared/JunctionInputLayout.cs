@@ -82,6 +82,8 @@ internal static class JunctionInputLayout
         if (alignBottom)
         {
             // Both cards contribute their preferred height to the auto-sized row.
+            columns.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            columns.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             left.Dock = right.Dock = DockStyle.Fill;
             // Equal bottom margins keep the visible card borders aligned.
             var bottom = Math.Max(left.Margin.Bottom, right.Margin.Bottom);

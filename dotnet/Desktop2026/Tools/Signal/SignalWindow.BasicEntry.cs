@@ -43,7 +43,7 @@ internal sealed partial class SignalWindow
             ("교통량·기타", "차종별 교통량\n도착률 · 상류 포화도"),
             ("분석 실행", "F5"),
             ("분석 결과", "용량 · 평균접근지체\n서비스수준"));
-        panel.Controls.Add(new RoundedGroupBox { Text = "분석 순서", Dock = DockStyle.Top, AutoSize = true, Controls = { flow } });
+        panel.Controls.Add(new RoundedGroupBox { Text = "분석 순서", Padding = new Padding(DesktopTheme.CardPadding), Dock = DockStyle.Top, AutoSize = true, Controls = { flow } });
         panel.ResumeLayout(true);
         return panel;
     }

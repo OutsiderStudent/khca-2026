@@ -100,6 +100,8 @@ internal static class UnsignalizedScreenCheck
                             $"{size.Width}px 무통제는 교통량 기준을 앞에 표시하고 상충횟수는 참고 지표");
                     var cards = DesktopTheme.Descendants(tabs.SelectedTab!).OfType<RoundedGroupBox>().ToArray();
                     var details = cards.Single(card => card.Text == "이동류 상세");
+                    var visibleColumns = details.Controls.OfType<DataGridView>().Single().Columns.GetColumnCount(DataGridViewElementStates.Visible);
+                    Require(visibleColumns == (i == 2 ? 4 : 15), "무통제는 이동류 관측·보정 열만 표시하고 양방향정지는 상세 열 유지");
                     var preceding = cards.Single(card => card.Text == (i == 2 ? "교차로 요약" : "접근로·배분된 차로별 결과"));
                     if (i < 2)
                     {
@@ -671,6 +673,8 @@ internal static class UnsignalizedScreenCheck
                         $"{label} 자동 판정한 주도로를 도면에 표시하고 수동 전환 비활성");
                 }
 
+                if (stop) require(Math.Abs(majorRight.PointToScreen(Point.Empty).X + majorRight.Width -
+                    minorRight.PointToScreen(Point.Empty).X - minorRight.Width) <= 1, "특수 입력 토글 오른쪽 정렬");
                 require(majorRight.Enabled == stop && minorRight.Enabled == stop &&
                     majorRight.Checked == model.MajorRightTurnLane && !minorRight.Checked,
                     $"{label} 특수 입력의 운영 유형별 활성 상태와 저장값");

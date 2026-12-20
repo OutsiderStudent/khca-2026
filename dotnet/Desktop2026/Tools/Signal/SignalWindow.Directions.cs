@@ -433,7 +433,6 @@ internal sealed partial class SignalWindow
             "입력 및 파일 확인", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         tabs.SelectedTab = trafficPage;
         directionTabs.SelectedTab = first.Page;
-        if (SurveyHelp(first.Editor.AccessibleName ?? "") is not null) SetSurveyExpanded(true);
         var host = ReferenceField.Of(first.Editor);
         for (var parent = host.Parent; parent is not null; parent = parent.Parent)
             if (parent is ScrollableControl { AutoScroll: true } scroll) scroll.ScrollControlIntoView(host);

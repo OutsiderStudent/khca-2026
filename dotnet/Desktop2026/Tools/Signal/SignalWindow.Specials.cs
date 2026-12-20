@@ -4,11 +4,22 @@ namespace Khcm.Desktop;
 
 internal sealed partial class SignalWindow
 {
+    private sealed class BasisOption : RadioButton
+    {
+        protected override bool ShowFocusCues => false;
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            if (Focused && base.ShowFocusCues)
+            {
+                using var pen = new Pen(DesktopTheme.Accent, DesktopTheme.Px(this, 2));
+                e.Graphics.DrawRectangle(pen, 1, 1, Width - 3, Height - 3);
+            }
+        }
+    }
+
     private const string AuxiliaryQueueLabel = "우회전 부가차로 초기대기 (대)";
-    private const string SurveyValuesLabel = "추가 조사값";
     private bool usesSurveyedPedestrianGreens;
-    private bool additionalSurveyExpanded;
-    private Action? updateCardinalSurvey, updateFiveSurvey;
     private Action? updateCardinalLeftEquivalent, updateFiveLeftEquivalent;
     private readonly FlowLayoutPanel throughQueueFields = FieldFlow();
     private DataGridViewCell[] throughQueueCells = [];
@@ -19,16 +30,6 @@ internal sealed partial class SignalWindow
             input.Approaches.Any(a => a.Lanes.Count != 0) &&
             input.Approaches.Any(a => a.RightTiming is { PedestrianGreenDuration: > 0 } && !a.DedicatedRightSignal ||
                 a.UTurnTiming is not null);
-        SetSurveyExpanded(input.Approaches.Any(a => a.GreenArrival.HasValue || a.UpstreamSaturation.HasValue ||
-            a.Lanes.Any(lane => lane.ThroughQueue.HasValue) ||
-            a.RightTiming?.Geometry is { AuxiliaryInitialQueue: > 0 }));
-    }
-
-    private void SetSurveyExpanded(bool expanded)
-    {
-        additionalSurveyExpanded = expanded;
-        updateCardinalSurvey?.Invoke();
-        updateFiveSurvey?.Invoke();
     }
 
     private Control BuildSurveyValues(Control fields, bool five = false)
@@ -36,38 +37,32 @@ internal sealed partial class SignalWindow
         var body = Stack();
         body.Controls.Add(fields);
         if (!five) body.Controls.Add(throughQueueFields);
-        var toggle = new DisclosureHeader
-        {
-            Text = SurveyValuesLabel, AccessibleName = SurveyValuesLabel, Dock = DockStyle.Top,
-            Height = DesktopTheme.Px(this, DesktopTheme.ControlHeight),
-        };
-        toggle.DpiChangedAfterParent += (_, _) => toggle.Height = DesktopTheme.Px(toggle, DesktopTheme.ControlHeight);
-        void Update()
-        {
-            body.Visible = additionalSurveyExpanded;
-            toggle.Expanded = additionalSurveyExpanded;
-        }
-        toggle.Click += (_, _) => SetSurveyExpanded(!additionalSurveyExpanded);
-        if (five)
-        {
-            updateFiveSurvey = Update;
-            body.Disposed += (_, _) =>
-            {
-                if (updateFiveSurvey == Update) updateFiveSurvey = null;
-            };
-        }
-        else updateCardinalSurvey = Update;
-        var host = Stack();
-        host.Controls.Add(toggle);
-        host.Controls.Add(body);
-        Update();
-        return host;
+        return body;
     }
 
     private static Control TrafficConditionsCard(Control conditions, Control bulk, Control surveys)
     {
         var content = Stack();
-        content.Controls.AddRange([conditions, bulk, surveys]);
+        var row = (TableLayoutPanel)conditions;
+        row.GrowStyle = TableLayoutPanelGrowStyle.AddRows;
+        row.Controls.Add(bulk, 1, 0);
+        bulk.Padding = Padding.Empty;
+        bulk.Margin = Padding.Empty;
+        void Arrange()
+        {
+            var narrow = row.ClientSize.Width < DesktopTheme.Px(row, 720);
+            if (row.GetRow(bulk) == (narrow ? 1 : 0) && row.GetColumnSpan(bulk) == (narrow ? 3 : 2)) return;
+            row.SuspendLayout();
+            row.SetColumnSpan(bulk, 1);
+            row.RowCount = 2;
+            row.SetCellPosition(bulk, narrow ? new(0, 1) : new(1, 0));
+            row.SetColumnSpan(bulk, narrow ? 3 : 2);
+            row.SetColumnSpan(row.Controls[0], narrow ? 2 : 1);
+            row.ResumeLayout(true);
+        }
+        row.SizeChanged += (_, _) => Arrange();
+        row.DpiChangedAfterParent += (_, _) => Arrange();
+        content.Controls.AddRange([conditions, surveys]);
         return new RoundedGroupBox
         {
             Text = "교통 조건", Dock = DockStyle.Top, AutoSize = true,
@@ -126,8 +121,8 @@ internal sealed partial class SignalWindow
 
     private Control BuildLeftEquivalentChoice(Func<DataGridViewCell?> radiusCell, bool five = false)
     {
-        var count = new RadioButton { Text = "대향진출로 차로 수 (기본)", AutoSize = true };
-        var radius = new RadioButton { Text = "곡선반경", AutoSize = true };
+        var count = new BasisOption { Text = "대향진출로 차로 수 (기본)", AutoSize = true };
+        var radius = new BasisOption { Text = "곡선반경", AutoSize = true };
         var options = FieldFlow();
         options.Padding = Padding.Empty;
         options.Margin = Padding.Empty;

@@ -593,28 +593,21 @@ internal static partial class UiSnapshot
             loadSignal.Invoke(signal, [SignalExamples.FourLegBlank(), null]);
             signalTabs.SelectedTab = Member<TabPage>(signal, "trafficPage");
             await Task.Delay(100);
-            var special = DesktopTheme.Descendants(signalTabs.SelectedTab!).OfType<DisclosureHeader>()
-                .Single(button => button.AccessibleName == "추가 조사값");
             var arrival = DesktopTheme.Descendants(signalTabs.SelectedTab!).OfType<TextBox>()
                 .Single(box => box.AccessibleName == "녹색신호 도착률");
             foreach (var reduced in new[] { false, true })
             {
                 AppSettings.ReduceMotion = reduced;
                 var mode = reduced ? "reduced" : "default";
-                for (var parent = special.Parent; parent is not null; parent = parent.Parent)
+                for (var parent = arrival.Parent; parent is not null; parent = parent.Parent)
                     if (parent is ScrollableControl { AutoScroll: true } scroll)
-                        scroll.ScrollControlIntoView(special);
-                if (!special.Focus() || arrival.Visible)
-                    throw new InvalidOperationException("새 분석의 추가 조사값은 접힌 상태에서 키보드로 열 수 있어야 합니다.");
+                        scroll.ScrollControlIntoView(arrival);
+                arrival.Focus();
                 var timer = Stopwatch.StartNew();
-                SendKeys.SendWait(" ");
                 if (!arrival.Visible)
-                    throw new InvalidOperationException("추가 조사값이 키보드 입력 직후 펼쳐지지 않았습니다.");
+                    throw new InvalidOperationException("녹색신호 도착률이 표시되지 않았습니다.");
                 SaveFrame($"signal-survey-{mode}-open", timer);
-                SendKeys.SendWait(" ");
-                if (arrival.Visible)
-                    throw new InvalidOperationException("추가 조사값이 키보드 입력 직후 접히지 않았습니다.");
-                SaveFrame($"signal-survey-{mode}-closed", timer);
+                SaveFrame($"signal-survey-{mode}-focused", timer);
             }
             workspace.ShowAnalysis(active);
 

@@ -29,14 +29,14 @@ internal sealed partial class RoundaboutWindow
         var coefficients = BuildFields([34, 33, 33], ("PHF", phf), ("중차량 환산계수", equivalent), ("회전차로 수 (기록)", circulation));
         var factorField = ReferenceField.Of(phf);
         var defaultPhf = defaults.PeakHourFactor.ToString("0.00", CultureInfo.CurrentCulture);
-        factorField.AddRestoreButton(DefaultHints.TextReset(phf, defaultPhf));
+        factorField.AddInlineRestore(DefaultHints.TextReset(phf, defaultPhf));
         DefaultHints.RecordInline(phf, defaultPhf);
         circulation.AccessibleName = "회전차로 수 (기록)";
         circulation.Enabled = false;
         fields.Controls.Add(laneWarning);
         var coefficientCard = new RoundedGroupBox
         {
-            Text = "분석 계수", Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(DesktopTheme.CardPadding),
+            Text = "분석 계수", AutoSizeMode = AutoSizeMode.GrowAndShrink, Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(DesktopTheme.CardPadding),
             Margin = new Padding(0, 4, 8, 0), Controls = { coefficients },
         };
 
@@ -65,7 +65,7 @@ internal sealed partial class RoundaboutWindow
         traffic.RowHeadersWidthSizeMode = DataGridViewRowHeadersWidthSizeMode.DisableResizing;
         var trafficCard = new RoundedGroupBox
         {
-            Text = "교통량", Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(DesktopTheme.CardPadding), Controls = { TightGrid(traffic) },
+            Text = "교통량", AutoSizeMode = AutoSizeMode.GrowAndShrink, Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(DesktopTheme.CardPadding), Controls = { TightGrid(traffic) },
         };
         var laneCard = BuildLaneCard();
         bool pendingLanes = false;
@@ -127,7 +127,7 @@ internal sealed partial class RoundaboutWindow
                 return Math.Max(captionWidth, valueWidth + chrome);
             }).ToArray();
             var available = fields.DisplayRectangle.Width - card.Margin.Horizontal - card.Padding.Horizontal;
-            var columns = available >= minimums.Sum() + 2 * gap ? 3 : 2;
+            var columns = available >= minimums.Max() * 3 + 3 * gap ? 3 : 2;
 
             var layout = (columns, gap, minimums[0], minimums[1], minimums[2]);
             if (layout == previous) return;
@@ -146,14 +146,13 @@ internal sealed partial class RoundaboutWindow
                 grid.ColumnStyles.Clear();
                 for (var index = 0; index < columns; index++)
                 {
-                    var width = minimums[index] + (index < columns - 1 ? gap : 0);
+                    var width = 1f;
                     grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, width));
                 }
                 for (var index = 0; index < items.Length; index++)
                 {
-                    var right = index < columns - 1 ? gap : 0;
                     items[index].Dock = DockStyle.Fill;
-                    items[index].Margin = new Padding(0, 0, right, DesktopTheme.Px(grid, 4));
+                    items[index].Margin = new Padding(gap / 2, 0, gap / 2, 0);
                     items[index].MinimumSize = new Size(minimums[index], 0);
                 }
             }

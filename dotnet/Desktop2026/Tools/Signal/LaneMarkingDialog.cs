@@ -108,12 +108,12 @@ internal sealed class LaneMarkingDialog : ThemedDialog
         }
     }
 
-    // Sets the marking of the current lane; in batch mode goes on to the next lane, after the last one closes.
+    // Sets the marking of the current lane; goes on to the next lane, after the last one closes.
     internal void Pick(SignalTurn turns)
     {
         if (!choices.Contains(turns) || canApply?.Invoke(Lane, turns) == false) return;
         apply(Lane, turns);
-        if (batch && Lane < count - 1)
+        if (Lane < count - 1)
         {
             Lane++;
             ShowLane(true);

@@ -12,6 +12,7 @@ internal sealed class LaneCountEditor : TableLayoutPanel
     internal LaneCountEditor(LaneRoadStrip strip, Action decrease, Action increase)
     {
         this.strip = strip;
+        if (strip.ShowsLaneInputs) BackColor = viewport.BackColor = DesktopTheme.CustomColors ? DesktopTheme.Surface : SystemColors.Window;
         AutoSize = true;
         Dock = DockStyle.Top;
         GrowStyle = TableLayoutPanelGrowStyle.FixedSize;

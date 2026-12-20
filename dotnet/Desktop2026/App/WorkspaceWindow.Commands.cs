@@ -91,6 +91,7 @@ internal sealed partial class WorkspaceWindow
 
     private static string? ShortcutHint(string? text) => text switch
     {
+        "분석 실행" => "F5",
         "새 분석" => "Ctrl+N",
         "파일 열기" => "Ctrl+O",
         "저장" => "Ctrl+S",

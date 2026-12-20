@@ -14,6 +14,15 @@ internal sealed class ReferenceField : TableLayoutPanel
     internal ReferenceField(string label, Control editor, int index)
     {
         this.editor = editor;
+        if (editor is TextBox number)
+        {
+            void SelectNumber(object? sender, EventArgs args)
+            {
+                if (double.TryParse(number.Text, out _)) number.SelectAll();
+            }
+            number.Enter += SelectNumber;
+            number.MouseClick += SelectNumber;
+        }
         Dock = DockStyle.Fill;
         AutoSize = true;
         ColumnCount = 1;
@@ -77,6 +86,14 @@ internal sealed class ReferenceField : TableLayoutPanel
     internal string FullLabel { get; private set; } = "";
     internal Control EditorControl => editor;
     internal void PulseOutline() => frame.PulseOutline();
+
+    internal void AddInlineRestore(RoundedButton button)
+    {
+        frame.Restore = button;
+        button.AutoSize = false;
+        frame.Controls.Add(button);
+        button.BringToFront();
+    }
 
     internal void AddRestoreButton(RoundedButton button)
     {
@@ -144,6 +161,7 @@ internal sealed class ReferenceField : TableLayoutPanel
     private sealed class FieldFrame : Panel
     {
         private readonly Control editor;
+        internal RoundedButton? Restore { get; set; }
         private readonly Label unit = new() { AutoSize = true, UseMnemonic = false };
         private readonly MotionClock focus;
         private MotionClock? pulse;
@@ -165,10 +183,10 @@ internal sealed class ReferenceField : TableLayoutPanel
             if (DesktopTheme.CustomColors)
             {
                 if (editor is TextBox box) box.BorderStyle = BorderStyle.None;
-                if (editor is TextBox or CheckBox)
+                if (editor is TextBox or CheckBox or ComboBox)
                 {
                     void Fill() => editor.BackColor = editor.Enabled ? DesktopTheme.Surface : DesktopTheme.DisabledFill;
-                    editor.EnabledChanged += (_, _) => { Fill(); Invalidate(); };
+                    editor.EnabledChanged += (_, _) => { Fill(); Parent?.Invalidate(Bounds); Invalidate(); };
                     Fill();
                 }
                 if (editor is UpDownBase numeric) numeric.BorderStyle = BorderStyle.None;
@@ -255,6 +273,12 @@ internal sealed class ReferenceField : TableLayoutPanel
             unit.Location = new Point(Width - DesktopTheme.Px(this, 14) - unitSize.Width,
                 (Height - unitSize.Height) / 2 + DesktopTheme.Px(this, 2));
             var editorRight = unitSize.IsEmpty ? ClientSize.Width : unit.Left;
+            if (Restore is { } restore)
+            {
+                var side = DesktopTheme.Px(this, 24);
+                editorRight -= side + DesktopTheme.Px(this, 8);
+                restore.SetBounds(editorRight, (Height - side) / 2, side, side);
+            }
             var width = Math.Max(1, editorRight - left - inset);
             var inner = EditorBounds;
             var combo = DesktopTheme.CustomColors && editor is ComboBox { DropDownStyle: not ComboBoxStyle.Simple } dropDown

@@ -123,8 +123,6 @@ internal static partial class UiSnapshot
                 tabs.SelectedTab = Member<TabPage>(tool, "trafficPage");
                 await Task.Delay(65);
                 var traffic = tabs.SelectedTab;
-                var header = DesktopTheme.Descendants(traffic).OfType<DisclosureHeader>()
-                    .Single(button => button.Visible && button.AccessibleName == "추가 조사값");
                 var arrival = Field(traffic, "녹색신호 도착률").EditorControl;
                 var bulk = Field(traffic, "PHF 일괄 적용").EditorControl;
                 var phf = Field(traffic, "첨두시간계수 (PHF)").EditorControl;
@@ -135,12 +133,6 @@ internal static partial class UiSnapshot
                 Require(arrival.Visible && arrival.Text == "0.4", "불러온 추가 조사값 펼침");
                 ScrollTo(ReferenceField.Of(arrival));
                 await capture(prefix + "-traffic");
-                ScrollTo(header);
-                header.Focus();
-                SendKeys.SendWait(" ");
-                Require(!arrival.Visible, "Space로 추가 조사값 접기");
-                SendKeys.SendWait(" {TAB}");
-                Require(arrival.Visible && arrival.Focused && arrival.Text == "0.4", "Space로 다시 펼친 뒤 Tab으로 기존 값 편집");
 
                 void Require(bool condition, string message)
                 {
