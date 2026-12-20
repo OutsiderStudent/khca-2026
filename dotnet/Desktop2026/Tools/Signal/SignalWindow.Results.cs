@@ -110,11 +110,13 @@ internal sealed partial class SignalWindow
         EmptyResults();
         csv = [[input.Name]];
         var cycleDisplay = DisplayCycle(result.Cycle);
+        string DisplayDelay(double? delay) => result.Volume == 0 ? "미산정" : ResultNumber.Format(delay, 1, ResultMeasure.LowerInclusive);
+        string DisplayGrade(string? grade) => result.Volume == 0 ? "미산정" : grade ?? "—";
         (string Label, string Value)[] metrics = [
-            ("교통량 (대/시)", Volume(result.Volume)), ("평균접근지체 (초/대)", ResultNumber.Format(result.Delay, 1, ResultMeasure.LowerInclusive)),
-            ("서비스수준", result.Los ?? "—"), ("신호 주기 (초)", cycleDisplay)];
+            ("교통량 (대/시)", Volume(result.Volume)), ("평균접근지체 (초/대)", DisplayDelay(result.Delay)),
+            ("서비스수준", DisplayGrade(result.Los)), ("신호 주기 (초)", cycleDisplay)];
         resultLayout.Controls.Add(new KeyFigures(metrics.Take(3).ToArray()) { PlainCardSpacing = true });
-        AnalysisPresentation.Set(this, result.Los, "2026 도로용량편람", metrics);
+        AnalysisPresentation.Set(this, result.Volume == 0 ? null : result.Los, "2026 도로용량편람", metrics);
         {
             const string mode = "2026 도로용량편람";
             csv.Add(["산정 기준", mode]);
@@ -143,7 +145,7 @@ internal sealed partial class SignalWindow
         explainedInput = input;
         explainedResult = result;
         AddResult("교차로 요약", ["교통량 (대/시)", "평균접근지체 (초/대)", "서비스수준"],
-            [[$"{Volume(result.Volume)}\n보정 {Volume(result.Approaches.Sum(a => a.Demand))} pcph", ResultNumber.Format(result.Delay, 1, ResultMeasure.LowerInclusive), result.Los ?? "—"]],
+            [[$"{Volume(result.Volume)}\n보정 {Volume(result.Approaches.Sum(a => a.Demand))} pcph", DisplayDelay(result.Delay), DisplayGrade(result.Los)]],
             (_, column) => CalculationDialog.Show(this, IntersectionExplanation(result, column)));
         // With the phase pictogram of each phase above its times (user request 2026-12-01).
         var phaseTable = AddResult("신호 현시와 주기", ["신호 현시", .. input.Stages.Select((_, i) => $"{i + 1}현시 (초)"), "주기 (초)"],
@@ -151,7 +153,7 @@ internal sealed partial class SignalWindow
             (_, column) => CalculationDialog.Show(this, IntersectionExplanation(result, "신호 주기")));
         if (phaseTable is not null) PaintResultPhaseTimes(phaseTable, input.Stages.Count);
         AddResult("접근로별 결과", ["접근로", "교통량 (대/시)", "평균접근지체 (초/대)", "서비스수준", "승용차환산 용량 (pcph)"],
-            result.Approaches.Select(a => new[] { ApproachName(a), $"{Volume(a.Volume)}\n보정 {Volume(a.Demand)} pcph", ResultNumber.Format(a.Delay, 1, ResultMeasure.LowerInclusive), a.Los ?? "—", ResultNumber.Format(a.Capacity, 1, ResultMeasure.Supply) }).ToArray(),
+            result.Approaches.Select(a => new[] { ApproachName(a), $"{Volume(a.Volume)}\n보정 {Volume(a.Demand)} pcph", DisplayDelay(a.Delay), DisplayGrade(a.Los), ResultNumber.Format(a.Capacity, 1, ResultMeasure.Supply) }).ToArray(),
             (row, column) => CalculationDialog.Show(this, ApproachExplanation(result.Approaches[row], column)));
         if (SignalAnalysis.HasSplitProtectedGreen(input))
             resultLayout.Controls.Add(Note("분리 보호녹색은 구간마다 출발손실과 진입연장을 적용하고 각 적색의 대기를 반영합니다. KHCS 베타와 용량·지체가 다를 수 있습니다."));
@@ -225,7 +227,7 @@ internal sealed partial class SignalWindow
         AddResult("차로군별 결과", ["접근로", "차로·방향", "교통량 (대/시)", "평균접근지체 (초/대)", "서비스수준", "용량 (pcph)",
             "포화도", "균일지체", "증분지체", "대기행렬지체"],
             result.Approaches.SelectMany(a => a.Groups.Select(g => new[] { ApproachName(a),
-                $"{LaneNames(a, g)} · {LaneDirection(a, g)}", $"{Volume(g.Volume)}\n보정 {Volume(g.Demand)} pcph", ResultNumber.Format(g.Delay, 1, ResultMeasure.LowerInclusive), g.Los ?? "—",
+                $"{LaneNames(a, g)} · {LaneDirection(a, g)}", $"{Volume(g.Volume)}\n보정 {Volume(g.Demand)} pcph", DisplayDelay(g.Delay), DisplayGrade(g.Los),
                 ResultNumber.Format(g.Capacity, 1, ResultMeasure.Supply), double.IsPositiveInfinity(g.Saturation) ? "—" : ResultNumber.Format(g.Saturation, 2, ResultMeasure.LowerInclusive, grouped: false), Display(g.UniformDelay), Display(g.IncrementalDelay), Display(g.QueueDelay) })).ToArray(),
             (row, column) =>
             {
@@ -243,7 +245,7 @@ internal sealed partial class SignalWindow
         var directions = result.Approaches.SelectMany(a => (a.Directions ?? []).Select(d => new[]
         {
             ApproachName(a), d.Turn switch { SignalTurn.Left => "좌회전", SignalTurn.Through => "직진", SignalTurn.UTurn => "유턴", _ => "우회전" },
-            Volume(d.Demand), ResultNumber.Format(d.Delay, 1, ResultMeasure.LowerInclusive), d.Delay is double delay ? SignalAnalysis.Los(delay) : "—", ResultNumber.Format(d.Capacity, 1, ResultMeasure.Supply),
+            Volume(d.Demand), DisplayDelay(d.Delay), DisplayGrade(d.Delay is double delay ? SignalAnalysis.Los(delay) : null), ResultNumber.Format(d.Capacity, 1, ResultMeasure.Supply),
         })).ToArray();
         if (directions.Length > 0)
             AddResult("접근로 방향별 결과", ["접근로", "이동 방향", "보정교통량 (pcph)",
@@ -289,7 +291,7 @@ internal sealed partial class SignalWindow
             AddResult("유·좌 공용차로 이동류", ["접근로", "이동류", "교통량 (대/시)", "보정교통량 (pcph)",
                 "유효녹색 (초)", "배정 용량 (pcph)", "평균접근지체 (초/대)"], uTurnResults);
         var exclusiveUTurns = result.Approaches.SelectMany(a => a.Groups.Where(g => g.Turns == SignalTurn.UTurn)
-            .Select(g => new[] { ApproachName(a), Volume(g.Volume), g.Demand > 0 ? ResultNumber.Format(g.Delay, 1, ResultMeasure.LowerInclusive) : "—", g.Los ?? "—",
+            .Select(g => new[] { ApproachName(a), Volume(g.Volume), g.Demand > 0 ? DisplayDelay(g.Delay) : "—", DisplayGrade(g.Los),
                 Volume(g.Demand), Display(g.Green), ResultNumber.Format(g.Capacity, 1, ResultMeasure.Supply) })).ToArray();
         if (exclusiveUTurns.Length > 0)
             AddResult("유턴 전용차로 결과", ["접근로", "교통량 (대/시)", "평균접근지체 (초/대)", "서비스수준",
@@ -361,7 +363,7 @@ internal sealed partial class SignalWindow
             {
                 var flows = g.RightTurn!.Movements.Where(m => m.Turn == d.Turn).ToArray();
                 return new[] { ApproachName(a), d.Label, Volume(flows.Sum(m => m.Demand)), ResultNumber.Format(flows.Sum(m => m.Capacity), 1, ResultMeasure.Supply),
-                    ResultNumber.Format(d.Delay, 1, ResultMeasure.LowerInclusive), d.Delay is double delay ? SignalAnalysis.Los(delay) : "—" };
+                    DisplayDelay(d.Delay), DisplayGrade(d.Delay is double delay ? SignalAnalysis.Los(delay) : null) };
             }))).ToArray();
         if (directionRows.Length > 0)
             AddResult("직·우 공용차로 방향별 접근지체", ["접근로", "이동 방향", "보정교통량 (pcph)", "용량 (pcph)", "평균접근지체 (초/대)", "서비스수준"], directionRows);

@@ -79,6 +79,8 @@ internal sealed partial class SignalWindow
 
     private SignalInput ReadInput()
     {
+        if (!(fiveLegTemplate is null ? volumeMatrix.FinishVolume() : fiveVolumeMatrix?.EndEdit() != false))
+            throw new InvalidDataException("편집 중인 교통량을 확인하세요.");
         if (fiveLegTemplate is not null) return ReadFiveLegInput();
         foreach (var grid in new[] { lanes, traffic, phases, rightTraffic, uTurnTraffic }) grid.EndEdit();
         var approaches = new List<SignalApproach>();

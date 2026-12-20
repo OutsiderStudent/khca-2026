@@ -8,7 +8,7 @@ namespace Khcm.Desktop;
 // vectors (from each lane's permitted exits), the circulatory roadway with its lanes, the central island with
 // a truck apron (a traversable island for 소형) and right-turn bypass lanes with their islands. Traffic
 // circulates anticlockwise (right-hand traffic). Clicking a lane reports the lane; a leg or its name, the approach.
-internal sealed class RoundaboutPlan : Control
+internal sealed class RoundaboutPlan : IntersectionDrawing
 {
     private readonly PlanMarkingHints markingHints = new();
     private readonly DiagramCrossfade<Geometry, (int Lanes, bool Mini, int BypassMask, int LegCount)> geometryFade;
@@ -155,9 +155,8 @@ internal sealed class RoundaboutPlan : Control
         Invalidate();
     }
 
-    protected override void OnPaint(PaintEventArgs e)
+    protected override void DrawIntersection(PaintEventArgs e)
     {
-        base.OnPaint(e);
         var rows = legs();
         var shape = new Geometry(rows, Math.Clamp(circulatingLanes(), 1, 2), mini());
         var bypassMask = 0;

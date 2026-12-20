@@ -288,7 +288,8 @@ internal sealed class LaneRoadStrip : Control
     {
         var graphics = e.Graphics;
         graphics.SmoothingMode = SmoothingMode.AntiAlias;
-        graphics.Clear(Parent?.BackColor ?? DesktopTheme.Background);
+        graphics.Clear(Parent?.BackColor is { A: 255 } background ? background :
+            DesktopTheme.CustomColors ? DesktopTheme.Surface : SystemColors.Window);
         if (lanes.Length == 0) return;
         var road = Road;
         var lane = LaneWidth;

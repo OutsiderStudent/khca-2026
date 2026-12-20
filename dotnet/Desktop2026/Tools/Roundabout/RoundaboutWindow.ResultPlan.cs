@@ -39,6 +39,7 @@ internal sealed partial class RoundaboutWindow
         {
             if (Value(index) is not { } approach) return null;
             if (approach.Lanes.Count == 0) return "진출 전용";
+            if (evaluated?.Volume == 0 && displayedMetric is 0 or 1) return "미산정";
             return displayedMetric switch
             {
                 0 => approach.Los,
@@ -48,7 +49,7 @@ internal sealed partial class RoundaboutWindow
                 _ => null,
             };
         };
-        resultPlan.BadgeFill = index => displayedMetric == 0 ? DesktopTheme.GradeColor(Value(index)?.Los) : null;
+        resultPlan.BadgeFill = index => displayedMetric == 0 && evaluated?.Volume > 0 ? DesktopTheme.GradeColor(Value(index)?.Los) : null;
         MotionClock? resultScrollMotion = null;
         var scrollFrom = 0;
         var scrollTo = 0;
@@ -169,8 +170,10 @@ internal sealed partial class RoundaboutWindow
     private void PresentResults(RoundaboutInput input, RoundaboutResult result)
     {
         ClearResultCards();
+        string DisplayDelay(double delay) => result.Volume == 0 ? "미산정" : Delay(delay);
+        string DisplayGrade(string grade) => result.Volume == 0 ? "미산정" : grade;
         (string Label, string Value)[] headline = [("교차로 교통량 (대/시)", Show(result.Volume, "#,0.##")),
-            ("평균제어지체 (초/대)", Delay(result.Delay)), ("서비스수준", RoundaboutAnalysis.LosText(result))];
+            ("평균제어지체 (초/대)", DisplayDelay(result.Delay)), ("서비스수준", DisplayGrade(RoundaboutAnalysis.LosText(result)))];
         keyFigures = new KeyFigures(headline)
         {
             PlainCardSpacing = true,
@@ -200,7 +203,7 @@ internal sealed partial class RoundaboutWindow
         var adjusted = result.Approaches.SelectMany(ResultLanes).Sum(lane => lane.Demand);
         AddResultTable("교차로 요약", ["교통량\n(대/시)", "평균제어지체\n(초/대)", "서비스수준"],
             ["교차로 교통량", "평균제어지체", "서비스수준"],
-            [new(null, null, [$"{Show(result.Volume, "#,0.##")}\n보정 {Show(adjusted)} pcph", Delay(result.Delay), RoundaboutAnalysis.LosText(result)])]);
+            [new(null, null, [$"{Show(result.Volume, "#,0.##")}\n보정 {Show(adjusted)} pcph", DisplayDelay(result.Delay), DisplayGrade(RoundaboutAnalysis.LosText(result))])]);
         resultContent.Controls.Add(resultPlanCard);
         var approaches = new List<ResultRow>();
         var laneRows = new List<ResultRow>();
@@ -211,12 +214,12 @@ internal sealed partial class RoundaboutWindow
             var label = DisplayApproach(Direction(index), approach.Name);
             var lanesOf = ResultLanes(approach).ToArray();
             approaches.Add(new(index, null, [label, Show(lanesOf.Sum(lane => lane.Vehicles)),
-                ResultNumber.Format(approach.Saturation, 3, ResultMeasure.LowerInclusive), Delay(approach.Delay), approach.Los]));
+                ResultNumber.Format(approach.Saturation, 3, ResultMeasure.LowerInclusive), DisplayDelay(approach.Delay), DisplayGrade(approach.Los)]));
             foreach (var lane in lanesOf)
             {
                 var bypass = ReferenceEquals(lane, approach.Bypass);
                 laneRows.Add(new(index, lane, [label, lane.Lane, Show(lane.Vehicles), ResultNumber.Format(lane.CapacityVehicles, 1, ResultMeasure.Supply),
-                    ResultNumber.Format(lane.Saturation, 3, ResultMeasure.LowerInclusive), Delay(lane.Delay), lane.Los]));
+                    ResultNumber.Format(lane.Saturation, 3, ResultMeasure.LowerInclusive), DisplayDelay(lane.Delay), DisplayGrade(lane.Los)]));
                 conflictRows.Add(new(index, lane, [label, lane.Lane, Show(bypass ? approach.InitialBypassConflict : approach.InitialConflict),
                     Show(bypass ? approach.BypassCapacityConflict : approach.CapacityConflict),
                     Show(bypass ? approach.BypassPedestrianFactor : approach.PedestrianFactor, "N3"), ResultNumber.Format(lane.CapacityVehicles, 1, ResultMeasure.Supply)]));
@@ -258,7 +261,7 @@ internal sealed partial class RoundaboutWindow
     internal static IEnumerable<string> TrafficNotices(RoundaboutInput input, RoundaboutResult result)
     {
         if (result.Volume == 0)
-            yield return "분석에 적용된 교통량이 0대/시입니다. 교차로 전체 평균제어지체는 0초/대입니다.";
+            yield return "분석에 적용된 교통량이 0대/시입니다. 평균제어지체와 서비스수준은 미산정입니다.";
 
         for (var origin = 0; origin < input.Approaches.Count; origin++)
         {

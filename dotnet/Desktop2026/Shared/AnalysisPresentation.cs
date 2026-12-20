@@ -166,6 +166,10 @@ internal sealed class ResultSidebar : Panel
     private Font? headingFont;
     private bool shown;
     internal event EventHandler? ExportRequested;
+    internal bool ExportingAll
+    {
+        set => export.Text = export.AccessibleName = value ? "내보내기 중지" : "모두 내보내기";
+    }
 
     internal ResultSidebar()
     {
@@ -371,7 +375,7 @@ internal sealed class ResultSidebar : Panel
                 .OrderBy(metric => metric.Label.Contains("보정", StringComparison.Ordinal)).Take(1);
             var intersectionMetrics = observed.Concat(entry.Metrics.Where(metric => metric.Label.Contains("지체", StringComparison.Ordinal)).Take(1));
             if (entry.Key is SignalWindow or RoundaboutWindow or UnsignalizedWindow || entry.Batch)
-                return intersectionMetrics.ToArray();
+                return intersectionMetrics.Concat(entry.Metrics.Where(metric => metric.Label == "서비스수준" && metric.Value == "미산정")).ToArray();
             return intersectionMetrics.Concat(entry.Metrics.Where(metric =>
                 !metric.Label.Contains("서비스수준", StringComparison.Ordinal) &&
                 !metric.Label.Contains("계산 기준", StringComparison.Ordinal) && metric.Value.Length > 0))

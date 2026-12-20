@@ -1,0 +1,100 @@
+using System.Reflection;
+using Khcm.Edition2026;
+
+namespace Khcm.Desktop;
+
+internal static class IntersectionEntryCheck
+{
+    private const BindingFlags Private = BindingFlags.Instance | BindingFlags.NonPublic;
+
+    internal static void Run(string folder, Action<bool, string> require)
+    {
+        using var windows = new AnalysisWindows();
+        windows.ShowUnsignalized();
+        var workspace = (WorkspaceWindow)windows.MainForm!;
+        var junction = workspace.ActiveAnalysis!;
+        CheckLaneCard(junction);
+        CheckVolume(junction, "approachVolumes");
+        var drawing = DesktopTheme.Descendants(junction).OfType<IntersectionPlan>().First();
+        Reveal(drawing);
+        drawing.Refresh();
+        require(DesktopTheme.Descendants(drawing).OfType<SignalPlanSketch>().Single().PaintFailures == 0,
+            "비신호 교통량 입력·분석 후 입력 도면 다시 그리기");
+
+        windows.ShowRoundabout();
+        var roundabout = workspace.ActiveAnalysis!;
+        CheckLaneCard(roundabout);
+        CheckEmpty(roundabout);
+        CheckVolume(roundabout, "traffic");
+
+        windows.ShowSignal();
+        CheckLaneCard(workspace.ActiveAnalysis!);
+        var file = Path.Combine(folder, "교통량-신호.khca26");
+        SignalFiles.Write(file, SignalExamples.FourLegBlank());
+        windows.ShowSignal(file);
+        var signal = workspace.ActiveAnalysis!;
+        CheckEmpty(signal);
+        CheckVolume(signal, "volumeMatrix");
+
+        void CheckEmpty(Form form)
+        {
+            require(workspace.AnalyzeForExport(form) != null && AnalysisPresentation.Get(form)!.Metrics
+                .Any(metric => metric.Label == "서비스수준" && metric.Value == "미산정"), $"{form.Text} 교통량 0 미산정");
+        }
+
+        void CheckLaneCard(Form form)
+        {
+            var strip = Field<LaneRoadStrip>(form, form is UnsignalizedWindow ? "approachStrip" : "laneStrip");
+            Reveal(strip);
+            require(strip.Visible && strip.Width > 0 && strip.Height > 0, $"{form.Text} 새 분석 차로 구성 표시");
+            if (form is not RoundaboutWindow) return;
+            using var image = new Bitmap(strip.Width, strip.Height);
+            strip.DrawToBitmap(image, strip.ClientRectangle);
+            require(image.GetPixel(0, 0).ToArgb() == (DesktopTheme.CustomColors ? DesktopTheme.Surface : SystemColors.Window).ToArgb(),
+                "회전 차로 그림 여백의 카드 배경색");
+        }
+
+        void CheckVolume(Form form, string field)
+        {
+            var grid = Field<VolumeEntryGrid>(form, field);
+            Reveal(grid);
+            var approaches = Field<TabControl>(form, form is SignalWindow ? "trafficDirections" : "approachTabs");
+            var start = approaches.SelectedIndex;
+            var last = grid.ColumnCount - 1;
+            var bottom = grid.RowCount - 1;
+            void EnterValue(string value)
+            {
+                grid.Focus();
+                grid.CurrentCell = grid[last, bottom];
+                require(grid.BeginEdit(true) || grid.IsCurrentCellInEditMode, $"{form.Text} 마지막 칸 편집");
+                ((TextBox)grid.EditingControl!).Text = value;
+            }
+            bool Stored(int value) => Convert.ToDouble(grid[last, bottom].Value) == value;
+            EnterValue("2");
+            typeof(VolumeEntryGrid).GetMethod("ProcessDialogKey", Private)!.Invoke(grid, [Keys.Enter]);
+            require(!grid.IsCurrentCellInEditMode && Stored(2), $"{form.Text} 마지막 칸 Enter");
+            EnterValue("10");
+            approaches.SelectedIndex = (start + 1) % approaches.TabCount;
+            approaches.SelectedIndex = start;
+            require(Stored(10), $"{form.Text} 접근로 복귀 후 교통량 유지");
+            EnterValue("12");
+            require(workspace.AnalyzeForExport(form) != null, $"{form.Text} 마지막 칸 편집 중 분석 실행");
+            Reveal(grid);
+            approaches.SelectedIndex = (start + 1) % approaches.TabCount;
+            approaches.SelectedIndex = start;
+            require(Stored(12), $"{form.Text} 분석 후 마지막 칸 유지");
+        }
+    }
+
+    private static T Field<T>(Form form, string name) where T : Control =>
+        (T)form.GetType().GetField(name, Private)!.GetValue(form)!;
+
+    private static void Reveal(Control control)
+    {
+        var pages = new Stack<TabPage>();
+        for (var node = control.Parent; node != null; node = node.Parent)
+            if (node is TabPage page) pages.Push(page);
+        foreach (var page in pages) ((TabControl)page.Parent!).SelectedTab = page;
+        Application.DoEvents();
+    }
+}

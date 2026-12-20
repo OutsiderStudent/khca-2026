@@ -170,8 +170,9 @@ internal sealed partial class WorkspaceWindow
     private static ToolStripItem? FindAnalysisCommand(ToolStrip toolbar) => toolbar.Items.Cast<ToolStripItem>()
         .FirstOrDefault(item => item.Available && item.Text == "분석 실행");
 
-    internal AnalysisSheet? AnalyzeForExport(Form analysis)
+    internal AnalysisSheet? AnalyzeForExport(Form analysis, bool quiet = false)
     {
+        if (analysis is SignalWindow signal) return signal.AnalyzeForExport(quiet);
         if (!SupportsCommand(analysis, "분석지 내보내기") || chrome[analysis].Toolbar is not { } toolbar || FindAnalysisCommand(toolbar) is not { Enabled: true } run)
             return null;
 
@@ -180,7 +181,7 @@ internal sealed partial class WorkspaceWindow
             {
                 AnalysisRunButton.RunImmediately(run);
                 return AnalysisPresentation.Get(analysis) is { Basis: not null } result && result.ResultVersion != version;
-            }))
+            }, quiet))
             return null;
 
         return analysis is IAnalysisSheetSource source

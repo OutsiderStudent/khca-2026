@@ -325,8 +325,8 @@ internal sealed partial class SignalWindow
                 new[] { ("교통량 (대/시)", Volume(item.Result.Volume)),
                     ("평균접근지체 (초/대)", ResultNumber.Format(item.Result.Delay, 1, ResultMeasure.LowerInclusive)) }))));
 
-    internal AnalysisSheet? AnalyzeForExport() =>
-        AppMessage.RunForAnalysisSheet(this, TryRun) ? BuildAnalysisSheet() : null;
+    internal AnalysisSheet? AnalyzeForExport(bool quiet = false) =>
+        AppMessage.RunForAnalysisSheet(this, TryRun, quiet) ? BuildAnalysisSheet() : null;
 
     private async void ExportSheet()
     {

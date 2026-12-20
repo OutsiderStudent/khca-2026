@@ -367,14 +367,14 @@ internal static class SignalAnalysisSheet
                 ? SignalAnalysis.Los(delay) : Status(a.HasTurn(t) ? NotCalculated : NotApplicable)),
             DirectionTotal("접근로\n평균접근지체 d", a => a.Result.Delay is double delay
                 ? $"{N(delay, measure: ResultMeasure.LowerInclusive).Text} ({a.Result.Los})" : Status(NotCalculated)),
-            new SheetCell[] { "교차로 전체\n평균접근지체 d", result.Delay is double total
+            new SheetCell[] { "교차로 전체\n평균접근지체 d", result.Volume == 0 ? new("미산정", approaches.Length * turns.Length) : result.Delay is double total
                 ? new($"{N(total, measure: ResultMeasure.LowerInclusive).Text} 초/대 (LOS {result.Los})", approaches.Length * turns.Length)
                 : Status(NotCalculated) with { ColumnSpan = approaches.Length * turns.Length } },
         ], 2);
         Heading("결과", 0);
-        blocks.Add(new SheetResult(result.Delay is double average
+        blocks.Add(new SheetResult(result.Volume == 0 ? "교차로 평균접근지체 미산정   ·   서비스수준 (LOS) 미산정" : result.Delay is double average
             ? $"교차로 평균접근지체 {N(average, measure: ResultMeasure.LowerInclusive).Text} 초/대   ·   서비스수준 (LOS) {result.Los}"
-            : "교차로 평균접근지체를 산정할 수 없습니다") { BlankInExcel = result.Delay is null });
+            : "교차로 평균접근지체를 산정할 수 없습니다") { BlankInExcel = result.Volume != 0 && result.Delay is null });
         var columns = Math.Max(blocks.OfType<SheetTable>().Max(t => t.Columns), geometryColumns - 1 + approaches.Length);
         var standardLaneColumns = 2 + approaches.Sum(a => a.Input.Lanes.Count);
         var columnWidths = Enumerable.Range(1, columns).Select(i => i switch

@@ -15,7 +15,7 @@ internal sealed partial class RoundaboutWindow
 
     private Control BuildLaneCard()
     {
-        var strip = laneStrip = new LaneRoadStrip(showLaneInputs: false) { MarkingStyle = RoadMarkingStyle.General };
+        var strip = laneStrip = new LaneRoadStrip(showLaneInputs: false) { PlainRoad = true, MarkingStyle = RoadMarkingStyle.General };
         strip.SelectedLaneChanged += () => InputPlan.Invalidate();
         strip.LaneClicked += lane =>
         {
@@ -60,7 +60,8 @@ internal sealed partial class RoundaboutWindow
             LayoutWarning();
         };
         var body = InputStack();
-        body.BackColor = Color.Transparent;
+        body.BackColor = DesktopTheme.CustomColors ? DesktopTheme.Surface : SystemColors.Window;
+        stepper.BackColor = strip.BackColor = body.BackColor;
         body.Controls.Add(heading);
         body.Controls.Add(warning);
         body.Controls.Add(stepper);
@@ -108,7 +109,7 @@ internal sealed partial class RoundaboutWindow
         var header = new LaneCardHeading
         {
             Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            BackColor = Color.Transparent, Margin = new Padding(0, 0, 0, DesktopTheme.Space8),
+            BackColor = DesktopTheme.CustomColors ? DesktopTheme.Surface : SystemColors.Window, Margin = new Padding(0, 0, 0, DesktopTheme.Space8),
         };
         var enabled = bypassToggle = new ToggleSwitch { Boxed = true, Text = "우회로", AutoSize = true, Margin = Padding.Empty };
         var types = new FlowLayoutPanel

@@ -8,7 +8,7 @@ namespace Khcm.Desktop;
 // Directions and markings are mapped explicitly in SignalDrawingMap. Clicking a lane selects that lane;
 // clicking a leg name or an empty part of a leg selects the approach. With a preview function it shows
 // the selected phase: green lanes may move, orange is a permissive left turn.
-internal sealed partial class SignalPlanSketch : Control
+internal sealed partial class SignalPlanSketch : IntersectionDrawing
 {
     private static readonly Color Asphalt = Color.FromArgb(52, 63, 72);
     private static readonly Color SelectedRoad = Color.FromArgb(65, 82, 94);
@@ -231,9 +231,8 @@ internal sealed partial class SignalPlanSketch : Control
 
     }
 
-    protected override void OnPaint(PaintEventArgs e)
+    protected override void DrawIntersection(PaintEventArgs e)
     {
-        base.OnPaint(e);
         PaintPlan(e.Graphics);
         PaintApproachTransition(e.Graphics);
     }
@@ -501,7 +500,8 @@ internal sealed partial class SignalPlanSketch : Control
             var width = TextRenderer.MeasureText(text, Font, Size.Empty, TextFormatFlags.NoPadding).Width + DesktopTheme.Px(this, 18);
             var height = Font.Height + DesktopTheme.Px(this, 10);
             var left = Math.Clamp(point.X - width / 2f, 0, Math.Max(0, ClientSize.Width - width));
-            var top = Math.Clamp(point.Y - height / 2f, DesktopTheme.Px(this, 24), Math.Max(0, ClientSize.Height - height));
+            var bottom = Math.Max(0, ClientSize.Height - height);
+            var top = Math.Clamp(point.Y - height / 2f, Math.Min(DesktopTheme.Px(this, 24), bottom), bottom);
             yield return (direction, new RectangleF(left, top, width, height));
         }
     }
@@ -665,10 +665,12 @@ internal sealed partial class SignalPlanSketch : Control
     {
         if (progress <= 0) return;
         var source = Array.FindIndex(legs, leg => leg.Direction == movement.Origin);
+        if (movement.Exit is { } exit && !legs.Any(leg => leg.Direction == exit)) return;
         if (source < 0 || GuideCurve(source, movement.Turn, outward, slipLanes, movement.EntryLane, movement.Exit, traffic: true) is not { } curve)
             return;
         var laneWidth = legs[source].Arm.LaneWidth;
         var inSlipLane = slipLanes.Values.Any(lane => lane.Curve == curve);
+        if (curve.Length < 4 || (curve.Length - 1) % 3 != 0) return;
         if (progress < 1) curve = RevealedCurve(curve, (float)progress);
         var width = Math.Max(inSlipLane ? 1.2f : DesktopTheme.Px(this, 3), laneWidth * .23f);
         var border = inSlipLane ? Math.Max(1, laneWidth * .12f) : DesktopTheme.Px(this, 2);

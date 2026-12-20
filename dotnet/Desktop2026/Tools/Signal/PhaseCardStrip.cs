@@ -264,17 +264,10 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
                 var lamp = LogicalToDeviceUnits(10);
                 using (var fill = new SolidBrush(TimeColors[field]))
                     graphics.FillEllipse(fill, row.Left + LogicalToDeviceUnits(2), row.Top + (row.Height - lamp) / 2f, lamp, lamp);
-                var label = strip.hasPedestrianGreens && field == count - 1 ? TimeNames[field] + " (초)" : TimeNames[field];
+                var label = field == count - 1 ? TimeNames[field] + " (초)" : TimeNames[field];
                 TextRenderer.DrawText(graphics, label, Font, Rectangle.FromLTRB(row.Left + lamp + LogicalToDeviceUnits(6), row.Top, row.Right, row.Bottom),
                     Color.FromArgb(0x1B, 0x24, 0x30), TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.NoPadding);
             }
-            if (!strip.hasPedestrianGreens)
-            {
-                TextRenderer.DrawText(graphics, "(초)", Font, new Rectangle(0, cardTop + cardHeight + LogicalToDeviceUnits(2), Width, Font.Height + 4),
-                    Color.FromArgb(0x5B, 0x66, 0x75), TextFormatFlags.Left | TextFormatFlags.NoPadding);
-                return;
-            }
-
             var pedestrianTop = cardTop + cardHeight + strip.LogicalToDeviceUnits(PedestrianTopInset);
             var icon = LogicalToDeviceUnits(14);
             var captionX = LogicalToDeviceUnits(18);
@@ -337,7 +330,7 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
         RefreshTimingErrors();
         var timeLabels = string.Join(", ", TimeNames.Take(minimumGreen ? 4 : 3));
         legend.AccessibleName = $"현시 시간 항목: {timeLabels} (초)" +
-            (hasPedestrianGreens ? " · 보행녹색 시작과 지속시간 (초)" : "");
+            " · 보행녹색 시작과 지속시간 (초)";
         legend.Invalidate();
         if (PreferredHeaderHeight != previousHeight) HeaderHeightChanged?.Invoke();
         var current = selected();
