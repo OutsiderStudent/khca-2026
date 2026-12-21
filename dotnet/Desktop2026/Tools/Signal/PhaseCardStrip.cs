@@ -679,8 +679,8 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
 
         private RectangleF DiagramBounds()
         {
-            var top = 7 + Font.Height;
-            var side = Math.Min(Width - 16, RowTop(this, 0) - top - LogicalToDeviceUnits(4));
+            var top = LogicalToDeviceUnits(8) + Font.Height;
+            var side = Math.Min(Width - LogicalToDeviceUnits(16), RowTop(this, 0) - top - LogicalToDeviceUnits(4));
             return new RectangleF((Width - side) / 2f, top, side, side);
         }
 
