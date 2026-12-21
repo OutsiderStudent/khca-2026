@@ -158,7 +158,7 @@ internal sealed class UpdateOfferForm : ThemedDialog
         AutoSize = true, Dock = DockStyle.Top, UseMnemonic = false,
         AccessibleName = "업데이트 내용", TabStop = false,
     };
-    private readonly Panel notesCard = new() { Dock = DockStyle.Fill, Visible = false, Margin = new Padding(0, 6, 0, 2) };
+    private readonly Panel notesCard = new() { Dock = DockStyle.Fill, Visible = false, Margin = new Padding(0, 8, 0, 4) };
     private readonly RoundedButton details = new() { Text = "업데이트 내용 보기", AutoSize = false };
     private readonly Label message = new()
     {
@@ -176,7 +176,7 @@ internal sealed class UpdateOfferForm : ThemedDialog
         var versions = new Label
         {
             AutoSize = true, Text = $"사용 중 {UpdateService.Current}   →   새 버전 {offer.Version}", ForeColor = DesktopTheme.Muted,
-            Margin = new Padding(0, 0, 0, 6),
+            Margin = new Padding(0, 0, 0, 8),
         };
         message.Text = cannotInstall is null
             ? "다운로드가 끝나면 프로그램을 다시 시작합니다.\n저장하지 않은 작업이 있으면 먼저 저장 여부를 묻습니다."
@@ -188,7 +188,7 @@ internal sealed class UpdateOfferForm : ThemedDialog
         notes.BackColor = DesktopTheme.HeaderFill;
         notes.ForeColor = DesktopTheme.Text;
         // Notes sit on a light rounded card.
-        notesCard.Padding = new Padding(14, 12, 6, 12);
+        notesCard.Padding = new Padding(16, 16, 8, 16);
         notesCard.BackColor = DesktopTheme.Surface;
         notesCard.AutoScroll = true;
         notesCard.Controls.Add(notes);
@@ -212,7 +212,7 @@ internal sealed class UpdateOfferForm : ThemedDialog
 
         var accept = DialogButton(cannotInstall is null ? "지금 업데이트" : "배포 페이지 열기", DialogResult.OK, main: true);
         var later = DialogButton("나중에", DialogResult.Cancel);
-        details.Size = new Size(TextRenderer.MeasureText("업데이트 내용 닫기", Font).Width + 40, 34);
+        details.Size = new Size(TextRenderer.MeasureText("업데이트 내용 닫기", Font).Width + 40, 32);
         details.AccessibleDescription = "이번 버전의 변경 내용을 이 창에서 펼칩니다.";
         // "업데이트 내용 보기" on the left edge and "지금 업데이트" on the right edge of the notes box.
         Buttons.Controls.Add(accept);
@@ -263,7 +263,7 @@ internal sealed class UpdateOfferForm : ThemedDialog
 // Download progress in the program style: message, accent progress line and "취소".
 internal sealed class UpdateProgressForm : ThemedDialog
 {
-    private readonly ProgressLine bar = new() { Dock = DockStyle.Top, Height = 8, Margin = new Padding(0, 14, 0, 6) };
+    private readonly ProgressLine bar = new() { Dock = DockStyle.Top, Height = 8, Margin = new Padding(0, 16, 0, 8) };
     private readonly Label message = new() { AutoSize = true, ForeColor = DesktopTheme.Text };
     private readonly Label percent = new() { AutoSize = true, ForeColor = DesktopTheme.Muted };
 
@@ -292,7 +292,7 @@ internal sealed class UpdateProgressForm : ThemedDialog
     protected override void OnLoad(EventArgs e)
     {
         base.OnLoad(e);
-        FitHeight(DesktopTheme.Px(this, 460));
+        FitHeight(DesktopTheme.Px(this, 464));
     }
 
     internal void Report(double fraction)

@@ -43,13 +43,13 @@ internal sealed class DocumentTabStrip : Control
     protected override void OnFontChanged(EventArgs e)
     {
         base.OnFontChanged(e);
-        Height = Math.Max(DesktopTheme.Px(this, 32), Font.Height + DesktopTheme.Px(this, 14));
+        Height = Math.Max(DesktopTheme.Px(this, DesktopTheme.TabHeight), Font.Height + DesktopTheme.Px(this, 16));
     }
 
     protected override void OnHandleCreated(EventArgs e)
     {
         base.OnHandleCreated(e);
-        Height = Math.Max(DesktopTheme.Px(this, 32), Font.Height + DesktopTheme.Px(this, 14));
+        Height = Math.Max(DesktopTheme.Px(this, DesktopTheme.TabHeight), Font.Height + DesktopTheme.Px(this, 16));
     }
 
     internal void SetTabs(IReadOnlyList<Tab> items)
@@ -75,7 +75,7 @@ internal sealed class DocumentTabStrip : Control
     private Rectangle CloseBounds(int index, Rectangle tab)
     {
         var close = closes[index];
-        return new Rectangle(tab.Right - close.Width - DesktopTheme.Px(this, 6), close.Y, close.Width, close.Height);
+        return new Rectangle(tab.Right - close.Width - DesktopTheme.Px(this, 8), close.Y, close.Width, close.Height);
     }
 
     private Rectangle ActiveBounds()
@@ -92,22 +92,22 @@ internal sealed class DocumentTabStrip : Control
 
     private void Arrange(bool revealActive = false)
     {
-        var gap = DesktopTheme.Px(this, 2);
+        var gap = DesktopTheme.Px(this, 4);
         var left = DesktopTheme.Px(this, 8);
-        var plusWidth = DesktopTheme.Px(this, 30);
-        var available = Math.Max(0, ClientSize.Width - left - plusWidth - DesktopTheme.Px(this, 12));
+        var plusWidth = DesktopTheme.Px(this, 32);
+        var available = Math.Max(0, ClientSize.Width - left - plusWidth - DesktopTheme.Px(this, 16));
         var minTextWidth = TextRenderer.MeasureText("가나다라마바사아", Font, Size.Empty, TabTextFlags).Width;
         var widths = tabs.Select(tab =>
         {
-            var inset = DesktopTheme.Px(this, tab.Tool is null ? 36 : 54);
+            var inset = DesktopTheme.Px(this, tab.Tool is null ? 40 : 56);
             return Math.Clamp(TextRenderer.MeasureText(Label(tab), Font, Size.Empty, TabTextFlags).Width + inset,
-                Math.Min(DesktopTheme.Px(this, 240), Math.Max(DesktopTheme.Px(this, 116), minTextWidth + inset)),
+                Math.Min(DesktopTheme.Px(this, 240), Math.Max(DesktopTheme.Px(this, 120), minTextWidth + inset)),
                 DesktopTheme.Px(this, 240));
         }).ToArray();
         var total = widths.Sum() + gap * Math.Max(0, widths.Length - 1);
-        var top = DesktopTheme.Px(this, 1);
-        var height = Height - top - DesktopTheme.Px(this, 4);
-        var arrow = DesktopTheme.Px(this, 23);
+        var top = DesktopTheme.Px(this, 4);
+        var height = Height - 2 * top;
+        var arrow = DesktopTheme.Px(this, DesktopTheme.ControlHeight);
         var overflow = total > available;
         var viewportWidth = overflow ? Math.Max(0, available - 3 * arrow) : total;
         viewport = new Rectangle(left, top, viewportWidth, height);
@@ -126,15 +126,15 @@ internal sealed class DocumentTabStrip : Control
         bounds = new Rectangle[tabs.Length];
         closes = new Rectangle[tabs.Length];
         var x = left - scroll;
-        var box = DesktopTheme.Px(this, 18);
+        var box = DesktopTheme.Px(this, 18); // grid-exempt: 선·글리프 내부 및 그림자
         for (var i = 0; i < tabs.Length; i++)
         {
             bounds[i] = new Rectangle(x, top, widths[i], height);
-            closes[i] = new Rectangle(bounds[i].Right - box - DesktopTheme.Px(this, 6), top + (height - box) / 2, box, box);
+            closes[i] = new Rectangle(bounds[i].Right - box - DesktopTheme.Px(this, 8), top + (height - box) / 2, box, box);
             x += widths[i] + gap;
         }
-        plus = new Rectangle((overflow ? listButton.Right : x) + DesktopTheme.Px(this, 2), top + (height - DesktopTheme.Px(this, 24)) / 2,
-            DesktopTheme.Px(this, 26), DesktopTheme.Px(this, 24));
+        plus = new Rectangle((overflow ? listButton.Right : x) + DesktopTheme.Px(this, 4), top + (height - plusWidth) / 2,
+            plusWidth, plusWidth);
     }
 
     private static string Label(Tab tab) => tab.Dirty ? tab.Title + " *" : tab.Title;
@@ -271,7 +271,7 @@ internal sealed class DocumentTabStrip : Control
             var tab = tabs[i];
             var rect = bounds[i];
             var textInset = DesktopTheme.Px(this, tab.Tool is null ? 10 : 28);
-            if (rect.Width < textInset + DesktopTheme.Px(this, 28)) continue;
+            if (rect.Width < textInset + DesktopTheme.Px(this, 32)) continue;
             var close = CloseBounds(i, rect);
             var text = new Rectangle(rect.X + textInset, rect.Y, Math.Max(1, close.X - rect.X - textInset - 2), rect.Height);
             var overPill = moving.Contains(text.Left + text.Width / 2, text.Top + text.Height / 2);
@@ -279,8 +279,8 @@ internal sealed class DocumentTabStrip : Control
                 DesktopTheme.CustomColors ? DesktopTheme.Text : SystemColors.ControlText;
             if (tab.Tool is { } tool && Glyphs.ForAnalysis(tool) is { } glyph)
             {
-                var size = DesktopTheme.Px(this, 14);
-                Glyphs.Draw(g, glyph, new RectangleF(rect.Left + DesktopTheme.Px(this, 9),
+                var size = DesktopTheme.Px(this, 14); // grid-exempt: 선·글리프 내부 및 그림자
+                Glyphs.Draw(g, glyph, new RectangleF(rect.Left + DesktopTheme.Px(this, 9), // grid-exempt: 선·글리프 내부 및 그림자
                     rect.Top + (rect.Height - size) / 2f, size, size), ink);
             }
             var label = ShortLabel(tab, text.Width);
@@ -301,7 +301,7 @@ internal sealed class DocumentTabStrip : Control
             var closeOnPill = moving.Contains(close.Left + close.Width / 2, close.Top + close.Height / 2);
             using var cross = new Pen(i == hoverClose ? DesktopTheme.Text : closeOnPill ? (DesktopTheme.CustomColors ? Color.White : SystemColors.HighlightText) :
                 DesktopTheme.CustomColors ? DesktopTheme.Muted : SystemColors.GrayText,
-                Math.Max(1.2f, DesktopTheme.Px(this, 1) * 1.4f));
+                Math.Max(1.2f, DesktopTheme.Px(this, 1) * 1.4f)); // grid-exempt: 선·글리프 내부 및 그림자
             var inset = close.Width * .32f;
             g.DrawLine(cross, close.X + inset, close.Y + inset, close.Right - inset, close.Bottom - inset);
             g.DrawLine(cross, close.Right - inset, close.Y + inset, close.X + inset, close.Bottom - inset);
@@ -311,11 +311,11 @@ internal sealed class DocumentTabStrip : Control
             if (!button.IsEmpty) TextRenderer.DrawText(g, label, Font, button, DesktopTheme.Muted,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
         if (hoverPlus)
-            DesktopTheme.Round(g, plus, DesktopTheme.Px(this, 5), DesktopTheme.CustomColors ? DesktopTheme.Hover : SystemColors.ControlLight,
+            DesktopTheme.Round(g, plus, DesktopTheme.Px(this, 5), DesktopTheme.CustomColors ? DesktopTheme.Hover : SystemColors.ControlLight, // grid-exempt: 선·글리프 내부 및 그림자
                 DesktopTheme.CustomColors ? DesktopTheme.Hover : SystemColors.ControlLight);
-        using var plusPen = new Pen(DesktopTheme.CustomColors ? DesktopTheme.Accent : SystemColors.ControlText, Math.Max(1.4f, DesktopTheme.Px(this, 1) * 1.6f));
+        using var plusPen = new Pen(DesktopTheme.CustomColors ? DesktopTheme.Accent : SystemColors.ControlText, Math.Max(1.4f, DesktopTheme.Px(this, 1) * 1.6f)); // grid-exempt: 선·글리프 내부 및 그림자
         var c = new PointF(plus.X + plus.Width / 2f, plus.Y + plus.Height / 2f);
-        var arm = DesktopTheme.Px(this, 5);
+        var arm = DesktopTheme.Px(this, 5); // grid-exempt: 선·글리프 내부 및 그림자
         g.DrawLine(plusPen, c.X - arm, c.Y, c.X + arm, c.Y);
         g.DrawLine(plusPen, c.X, c.Y - arm, c.X, c.Y + arm);
     }
@@ -331,7 +331,7 @@ internal sealed class DocumentTabStrip : Control
     private bool OverClose(int index, Point point)
     {
         var tab = bounds[index];
-        return tab.Width >= DesktopTheme.Px(this, 44) && CloseBounds(index, tab).Contains(point);
+        return tab.Width >= DesktopTheme.Px(this, 48) && CloseBounds(index, tab).Contains(point);
     }
 
     protected override void OnMouseMove(MouseEventArgs e)

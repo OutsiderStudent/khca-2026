@@ -54,15 +54,15 @@ internal static class FacilityInputLayout
         diagram.Dock = DockStyle.Fill;
         diagram.Margin = Padding.Empty;
         var card = new RoundedGroupBox { Text = "시설 개요", Margin = Padding.Empty, Dock = DockStyle.Top, Height = 176,
-            MinimumSize = new Size(0, 176), Padding = new Padding(10, 12, 10, 4), Controls = { diagram } };
+            MinimumSize = new Size(0, 176), Padding = new Padding(16, 16, 16, 4), Controls = { diagram } };
         void Fit()
         {
-            var target = Math.Clamp(card.Width / 5, DesktopTheme.Px(card, 176), DesktopTheme.Px(card, 230));
+            var target = Math.Clamp(card.Width / 5, DesktopTheme.Px(card, 176), DesktopTheme.Px(card, 232));
             if (diagram is ConnectorSketch or WeavingSketch)
             {
                 // Leave room for the full diagram, in addition to the group title and padding.
                 var chromeHeight = card.ClientSize.Height - card.DisplayRectangle.Height;
-                target = Math.Max(target, DesktopTheme.Px(card, 140) + chromeHeight);
+                target = Math.Max(target, DesktopTheme.Px(card, 144) + chromeHeight);
             }
             // Auto-sized table rows budget the minimum, even when the docked diagram has no preferred height.
             if (card.MinimumSize.Height == target) return;
@@ -87,7 +87,7 @@ internal static class FacilityInputLayout
 
     internal static RoundedGroupBox GridCard(string title, Control grid) => new()
     {
-        Text = title, Dock = DockStyle.Fill, Padding = new Padding(12, 10, 12, 3), Controls = { grid },
+        Text = title, Dock = DockStyle.Fill, Padding = new Padding(16, 8, 16, 4), Controls = { grid },
     };
 
     private static readonly Dictionary<int, (int Height, int Gap)> FieldSizes = new();
@@ -121,7 +121,7 @@ internal static class FacilityInputLayout
     internal static TableLayoutPanel FormRows() => new FieldRows()
     {
         AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, ColumnCount = 3, Dock = DockStyle.Top,
-        Padding = new Padding(3),
+        Padding = new Padding(4),
         ColumnStyles = { new ColumnStyle(SizeType.Percent, 49), new ColumnStyle(SizeType.Percent, 51), new ColumnStyle(SizeType.Absolute, 32) },
     };
 
@@ -139,14 +139,14 @@ internal static class FacilityInputLayout
         var (height, gap) = FieldSize(table);
         var label = new FieldLabel
         {
-            Editor = editor, Text = shortCaption, TextAlign = ContentAlignment.MiddleLeft, Anchor = AnchorStyles.Left | AnchorStyles.Right, AutoSize = false, AutoEllipsis = false, Margin = new Padding(3, gap, 8, gap),
+            Editor = editor, Text = shortCaption, TextAlign = ContentAlignment.MiddleLeft, Anchor = AnchorStyles.Left | AnchorStyles.Right, AutoSize = false, AutoEllipsis = false, Margin = new Padding(4, gap, 8, gap),
             UseMnemonic = false,
             MinimumSize = editor is TextBox or UpDownBase or ComboBox
                 ? new Size(0, height) : Size.Empty,
         };
         editor.AccessibleName = caption;
         editor.Anchor = AnchorStyles.Left | AnchorStyles.Right;
-        editor.Margin = new Padding(3, gap, 3, gap);
+        editor.Margin = new Padding(4, gap, 4, gap);
         if (editor is ComboBox combo && DesktopTheme.CustomColors) NativeChrome.PrepareComboList(combo);
         var row = table.Controls.OfType<Label>().Count();
         table.Controls.Add(label, 0, row);
@@ -179,7 +179,7 @@ internal static class FacilityInputLayout
     internal static RoundedGroupBox FormCard(string title, Control rows) => new()
     {
         Text = title, AccessibleRole = AccessibleRole.Grouping, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
-        Padding = new Padding(10, 10, 10, 3), Controls = { rows },
+        Padding = new Padding(8, 8, 8, 4), Controls = { rows },
     };
 
     internal static RoundedGroupBox Fields(string title, params (string Label, Control Editor)[] items)
@@ -319,7 +319,7 @@ internal static class FacilityInputLayout
             var reset = new RoundedButton
             {
                 Image = icon, AccessibleName = $"{editor.AccessibleName} 기본값으로",
-                Size = new Size(27, 27), Margin = new Padding(2), Anchor = AnchorStyles.None, Visible = false,
+                Size = new Size(32, 32), Margin = new Padding(4), Anchor = AnchorStyles.None, Visible = false,
             };
             rows.Controls.Add(reset, 2, rows.GetRow(editor));
             tip.SetToolTip(reset, "기본값으로");

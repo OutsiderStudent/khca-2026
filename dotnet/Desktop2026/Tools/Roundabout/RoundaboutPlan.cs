@@ -127,7 +127,7 @@ internal sealed class RoundaboutPlan : IntersectionDrawing
     private (float Lane, float Ring, float Inner, float Reach, float Gap, PointF Center) PlanGeometry(Geometry shape)
     {
         var rows = shape.Legs;
-        var top = DesktopTheme.Px(this, 26);
+        var top = DesktopTheme.Px(this, 26); // grid-exempt: 회전교차로 도면 내부
         var side = Math.Min(ClientSize.Width, ClientSize.Height - top);
         var center = new PointF(ClientSize.Width / 2f, top + (ClientSize.Height - top) / 2f);
         var circulating = shape.CirculatingLanes;
@@ -197,8 +197,8 @@ internal sealed class RoundaboutPlan : IntersectionDrawing
         if (rows.Length < 2 || ClientSize.Width < 120 || ClientSize.Height < 120) return;
         var (w, ring, inner, reach, gap, center) = PlanGeometry(shape);
         if (w < 1 || reach <= ring + w) return;
-        var horizontal = Math.Max(reach, ClientSize.Width / 2f - DesktopTheme.Px(this, 42));
-        var vertical = Math.Max(reach, (ClientSize.Height - DesktopTheme.Px(this, 26)) / 2f - Font.Height);
+        var horizontal = Math.Max(reach, ClientSize.Width / 2f - DesktopTheme.Px(this, 42)); // grid-exempt: 회전교차로 도면 내부
+        var vertical = Math.Max(reach, (ClientSize.Height - DesktopTheme.Px(this, 26)) / 2f - Font.Height); // grid-exempt: 회전교차로 도면 내부
         var length = Math.Min(horizontal, vertical);
         (RoadArm Entry, RoadArm Exit, Leg Leg)[] BuildArms(float scale) => rows.Select((leg, i) =>
         {
@@ -210,8 +210,8 @@ internal sealed class RoundaboutPlan : IntersectionDrawing
             {
                 var badge = InputBadgeSize(leg.Name);
                 var room = Math.Abs(outward.X) > .5f ? Math.Min(center.X, ClientSize.Width - center.X) - badge.Width :
-                    Math.Min(center.Y - DesktopTheme.Px(this, 22), ClientSize.Height - center.Y) - 2 * badge.Height;
-                end = Math.Min(length, room - DesktopTheme.Px(this, 10));
+                    Math.Min(center.Y - DesktopTheme.Px(this, 22), ClientSize.Height - center.Y) - 2 * badge.Height; // grid-exempt: 회전교차로 도면 내부
+                end = Math.Min(length, room - DesktopTheme.Px(this, 10)); // grid-exempt: 회전교차로 도면 내부
             }
             return (new RoadArm(i, leg.EntryLanes, leg.ExitLanes, Beside(center, outward, -half), w * scale, ring * scale, end * scale, outward),
                 new RoadArm(i, leg.EntryLanes, leg.ExitLanes, Beside(center, outward, half), w * scale, ring * scale, end * scale, outward), leg);
@@ -646,9 +646,9 @@ internal sealed class RoundaboutPlan : IntersectionDrawing
 
     private SizeF InputBadgeSize(string text)
     {
-        var height = Font.Height + DesktopTheme.Px(this, 6);
-        var width = TextRenderer.MeasureText(text, Font, Size.Empty, TextFormatFlags.NoPadding).Width + DesktopTheme.Px(this, 12);
-        return new SizeF(Math.Clamp(width, 2 * height + DesktopTheme.Px(this, 4), DesktopTheme.Px(this, 130)), height);
+        var height = Font.Height + DesktopTheme.Px(this, 6); // grid-exempt: 회전교차로 도면 내부
+        var width = TextRenderer.MeasureText(text, Font, Size.Empty, TextFormatFlags.NoPadding).Width + DesktopTheme.Px(this, 12); // grid-exempt: 회전교차로 도면 내부
+        return new SizeF(Math.Clamp(width, 2 * height + DesktopTheme.Px(this, 4), DesktopTheme.Px(this, 130)), height); // grid-exempt: 회전교차로 도면 내부
     }
 
     private RectangleF BadgeBounds(int index)
@@ -671,7 +671,7 @@ internal sealed class RoundaboutPlan : IntersectionDrawing
             TextRenderer.MeasureText(text, Font, Size.Empty, TextFormatFlags.NoPadding).Width + 12));
         var height = Font.Height + 6;
         var left = Math.Clamp(point.X - width / 2, 0, Math.Max(0, ClientSize.Width - width));
-        var top = Math.Clamp(point.Y - height / 2, DesktopTheme.Px(this, 22), Math.Max(0, ClientSize.Height - height));
+        var top = Math.Clamp(point.Y - height / 2, DesktopTheme.Px(this, 22), Math.Max(0, ClientSize.Height - height)); // grid-exempt: 회전교차로 도면 내부
         return new RectangleF(left, top, width, height);
     }
 
@@ -702,8 +702,8 @@ internal sealed class RoundaboutPlan : IntersectionDrawing
                 continue;
             }
             var point = SignalDrawingMap.Outward(clock);
-            var width = TextRenderer.MeasureText(text, Font, Size.Empty, TextFormatFlags.NoPadding).Width + DesktopTheme.Px(this, 18);
-            var height = Font.Height + DesktopTheme.Px(this, 10);
+            var width = TextRenderer.MeasureText(text, Font, Size.Empty, TextFormatFlags.NoPadding).Width + DesktopTheme.Px(this, 18); // grid-exempt: 회전교차로 도면 내부
+            var height = Font.Height + DesktopTheme.Px(this, 10); // grid-exempt: 회전교차로 도면 내부
             var offset = Math.Min(ClientSize.Width, ClientSize.Height - 26) * .4f;
             var x = ClientSize.Width / 2f + offset * point.X - width / 2f;
             var y = (ClientSize.Height + 26) / 2f + offset * point.Y - height / 2f;

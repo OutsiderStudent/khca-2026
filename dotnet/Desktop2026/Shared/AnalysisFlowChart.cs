@@ -17,7 +17,7 @@ internal sealed class AnalysisFlowChart : Control
         AccessibleRole = AccessibleRole.Diagram;
         AccessibleName = "분석 순서: " + string.Join(" → ", steps.Select(step => step.Title));
         ResizeRedraw = true;
-        Height = Measure(DesktopTheme.Px(this, 900));
+        Height = Measure(DesktopTheme.Px(this, 900)); // grid-exempt: 순서도 내부
     }
 
     private int PerRow(int width) => width < DesktopTheme.Px(this, 760) ? (steps.Length + 1) / 2 : steps.Length;
@@ -37,7 +37,7 @@ internal sealed class AnalysisFlowChart : Control
         var g = e.Graphics;
         g.SmoothingMode = SmoothingMode.AntiAlias;
         var perRow = PerRow(Width);
-        var gap = DesktopTheme.Px(this, 26);
+        var gap = DesktopTheme.Px(this, 26); // grid-exempt: 순서도 내부
         var rowHeight = DesktopTheme.Px(this, RowHeight);
         var boxWidth = (Width - DesktopTheme.Px(this, 4) - gap * (perRow - 1)) / (float)perRow;
         var boxHeight = DesktopTheme.Px(this, BoxHeight);
@@ -47,14 +47,14 @@ internal sealed class AnalysisFlowChart : Control
         var muted = DesktopTheme.CustomColors ? DesktopTheme.Muted : SystemColors.GrayText;
         using var bold = new Font(Font, FontStyle.Bold);
         using var small = new Font(Font.FontFamily, Font.Size * .9f);
-        using var outline = new Pen(accent, DesktopTheme.Px(this, 1));
-        using var arrow = new Pen(accent, DesktopTheme.Px(this, 2)) { CustomEndCap = new AdjustableArrowCap(4, 4) };
+        using var outline = new Pen(accent, DesktopTheme.Px(this, 1)); // grid-exempt: 순서도 내부
+        using var arrow = new Pen(accent, DesktopTheme.Px(this, 2)) { CustomEndCap = new AdjustableArrowCap(4, 4) }; // grid-exempt: 순서도 내부
         using var brush = new SolidBrush(fill);
         for (var i = 0; i < steps.Length; i++)
         {
             var row = i / perRow;
             var column = i % perRow;
-            var box = new RectangleF(DesktopTheme.Px(this, 2) + column * (boxWidth + gap), DesktopTheme.Px(this, 4) + row * rowHeight, boxWidth, boxHeight);
+            var box = new RectangleF(DesktopTheme.Px(this, 2) + column * (boxWidth + gap), DesktopTheme.Px(this, 4) + row * rowHeight, boxWidth, boxHeight); // grid-exempt: 순서도 내부
             using (var path = Rounded(box, DesktopTheme.Px(this, 8)))
             {
                 g.FillPath(brush, path);
@@ -68,13 +68,13 @@ internal sealed class AnalysisFlowChart : Control
                 muted, TextFormatFlags.HorizontalCenter | TextFormatFlags.Top | TextFormatFlags.WordBreak | TextFormatFlags.EndEllipsis);
             if (i == steps.Length - 1) continue;
             if (column < perRow - 1)
-                g.DrawLine(arrow, box.Right + DesktopTheme.Px(this, 3), box.Top + box.Height / 2, box.Right + gap - DesktopTheme.Px(this, 3), box.Top + box.Height / 2);
+                g.DrawLine(arrow, box.Right + DesktopTheme.Px(this, 3), box.Top + box.Height / 2, box.Right + gap - DesktopTheme.Px(this, 3), box.Top + box.Height / 2); // grid-exempt: 순서도 내부
             else
             {
                 // To the first box of the next row: down, across to the left, down.
-                var first = DesktopTheme.Px(this, 2) + boxWidth / 2;
+                var first = DesktopTheme.Px(this, 2) + boxWidth / 2; // grid-exempt: 순서도 내부
                 var middle = box.Bottom + (rowHeight - boxHeight) / 2f;
-                using var link = new Pen(accent, DesktopTheme.Px(this, 2));
+                using var link = new Pen(accent, DesktopTheme.Px(this, 2)); // grid-exempt: 순서도 내부
                 g.DrawLines(link, [new PointF(box.Left + box.Width / 2, box.Bottom + 1), new PointF(box.Left + box.Width / 2, middle), new PointF(first, middle)]);
                 g.DrawLine(arrow, first, middle, first, box.Bottom + rowHeight - boxHeight - 1);
             }

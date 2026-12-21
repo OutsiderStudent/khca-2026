@@ -29,7 +29,7 @@ internal sealed class FacilityDetails : TableLayoutPanel
         AutoSizeMode = AutoSizeMode.GrowAndShrink;
         ColumnCount = 1;
         ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        header = new DisclosureHeader { Text = title, AccessibleName = title, Dock = DockStyle.Top, Height = 31 };
+        header = new DisclosureHeader { Text = title, AccessibleName = title, Dock = DockStyle.Top, Height = 32 };
         summary = new SummaryLabel { AutoSize = false, Height = header.Font.Height + 2, AutoEllipsis = true, UseMnemonic = false, TextAlign = ContentAlignment.MiddleLeft };
         header.Summary = summary;
         header.Controls.Add(summary);

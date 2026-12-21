@@ -31,7 +31,7 @@ internal sealed partial class RoundaboutWindow
         var warning = new Label
         {
             AccessibleName = "허용 진입 차로 없음", Dock = DockStyle.Top, Height = 0,
-            AutoEllipsis = true, TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(5, 0, 5, 0), Visible = false,
+            AutoEllipsis = true, TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(4, 0, 4, 0), Visible = false,
             BackColor = DesktopTheme.CustomColors ? Color.FromArgb(0xFF, 0xF4, 0xE0) : SystemColors.Info,
         };
         var warningTarget = "";
@@ -39,7 +39,7 @@ internal sealed partial class RoundaboutWindow
         MotionClock warningMotion = null!;
         void LayoutWarning()
         {
-            var height = warningTarget.Length > 0 ? DesktopTheme.Px(warning, 28) : 0;
+            var height = warningTarget.Length > 0 ? DesktopTheme.Px(warning, 32) : 0;
             var progress = warningMotion.At(MotionClock.Normal, 0, MotionClock.Out);
             warning.Height = (int)Math.Round(warningStart + (height - warningStart) * progress);
             warning.Visible = warningTarget.Length > 0 || warning.Height > 0;
@@ -80,7 +80,7 @@ internal sealed partial class RoundaboutWindow
         card.Layout += (_, _) =>
         {
             title.Font = card.Font;
-            title.Location = new Point(DesktopTheme.Px(card, 10), DesktopTheme.GroupTitleTop(card));
+            title.Location = new Point(DesktopTheme.Px(card, 16), DesktopTheme.GroupTitleTop(card));
         };
         Control? viewport = null;
         void FitCardWidth(object? sender, EventArgs e)

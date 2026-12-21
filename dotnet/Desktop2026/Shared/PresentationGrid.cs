@@ -280,8 +280,8 @@ internal sealed class PresentationGrid : VolumeEntryGrid
                 scale += .12 * Math.Sin(Math.PI * progress);
             }
         }
-        var width = Math.Min(e.CellBounds.Width - 4, (int)Math.Round((size.Width + DesktopTheme.Px(this, 12)) * scale));
-        var height = Math.Min(e.CellBounds.Height - 4, (int)Math.Round((size.Height + DesktopTheme.Px(this, 3)) * scale));
+        var width = Math.Min(e.CellBounds.Width - 4, (int)Math.Round((size.Width + DesktopTheme.Px(this, 16)) * scale));
+        var height = Math.Min(e.CellBounds.Height - 4, (int)Math.Round((size.Height + DesktopTheme.Px(this, 4)) * scale));
         if (width > 0 && height > 0)
         {
             var left = e.CellStyle?.Alignment == DataGridViewContentAlignment.MiddleRight

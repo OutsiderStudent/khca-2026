@@ -18,7 +18,7 @@ internal static class AnalysisResultTable
         {
             void FitLines()
             {
-                grid.RowTemplate.Height = Math.Max(grid.RowTemplate.MinimumHeight, grid.Font.Height * 2 + DesktopTheme.Px(grid, 12));
+                grid.RowTemplate.Height = Math.Max(grid.RowTemplate.MinimumHeight, grid.Font.Height * 2 + DesktopTheme.Px(grid, 16));
                 foreach (DataGridViewRow row in grid.Rows) row.Height = grid.RowTemplate.Height;
             }
             FitLines();

@@ -24,8 +24,8 @@ internal sealed class AnalysisRunButton : ToolStripButton
         var command = new AnalysisRunButton(() => guard(() => publish(calculate(capture()))), Run);
         if (useF5)
         {
-            command.Padding = new Padding(7, 3, 7, 3);
-            command.Margin = new Padding(2);
+            command.Padding = new Padding(8, 4, 8, 4);
+            command.Margin = new Padding(4);
             command.ToolTipText = "F5";
         }
         return command;

@@ -5,6 +5,32 @@ namespace Khcm.Desktop;
 
 internal static partial class UiSnapshot
 {
+    private static void CheckDialogBounds(WorkspaceWindow owner, List<string> errors)
+    {
+        void Check(ThemedDialog dialog)
+        {
+            using (dialog)
+            {
+                if (!Modal<ThemedDialog>(() => dialog.ShowDialog(owner), shown =>
+                {
+                    if (shown.DeviceDpi != 144) errors.Add($"{shown.Text} · 144 DPI 확인 실패");
+                    foreach (var item in DesktopTheme.Descendants(shown).Where(c => c.Visible && (c is ButtonBase or Label || c.GetType().Name == "CloseGlyph")))
+                    {
+                        var bounds = shown.RectangleToClient(item.Parent!.RectangleToScreen(item.Bounds));
+                        if (!shown.ClientRectangle.Contains(bounds))
+                            errors.Add($"{shown.Text} · {item.Text} {bounds} 창 영역 {shown.ClientRectangle} 밖");
+                    }
+                })) errors.Add($"{dialog.Text} · 창 표시 실패");
+            }
+        }
+        Check(new AppMessage.MessageDialog("변경한 입력값을 저장할까요?", "저장 확인",
+            MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question, MessageBoxDefaultButton.Button1));
+        Check(new CalculationDialog(new("계산 과정", "계산 과정 배치 확인",
+            new[] { new CalculationDialog.Step("합계", "합성 검토", "1 + 2", "3") }, 0, Facility: true)));
+        Check(new AnalysisToolDialog(Member<TreeView>(owner, "navigation").Nodes));
+        Check(new WorkspaceSaveSelection(["신호교차로", "비신호교차로", "회전교차로"]));
+    }
+
     private static async Task CaptureDisplayScale(WorkspaceWindow workspace, string folder, StringBuilder log, bool probe, int highDpi, bool switchesOnly)
     {
         if (Screen.AllScreens.Length != 1)
@@ -234,6 +260,8 @@ internal static partial class UiSnapshot
                     review.Location = area.Location;
                     reviewBounds.Resize(size);
                     review.Show();
+                    if (dpi == 144 && width == 1280)
+                        CheckDialogBounds(review, errors);
                     await CaptureDefaultPhf(review, dpi, width, CaptureReviewWindow, errors);
                     try
                     {

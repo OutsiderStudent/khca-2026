@@ -5,7 +5,7 @@ namespace Khcm.Desktop;
 
 internal sealed class FacilityPreview : UserControl
 {
-    private readonly Label detail = new() { Dock = DockStyle.Bottom, Height = 21, AutoEllipsis = true, UseMnemonic = false };
+    private readonly Label detail = new() { Dock = DockStyle.Bottom, Height = 24, AutoEllipsis = true, UseMnemonic = false };
     private readonly Diagram diagram;
     private readonly Font? koreanFont;
 
@@ -14,7 +14,7 @@ internal sealed class FacilityPreview : UserControl
         Dock = DockStyle.Top;
         Height = 264;
         BackColor = SystemColors.Window;
-        Padding = new Padding(10, 6, 10, 6);
+        Padding = new Padding(8, 8, 8, 8);
         if (Program.UiFontFamily is { } family && Font.Name != family.Name)
         {
             koreanFont = new Font(family, Font.Size);

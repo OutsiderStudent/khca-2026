@@ -71,11 +71,11 @@ internal partial class ThemedDialog : Form
         AutoScaleMode = AutoScaleMode.Dpi;
         BackColor = DesktopTheme.Surface;
         ForeColor = DesktopTheme.Text;
-        Padding = new Padding(1);
+        Padding = new Padding(1); // grid-exempt: 선·글리프 내부 및 그림자
         SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
 
         header.Height = 40;
-        header.Padding = new Padding(44, 0, 6, 0);
+        header.Padding = new Padding(48, 0, 8, 0);
         header.BackColor = DesktopTheme.Surface;
         title.Text = caption;
         TextChanged += (_, _) => title.Text = Text;
@@ -87,7 +87,7 @@ internal partial class ThemedDialog : Form
         header.Paint += (_, e) =>
         {
             if (Program.AppIcon is not { } appIcon) return;
-            var size = DesktopTheme.Px(this, 18);
+            var size = DesktopTheme.Px(this, 18); // grid-exempt: 선·글리프 내부 및 그림자
             var bounds = new Rectangle(DesktopTheme.Px(this, 16), (header.Height - size) / 2, size, size);
             using var image = appIcon.ToBitmap();
             e.Graphics.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
@@ -103,7 +103,7 @@ internal partial class ThemedDialog : Form
 
         Body.Padding = new Padding(Inset, 4, Inset, 8);
         Body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        footer.Padding = new Padding(Inset, 8, Inset, 18);
+        footer.Padding = new Padding(Inset, 8, Inset, 16);
         footer.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         footer.Controls.Add(LeftButtons, 0, 0);
@@ -138,12 +138,19 @@ internal partial class ThemedDialog : Form
         fadingOut = false;
         committingClose = false;
         Opacity = 1;
+        var gap = DesktopTheme.Px(this, DesktopTheme.Space8);
         // 8px between neighbouring buttons, none at the outer edges.
         for (var i = 0; i < Buttons.Controls.Count; i++)
-            Buttons.Controls[i].Margin = new Padding(i == Buttons.Controls.Count - 1 ? 0 : 8, 0, 0, 0);
+            Buttons.Controls[i].Margin = new Padding(i == Buttons.Controls.Count - 1 ? 0 : gap, 0, 0, 0);
         for (var i = 0; i < LeftButtons.Controls.Count; i++)
-            LeftButtons.Controls[i].Margin = new Padding(0, 0, i == LeftButtons.Controls.Count - 1 ? 0 : 8, 0);
+            LeftButtons.Controls[i].Margin = new Padding(0, 0, i == LeftButtons.Controls.Count - 1 ? 0 : gap, 0);
         DesktopTheme.Apply(this);
+        foreach (var button in Buttons.Controls.OfType<Button>().Concat(LeftButtons.Controls.OfType<Button>()))
+        {
+            var width = TextRenderer.MeasureText(button.Text, button.Font).Width + 4 * gap;
+            button.Size = new Size(Math.Max(button.Width, (width + gap - 1) / gap * gap),
+                DesktopTheme.Px(this, DesktopTheme.ControlHeight));
+        }
         BackColor = DesktopTheme.Surface;
         base.OnLoad(e);
     }
@@ -243,11 +250,22 @@ internal partial class ThemedDialog : Form
     protected void FitHeight(int width)
     {
         var buttonWidth = LeftButtons.PreferredSize.Width + Buttons.PreferredSize.Width;
+        if (LeftButtons.Controls.Count > 0 && Buttons.Controls.Count > 0)
+            buttonWidth += DesktopTheme.Px(this, DesktopTheme.Space8);
         width = Math.Max(width, buttonWidth + footer.Padding.Horizontal + Padding.Horizontal);
         var bodyWidth = width - Padding.Horizontal;
         var bodyHeight = Body.GetPreferredSize(new Size(bodyWidth, 0)).Height;
         var buttonsHeight = footer.GetPreferredSize(new Size(bodyWidth, 0)).Height;
-        ClientSize = new Size(width, header.Height + bodyHeight + buttonsHeight + Padding.Vertical);
+        var fixedHeight = header.Height + buttonsHeight + Padding.Vertical;
+        var limit = Screen.FromControl(Owner ?? this).WorkingArea.Height - DesktopTheme.Px(this, 24);
+        MinimumSize = SizeFromClientSize(new Size(buttonWidth + footer.Padding.Horizontal + Padding.Horizontal,
+            Math.Min(limit, fixedHeight + DesktopTheme.Px(this, DesktopTheme.ControlHeight))));
+        if (bodyHeight + fixedHeight > limit)
+        {
+            Body.AutoSize = false;
+            Body.AutoScroll = true;
+        }
+        ClientSize = new Size(width, Math.Min(limit, fixedHeight + bodyHeight));
     }
 
     protected static RoundedButton DialogButton(string text, DialogResult result, bool main = false)
@@ -256,7 +274,7 @@ internal partial class ThemedDialog : Form
         button.Text = text;
         button.DialogResult = result;
         button.AutoSize = false;
-        button.Size = new Size(Math.Max(84, TextRenderer.MeasureText(text, Control.DefaultFont).Width + 36), 34);
+        button.Size = new Size(Math.Max(88, TextRenderer.MeasureText(text, Control.DefaultFont).Width + 40), DesktopTheme.ControlHeight);
         // Gaps go between buttons only (see Buttons/LeftButtons), so the outer buttons sit on the row's edges.
         button.Margin = Padding.Empty;
         return button;
@@ -285,12 +303,12 @@ internal partial class ThemedDialog : Form
         {
             e.Graphics.Clear(Parent?.BackColor ?? DesktopTheme.Surface);
             e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-            var size = DesktopTheme.Px(this, 28);
+            var size = DesktopTheme.Px(this, 28); // grid-exempt: 선·글리프 내부 및 그림자
             var circle = new Rectangle((Width - size) / 2, (Height - size) / 2, size, size);
             if (hovered) DesktopTheme.Round(e.Graphics, circle, size / 2, DesktopTheme.Hover, DesktopTheme.Hover);
-            var half = DesktopTheme.Px(this, 5);
+            var half = DesktopTheme.Px(this, 5); // grid-exempt: 선·글리프 내부 및 그림자
             var center = new Point(circle.X + size / 2, circle.Y + size / 2);
-            using var pen = new Pen(hovered ? DesktopTheme.AccentText : DesktopTheme.Muted, Math.Max(1.4f, DesktopTheme.Px(this, 1) * 1.5f));
+            using var pen = new Pen(hovered ? DesktopTheme.AccentText : DesktopTheme.Muted, Math.Max(1.4f, DesktopTheme.Px(this, 1) * 1.5f)); // grid-exempt: 선·글리프 내부 및 그림자
             e.Graphics.DrawLine(pen, center.X - half, center.Y - half, center.X + half, center.Y + half);
             e.Graphics.DrawLine(pen, center.X + half, center.Y - half, center.X - half, center.Y + half);
         }
@@ -446,10 +464,10 @@ internal static class AppMessage
             this.icon = icon;
             customChoices = yes is not null || no is not null;
             var row = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 2, Margin = new Padding(0, 4, 0, 4) };
-            row.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, icon == MessageBoxIcon.None ? 0 : 48));
+            row.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, icon == MessageBoxIcon.None ? 0 : 56));
             row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             // Mark and text are centred on each other (no top/bottom anchor = vertical centre of the row).
-            var mark = new Panel { Size = new Size(36, 36), Margin = new Padding(0, 0, 12, 0), Anchor = AnchorStyles.Left };
+            var mark = new Panel { Size = new Size(40, 40), Margin = new Padding(0, 0, 16, 0), Anchor = AnchorStyles.Left };
             mark.Paint += PaintMark;
             message = new Label
             {
@@ -461,7 +479,7 @@ internal static class AppMessage
             Body.Controls.Add(row);
             if (rememberLabel is not null)
             {
-                remember = new CheckBox { Text = rememberLabel, AutoSize = true, Anchor = AnchorStyles.Left };
+                remember = new CheckBox { Text = rememberLabel, AutoSize = true, Margin = new Padding(0, 8, 0, 0), Anchor = AnchorStyles.Left };
                 Body.Controls.Add(remember);
             }
 
@@ -494,7 +512,7 @@ internal static class AppMessage
             var bodyWidth = Math.Max(DesktopTheme.Px(this, 400), Math.Min(DesktopTheme.Px(this, 560), Body.PreferredSize.Width + Padding.Horizontal));
             if (customChoices)
             {
-                var maximum = Math.Min(DesktopTheme.Px(this, 620), (Owner?.ClientSize.Width ?? bodyWidth) - DesktopTheme.Px(this, 24));
+                var maximum = Math.Min(DesktopTheme.Px(this, 624), (Owner?.ClientSize.Width ?? bodyWidth) - DesktopTheme.Px(this, 24));
                 var footerInset = DesktopTheme.Px(this, Inset * 2);
                 if (Buttons.PreferredSize.Width + footerInset > maximum)
                 {
@@ -504,16 +522,16 @@ internal static class AppMessage
                     Buttons.WrapContents = false;
                     foreach (var button in order)
                     {
-                        button.Margin = new Padding(0, 0, 0, DesktopTheme.Px(this, 6));
+                        button.Margin = new Padding(0, 0, 0, DesktopTheme.Px(this, 8));
                         Buttons.Controls.Add(button);
                     }
                 }
                 bodyWidth = Math.Min(maximum, Math.Max(bodyWidth, Buttons.PreferredSize.Width + footerInset));
             }
-            var markWidth = icon == MessageBoxIcon.None ? 0 : DesktopTheme.Px(this, 48);
+            var markWidth = icon == MessageBoxIcon.None ? 0 : DesktopTheme.Px(this, 56);
             var textWidth = bodyWidth - Body.Padding.Horizontal - Padding.Horizontal - markWidth;
             message.Text = WrapWords(message.Text, Math.Max(1, textWidth));
-            message.MaximumSize = Size.Empty;
+            message.MaximumSize = new Size(Math.Max(1, textWidth), 0);
             FitHeight(bodyWidth);
         }
 

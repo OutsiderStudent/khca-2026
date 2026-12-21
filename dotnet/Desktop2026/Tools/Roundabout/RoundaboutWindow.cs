@@ -28,8 +28,8 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnaly
     };
     private readonly List<List<RoundaboutMovement>> movements = [];
     private bool loadingInput;
-    private readonly TextBox name = new() { Width = 125 };
-    private readonly ComboBox kind = new() { Width = 91, DropDownStyle = ComboBoxStyle.DropDownList };
+    private readonly TextBox name = new() { Width = 128 };
+    private readonly ComboBox kind = new() { Width = 88, DropDownStyle = ComboBoxStyle.DropDownList };
     private readonly Label laneWarning = new() { AutoSize = true, ForeColor = Color.Firebrick, Visible = false };
     private bool implicitCirculation;
     private int TypeLanes => kind.SelectedIndex == 2 ? 2 : 1;
@@ -47,11 +47,11 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnaly
         laneWarning.Visible = mismatches.Count != 0;
     }
 
-    private readonly ComboBox circulation = new() { Width = 87, DropDownStyle = ComboBoxStyle.DropDownList };
-    private readonly TextBox diameter = new() { Width = 52 };
-    private readonly TextBox phf = new() { Width = 52 };
-    private readonly TextBox equivalent = new() { Width = 52 };
-    private readonly TextBox period = new() { Width = 52 };
+    private readonly ComboBox circulation = new() { Width = 88, DropDownStyle = ComboBoxStyle.DropDownList };
+    private readonly TextBox diameter = new() { Width = 56 };
+    private readonly TextBox phf = new() { Width = 56 };
+    private readonly TextBox equivalent = new() { Width = 56 };
+    private readonly TextBox period = new() { Width = 56 };
     private readonly SurveyDateEditor surveyDate = new();
     private readonly SurveyTimeEditor surveyTime = new();
     private DateTime analyzedAt;
@@ -70,8 +70,8 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnaly
     public RoundaboutWindow(AnalysisWindows windows, string? requested = null)
     {
         Text = $"회전교차로 · {Program.ProductName}";
-        ClientSize = new(1030, 660);
-        MinimumSize = new(780, 470);
+        ClientSize = new(1032, 664);
+        MinimumSize = new(784, 472);
         StartPosition = FormStartPosition.CenterScreen;
         kind.Items.AddRange(["소형", "1차로형", "2차로형"]);
         circulation.Items.AddRange(["유형에 따름", "1", "2"]);

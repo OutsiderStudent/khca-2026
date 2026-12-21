@@ -25,10 +25,10 @@ internal sealed class LaneCountEditor : TableLayoutPanel
         var stepper = new TableLayoutPanel
         {
             ColumnCount = 1, AutoSize = true,
-            Anchor = AnchorStyles.None, Margin = new Padding(4, 0, 12, 0),
+            Anchor = AnchorStyles.None, Margin = new Padding(4, 0, 16, 0),
             AccessibleName = "차로 수 조정",
         };
-        var title = new Label { Text = "차로 수", AutoSize = true, Anchor = AnchorStyles.None, Margin = new Padding(0, 0, 0, 3) };
+        var title = new Label { Text = "차로 수", AutoSize = true, Anchor = AnchorStyles.None, Margin = new Padding(0, 0, 0, 4) };
         var row = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Anchor = AnchorStyles.None, Margin = Padding.Empty };
         minus = MakeButton("−", "차로 수 줄이기", decrease);
         plus = MakeButton("+", "차로 수 늘리기", increase);
@@ -36,7 +36,7 @@ internal sealed class LaneCountEditor : TableLayoutPanel
         value = new Label
         {
             Text = "0", AccessibleName = "현재 차로 수", TextAlign = ContentAlignment.MiddleCenter,
-            Size = new Size(DesktopTheme.Px(this, 23), plus.Height), Margin = Padding.Empty,
+            Size = new Size(DesktopTheme.Px(this, 24), plus.Height), Margin = Padding.Empty,
         };
         row.Controls.AddRange([minus, value, plus]);
         stepper.Controls.AddRange([title, row]);
@@ -57,14 +57,14 @@ internal sealed class LaneCountEditor : TableLayoutPanel
     internal RoundedGroupBox InCard() => new()
     {
         Text = "차로 구성", Dock = DockStyle.Top, AutoSize = true,
-        Padding = new Padding(8, 4, 8, 6), Margin = new Padding(0, 0, 0, 10), Controls = { this },
+        Padding = new Padding(8, 4, 8, 8), Margin = new Padding(0, 0, 0, 8), Controls = { this },
     };
 
     protected override void OnPaint(PaintEventArgs e)
     {
         base.OnPaint(e);
         if (!DesktopTheme.CustomColors || !strip.Visible) return;
-        var x = viewport.Left - DesktopTheme.Px(this, 2);
+        var x = viewport.Left - DesktopTheme.Px(this, 2); // grid-exempt: 선·글리프 내부 및 그림자
         using var divider = new Pen(DesktopTheme.Divider);
         e.Graphics.DrawLine(divider, x, DesktopTheme.Px(this, 4), x, Height - DesktopTheme.Px(this, 8));
     }
@@ -80,7 +80,7 @@ internal sealed class LaneCountEditor : TableLayoutPanel
         Fit();
     }
 
-    private int ScrollbarSpace => Math.Max(SystemInformation.HorizontalScrollBarHeight, DesktopTheme.Px(this, 18));
+    private int ScrollbarSpace => Math.Max(SystemInformation.HorizontalScrollBarHeight, DesktopTheme.Px(this, 24));
 
     private void Fit()
     {
@@ -110,7 +110,7 @@ internal sealed class LaneCountEditor : TableLayoutPanel
         var label = new Label
         {
             Text = text, AutoSize = true, Anchor = AnchorStyles.None,
-            Margin = new Padding(4, 0, 12, 0),
+            Margin = new Padding(4, 0, 16, 0),
             ForeColor = DesktopTheme.CustomColors ? DesktopTheme.Muted : SystemColors.WindowText,
         };
         Controls.Add(label, 0, row);
@@ -122,7 +122,7 @@ internal sealed class LaneCountEditor : TableLayoutPanel
         var button = new RoundedButton
         {
             Text = text, AccessibleName = name, Margin = Padding.Empty,
-            Size = new Size(DesktopTheme.Px(this, 29), DesktopTheme.Px(this, 30)),
+            Size = new Size(DesktopTheme.Px(this, 32), DesktopTheme.Px(this, 32)),
         };
         button.Click += (_, _) => clicked();
         return button;

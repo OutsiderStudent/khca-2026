@@ -42,7 +42,7 @@ internal class RoundedButton : Button
     {
         FlatStyle = FlatStyle.Flat;
         FlatAppearance.BorderSize = 0;
-        Padding = new Padding(5, 1, 5, 1);
+        Padding = new Padding(4, 0, 4, 0);
     }
 
     protected override void OnPaintBackground(PaintEventArgs e)
@@ -149,7 +149,7 @@ internal class RoundedButton : Button
 internal sealed class RoundedGroupBox : GroupBox
 {
     private const TextFormatFlags TitleFlags = TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix;
-    private int TitleWidth => Math.Max(1, ClientSize.Width - 2 * LogicalToDeviceUnits(10));
+    private int TitleWidth => Math.Max(1, ClientSize.Width - 2 * LogicalToDeviceUnits(16));
     private (int Width, string Caption, Font Font, int Dpi) lastTitle;
     private int titleExtra;
 
@@ -206,7 +206,7 @@ internal sealed class RoundedGroupBox : GroupBox
         }
         var outline = Rectangle.FromLTRB(0, Font.Height / 2, Width, Height);
         RoundedChrome.Draw(e.Graphics, outline, DeviceDpi, BackColor, Color.FromArgb(201, 211, 221));
-        var title = new Rectangle(LogicalToDeviceUnits(10), 0, TitleWidth, Font.Height + ExtraHeight());
+        var title = new Rectangle(LogicalToDeviceUnits(16), 0, TitleWidth, Font.Height + ExtraHeight());
         TextRenderer.DrawText(e.Graphics, Text, Font, title, ForeColor, BackColor, TitleFlags);
     }
 }

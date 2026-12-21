@@ -12,7 +12,7 @@ internal sealed class FacilityResultView : Panel
     private readonly Label waiting = new()
     {
         Text = "분석 실행(F5) 후 결과를 확인할 수 있습니다.", AutoSize = true, Dock = DockStyle.Top,
-        Margin = new Padding(0, 6, 0, 6),
+        Margin = new Padding(0, 8, 0, 8),
     };
     private CalculationDialog.Explanation? explanation;
 
@@ -59,9 +59,9 @@ internal sealed class FacilityResultView : Panel
             // native windows before the strip style and its final DPI are known.
             if (!tabs.IsHandleCreated) return;
             var width = DesktopTheme.Px(host, 104);
-            var height = Math.Max(DesktopTheme.Px(host, 22), tabs.DisplayRectangle.Top - DesktopTheme.Px(host, 4));
-            explanationButton.SetBounds(Math.Max(0, host.ClientSize.Width - width - DesktopTheme.Px(host, 5)),
-                DesktopTheme.Px(host, 2), width, height);
+            var height = Math.Max(DesktopTheme.Px(host, 24), tabs.DisplayRectangle.Top - DesktopTheme.Px(host, 4));
+            explanationButton.SetBounds(Math.Max(0, host.ClientSize.Width - width - DesktopTheme.Px(host, 4)),
+                DesktopTheme.Px(host, 4), width, height);
             explanationButton.Visible = tabs.SelectedTab?.Contains(this) == true;
         }
         tabs.HandleCreated += (_, _) => Fit();
@@ -107,7 +107,7 @@ internal sealed class FacilityResultView : Panel
         var row = new TableLayoutPanel
         {
             Dock = DockStyle.Bottom, ColumnCount = 5, RowCount = rows, Height = DesktopTheme.Px(this, 72 * rows),
-            Padding = new Padding(0, 3, 0, 5), AccessibleName = "보조 지표",
+            Padding = new Padding(0, 4, 0, 4), AccessibleName = "보조 지표",
         };
         for (var column = 0; column < 5; column++)
             row.ColumnStyles.Add(column % 2 == 0
@@ -121,8 +121,8 @@ internal sealed class FacilityResultView : Panel
             var value = FacilityResultNumbers.Display(label, raw);
             var card = new RoundedGroupBox
             {
-                Text = label, AccessibleName = $"{label} {value}", Dock = DockStyle.Fill, Padding = new Padding(9, 4, 9, 4),
-                Margin = new Padding(1, 3, 1, 3),
+                Text = label, AccessibleName = $"{label} {value}", Dock = DockStyle.Fill, Padding = new Padding(8, 4, 8, 4),
+                Margin = new Padding(0, 4, 0, 4),
                 Controls = { new Label { Text = value, Dock = DockStyle.Fill, AutoEllipsis = true, TextAlign = ContentAlignment.MiddleLeft } },
             };
             row.Controls.Add(card, (index % columns) * 2, index / columns);

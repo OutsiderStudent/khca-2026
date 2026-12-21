@@ -165,7 +165,7 @@ internal sealed class LaneRoadStrip : Control
     internal bool HasQueueInput => ShowsLaneInputs && (rows.Length == 0 || queueColumn >= 0);
     internal bool HasThroughInput => hasThrough;
     internal bool HasWidthChoice => widthChoice is not null;
-    private int ChoiceWidth => DesktopTheme.Px(this, 98);
+    private int ChoiceWidth => DesktopTheme.Px(this, 96);
     private int ChoiceGap => DesktopTheme.Px(this, 8);
     private int ChoiceSlotWidth => widthChoiceLabel is { } label
         ? label.PreferredWidth + ChoiceGap + ChoiceWidth
@@ -202,7 +202,7 @@ internal sealed class LaneRoadStrip : Control
         if (editors is null || editors.Count == 0 || LaneWidth <= 0) return;
         for (var i = 0; i < editors.Count; i++)
         {
-            var inset = DesktopTheme.Px(this, 5);
+            var inset = DesktopTheme.Px(this, 4) + DesktopTheme.Px(this, 1); // grid-exempt: 차로 입력 테두리 1px
             var left = (int)Math.Round(Road.Left + LaneWidth * i) + inset;
             var right = (int)Math.Round(Road.Left + LaneWidth * (i + 1)) - inset;
             var width = Math.Max(1, right - left);
@@ -228,7 +228,7 @@ internal sealed class LaneRoadStrip : Control
         {
             if (lanes.Length == 0) return 0;
             var space = Width - DesktopTheme.Px(this, HasWidthChoice ? 24 : 16) - ChoiceSlotWidth;
-            return Math.Max(1, Math.Min(DesktopTheme.Px(this, 74), space / (float)lanes.Length));
+            return Math.Max(1, Math.Min(DesktopTheme.Px(this, 74), space / (float)lanes.Length)); // grid-exempt: 선·글리프 내부 및 그림자
         }
     }
 
@@ -318,7 +318,7 @@ internal sealed class LaneRoadStrip : Control
                     PlainRoad ? (DesktopTheme.CustomColors ? DesktopTheme.Text : SystemColors.WindowText) : null);
                 graphics.Restore(state);
             }
-            var caption = new Rectangle((int)box.Left, (int)road.Bottom + DesktopTheme.Px(this, 3), (int)box.Width, Font.Height + 4);
+            var caption = new Rectangle((int)box.Left, (int)road.Bottom + DesktopTheme.Px(this, 3), (int)box.Width, Font.Height + 4); // grid-exempt: 선·글리프 내부 및 그림자
             var detailed = i < Details.Count && Details[i] is not null;
             TextRenderer.DrawText(graphics, detailed ? $"{i + 1}차로 · 상세" : $"{i + 1}차로", Font, caption,
                 i == highlight ? DesktopTheme.Accent : DesktopTheme.Muted,
@@ -331,7 +331,7 @@ internal sealed class LaneRoadStrip : Control
 
             void DrawInput(TextBox editor)
             {
-                var boxBounds = Rectangle.Inflate(editor.Bounds, DesktopTheme.Px(this, ShowsLaneInputs ? DesktopTheme.Space4 : 1), DesktopTheme.Px(this, 3));
+                var boxBounds = Rectangle.Inflate(editor.Bounds, DesktopTheme.Px(this, ShowsLaneInputs ? DesktopTheme.Space4 : 1), DesktopTheme.Px(this, 3)); // grid-exempt: 선·글리프 내부 및 그림자
                 if (ReferenceEquals(editor, width) && widthChoice is { } choice)
                 {
                     var height = NativeChrome.ClosedComboHeight(choice);
@@ -356,17 +356,17 @@ internal sealed class LaneRoadStrip : Control
         if (!PlainRoad)
         {
             // Centre line on the left (yellow), road edge on the right, dashed lane lines between.
-            using (var centre = new Pen(Color.FromArgb(0xF2, 0xB1, 0x1F), DesktopTheme.Px(this, 3)))
+            using (var centre = new Pen(Color.FromArgb(0xF2, 0xB1, 0x1F), DesktopTheme.Px(this, 3))) // grid-exempt: 선·글리프 내부 및 그림자
                 graphics.DrawLine(centre, road.Left + 1, road.Top, road.Left + 1, road.Bottom);
-            using (var edge = new Pen(Color.WhiteSmoke, DesktopTheme.Px(this, 2)))
+            using (var edge = new Pen(Color.WhiteSmoke, DesktopTheme.Px(this, 2))) // grid-exempt: 선·글리프 내부 및 그림자
                 graphics.DrawLine(edge, road.Right - 1, road.Top, road.Right - 1, road.Bottom);
-            using (var dash = new Pen(Color.WhiteSmoke, DesktopTheme.Px(this, 2)) { DashPattern = [4, 3] })
+            using (var dash = new Pen(Color.WhiteSmoke, DesktopTheme.Px(this, 2)) { DashPattern = [4, 3] }) // grid-exempt: 선·글리프 내부 및 그림자
                 for (var i = 1; i < lanes.Length; i++)
                     graphics.DrawLine(dash, road.Left + i * lane, road.Top, road.Left + i * lane, road.Bottom);
         }
         if (Focused)
         {
-            using var focus = new Pen(DesktopTheme.Accent, DesktopTheme.Px(this, 2)) { DashStyle = DashStyle.Dot };
+            using var focus = new Pen(DesktopTheme.Accent, DesktopTheme.Px(this, 2)) { DashStyle = DashStyle.Dot }; // grid-exempt: 선·글리프 내부 및 그림자
             graphics.DrawRectangle(focus, Rectangle.Round(RectangleF.Inflate(road, 2, 2)));
         }
     }

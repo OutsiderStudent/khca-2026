@@ -59,10 +59,10 @@ internal sealed class DisclosureHeader : Control
         base.OnLayout(levent);
         if (Summary is not { } summary) return;
         var titleWidth = TextRenderer.MeasureText(Text, Font, Size.Empty, TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix).Width;
-        var reserved = Math.Max(DesktopTheme.Px(this, 106), titleWidth + DesktopTheme.Px(this, 28));
-        var right = Math.Max(0, ClientSize.Width - DesktopTheme.Px(this, 10));
+        var reserved = Math.Max(DesktopTheme.Px(this, 104), titleWidth + DesktopTheme.Px(this, 32));
+        var right = Math.Max(0, ClientSize.Width - DesktopTheme.Px(this, 8));
         var width = Math.Min(Math.Max(0, right - reserved), TextRenderer.MeasureText(summary.Text, summary.Font, Size.Empty, TextFormatFlags.SingleLine).Width);
-        var height = Math.Max(0, ClientSize.Height - 2 * DesktopTheme.Px(this, 2));
+        var height = Math.Max(0, ClientSize.Height - 2 * DesktopTheme.Px(this, 2)); // grid-exempt: 선·글리프 내부 및 그림자
         summary.Bounds = new Rectangle(right - width, (ClientSize.Height - height) / 2, width, height);
     }
 
@@ -95,8 +95,8 @@ internal sealed class DisclosureHeader : Control
             ? Expanded ? DesktopTheme.AccentText : DesktopTheme.Text
             : Expanded ? SystemColors.HighlightText : SystemColors.WindowText;
         var bounds = new Rectangle(0, 0, Width - 1, Height - 1);
-        DesktopTheme.Round(e.Graphics, bounds, DesktopTheme.Px(this, 9), fill, outline);
-        var x = DesktopTheme.Px(this, 11);
+        DesktopTheme.Round(e.Graphics, bounds, DesktopTheme.Px(this, 9), fill, outline); // grid-exempt: 선·글리프 내부 및 그림자
+        var x = DesktopTheme.Px(this, 11); // grid-exempt: 선·글리프 내부 및 그림자
         var y = Height / 2;
         var tip = DesktopTheme.Px(this, 4);
         var state = e.Graphics.Save();
@@ -107,7 +107,7 @@ internal sealed class DisclosureHeader : Control
         e.Graphics.FillPolygon(brush, arrow);
         e.Graphics.Restore(state);
         if (Summary is { } summary) summary.BackColor = fill;
-        var label = Rectangle.FromLTRB(DesktopTheme.Px(this, 21), 0, Summary?.Left ?? Width - 2, Height);
+        var label = Rectangle.FromLTRB(DesktopTheme.Px(this, 24), 0, Summary?.Left ?? Width - 2, Height);
         TextRenderer.DrawText(e.Graphics, Text, Font, label, ink, TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
     }
 

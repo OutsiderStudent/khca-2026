@@ -157,7 +157,7 @@ internal sealed class FacilityInputError(string message, Control field, DataGrid
             {
                 Text = Message, AutoSize = true, ForeColor = DesktopTheme.CustomColors ? Color.Firebrick : SystemColors.WindowText,
                 MaximumSize = new Size(Math.Max(100, parentControl.ClientSize.Width - 20), 0),
-                Margin = new Padding(5, 2, 5, 6), AccessibleName = Message, AccessibleRole = AccessibleRole.Alert,
+                Margin = new Padding(4, 4, 4, 8), AccessibleName = Message, AccessibleRole = AccessibleRole.Alert,
                 UseMnemonic = false,
             };
             Hints.Add(scope, hint);

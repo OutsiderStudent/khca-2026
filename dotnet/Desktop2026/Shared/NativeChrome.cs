@@ -90,7 +90,7 @@ internal static partial class NativeChrome
         {
             var spare = Math.Max(0, FacilityInputLayout.FieldSize(input).Height - input.Height);
             // Typed text sits slightly above the middle of its line box.
-            var nudge = facilityRow ? 0 : DesktopTheme.Px(input, 2);
+            var nudge = facilityRow ? 0 : DesktopTheme.Px(input, 2); // grid-exempt: 네이티브 편집 영역 보정
             var top = Math.Min(spare, spare / 2 + nudge);
             return (top, spare - top);
         }
@@ -191,7 +191,7 @@ internal static partial class NativeChrome
         // scroll repaint cannot expose pixels that were never painted by the numeric editor.
         void ClipToEditor()
         {
-            var width = Math.Max(1, spin.ClientSize.Width - DesktopTheme.Px(spin, 18));
+            var width = Math.Max(1, spin.ClientSize.Width - DesktopTheme.Px(spin, 18)); // grid-exempt: 네이티브 편집 영역 보정
             var oldClip = spin.Region;
             spin.Region = new Region(new Rectangle(0, 0, width, Math.Max(1, spin.ClientSize.Height)));
             oldClip?.Dispose();
@@ -216,8 +216,7 @@ internal static partial class NativeChrome
     internal static int FittedComboHeight(ComboBox combo) =>
         Math.Max(1, Math.Min(ClosedComboHeight(combo), ReferenceField.FramedComboHeightLimit(combo) ?? int.MaxValue));
 
-    private static int ComboListRowHeight(ComboBox combo) => combo is DataGridViewComboBoxEditingControl
-        ? DesktopTheme.Px(combo, 26) : ClosedComboHeight(combo);
+    private static int ComboListRowHeight(ComboBox combo) => ClosedComboHeight(combo);
 
     internal static void PrepareComboList(ComboBox combo)
     {
@@ -237,7 +236,7 @@ internal static partial class NativeChrome
         // and let every open list be as wide as its longest row.
         var widest = combo.Items.Cast<object>().Select(item => TextRenderer.MeasureText(combo.GetItemText(item), combo.Font).Width)
             .DefaultIfEmpty(0).Max();
-        combo.DropDownWidth = Math.Max(combo.DropDownWidth, widest + DesktopTheme.Px(combo, 28));
+        combo.DropDownWidth = Math.Max(combo.DropDownWidth, widest + DesktopTheme.Px(combo, 32));
         var stretched = combo.Dock != DockStyle.None || (combo.Anchor & (AnchorStyles.Left | AnchorStyles.Right)) == (AnchorStyles.Left | AnchorStyles.Right);
         if (combo.DropDownStyle == ComboBoxStyle.DropDownList && !stretched && combo.Parent?.Parent is not ReferenceField &&
             combo is not DataGridViewComboBoxEditingControl)
@@ -302,7 +301,7 @@ internal static partial class NativeChrome
         rows = Math.Clamp((available - border) / rowHeight, 1, Math.Max(1, rows));
         combo.DropDownHeight = rows * rowHeight + border;
         var widest = combo.Items.Cast<object>().Select(item => TextRenderer.MeasureText(combo.GetItemText(item), combo.Font).Width)
-            .DefaultIfEmpty(0).Max() + SystemInformation.VerticalScrollBarWidth + DesktopTheme.Px(combo, 12);
+            .DefaultIfEmpty(0).Max() + SystemInformation.VerticalScrollBarWidth + DesktopTheme.Px(combo, 16);
         combo.DropDownWidth = Math.Min(area.Width, Math.Max(combo.Width, widest));
     }
 
@@ -463,7 +462,7 @@ internal static partial class NativeChrome
                     DesktopTheme.Round(graphics, field, DesktopTheme.Px(combo, DesktopTheme.Radius), fill, border);
                 }
                 var inset = DesktopTheme.Px(combo, framed ? 2 : combo.Width < DesktopTheme.Px(combo, 56) ? 4 : 8);
-                var textRight = button.Width > 0 ? button.Left : combo.Width - DesktopTheme.Px(combo, 20);
+                var textRight = button.Width > 0 ? button.Left : combo.Width - DesktopTheme.Px(combo, 20); // grid-exempt: 네이티브 편집 영역 보정
                 // A clipped native combo's outer height and button rectangle can differ from the painted field.
                 var fieldBounds = ReferenceField.FramedComboBounds(combo) ?? new Rectangle(0, 0, combo.Width, combo.Height);
                 var text = Rectangle.FromLTRB(inset, fieldBounds.Top, Math.Max(inset + 1, textRight - 2), fieldBounds.Bottom);
@@ -506,7 +505,7 @@ internal static partial class NativeChrome
             var current = combo.RectangleToClient(Rectangle.FromLTRB(bounds.Left, bounds.Top, bounds.Right, bounds.Bottom));
             var height = Math.Min(combo.Font.Height, combo.ClientSize.Height);
             var space = Math.Max(0, field.Height - height);
-            var top = field.Top + Math.Min(space, space / 2 + DesktopTheme.Px(combo, 2));
+            var top = field.Top + Math.Min(space, space / 2 + DesktopTheme.Px(combo, 2)); // grid-exempt: 네이티브 편집 영역 보정
             if (current.Top == top && current.Height == height) return current;
 
             const int noZOrderOrActivate = 0x0014;
@@ -589,7 +588,7 @@ internal static partial class NativeChrome
     {
         var half = DesktopTheme.Px(owner, 4);
         var center = new Point(area.Left + area.Width / 2, area.Top + area.Height / 2);
-        using var pen = new Pen(ink, Math.Max(1.2f, DesktopTheme.Px(owner, 1) * 1.4f))
+        using var pen = new Pen(ink, Math.Max(1.2f, DesktopTheme.Px(owner, 1) * 1.4f)) // grid-exempt: 네이티브 편집 영역 보정
         {
             StartCap = System.Drawing.Drawing2D.LineCap.Round, EndCap = System.Drawing.Drawing2D.LineCap.Round,
         };
@@ -637,7 +636,7 @@ internal static partial class NativeChrome
 
         private Rectangle PillBounds(Rectangle tab)
         {
-            tab.Inflate(-DesktopTheme.Px(tabs, 3), -DesktopTheme.Px(tabs, DesktopTheme.TabInset));
+            tab.Inflate(-DesktopTheme.Px(tabs, 3), -DesktopTheme.Px(tabs, DesktopTheme.TabInset)); // grid-exempt: 네이티브 편집 영역 보정
             return tab.Width > 0 && tab.Height > 0 ? tab : Rectangle.Empty;
         }
 
@@ -652,7 +651,7 @@ internal static partial class NativeChrome
             rect.Left -= edge;
             rect.Right += edge;
             rect.Bottom += edge;
-            rect.Top -= DesktopTheme.Px(tabs, 2);
+            rect.Top -= DesktopTheme.Px(tabs, 2); // grid-exempt: 네이티브 편집 영역 보정
             Marshal.StructureToPtr(rect, m.LParam, false);
         }
 
@@ -688,7 +687,7 @@ internal static partial class NativeChrome
                     TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
                 if (selected && tabs.Focused && tabs.ShowKeyboardCues())
                     DesktopTheme.Round(canvas, Rectangle.Inflate(tab, -1, -2), tab.Height / 2,
-                        Color.Transparent, DesktopTheme.Accent, DesktopTheme.Px(tabs, 2));
+                        Color.Transparent, DesktopTheme.Accent, DesktopTheme.Px(tabs, 2)); // grid-exempt: 네이티브 편집 영역 보정
             }
             buffer.Render(graphics);
         }
@@ -724,17 +723,17 @@ internal static partial class NativeChrome
             var line = framed ? inside : !picker.Enabled ? DesktopTheme.DisabledBorder : picker.Focused ? DesktopTheme.Accent : DesktopTheme.InputBorder;
             var client = picker.ClientRectangle;
             using (var fill = new SolidBrush(inside))
-                graphics.FillRectangle(fill, Rectangle.FromLTRB(button.Left - DesktopTheme.Px(picker, 2), 0, client.Right, client.Bottom));
+                graphics.FillRectangle(fill, Rectangle.FromLTRB(button.Left - DesktopTheme.Px(picker, 2), 0, client.Right, client.Bottom)); // grid-exempt: 네이티브 편집 영역 보정
             using (var frame = new Pen(inside))
-                for (var i = 1; i < DesktopTheme.Px(picker, 3); i++)
+                for (var i = 1; i < DesktopTheme.Px(picker, 3); i++) // grid-exempt: 네이티브 편집 영역 보정
                     graphics.DrawRectangle(frame, i, i, client.Width - 1 - 2 * i, client.Height - 1 - 2 * i);
             using (var outer = new Pen(line))
                 graphics.DrawRectangle(outer, 0, 0, client.Width - 1, client.Height - 1);
-            var size = Math.Min(DesktopTheme.Px(picker, 12), Math.Min(button.Width, button.Height) - 4);
+            var size = Math.Min(DesktopTheme.Px(picker, 12), Math.Min(button.Width, button.Height) - 4); // grid-exempt: 네이티브 편집 영역 보정
             var glyph = new Rectangle(button.X + (button.Width - size) / 2, button.Y + (button.Height - size) / 2, size, size);
             var ink = picker.Enabled ? DesktopTheme.Muted : DesktopTheme.DisabledText;
-            using var pen = new Pen(ink, Math.Max(1, DesktopTheme.Px(picker, 1)));
-            DesktopTheme.Round(graphics, glyph, DesktopTheme.Px(picker, 2), Color.Transparent, ink, pen.Width);
+            using var pen = new Pen(ink, Math.Max(1, DesktopTheme.Px(picker, 1))); // grid-exempt: 네이티브 편집 영역 보정
+            DesktopTheme.Round(graphics, glyph, DesktopTheme.Px(picker, 2), Color.Transparent, ink, pen.Width); // grid-exempt: 네이티브 편집 영역 보정
             graphics.DrawLine(pen, glyph.Left, glyph.Top + size / 3, glyph.Right, glyph.Top + size / 3);
         }
     }

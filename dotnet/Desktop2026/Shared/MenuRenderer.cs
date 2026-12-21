@@ -6,7 +6,7 @@ internal sealed class MenuRenderer(bool overflow = false) : ToolStripProfessiona
 {
     internal Action<ToolStripItem, int>? OverflowTextPosition { get; set; }
 
-    internal static int OverflowTextInset(ToolStrip strip) => DesktopTheme.Px(strip, 29);
+    internal static int OverflowTextInset(ToolStrip strip) => DesktopTheme.Px(strip, 32);
     private static int OverflowRightInset(ToolStrip strip, ToolStripItem item) =>
         DesktopTheme.Px(strip, item is ToolStripDropDownItem { HasDropDownItems: true } ? 23 : 10);
 
@@ -106,10 +106,10 @@ internal sealed class MenuRenderer(bool overflow = false) : ToolStripProfessiona
         if (e.ToolStrip is not { } strip || !e.Item.Selected && !e.Item.Pressed) return;
         var topLevel = e.Item.Owner is MenuStrip;
         var bounds = new Rectangle(Point.Empty, e.Item.Size);
-        bounds = topLevel ? Rectangle.Inflate(bounds, -1, -DesktopTheme.Px(strip, 3)) : Rectangle.FromLTRB(3, 1, bounds.Width - 3, bounds.Height - 1);
+        bounds = topLevel ? Rectangle.Inflate(bounds, -1, -DesktopTheme.Px(strip, 3)) : Rectangle.FromLTRB(3, 1, bounds.Width - 3, bounds.Height - 1); // grid-exempt: 선·글리프 내부 및 그림자
         if (!e.Item.Enabled) return;
         var fill = e.Item.Pressed && topLevel ? DesktopTheme.AccentTint : DesktopTheme.Hover;
-        DesktopTheme.Round(e.Graphics, bounds, DesktopTheme.Px(strip, 6), fill, fill);
+        DesktopTheme.Round(e.Graphics, bounds, DesktopTheme.Px(strip, 6), fill, fill); // grid-exempt: 선·글리프 내부 및 그림자
     }
 
     protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)

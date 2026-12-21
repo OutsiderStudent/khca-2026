@@ -5,7 +5,7 @@ internal sealed class LicenseNoticeDialog : ThemedDialog
     internal LicenseNoticeDialog(string text) : base("제3자 고지 (라이선스)")
     {
         ShowClose = true;
-        ClientSize = new Size(660, 510);
+        ClientSize = new Size(664, 512);
         Body.AutoSize = false;
         Body.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         var notice = new RichTextBox
@@ -28,6 +28,7 @@ internal sealed class LicenseNoticeDialog : ThemedDialog
     {
         base.OnLoad(e);
         var available = Screen.FromControl(Owner ?? this).WorkingArea.Size;
-        Size = new Size(Math.Min(Width, available.Width - 32), Math.Min(Height, available.Height - 32));
+        var margin = DesktopTheme.Px(this, 32);
+        Size = new Size(Math.Min(Width, available.Width - margin), Math.Min(Height, available.Height - margin));
     }
 }

@@ -83,7 +83,7 @@ internal sealed class ToggleSwitch : CheckBox
         var amount = Enabled ? position : 0;
         DesktopTheme.Round(e.Graphics, track, height / 2, Blend(off, on, amount), Blend(offBorder, on, amount));
 
-        var inset = DesktopTheme.Px(this, 3);
+        var inset = DesktopTheme.Px(this, 3); // grid-exempt: 선·글리프 내부 및 그림자
         var diameter = height - 2 * inset;
         var x = track.Left + inset + (int)Math.Round((track.Width - 2 * inset - diameter) * position);
         using var thumb = new SolidBrush(Checked && Enabled ? (custom ? Color.White : SystemColors.HighlightText) :

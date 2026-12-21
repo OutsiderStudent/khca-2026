@@ -33,19 +33,19 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
     private readonly ToggleSwitch majorRight = new() { Boxed = true, Text = "주도로 우회전 전용차로" };
     private readonly ToggleSwitch minorRight = new() { Boxed = true, Text = "부도로 우회전 광폭·양보 조건" };
     private readonly RoundedGroupBox specialInputs;
-    private readonly TextBox majorWidth = new() { Width = 100 };
-    private readonly TextBox majorShoulder = new() { Width = 100 };
-    private readonly TextBox majorSpeed = new() { Width = 100 };
-    private readonly TextBox minorWidth = new() { Width = 100 };
-    private readonly TextBox minorShoulder = new() { Width = 100 };
-    private readonly TextBox minorSpeed = new() { Width = 100 };
+    private readonly TextBox majorWidth = new() { Width = 104 };
+    private readonly TextBox majorShoulder = new() { Width = 104 };
+    private readonly TextBox majorSpeed = new() { Width = 104 };
+    private readonly TextBox minorWidth = new() { Width = 104 };
+    private readonly TextBox minorShoulder = new() { Width = 104 };
+    private readonly TextBox minorSpeed = new() { Width = 104 };
     private readonly DataGridView traffic = Grid(readOnly: false);
     private readonly Label trafficCaption = Caption("접근로별 첨두 교통량 (대/시)");
     private readonly PresentationGrid movements = Grid();
     private readonly Dictionary<string, (string[] Headers, string[][] Rows)> resultTableValues = new(StringComparer.Ordinal);
     private readonly Label resultPrompt = new()
     {
-        Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter, Padding = new Padding(12),
+        Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter, Padding = new Padding(16),
         Text = "입력값을 확인하고 분석 실행(F5)을 누르세요.",
     };
     private readonly TableLayoutPanel resultSummary = new() { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 1 };
@@ -57,7 +57,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
     {
         AccessibleName = "이동류 상세 주석", Dock = DockStyle.Top, AutoSize = true,
     };
-    private readonly Panel resultScroll = new() { Dock = DockStyle.Fill, AutoScroll = true, Padding = new Padding(12), Visible = false };
+    private readonly Panel resultScroll = new() { Dock = DockStyle.Fill, AutoScroll = true, Padding = new Padding(16), Visible = false };
     private readonly RoundedGroupBox resultDetails = new() { Text = "이동류 상세", Dock = DockStyle.Top, AutoSize = true };
     private readonly TabControl tabs = new() { Dock = DockStyle.Fill };
     private readonly TabPage resultPage = new("분석 결과");
@@ -80,8 +80,8 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
         this.windows = windows;
         Disposed += (_, _) => inputTips.Dispose();
         Text = Program.ProductName;
-        ClientSize = new Size(1060, 740);
-        MinimumSize = new Size(860, 620);
+        ClientSize = new Size(1064, 744);
+        MinimumSize = new Size(864, 624);
         StartPosition = FormStartPosition.CenterScreen;
         AllowDrop = true;
         DragEnter += (_, e) =>
@@ -101,7 +101,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
 
         plan = new IntersectionPlan(() => missingArm, () => currentAxis, () => IsStop)
         {
-            Dock = DockStyle.Fill, MinimumSize = new Size(0, 252), TabStop = false,
+            Dock = DockStyle.Fill, MinimumSize = new Size(0, 256), TabStop = false,
                 LanePlanOf = approach => !IsStop || traffic.Rows.Count <= (int)approach ? LanePlan.Shared
                 : (LanePlan)Math.Max(0, Array.IndexOf(LaneLabels, traffic.Rows[(int)approach].Cells[1].Value as string)),
             AdditionalLanesOf = approach => additionalLanes[(int)approach],
@@ -187,7 +187,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
             Command("저장", () => Save()), Command("다른 이름으로 저장", () => Save(true)),
             new ToolStripSeparator(), sample, calculate, Command(Program.ConvertKhcsCommand, ExportKhcs), export, batch]);
         foreach (ToolStripItem item in toolbar.Items)
-            if (item is ToolStripButton) { item.Padding = new Padding(7, 3, 7, 3); item.Margin = new Padding(2); }
+            if (item is ToolStripButton) { item.Padding = new Padding(8, 4, 8, 4); item.Margin = new Padding(4); }
 
         specialInputs = SpecialInputCard.BuildWithToolTips(Font, [
             (majorRight, "양방향정지에서 주도로에 우회전 전용차로가 있으면 켜세요."),
@@ -262,7 +262,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
     {
         traffic.Columns.Add("direction", "접근로");
         traffic.Columns[0].ReadOnly = true;
-        var lanes = new DataGridViewComboBoxColumn { HeaderText = "차로 구성", MinimumWidth = 125, FlatStyle = FlatStyle.Flat };
+        var lanes = new DataGridViewComboBoxColumn { HeaderText = "차로 구성", MinimumWidth = 128, FlatStyle = FlatStyle.Flat };
         lanes.Items.AddRange(LaneLabels);
         traffic.Columns.Add(lanes);
         foreach (var turn in Turns)
@@ -277,7 +277,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
         var fields = Stack();
         fields.Dock = DockStyle.Top;
         fields.AutoSize = true;
-        fields.Padding = new Padding(8, 6, 0, 4);
+        fields.Padding = new Padding(8, 8, 0, 4);
         fields.Controls.Add(new ReferenceField("교차로명", name, 0));
         var survey = new TableLayoutPanel
         {
@@ -293,7 +293,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
         var modes = new TableLayoutPanel
         {
             AccessibleName = "운영 유형", AccessibleRole = AccessibleRole.Grouping,
-            ColumnCount = 2, RowCount = 1, Dock = DockStyle.Top, Height = DesktopTheme.Px(this, JunctionInputLayout.AnalysisChoiceHeight), Margin = new Padding(0, 0, 4, 10),
+            ColumnCount = 2, RowCount = 1, Dock = DockStyle.Top, Height = DesktopTheme.Px(this, JunctionInputLayout.AnalysisChoiceHeight), Margin = new Padding(0, 0, 4, 8),
         };
         modes.DpiChangedAfterParent += (_, _) => modes.Height = DesktopTheme.Px(modes, JunctionInputLayout.AnalysisChoiceHeight);
         modes.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
@@ -303,14 +303,14 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
         fields.Controls.Add(modes);
         fields.Controls.Add(new ReferenceField("분석시간 (시간)", hours, 3));
 
-        specialInputs.Margin = new Padding(0, 0, 12, 0);
+        specialInputs.Margin = new Padding(0, 0, 16, 0);
         fields.Controls.Add(specialInputs);
 
         inputTips.SetToolTip(surveyDate.TextInput, "날짜를 입력하거나 달력에서 선택하세요. 조사일시가 없으면 날짜와 시간대를 모두 비워 둘 수 있습니다.");
         inputTips.SetToolTip(surveyTime, "조사 시작 시각을 선택하거나 HH:mm 형식으로 입력하세요. 시간을 모르면 비워 둘 수 있습니다.");
         inputTips.SetToolTip(hours, "기본값은 1.00시간입니다. 공란이나 0도 운영지체 계산에 1.00시간을 적용합니다.");
         var top = JunctionInputLayout.Columns(fields, plan, 42);
-        top.Margin = new Padding(3);
+        top.Margin = new Padding(4);
 
         var layout = Stack();
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
@@ -338,11 +338,12 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
         AddRoad("주도로", 0, majorWidth, majorShoulder, majorSpeed);
         AddRoad("부도로", 2, minorWidth, minorShoulder, minorSpeed);
         var note = Caption("도로 제원은 KHCS 파일 교환에 사용합니다. 양방향정지의 상충교통량 계산에는 차로 구성과 우회전 조건이 적용됩니다.");
+        note.Margin = new Padding(0, 8, 0, 16);
         fields.Controls.Add(note, 0, 4);
         fields.SetColumnSpan(note, fields.ColumnCount);
         return new RoundedGroupBox
         {
-            Text = "도로 제원", Dock = DockStyle.Top, AutoSize = true, Margin = new Padding(11, 0, 11, 10),
+            Text = "도로 제원", Dock = DockStyle.Top, AutoSize = true, Margin = new Padding(8, 0, 8, 8),
             Controls = { fields },
         };
 
@@ -433,7 +434,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
         {
             var inset = DesktopTheme.Px(resultDetails, DesktopTheme.Space8);
             var width = Math.Max(1, resultDetails.DisplayRectangle.Width);
-            resultNotice.Padding = new Padding(inset, inset, inset, inset);
+            resultNotice.Padding = new Padding(inset, inset, inset, 2 * inset);
             var maximum = new Size(width, 0);
             if (resultNotice.MaximumSize != maximum) resultNotice.MaximumSize = maximum;
         }
