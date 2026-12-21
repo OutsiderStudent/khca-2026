@@ -24,9 +24,9 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
         [Color.FromArgb(0x1F, 0xA0, 0x5A), Color.FromArgb(0xF2, 0xB1, 0x1F), Color.FromArgb(0xE5, 0x3E, 0x3E), Color.FromArgb(0x5B, 0x66, 0x75)];
 
     // Rows of the time boxes, shared by the cards and the legend so they line up.
-    private static int RowHeight(Control control) => control.LogicalToDeviceUnits(25);
+    private static int RowHeight(Control control) => control.LogicalToDeviceUnits(32);
     private static int RowTop(Control control, int field) =>
-        control.LogicalToDeviceUnits(CardHeight) - (4 - field) * RowHeight(control) - control.LogicalToDeviceUnits(6);
+        control.LogicalToDeviceUnits(CardHeight) - (4 - field) * RowHeight(control) - control.LogicalToDeviceUnits(8);
 
     // Column of the time names before the cards.
     private readonly Control legend;
@@ -49,10 +49,10 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
     private readonly bool minimumGreen;
     private int dropAt = -1;
     private bool hasPedestrianGreens;
-    private const int PedestrianRowHeight = 30;
-    private const int PedestrianTopInset = 3;
+    private const int PedestrianRowHeight = 32;
+    private const int PedestrianTopInset = 4;
     private const int PedestrianBottomInset = 8;
-    private const int MinimumPedestrianDirectionWidth = 44;
+    private const int MinimumPedestrianDirectionWidth = 48;
     private int pedestrianTextWidth;
     private int pedestrianDirectionWidth;
     private readonly MotionToolTip pedestrianHelp = new();
@@ -60,7 +60,7 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
         ForeColor = Color.FromArgb(0x83, 0x4D, 0x00), BackColor = Color.FromArgb(0xFF, 0xF4, 0xE0),
         Padding = new Padding(8, 4, 8, 4), AccessibleName = "보행녹색 겹침 안내" };
     private readonly Label timingError = new() { Dock = DockStyle.Bottom, Visible = false, UseMnemonic = false,
-        AutoEllipsis = true, ForeColor = Color.Firebrick, Padding = new Padding(8, 1, 8, 1), AccessibleRole = AccessibleRole.Alert };
+        AutoEllipsis = true, ForeColor = Color.Firebrick, Padding = new Padding(8, 0, 8, 0), AccessibleRole = AccessibleRole.Alert };
 
     internal Func<IReadOnlyList<PedestrianGreen>>? ReadPedestrianGreens { get; set; }
     internal Func<string>? ReadPedestrianWarning { get; set; }
@@ -91,7 +91,7 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
         AutoScroll = true;
         AllowDrop = true;
         FlowDirection = FlowDirection.LeftToRight;
-        Padding = new Padding(0, 2, 0, 0);
+        Padding = new Padding(0, 4, 0, 0);
         AccessibleName = "현시 카드";
         AccessibleRole = AccessibleRole.List;
         add = new AddCard(this);
@@ -99,7 +99,7 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
         legend = new TimeLegend(this) { Dock = DockStyle.Left };
         var cycleFont = new Font(Font.FontFamily, 16, FontStyle.Bold);
         cycleSummary.Font = cycleFont;
-        cycleSummary.Height = LogicalToDeviceUnits(84);
+        cycleSummary.Height = LogicalToDeviceUnits(88);
         cycleSummary.ForeColor = DesktopTheme.CustomColors ? DesktopTheme.AccentText : SystemColors.WindowText;
         cycleSummary.Disposed += (_, _) => cycleFont.Dispose();
         legend.Controls.Add(cycleSummary);
@@ -111,7 +111,7 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
         };
     }
 
-    internal const int HeaderHeight = 240;
+    internal const int HeaderHeight = 280;
 
     internal void MarkOptimizedTiming(int[] changedGreens, bool cycleChanged)
     {
@@ -243,7 +243,7 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
         {
             this.strip = strip;
             SetStyle(ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint | ControlStyles.ResizeRedraw, true);
-            Width = LogicalToDeviceUnits(92);
+            Width = LogicalToDeviceUnits(96);
             AccessibleName = "현시 시간 항목: 녹색, 황색, 전적색, 최소녹색 (초)";
             strip.Layout += (_, _) => Invalidate();
         }
@@ -259,18 +259,18 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
             var count = strip.minimumGreen ? 4 : 3;
             for (var field = 0; field < count; field++)
             {
-                var top = cardTop + cardHeight - (4 - field) * RowHeight(strip) - strip.LogicalToDeviceUnits(6);
-                var row = new Rectangle(0, top, Width - LogicalToDeviceUnits(6), RowHeight(strip) - LogicalToDeviceUnits(3));
-                var lamp = LogicalToDeviceUnits(10);
+                var top = cardTop + cardHeight - (4 - field) * RowHeight(strip) - strip.LogicalToDeviceUnits(8);
+                var row = new Rectangle(0, top, Width - LogicalToDeviceUnits(8), RowHeight(strip) - LogicalToDeviceUnits(4));
+                var lamp = LogicalToDeviceUnits(10); // grid-exempt: 현시 아이콘·테두리 및 표시선
                 using (var fill = new SolidBrush(TimeColors[field]))
-                    graphics.FillEllipse(fill, row.Left + LogicalToDeviceUnits(2), row.Top + (row.Height - lamp) / 2f, lamp, lamp);
+                    graphics.FillEllipse(fill, row.Left + LogicalToDeviceUnits(2), row.Top + (row.Height - lamp) / 2f, lamp, lamp); // grid-exempt: 현시 아이콘·테두리 및 표시선
                 var label = field == count - 1 ? TimeNames[field] + " (초)" : TimeNames[field];
-                TextRenderer.DrawText(graphics, label, Font, Rectangle.FromLTRB(row.Left + lamp + LogicalToDeviceUnits(6), row.Top, row.Right, row.Bottom),
+                TextRenderer.DrawText(graphics, label, Font, Rectangle.FromLTRB(row.Left + lamp + LogicalToDeviceUnits(6), row.Top, row.Right, row.Bottom), // grid-exempt: 현시 아이콘·테두리 및 표시선
                     Color.FromArgb(0x1B, 0x24, 0x30), TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.NoPadding);
             }
             var pedestrianTop = cardTop + cardHeight + strip.LogicalToDeviceUnits(PedestrianTopInset);
-            var icon = LogicalToDeviceUnits(14);
-            var captionX = LogicalToDeviceUnits(18);
+            var icon = LogicalToDeviceUnits(14); // grid-exempt: 현시 아이콘·테두리 및 표시선
+            var captionX = LogicalToDeviceUnits(18); // grid-exempt: 현시 아이콘·테두리 및 표시선
             var ink = DesktopTheme.CustomColors ? SignalPlanSketch.PedestrianGuideOutline : SystemColors.WindowText;
             Glyphs.Draw(graphics, "walk", new RectangleF(1, pedestrianTop + 1, icon, icon), ink);
             TextRenderer.DrawText(graphics, "보행녹색\n시작·지속 (초)", Font,
@@ -280,7 +280,7 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
         }
     }
 
-    private const int CardHeight = 204;
+    private const int CardHeight = 240;
 
     internal int CardCount => Controls.OfType<Card>().Count();
 
@@ -371,21 +371,21 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
         var height = LogicalToDeviceUnits(CardHeight);
         var addWidth = LogicalToDeviceUnits(40);
         add.Size = new Size(addWidth, height + PedestrianHeight);
-        add.Margin = new Padding(cards.Length == 0 ? 0 : gap, 0, 0, 2);
+        add.Margin = new Padding(cards.Length == 0 ? 0 : gap, 0, 0, 4);
         if (cards.Length == 0) return;
-        var minimum = LogicalToDeviceUnits(100);
+        var minimum = LogicalToDeviceUnits(104);
         if (hasPedestrianGreens)
         {
             // The remaining width covers the inset of the timing fields, the gap and the rounded button padding.
-            minimum = Math.Max(minimum, pedestrianTextWidth + pedestrianDirectionWidth + LogicalToDeviceUnits(42));
+            minimum = Math.Max(minimum, pedestrianTextWidth + pedestrianDirectionWidth + LogicalToDeviceUnits(40));
         }
-        var maximum = Math.Max(minimum, LogicalToDeviceUnits(146));
+        var maximum = Math.Max(minimum, LogicalToDeviceUnits(152));
         var width = (ClientSize.Width - Padding.Horizontal - addWidth - gap * cards.Length) / cards.Length;
         width = Math.Clamp(width, minimum, maximum);
         foreach (var card in cards)
         {
             card.Size = new Size(width, height + PedestrianHeight);
-            card.Margin = new Padding(0, 0, card == cards[^1] ? 0 : gap, 2);
+            card.Margin = new Padding(0, 0, card == cards[^1] ? 0 : gap, 4);
         }
     }
 
@@ -455,9 +455,9 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
         base.OnPaint(e);
         if (dropAt < 0) return;
         var cards = Controls.OfType<Card>().ToArray();
-        var x = dropAt < cards.Length ? cards[dropAt].Left - LogicalToDeviceUnits(4) : cards.Length > 0 ? cards[^1].Right + LogicalToDeviceUnits(3) : 0;
-        using var mark = new Pen(DesktopTheme.Accent, LogicalToDeviceUnits(3));
-        e.Graphics.DrawLine(mark, x, LogicalToDeviceUnits(4), x, ClientSize.Height - LogicalToDeviceUnits(6));
+        var x = dropAt < cards.Length ? cards[dropAt].Left - LogicalToDeviceUnits(4) : cards.Length > 0 ? cards[^1].Right + LogicalToDeviceUnits(3) : 0; // grid-exempt: 현시 아이콘·테두리 및 표시선
+        using var mark = new Pen(DesktopTheme.Accent, LogicalToDeviceUnits(3)); // grid-exempt: 현시 아이콘·테두리 및 표시선
+        e.Graphics.DrawLine(mark, x, LogicalToDeviceUnits(4), x, ClientSize.Height - LogicalToDeviceUnits(6)); // grid-exempt: 현시 아이콘·테두리 및 표시선
     }
 
     // Shared by the cards: start dragging a phase; the "+" turns into the bin until the drag ends.
@@ -500,7 +500,7 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
         };
         private readonly RoundedButton pedestrianTime = new()
         {
-            UseMnemonic = false, Visible = false, TabIndex = 11, Padding = new Padding(2, 1, 2, 1),
+            UseMnemonic = false, Visible = false, TabIndex = 11, Padding = new Padding(0, 0, 0, 0),
         };
         private readonly Label noPedestrian = new()
         {
@@ -537,7 +537,7 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
             pedestrianDirection.Visible = pedestrianTime.Visible = HasPedestrianGreens;
             noPedestrian.Visible = !HasPedestrianGreens;
             pedestrianDirection.DropDownWidth = directions.Select(direction =>
-                TextRenderer.MeasureText(direction, pedestrianDirection.Font).Width + LogicalToDeviceUnits(20))
+                TextRenderer.MeasureText(direction, pedestrianDirection.Font).Width + LogicalToDeviceUnits(24))
                 .DefaultIfEmpty(Math.Max(1, pedestrianDirection.Width)).Max();
             ShowSelectedPedestrianGreen();
         }
@@ -657,8 +657,8 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
             // Layout runs while the constructor adds the boxes.
             if (times.Any(box => box is null) || captions.Any(caption => caption is null)) return;
             // One box per time under the diagram, in the rows of the legend, behind a small lamp of its colour.
-            var pad = LogicalToDeviceUnits(9);
-            var lamp = LogicalToDeviceUnits(12);
+            var pad = LogicalToDeviceUnits(8);
+            var lamp = LogicalToDeviceUnits(12); // grid-exempt: 현시 아이콘·테두리 및 표시선
             for (var field = 0; field < times.Length; field++)
             {
                 captions[field].Visible = false;
@@ -687,7 +687,7 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
         private Rectangle TimeFrameBounds(TextBox editor)
         {
             var bounds = editor.Bounds;
-            return Rectangle.Inflate(bounds, LogicalToDeviceUnits(3), LogicalToDeviceUnits(3));
+            return Rectangle.Inflate(bounds, LogicalToDeviceUnits(3), LogicalToDeviceUnits(3)); // grid-exempt: 현시 아이콘·테두리 및 표시선
         }
 
         protected override void OnMouseEnter(EventArgs e) { hovered = true; Invalidate(); base.OnMouseEnter(e); }
@@ -768,7 +768,7 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
             if (picked && !contrast)
             {
                 using var accent = new Pen(border, 2);
-                using var outline = Rounded(new RectangleF(1, 1, Width - 3, Height - 3), LogicalToDeviceUnits(10));
+                using var outline = Rounded(new RectangleF(1, 1, Width - 3, Height - 3), LogicalToDeviceUnits(10)); // grid-exempt: 현시 아이콘·테두리 및 표시선
                 graphics.DrawPath(accent, outline);
             }
             // The button and native combo paint their rounded corners over the parent background.
@@ -784,7 +784,7 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
                 if (!times[field].Visible) continue;
                 var size = LogicalToDeviceUnits(8);
                 using var fillLamp = new SolidBrush(TimeColors[field]);
-                graphics.FillEllipse(fillLamp, LogicalToDeviceUnits(10), RowTop(this, field) + (RowHeight(this) - LogicalToDeviceUnits(4) - size) / 2f, size, size);
+                graphics.FillEllipse(fillLamp, LogicalToDeviceUnits(10), RowTop(this, field) + (RowHeight(this) - LogicalToDeviceUnits(4) - size) / 2f, size, size); // grid-exempt: 현시 아이콘·테두리 및 표시선
                 var editor = times[field];
                 var fieldBounds = TimeFrameBounds(editor);
                 var invalid = !string.IsNullOrEmpty(editor.AccessibleDescription);
@@ -797,7 +797,7 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
             if (HasPedestrianGreens)
             {
                 var bounds = TimeFrameBounds(times[0]);
-                var y = LogicalToDeviceUnits(CardHeight - 1);
+                var y = LogicalToDeviceUnits(CardHeight);
                 var smoothing = graphics.SmoothingMode;
                 graphics.SmoothingMode = SmoothingMode.None;
                 using var rule = new Pen(contrast ? SystemColors.WindowText : DesktopTheme.InputBorder);
@@ -904,7 +904,7 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
             var accent = Color.FromArgb(0x6C, 0x47, 0xE8);
             using (var path = new GraphicsPath())
             {
-                var r = LogicalToDeviceUnits(10) * 2;
+                var r = LogicalToDeviceUnits(10) * 2; // grid-exempt: 현시 아이콘·테두리 및 표시선
                 path.AddArc(box.X, box.Y, r, r, 180, 90);
                 path.AddArc(box.Right - r, box.Y, r, r, 270, 90);
                 path.AddArc(box.Right - r, box.Bottom - r, r, r, 0, 90);
@@ -915,7 +915,7 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
                 using var dashed = new Pen(accent, 1.4f) { DashStyle = DashStyle.Dash };
                 graphics.DrawPath(dashed, path);
             }
-            using var plus = new Pen(accent, LogicalToDeviceUnits(3)) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+            using var plus = new Pen(accent, LogicalToDeviceUnits(3)) { StartCap = LineCap.Round, EndCap = LineCap.Round }; // grid-exempt: 현시 아이콘·테두리 및 표시선
             var c = new PointF(Width / 2f, Height / 2f);
             var arm = Math.Min(Width, Height) * .18f;
             graphics.DrawLine(plus, c.X - arm, c.Y, c.X + arm, c.Y);

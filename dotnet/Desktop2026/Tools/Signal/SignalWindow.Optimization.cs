@@ -96,8 +96,8 @@ internal sealed partial class SignalWindow
 
     private Form BuildTimingComparison(SignalInput input, SignalTimingResult timing)
     {
-        var dialog = OptimizationForm("신호 최적화 · 현시 비교", new Size(870, 568), new Size(740, 535));
-        var content = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, Padding = new Padding(10) };
+        var dialog = OptimizationForm("신호 최적화 · 현시 비교", new Size(872, 568), new Size(744, 536));
+        var content = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, Padding = new Padding(16) };
         content.ColumnStyles.Add(new(SizeType.Percent, 100));
         content.RowStyles.Add(new(SizeType.AutoSize));
         content.RowStyles.Add(new(SizeType.AutoSize));
@@ -108,7 +108,7 @@ internal sealed partial class SignalWindow
         content.Controls.Add(new RoundedGroupBox
         {
             Text = "최적화 조건", Dock = DockStyle.Top, AutoSize = true,
-            Padding = new Padding(8, 4, 8, 3), Controls = { searchOptions },
+            Padding = new Padding(8, 4, 8, 4), Controls = { searchOptions },
         });
         var changeCycle = new ToggleSwitch { Boxed = true, Name = "changeCycle", AccessibleName = "검토 주기 지정", AutoSize = true, Anchor = AnchorStyles.Left };
         var restrict = new ToggleSwitch { Boxed = true, Name = "limitApproachDelay", AccessibleName = "접근로별 지체 증가 제한", AutoSize = true, Anchor = AnchorStyles.Left };
@@ -171,7 +171,7 @@ internal sealed partial class SignalWindow
         approachPane.Controls.Add(approachDetail, 0, 1);
         content.Controls.Add(approachPane);
         var editIndividuals = new LinkLabel { Name = "editApproachLimits", Text = "개별 한도 입력", AutoSize = true,
-            Visible = false, Margin = new Padding(6, 9, 3, 3) };
+            Visible = false, Margin = new Padding(8, 8, 4, 4) };
         editIndividuals.LinkClicked += (_, _) =>
         {
             approachGrid.CurrentCell = approachGrid[individualColumn.Index, 0];
@@ -234,6 +234,7 @@ internal sealed partial class SignalWindow
         footer.Controls.Add(buttons);
         content.Controls.Add(footer);
         dialog.Controls.Add(content);
+        FitOptimizationWindow(dialog, searchOptions, buttons);
 
         var recalculate = OptimizationButton(cycleCommands, "다시 계산");
         var rangeSearch = OptimizationButton(cycleCommands, "주기 범위 검색");
@@ -349,8 +350,8 @@ internal sealed partial class SignalWindow
 
     private static Form BuildCycleSearch(SignalInput input, double? limit, IReadOnlyDictionary<SignalDirection, double> individuals)
     {
-        var dialog = OptimizationForm("신호 최적화 · 주기 범위 검색", new Size(936, 736), new Size(710, 460));
-        var content = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, Padding = new Padding(10) };
+        var dialog = OptimizationForm("신호 최적화 · 주기 범위 검색", new Size(936, 736), new Size(712, 464));
+        var content = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, Padding = new Padding(16) };
         content.ColumnStyles.Add(new(SizeType.Percent, 100));
         content.RowStyles.Add(new(SizeType.AutoSize));
         content.RowStyles.Add(new(SizeType.AutoSize));
@@ -370,7 +371,7 @@ internal sealed partial class SignalWindow
         content.Controls.Add(settings);
         NumericUpDown Seconds(string name, string label, decimal value)
         {
-            var box = new OptimizationNumber(74) { Name = name, AccessibleName = $"{label} (초)", Value = value };
+            var box = new OptimizationNumber(80) { Name = name, AccessibleName = $"{label} (초)", Value = value };
             settings.Controls.AddRange([OptimizationLabel(label), box.Frame, OptimizationLabel("초")]);
             return box;
         }
@@ -384,7 +385,7 @@ internal sealed partial class SignalWindow
         stop.Enabled = false;
         var indicator = new ProgressBar
         {
-            Width = 85, Height = 8, Visible = false, Margin = new Padding(6, 10, 0, 0),
+            Width = 88, Height = 8, Visible = false, Margin = new Padding(8, 8, 0, 0),
             Style = ProgressBarStyle.Marquee, AccessibleName = "주기 범위 검색 진행 중",
         };
         var stillIndicator = Note("● 검색 중");
@@ -425,7 +426,7 @@ internal sealed partial class SignalWindow
             column.MinimumWidth = TextRenderer.MeasureText(column.HeaderText, grid.ColumnHeadersDefaultCellStyle.Font ?? grid.Font).Width + DesktopTheme.Px(grid, 24);
         statusColumn.MinimumWidth = 96;
         grid.Columns[3].AutoSizeMode = DataGridViewAutoSizeColumnMode.None;
-        void FitLosHeader() => grid.Columns[3].Width = Math.Max(DesktopTheme.Px(grid, 100),
+        void FitLosHeader() => grid.Columns[3].Width = Math.Max(DesktopTheme.Px(grid, 104),
             TextRenderer.MeasureText("서비스수준", grid.ColumnHeadersDefaultCellStyle.Font ?? grid.Font).Width + DesktopTheme.Px(grid, 24));
         grid.DpiChangedAfterParent += (_, _) => FitLosHeader();
         dialog.Shown += (_, _) => FitLosHeader();
@@ -471,7 +472,7 @@ internal sealed partial class SignalWindow
         for (var i = 1; i <= input.Stages.Count; i++) phaseGrid.Rows.Add($"{i}현시 녹색");
         var approachTab = new TabPage("접근로별 지체") { Controls = { approachTable } };
         var phaseTab = new TabPage("현시 시간 (초)") { Controls = { phaseGrid } };
-        var referenceChart = new SignalTimeline { Name = "cycleReferenceTimeline", Dock = DockStyle.Fill, Margin = new Padding(0, 0, 0, 3) };
+        var referenceChart = new SignalTimeline { Name = "cycleReferenceTimeline", Dock = DockStyle.Fill, Margin = new Padding(0, 0, 0, 4) };
         var selectedChart = new SignalTimeline { Name = "cycleSelectedTimeline", Dock = DockStyle.Fill };
         var unavailableChart = Note("선택한 주기의 시간표를 표시할 수 없습니다.");
         var charts = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2 };
@@ -489,10 +490,10 @@ internal sealed partial class SignalWindow
         void FitDetails()
         {
             var needed = details.SelectedTab == phaseTab
-                ? phaseGrid.ColumnHeadersHeight + phaseGrid.Rows.GetRowsHeight(DataGridViewElementStates.Visible) + 40
+                ? phaseGrid.ColumnHeadersHeight + phaseGrid.Rows.GetRowsHeight(DataGridViewElementStates.Visible) + DesktopTheme.Px(details, 40)
                 : approachGrid.ColumnHeadersHeight + approachGrid.Rows.GetRowsHeight(DataGridViewElementStates.Visible)
-                    + DesktopTheme.Px(details, 54) + SystemInformation.HorizontalScrollBarHeight;
-            if (details.SelectedTab == chartTab) needed = referenceChart.ContentHeight + selectedChart.ContentHeight + 40;
+                    + DesktopTheme.Px(details, 56) + SystemInformation.HorizontalScrollBarHeight;
+            if (details.SelectedTab == chartTab) needed = referenceChart.ContentHeight + selectedChart.ContentHeight + DesktopTheme.Px(details, 40);
             var available = Math.Max(0, content.ClientSize.Height - content.Padding.Bottom - trialPane.Top - trialPane.Margin.Vertical - details.Margin.Vertical);
             var trialMinimum = Math.Max(DesktopTheme.Px(grid, 88),
                 grid.ColumnHeadersHeight + grid.RowTemplate.Height + SystemInformation.HorizontalScrollBarHeight);
@@ -515,12 +516,12 @@ internal sealed partial class SignalWindow
         selectedChart.PhaseSelected += SelectChartPhase;
         const string instructions = "끝 주기를 포함해 최대 120개를 검색합니다.";
         var status = Note(instructions);
-        status.Margin = new Padding(12, 0, 12, 0);
+        status.Margin = new Padding(8, 0, 8, 0);
         layout.Controls.Add(status, 0, 1);
         var footer = new TableLayoutPanel
         {
             Name = "cycleFooter", Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1,
-            Margin = Padding.Empty, Padding = new Padding(10, 0, 10, 8),
+            Margin = Padding.Empty, Padding = new Padding(16, 0, 16, 8),
         };
         footer.ColumnStyles.Add(new(SizeType.Percent, 100));
         footer.ColumnStyles.Add(new(SizeType.AutoSize));
@@ -546,17 +547,18 @@ internal sealed partial class SignalWindow
         pin.Enabled = unpin.Enabled = false;
         var close = new RoundedButton
         {
-            Text = "닫기", AutoSize = true, Anchor = AnchorStyles.Right, Margin = new Padding(3, 4, 3, 4),
+            Text = "닫기", AutoSize = true, Anchor = AnchorStyles.Right, Margin = new Padding(4, 4, 4, 4),
             MinimumSize = new Size(80, OptimizationControlHeight), MaximumSize = new Size(0, OptimizationControlHeight),
         };
         close.Click += (_, _) => dialog.DialogResult = DialogResult.Cancel;
         footer.Controls.Add(close, 1, 0);
         dialog.CancelButton = close;
+        FitOptimizationWindow(dialog, settings, footer);
         void FitFooter()
         {
             var height = DesktopTheme.Px(footer, OptimizationControlHeight);
             var gap = DesktopTheme.Px(footer, 4);
-            footer.Padding = new Padding(2 * gap, 0, 2 * gap, 2 * gap);
+            footer.Padding = new Padding(4 * gap, 0, 4 * gap, 2 * gap);
             foreach (var button in new[] { compare, pin, unpin, close })
             {
                 button.Margin = new Padding(gap);
@@ -746,14 +748,27 @@ internal sealed partial class SignalWindow
             AutoScaleDimensions = new SizeF(96, 96), AutoScaleMode = AutoScaleMode.Dpi,
             StartPosition = FormStartPosition.CenterParent, MinimizeBox = false,
         };
-        dialog.Shown += (_, _) =>
+        return dialog;
+    }
+
+    private static void FitOptimizationWindow(Form dialog, Control options, Control actions)
+    {
+        void Fit()
         {
             var area = Screen.FromControl(dialog).WorkingArea;
+            var requiredWidth = Math.Max(options.GetPreferredSize(Size.Empty).Width + DesktopTheme.Px(dialog, 64),
+                actions.GetPreferredSize(Size.Empty).Width + DesktopTheme.Px(dialog, 32));
+            var requiredHeight = options.PreferredSize.Height + actions.PreferredSize.Height + DesktopTheme.Px(dialog, 240);
+            var chrome = dialog.Size - dialog.ClientSize;
+            dialog.MinimumSize = new Size(
+                Math.Min(area.Width, Math.Max(dialog.MinimumSize.Width, requiredWidth + chrome.Width)),
+                Math.Min(area.Height, Math.Max(dialog.MinimumSize.Height, requiredHeight + chrome.Height)));
             dialog.Size = new Size(Math.Min(dialog.Width, area.Width), Math.Min(dialog.Height, area.Height));
             dialog.Location = new Point(Math.Clamp(dialog.Left, area.Left, Math.Max(area.Left, area.Right - dialog.Width)),
                 Math.Clamp(dialog.Top, area.Top, Math.Max(area.Top, area.Bottom - dialog.Height)));
-        };
-        return dialog;
+        }
+        dialog.Shown += (_, _) => Fit();
+        dialog.DpiChanged += (_, _) => dialog.BeginInvoke((Action)Fit);
     }
 
     private static FlowLayoutPanel OptimizationBar() => new()
@@ -763,8 +778,8 @@ internal sealed partial class SignalWindow
 
     private static Label OptimizationLabel(string text) => new()
     {
-        AutoSize = true, Text = text, MinimumSize = new Size(1, OptimizationControlHeight),
-        TextAlign = ContentAlignment.MiddleLeft, Anchor = AnchorStyles.Left, Margin = new Padding(3, 4, 3, 4),
+        AutoSize = true, Text = text, MinimumSize = new Size(0, OptimizationControlHeight),
+        TextAlign = ContentAlignment.MiddleLeft, Anchor = AnchorStyles.Left, Margin = new Padding(4, 4, 4, 4),
     };
 
     private static RoundedButton OptimizationButton(FlowLayoutPanel parent, string text, Action? click = null, bool main = false)
@@ -774,7 +789,7 @@ internal sealed partial class SignalWindow
         button.AutoSize = true;
         button.MinimumSize = new Size(0, OptimizationControlHeight);
         button.MaximumSize = new Size(0, OptimizationControlHeight);
-        button.Margin = new Padding(3, 4, 3, 4);
+        button.Margin = new Padding(4, 4, 4, 4);
         if (click is not null) button.Click += (_, _) => click();
         parent.Controls.Add(button);
         return button;
@@ -784,7 +799,7 @@ internal sealed partial class SignalWindow
     {
         internal Panel Frame { get; }
 
-        internal OptimizationNumber(int width = 82)
+        internal OptimizationNumber(int width = 88)
         {
             AutoSize = false;
             DecimalPlaces = 1;
@@ -817,7 +832,7 @@ internal sealed partial class SignalWindow
 
             Frame = new Panel
             {
-                Width = width, Height = OptimizationControlHeight, Margin = new Padding(3, 4, 3, 4),
+                Width = width, Height = OptimizationControlHeight, Margin = new Padding(4, 4, 4, 4),
                 Anchor = AnchorStyles.Left, TabStop = false, Controls = { this },
             };
             void FitWidth()
@@ -825,7 +840,7 @@ internal sealed partial class SignalWindow
                 var sample = TextRenderer.MeasureText("115.0", Font).Width;
                 var gutter = Math.Max(0, Width - Controls.OfType<TextBoxBase>().Single().Width);
                 Frame.Width = Math.Max(DesktopTheme.Px(Frame, width), sample + DesktopTheme.Px(Frame, 24) +
-                    Math.Max(gutter, DesktopTheme.Px(Frame, 20)));
+                    Math.Max(gutter, DesktopTheme.Px(Frame, 24)));
             }
             Frame.HandleCreated += (_, _) => FitWidth();
             Frame.DpiChangedAfterParent += (_, _) => FitWidth();

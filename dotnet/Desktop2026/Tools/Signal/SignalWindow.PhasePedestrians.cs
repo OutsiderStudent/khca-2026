@@ -342,7 +342,7 @@ internal sealed partial class SignalWindow
         var windows = PhaseWindows(five);
         if (index < 0 || index >= windows.Length) return null;
         var edge = PhasePedestrianEdges(box, five).OrderBy(item => item.Distance(position)).FirstOrDefault();
-        if (edge is null || edge.Distance(position) > DesktopTheme.Px(this, 5)) return null;
+        if (edge is null || edge.Distance(position) > DesktopTheme.Px(this, 5)) return null; // grid-exempt: 도면·아이콘 내부 선 및 선택 영역
         return () =>
         {
             var selected = Enumerable.Range(0, windows.Length)
@@ -506,7 +506,7 @@ internal sealed partial class SignalWindow
         {
             Body.Controls.Add(new Label
             {
-                AutoSize = true, Margin = new Padding(0, 0, 0, 6), Text = "보행 가능한 현시 · 횡단보도 길이로 최소 보행시간 적용",
+                AutoSize = true, Margin = new Padding(0, 0, 0, 8), Text = "보행 가능한 현시 · 횡단보도 길이로 최소 보행시간 적용",
             });
             var phases = new TableLayoutPanel
             {

@@ -12,7 +12,7 @@ internal sealed partial class SignalWindow
             base.OnPaint(e);
             if (Focused && base.ShowFocusCues)
             {
-                using var pen = new Pen(DesktopTheme.Accent, DesktopTheme.Px(this, 2));
+                using var pen = new Pen(DesktopTheme.Accent, DesktopTheme.Px(this, 2)); // grid-exempt: 도면·아이콘 내부 선 및 선택 영역
                 e.Graphics.DrawRectangle(pen, 1, 1, Width - 3, Height - 3);
             }
         }
@@ -87,7 +87,7 @@ internal sealed partial class SignalWindow
                     var cell = row.Cells[ThroughQueueColumn];
                     var label = $"{row.Cells[1].Value}차로 직진 초기대기차량 (대)";
                     var editor = new TextBox { AccessibleDescription = SurveyHelp(label) };
-                    var host = new ReferenceField(label, editor, throughQueueFields.Controls.Count) { Width = DesktopTheme.Px(throughQueueFields, 225) };
+                    var host = new ReferenceField(label, editor, throughQueueFields.Controls.Count) { Width = DesktopTheme.Px(throughQueueFields, 232) };
                     var tooltip = new MotionToolTip();
                     tooltip.SetToolTip(editor, editor.AccessibleDescription);
                     editor.Disposed += (_, _) => tooltip.Dispose();
@@ -126,7 +126,7 @@ internal sealed partial class SignalWindow
         var options = FieldFlow();
         options.Padding = Padding.Empty;
         options.Margin = Padding.Empty;
-        options.Controls.Add(new Label { AutoSize = true, Text = "좌회전 환산 기준", Margin = new Padding(0, 4, 12, 0) });
+        options.Controls.Add(new Label { AutoSize = true, Text = "좌회전 환산 기준", Margin = new Padding(0, 4, 8, 0) });
         options.Controls.Add(count);
         options.Controls.Add(radius);
         var status = new Label

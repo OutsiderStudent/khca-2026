@@ -5,6 +5,17 @@ namespace Khcm.Desktop;
 
 internal static partial class UiSnapshot
 {
+    private static void CheckDialogControls(Form shown, Action<string> fail)
+    {
+        if (shown.DeviceDpi != 144) fail($"{shown.Text} · 144 DPI 확인 실패");
+        foreach (var item in DesktopTheme.Descendants(shown).Where(c => c.Visible && (c is ButtonBase or Label || c.GetType().Name == "CloseGlyph")))
+        {
+            var bounds = shown.RectangleToClient(item.Parent!.RectangleToScreen(item.Bounds));
+            if (!shown.ClientRectangle.Contains(bounds))
+                fail($"{shown.Text} · {item.Text} {bounds} 창 영역 {shown.ClientRectangle} 밖");
+        }
+    }
+
     private static void CheckDialogBounds(WorkspaceWindow owner, List<string> errors)
     {
         void Check(ThemedDialog dialog)
@@ -13,13 +24,7 @@ internal static partial class UiSnapshot
             {
                 if (!Modal<ThemedDialog>(() => dialog.ShowDialog(owner), shown =>
                 {
-                    if (shown.DeviceDpi != 144) errors.Add($"{shown.Text} · 144 DPI 확인 실패");
-                    foreach (var item in DesktopTheme.Descendants(shown).Where(c => c.Visible && (c is ButtonBase or Label || c.GetType().Name == "CloseGlyph")))
-                    {
-                        var bounds = shown.RectangleToClient(item.Parent!.RectangleToScreen(item.Bounds));
-                        if (!shown.ClientRectangle.Contains(bounds))
-                            errors.Add($"{shown.Text} · {item.Text} {bounds} 창 영역 {shown.ClientRectangle} 밖");
-                    }
+                    CheckDialogControls(shown, errors.Add);
                 })) errors.Add($"{dialog.Text} · 창 표시 실패");
             }
         }
@@ -28,6 +33,8 @@ internal static partial class UiSnapshot
         Check(new CalculationDialog(new("계산 과정", "계산 과정 배치 확인",
             new[] { new CalculationDialog.Step("합계", "합성 검토", "1 + 2", "3") }, 0, Facility: true)));
         Check(new AnalysisToolDialog(Member<TreeView>(owner, "navigation").Nodes));
+        Check(new LaneMarkingDialog("SB", 2, 0, true, LaneMarkingDialog.StandardChoices,
+            _ => Khcm.Edition2026.SignalTurn.Through, (_, _) => { }));
         Check(new WorkspaceSaveSelection(["신호교차로", "비신호교차로", "회전교차로"]));
     }
 

@@ -10,9 +10,9 @@ internal sealed class SignalGuidePathDialog : ThemedDialog
     private readonly ComboBox laneNumbers = ChoiceBox("진입 차로", 82);
     private readonly ComboBox laneChoices = ChoiceBox("차로별 허용 이동류", 226);
     private readonly ComboBox movements = ChoiceBox("편집할 유도선", 192);
-    private readonly NumericUpDown exitLane = new() { Minimum = 1, Maximum = 8, Width = 55, AccessibleName = "진출 차로" };
-    private readonly ListBox connections = new() { Dock = DockStyle.Right, Width = 265, AccessibleName = "선택 접근로의 유도선" };
-    private readonly Label status = new() { AutoSize = true, Dock = DockStyle.Top, Padding = new Padding(10, 4, 10, 5) };
+    private readonly NumericUpDown exitLane = new() { Minimum = 1, Maximum = 8, Width = 64, AccessibleName = "진출 차로" };
+    private readonly ListBox connections = new() { Dock = DockStyle.Right, Width = 272, AccessibleName = "선택 접근로의 유도선" };
+    private readonly Label status = new() { AutoSize = true, Dock = DockStyle.Top, Padding = new Padding(16, 4, 16, 4) };
     private readonly GuideCanvas canvas;
     private readonly List<SignalGuidePoint> bends = [];
     private readonly List<SignalGuidePath> paths;
@@ -39,8 +39,8 @@ internal sealed class SignalGuidePathDialog : ThemedDialog
         Lanes = geometry.Legs.ToDictionary(leg => leg.Id, leg => input.Approaches.Single(a => a.Direction == leg.Direction)
             .Lanes.Select((lane, index) => ExistingChoice(leg.Id, index + 1, lane.Turns)).ToArray());
         observed = geometry.Legs.ToDictionary(leg => leg.Id, leg => ObservedKinds(leg, input));
-        ClientSize = new Size(1020, 690);
-        MinimumSize = new Size(810, 545);
+        ClientSize = new Size(1024, 696);
+        MinimumSize = new Size(816, 552);
 
         canvas = new GuideCanvas(geometry.Legs, Lanes, () => SelectedOrigin, () => SelectedLane, () => previewPaths, Draft)
             { Dock = DockStyle.Fill, TabStop = false };
@@ -53,10 +53,10 @@ internal sealed class SignalGuidePathDialog : ThemedDialog
             pathEdited = true;
             canvas.Invalidate();
         };
-        var toolbar = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(7, 6, 7, 0) };
+        var toolbar = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(8, 8, 8, 0) };
         toolbar.Controls.AddRange([Caption("접근로"), origins, Caption("차로"), laneNumbers, Caption("허용 이동류"), laneChoices]);
         AddButton(toolbar, "빈 차로 자동 맞춤", SuggestLanes);
-        var pathToolbar = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(7, 0, 7, 0) };
+        var pathToolbar = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(8, 0, 8, 0) };
         pathToolbar.Controls.AddRange([Caption("유도선"), movements, Caption("진출 차로"), exitLane]);
         AddButton(pathToolbar, "점 되돌리기", () =>
         {
@@ -95,7 +95,7 @@ internal sealed class SignalGuidePathDialog : ThemedDialog
         });
         var help = new Label
         {
-            Dock = DockStyle.Top, Height = 54, Padding = new Padding(10, 3, 10, 0),
+            Dock = DockStyle.Top, Height = 56, Padding = new Padding(16, 4, 16, 0),
             Text = "진입 차로를 누르고 허용 이동류를 고르세요. 회색 점선은 차로 입력으로 그린 안내선, 실선은 확정한 유도선입니다.\n유도선을 선택하고 교차로 안쪽에 경로점을 찍거나 진출 차로를 바꾼 뒤 ‘유도선 확정’을 누르세요.",
         };
         AcceptButton = AddButton(Buttons, "적용", () => GuardPending(() => DialogResult = DialogResult.OK), primary: true);
@@ -375,12 +375,15 @@ internal sealed class SignalGuidePathDialog : ThemedDialog
 
     private static ComboBox ChoiceBox(string name, int width) => new()
         { DropDownStyle = ComboBoxStyle.DropDownList, Width = width, AccessibleName = name };
-    private static Label Caption(string text) => new() { Text = text, AutoSize = true, Margin = new Padding(4, 7, 3, 0) };
+    private static Label Caption(string text) => new() { Text = text, AutoSize = true, Margin = new Padding(4, 8, 4, 0) };
     private static Button AddButton(FlowLayoutPanel panel, string text, Action action, bool primary = false)
     {
         var button = primary ? new AccentButton() : new RoundedButton();
         button.Text = text;
         button.AutoSize = true;
+        button.Margin = new Padding(4);
+        button.MinimumSize = new Size(0, DesktopTheme.ControlHeight);
+        button.MaximumSize = new Size(0, DesktopTheme.ControlHeight);
         button.Click += (_, _) => action();
         panel.Controls.Add(button);
         return button;
@@ -496,7 +499,7 @@ internal sealed class SignalGuidePathDialog : ThemedDialog
                 var label = $"{SignalDrawingMap.LegDirectionLabel(leg.Clock)} ({leg.Id})";
                 var labelSize = graphic.MeasureString(label, Font);
                 var position = Radial(1.32);
-                var inset = LogicalToDeviceUnits(3);
+                var inset = LogicalToDeviceUnits(3); // grid-exempt: 도면·아이콘 내부 선 및 선택 영역
                 var x = Math.Min(ClientSize.Width / 2f, labelSize.Width / 2f + inset);
                 var y = Math.Min(ClientSize.Height / 2f, labelSize.Height / 2f + inset);
                 position.X = Math.Clamp(position.X, x, ClientSize.Width - x);

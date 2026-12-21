@@ -23,6 +23,7 @@ internal static partial class UiSnapshot
                     Math.Min(dialog.ClientSize.Height, dialog.LogicalToDeviceUnits(width == 1280 ? 640 : 500)));
                 Require(dialog.DeviceDpi == dpi && !DesktopTheme.Descendants(dialog).OfType<TabControl>().Any(),
                     "The comparison uses the active DPI and has no phase tabs");
+                if (dpi == 144) CheckDialogControls(dialog, message => Require(false, message));
                 var cycle = (NumericUpDown)dialog.Controls.Find("requestedCycle", true).Single();
                 var limit = (NumericUpDown)dialog.Controls.Find("maxApproachDelayIncrease", true).Single();
                 Require(cycle.Parent!.Left == limit.Parent!.Left && !cycle.Enabled && !limit.Enabled, "The two disabled numeric editors align");
@@ -65,6 +66,7 @@ internal static partial class UiSnapshot
                         "The numeric fields and search buttons have the same height");
                     if (dpi == 144)
                     {
+                        CheckDialogControls(range, message => Require(false, message));
                         foreach (var name in new[] { "firstCycle", "lastCycle", "cycleInterval" })
                         {
                             var number = (NumericUpDown)range.Controls.Find(name, true).Single();

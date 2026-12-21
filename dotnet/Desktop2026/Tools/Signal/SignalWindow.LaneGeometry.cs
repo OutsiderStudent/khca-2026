@@ -25,7 +25,7 @@ internal sealed partial class SignalWindow
 
     private static Control ApproachView(SignalPlanSketch plan, Control directions)
     {
-        var view = new SplitContainer { Dock = DockStyle.Fill, Orientation = Orientation.Vertical, Padding = new Padding(10) };
+        var view = new SplitContainer { Dock = DockStyle.Fill, Orientation = Orientation.Vertical, Padding = new Padding(16) };
         var removeNote = WrappedNote("삭제할 접근로를 도면에서 오른쪽 클릭한 뒤 ‘접근로 삭제’를 선택하세요.");
         removeNote.Dock = DockStyle.Bottom;
         view.Panel1.Controls.Add(plan);

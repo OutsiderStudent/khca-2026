@@ -420,8 +420,8 @@ internal sealed partial class SignalWindow
 
     private static (int Diagram, int Line, int Padding) PhaseRowMetrics(DataGridView table)
     {
-        var padding = DesktopTheme.Px(table, 5);
-        return (DesktopTheme.Px(table, 64), Math.Max(DesktopTheme.Px(table, 20), table.Font.Height + padding), padding);
+        var padding = DesktopTheme.Px(table, 8);
+        return (DesktopTheme.Px(table, 64), Math.Max(DesktopTheme.Px(table, 24), table.Font.Height + padding), padding);
     }
 
     internal static int MinimumPhaseResultHeight(DataGridView table)

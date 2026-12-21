@@ -54,7 +54,7 @@ internal sealed partial class SignalWindow
     private static ToggleSwitch CreateRightRestrictionSwitch() => new()
     {
         Boxed = true, Text = NoRedRightLabel + " 설정", AccessibleName = NoRedRightLabel + " 설정",
-        AutoSize = true, Margin = new Padding(6, 0, 0, 0),
+        AutoSize = true, Margin = new Padding(8, 0, 0, 0),
     };
 
     internal static readonly Color RightProhibitionInk = Color.FromArgb(0xA8, 0x28, 0x35);
@@ -63,7 +63,7 @@ internal sealed partial class SignalWindow
     private static Label RightProhibitionLegend() => new()
     {
         Text = "⊘ " + NoRedRightLabel, AutoSize = true, ForeColor = RightProhibitionInk,
-        BackColor = RightProhibitionFill, Margin = new Padding(4, 3, 0, 3), Padding = new Padding(8, 3, 8, 3),
+        BackColor = RightProhibitionFill, Margin = new Padding(4, 4, 0, 4), Padding = new Padding(8, 4, 8, 4),
     };
 
     internal static void DrawRightProhibition(Graphics graphics, PointF center, float diameter, Color ink)
@@ -122,7 +122,7 @@ internal sealed partial class SignalWindow
             var toggle = new ToggleSwitch { Text = text, AutoSize = true };
             fields.Controls.Add(new ReferenceField(label, toggle, 0)
             {
-                Dock = DockStyle.None, MinimumSize = new Size(DesktopTheme.Px(fields, 196), 0), Margin = new Padding(0, 0, 12, 8),
+                Dock = DockStyle.None, MinimumSize = new Size(DesktopTheme.Px(fields, 200), 0), Margin = new Padding(0, 0, 8, 8),
             });
             toggle.AccessibleName = label;
             return toggle;
@@ -133,7 +133,7 @@ internal sealed partial class SignalWindow
         var timing = new Label { AutoSize = true };
         fields.Controls.Add(new ReferenceField("보행녹색", timing, 0)
         {
-            Dock = DockStyle.None, MinimumSize = new Size(DesktopTheme.Px(fields, 196), 0), Margin = new Padding(0, 0, 12, 8),
+            Dock = DockStyle.None, MinimumSize = new Size(DesktopTheme.Px(fields, 200), 0), Margin = new Padding(0, 0, 8, 8),
         });
         present.CheckedChanged += (_, _) =>
         {
@@ -266,7 +266,7 @@ internal sealed partial class SignalWindow
                     "비우면 횡단보도가 없습니다.\n" +
                     "조사한 보행신호가 없으면 보행녹색을 추정합니다.\n" +
                     "추정 보행녹색 = 7초 + 횡단보도 길이 / 보행속도",
-                AutoSize = true, Margin = new Padding(0, 0, 0, 10),
+                AutoSize = true, Margin = new Padding(0, 0, 0, 16),
             };
             Body.Controls.Add(explanation);
             length.Text = current;
@@ -283,7 +283,7 @@ internal sealed partial class SignalWindow
         protected override void OnLoad(EventArgs e)
         {
             base.OnLoad(e);
-            var width = DesktopTheme.Px(this, 460);
+            var width = DesktopTheme.Px(this, 464);
             explanation.MaximumSize = new Size(width - Body.Padding.Horizontal - Padding.Horizontal - DesktopTheme.Px(this, 8), 0);
             FitHeight(width);
         }

@@ -13,7 +13,7 @@ internal sealed partial class SignalWindow
         var apply = new RoundedButton { Text = "모든 접근로에 적용", AutoSize = true };
         var undo = new RoundedButton { Text = "일괄 적용 취소", AutoSize = true };
         var flow = FieldFlow();
-        var input = new ReferenceField("PHF 일괄 적용", field, 0) { Width = DesktopTheme.Px(flow, 150) };
+        var input = new ReferenceField("PHF 일괄 적용", field, 0) { Width = DesktopTheme.Px(flow, 152) };
         flow.Controls.AddRange([input, apply, undo]);
         void AlignButtons()
         {

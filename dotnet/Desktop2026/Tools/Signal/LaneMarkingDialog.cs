@@ -26,7 +26,7 @@ internal sealed class LaneMarkingDialog : ThemedDialog
     private readonly bool compact;
     private readonly string? instructions;
     private readonly LaneHeading heading = new() { AutoSize = true, Margin = new Padding(0, 0, 0, 4) };
-    private readonly Label progress = new() { AutoSize = true, Margin = new Padding(0, 0, 0, 12), ForeColor = DesktopTheme.Muted };
+    private readonly Label progress = new() { AutoSize = true, Margin = new Padding(0, 0, 0, 8), ForeColor = DesktopTheme.Muted };
     private readonly FlowLayoutPanel tiles = new() { AutoSize = true, WrapContents = true, Margin = Padding.Empty };
     private readonly RoundedButton previous, next;
     private Font? bold;
@@ -342,7 +342,7 @@ internal sealed class LaneMarkingDialog : ThemedDialog
             var y = area.Top + area.Height / 2;
             var radius = area.Width * .3f;
             var bounds = new RectangleF(x - radius, y - radius, 2 * radius, 2 * radius);
-            using var pen = new Pen(DesktopTheme.AccentText, DesktopTheme.Px(this, 2))
+            using var pen = new Pen(DesktopTheme.AccentText, DesktopTheme.Px(this, 2)) // grid-exempt: 도면·아이콘 내부 선 및 선택 영역
             {
                 StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round,
             };

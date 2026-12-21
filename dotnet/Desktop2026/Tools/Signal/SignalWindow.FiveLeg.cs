@@ -313,7 +313,7 @@ internal sealed partial class SignalWindow
             });
         }
 
-        fiveSketch = new SignalPlanSketch(FiveSketchGeometry, legClock: FiveSketchClock) { Dock = DockStyle.Top, Height = 300 };
+        fiveSketch = new SignalPlanSketch(FiveSketchGeometry, legClock: FiveSketchClock) { Dock = DockStyle.Top, Height = 304 };
         ConfigureFiveExitLanes(fiveSketch);
         fiveSketch.Crosswalk = FiveCrosswalk;
         fiveSketch.HasCrosswalk = HasFiveCrosswalk;
@@ -380,7 +380,7 @@ internal sealed partial class SignalWindow
         sections.TabPages.Add(traffic);
         // Drop-down and phase cards as in the 3·4-leg editor (SignalWindow.Phases.cs); branch, concurrent and
         // partial green columns stay in the table.
-        var fivePicker = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 96, AccessibleName = "편집할 현시", Margin = new Padding(0, 4, 12, 3) };
+        var fivePicker = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 96, AccessibleName = "편집할 현시", Margin = new Padding(0, 4, 8, 4) };
         fivePicker.Visible = false;
         fiveCards = new PhaseCardStrip(() => fivePhases.Rows.Count, FivePhaseCard, () => fivePhases.CurrentRow?.Index ?? -1,
             (index, field) => index < fivePhases.Rows.Count && field < 3 ? Convert.ToString(fivePhases[field + 2, index].Value) ?? "" : "",
@@ -433,13 +433,13 @@ internal sealed partial class SignalWindow
             refreshMovements();
         };
         fivePhases.Dock = DockStyle.Top;
-        fivePhases.Height = 245;
+        fivePhases.Height = 248;
         var phasePageContent = new Panel { Dock = DockStyle.Fill, AutoScroll = true, Padding = new Padding(8) };
         var timingSection = PhaseSection(DockStyle.Top);
         timingSection.Controls.Add(fiveCardRow);
         var movementSection = PhaseSection(DockStyle.Top);
         movementSection.Controls.AddRange([fivePhases, fiveCycle, movements]);
-        var gap = new Panel { Dock = DockStyle.Top, Height = DesktopTheme.Px(phasePageContent, 10) };
+        var gap = new Panel { Dock = DockStyle.Top, Height = DesktopTheme.Px(phasePageContent, 16) };
         phasePageContent.Controls.AddRange([movementSection, gap, timingSection]);
         sections.TabPages.Add(new TabPage("현시 시간·이동") { Controls = { phasePageContent } });
         fiveOd = InputGrid("출발 접근로", "진출 갈래", "이동류", "승용차 (대/시)", "중차량 (대/시)");
@@ -679,7 +679,7 @@ internal sealed partial class SignalWindow
         var fields = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 2, Padding = new Padding(8) };
         TextBox Add(string label, double amount, bool enabled)
         {
-            var box = new TextBox { Text = F(amount), AccessibleName = label, Enabled = enabled, Width = 115 };
+            var box = new TextBox { Text = F(amount), AccessibleName = label, Enabled = enabled, Width = 120 };
             fields.Controls.Add(Note(label));
             fields.Controls.Add(box);
             return box;
@@ -687,7 +687,7 @@ internal sealed partial class SignalWindow
         var mainBox = Add("주 직진 (승용차 환산 대수)", saved?.Main ?? 0, main);
         var leftBox = Add("직진(좌) (승용차 환산 대수)", saved?.Left ?? 0, left);
         var rightBox = Add("직진(우) (승용차 환산 대수)", saved?.Right ?? 0, right);
-        var actions = new FlowLayoutPanel { Dock = DockStyle.Bottom, AutoSize = true, Padding = new Padding(7) };
+        var actions = new FlowLayoutPanel { Dock = DockStyle.Bottom, AutoSize = true, Padding = new Padding(8) };
         dialog.AcceptButton = Button(actions, "적용", () => Guard(() =>
         {
             static double Read(TextBox box) => box.Enabled ? Parse(box.Text, box.AccessibleName!) : 0;

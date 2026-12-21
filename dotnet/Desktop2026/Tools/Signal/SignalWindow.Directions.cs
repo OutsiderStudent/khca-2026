@@ -191,7 +191,7 @@ internal sealed partial class SignalWindow
     // during loading. Keep the shared editor as a sibling of the tabs so page visibility cannot hide its content.
     private static Panel HostDirectionEditor(TabControl tabs, Control editor)
     {
-        var editorHost = new DirectionEditorHost(tabs) { Dock = DockStyle.Fill, Padding = new Padding(6), TabIndex = 1, Controls = { editor } };
+        var editorHost = new DirectionEditorHost(tabs) { Dock = DockStyle.Fill, Padding = new Padding(8), TabIndex = 1, Controls = { editor } };
         tabs.TabIndex = 0;
         tabs.Dock = DockStyle.Top;
         var view = new Panel { Dock = DockStyle.Fill, Controls = { editorHost, tabs } };
@@ -301,7 +301,7 @@ internal sealed partial class SignalWindow
         {
             Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
             ColumnCount = 3, RowCount = rows, GrowStyle = TableLayoutPanelGrowStyle.FixedSize,
-            Padding = new Padding(8, 6, 0, 0),
+            Padding = new Padding(8, 8, 0, 0),
         };
         for (var column = 0; column < row.ColumnCount; column++)
             row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / row.ColumnCount));
@@ -312,7 +312,7 @@ internal sealed partial class SignalWindow
     // Fields wrap to the width; the height follows the wrapped rows (an auto-sized flow panel keeps one row).
     private static FlowLayoutPanel FieldFlow()
     {
-        var flow = new FlowLayoutPanel { Dock = DockStyle.Top, WrapContents = true, Padding = new Padding(8, 6, 0, 0) };
+        var flow = new FlowLayoutPanel { Dock = DockStyle.Top, WrapContents = true, Padding = new Padding(8, 8, 0, 0) };
         void Fit()
         {
             if (flow.Width <= 0) return;
@@ -335,8 +335,8 @@ internal sealed partial class SignalWindow
         var host = new ReferenceField(label, editor, boundFields.Count)
         {
             Dock = parent is TableLayoutPanel ? DockStyle.Fill : DockStyle.None,
-            MinimumSize = parent is TableLayoutPanel ? Size.Empty : new Size(DesktopTheme.Px(parent, 196), 0),
-            Margin = new Padding(0, 0, 12, 8),
+            MinimumSize = parent is TableLayoutPanel ? Size.Empty : new Size(DesktopTheme.Px(parent, 200), 0),
+            Margin = new Padding(0, 0, 8, 8),
         };
         if ((SurveyHelp(label) ?? sample.OwningColumn?.ToolTipText) is { Length: > 0 } tip)
         {
@@ -475,7 +475,7 @@ internal sealed partial class SignalWindow
         }
         foreach (var direction in order)
         {
-            var page = new TabPage(SignalDrawingMap.DirectionLabel(direction)) { Tag = direction, Padding = new Padding(6) };
+            var page = new TabPage(SignalDrawingMap.DirectionLabel(direction)) { Tag = direction, Padding = new Padding(8) };
             DesktopTheme.Apply(page);
             tabs.TabPages.Add(page);
         }
