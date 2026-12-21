@@ -105,7 +105,7 @@ internal sealed partial class RoundaboutWindow
         void LayoutDrawing()
         {
             resultPlan.Height = page.ClientSize.Width < DesktopTheme.Px(this, 850) ? DesktopTheme.Px(this, 220) :
-                Math.Clamp(page.ClientSize.Width / 3, DesktopTheme.Px(this, 320), DesktopTheme.Px(this, 512));
+                DesktopTheme.Px(this, 320);
             drawingClip.Height = resultFolded ? 0 : resultPlan.Height;
             drawingClip.Visible = drawingHint.Visible = !resultFolded;
             fold.Text = resultFolded ? "도면 펼치기" : "도면 접기";

@@ -198,8 +198,10 @@ internal static partial class RoundaboutScreenCheck
                     var highlights = junction.ResultHighlights().ToArray();
                     Require(highlights.Length == 21 && highlights.All(item => item.Key == item.SelectedStep), "결과 카드 전체 열의 지표 키 강조");
                     foreach (var (table, metric, step) in highlights) log.WriteLine($"{table} | {metric} | {step}");
+                    var versionBeforeEdit = AnalysisPresentation.Get(junction)!.ResultVersion;
                     surveyTime.Text = "10:23";
                     Application.DoEvents();
+                    Require(AnalysisPresentation.Get(junction) is { Basis: null, Grade: null, Metrics.Length: 0 }, "입력 변경 후 오른쪽 카드 분석 실행 전");
                     Require(resultSketch.Stale && resultSketch.BadgeValue?.Invoke(0) is null &&
                         DesktopTheme.Descendants(tabs.SelectedTab!).Any(control => control.AccessibleName == "결과 갱신 안내" && control.Visible) &&
                         DesktopTheme.Descendants(tabs.SelectedTab!).OfType<KeyFigures>().Single().PreviousResult,
@@ -209,6 +211,8 @@ internal static partial class RoundaboutScreenCheck
                     DesktopTheme.Descendants(tabs.SelectedTab!).OfType<RoundedButton>()
                         .Single(button => button.AccessibleName == "다시 분석 (F5)").PerformClick();
                     UiSnapshot.WaitForAnalysisCommand(junction.AnalysisCommand);
+                    Require(AnalysisPresentation.Get(junction) is { Basis: not null, Metrics.Length: > 0 } refreshed &&
+                        refreshed.ResultVersion > versionBeforeEdit, "재분석 후 오른쪽 카드 새 결과");
                     Require(!resultSketch.Stale && !DesktopTheme.Descendants(tabs.SelectedTab!).Any(control =>
                         control.AccessibleName == "결과 갱신 안내" && control.Visible), "안내 띠에서 다시 분석하면 현재 결과로 복원");
                     CheckGradeColors(tabs.SelectedTab!, stale: false, Require);

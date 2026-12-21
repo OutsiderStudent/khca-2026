@@ -288,8 +288,17 @@ internal sealed class RoundaboutPlan : IntersectionDrawing
             foreach (var bypass in bypasses)
             {
                 var island = bypass.Turn.Island;
-                graphics.FillPolygon(islandFill, island);
-                if (bypass.Merge is null) graphics.DrawLines(kerb, [island[^2], island[^1], island[0]]);
+                if (bypass.Merge is null)
+                {
+                    // Omit slivers when the inner curve nearly touches the road corner.
+                    if (island.Length < 4) continue;
+                    var corner = island[^1];
+                    var middle = island[(island.Length - 1) / 2];
+                    if (MathF.Abs(corner.X - middle.X) + MathF.Abs(corner.Y - middle.Y) < w * .6f) continue;
+                    graphics.FillPolygon(islandFill, island);
+                    graphics.DrawPolygon(kerb, island);
+                }
+                else graphics.FillPolygon(islandFill, island);
             }
         }
 
@@ -351,7 +360,15 @@ internal sealed class RoundaboutPlan : IntersectionDrawing
         }
         // Paint the bypass markings after the approach pavement, which covers the end of the slip lane.
         foreach (var bypass in bypasses)
-            if (bypass.Merge is null) DrawBypassYield(graphics, bypass.Turn, w);
+            if (bypass.Merge is null)
+            {
+                var clip = graphics.Save();
+                using var lane = new GraphicsPath();
+                lane.AddPolygon(bypass.Pavement);
+                graphics.SetClip(lane, CombineMode.Intersect);
+                DrawBypassYield(graphics, bypass.Turn, w);
+                graphics.Restore(clip);
+            }
         // Anticlockwise circulation arrows on the roadway.
         using (var tip = new AdjustableArrowCap(2.6f, 2.6f))
         using (var arrow = new Pen(Color.WhiteSmoke, Math.Max(1.2f, w * 0.12f)) { CustomEndCap = tip })
@@ -380,7 +397,7 @@ internal sealed class RoundaboutPlan : IntersectionDrawing
             var mergeLength = (int)MathF.Round(40 * scale);
             var entry = arms[i].Entry;
             var turn = RoadPlanGeometry.RightTurn(entry, exit, 0, free ? mergeLength : 0);
-            if (free) turn = turn with { Island = FreeBypassIsland(entry, exit, turn) };
+            turn = turn with { Island = BypassIsland(entry, exit, turn, free) };
             PointF[] polygon = [.. turn.OuterKerb, .. turn.InnerKerb.Reverse()];
             var merge = free ? RoadPlanGeometry.AuxiliaryLaneOutline(exit, false, mergeLength, turn.ExitJoin) : null;
             bypasses.Add(new BypassDrawing(i, turn, polygon, merge));
@@ -388,12 +405,12 @@ internal sealed class RoundaboutPlan : IntersectionDrawing
         return bypasses;
     }
 
-    private static PointF[] FreeBypassIsland(RoadArm entry, RoadArm exit, ChannelizedTurn turn)
+    private static PointF[] BypassIsland(RoadArm entry, RoadArm exit, ChannelizedTurn turn, bool free)
     {
         // Close the island against the adjoining road edges instead of inset points along the curve.
         static float Cross(PointF a, PointF b) => a.X * b.Y - a.Y * b.X;
         var determinant = Cross(entry.Outward, exit.Outward);
-        if (Math.Abs(determinant) < .001f) return turn.Island;
+        if (Math.Abs(determinant) < .001f) return free ? turn.Island : [];
         var entryEdge = entry.Map(-entry.InboundWidth, 0);
         var exitEdge = exit.Map(exit.OutboundWidth, 0);
         var difference = new PointF(exitEdge.X - entryEdge.X, exitEdge.Y - entryEdge.Y);

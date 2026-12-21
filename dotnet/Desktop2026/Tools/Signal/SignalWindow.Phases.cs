@@ -746,7 +746,7 @@ internal sealed partial class SignalWindow
             var art = Math.Min(Width - 8, Height - textHeight - 8);
             if (art > 10)
                 // DrawMove reaches its radius on both sides of the centre: keep the arrow above the name.
-                SignalWindow.DrawMove(graphics, new PointF(Width / 2f, 4 + art / 2f), art * 0.42f, source, turn, ink,
+                SignalWindow.DrawMove(graphics, new PointF(Width / 2f, 4 + art / 2f), art * 0.47f, source, turn, ink,
                     dashed: state is State.Permissive or State.Combined or State.WithThrough or State.OnRed);
             TextRenderer.DrawText(graphics, name, Font, new Rectangle(2, Height - textHeight - 3, Width - 4, textHeight), ink,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
