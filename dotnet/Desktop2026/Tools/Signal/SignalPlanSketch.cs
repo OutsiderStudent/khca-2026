@@ -178,7 +178,7 @@ internal sealed partial class SignalPlanSketch : IntersectionDrawing
     private Leg[] PlaceLegs()
     {
         var roads = Roads();
-        var top = DesktopTheme.Px(this, 26);
+        var top = DesktopTheme.Px(this, 26); // grid-exempt: 도면 내부 및 렌더 기준 크기
         var area = new RectangleF(0, top, ClientSize.Width, Math.Max(0, ClientSize.Height - top));
         var side = Math.Min(area.Width, area.Height);
         var center = new PointF(area.X + area.Width / 2, area.Y + area.Height / 2);
@@ -198,9 +198,9 @@ internal sealed partial class SignalPlanSketch : IntersectionDrawing
             // Keep vertical steppers beyond their badges even on short canvases.
             var clearance = 1.5f * BadgeHeight(width) + 1.8f * width;
             if (outward.Any(direction => direction.Y < -.7f))
-                reach = Math.Min(reach, Math.Max(side * .25f, center.Y - DesktopTheme.Px(this, 29) - clearance));
+                reach = Math.Min(reach, Math.Max(side * .25f, center.Y - DesktopTheme.Px(this, 29) - clearance)); // grid-exempt: 도면 내부 및 렌더 기준 크기
             if (outward.Any(direction => direction.Y > .7f))
-                reach = Math.Min(reach, Math.Max(side * .25f, ClientSize.Height - center.Y - DesktopTheme.Px(this, 7) - clearance));
+                reach = Math.Min(reach, Math.Max(side * .25f, ClientSize.Height - center.Y - DesktopTheme.Px(this, 7) - clearance)); // grid-exempt: 도면 내부 및 렌더 기준 크기
             planReach = reach;
         }
         // Neighbouring legs must not overlap: a leg's receiving side faces its clockwise neighbour's
@@ -251,7 +251,7 @@ internal sealed partial class SignalPlanSketch : IntersectionDrawing
             legs.Any(leg => permissiveLeft?.Invoke(leg.Direction) == true) ? "선택 현시 · 녹색 허용 차로 / 주황색 비보호 좌회전" :
             legs.Any(leg => leg.Lanes.Any(turn => turn.HasFlag(SignalTurn.UTurn))) ? "선택 현시 · 녹색 허용 차로 (보행녹색 유턴은 허용 시간만)" :
             "선택 현시 · 녹색 허용 차로");
-        TextRenderer.DrawText(graphics, caption, Font, new Point(DesktopTheme.Px(this, 8), DesktopTheme.Px(this, 5)),
+        TextRenderer.DrawText(graphics, caption, Font, new Point(DesktopTheme.Px(this, 8), DesktopTheme.Px(this, 5)), // grid-exempt: 도면 내부 및 렌더 기준 크기
             SystemInformation.HighContrast ? SystemColors.WindowText : Color.FromArgb(35, 56, 58));
         foreach (var (direction, bounds) in MissingApproaches()) DrawAddPill(graphics, bounds, $"+ {DirectionName(direction)} 접근로", ghost: true);
         foreach (var (clock, bounds) in DiagonalApproaches()) DrawAddPill(graphics, bounds, $"+ {DiagonalLabel(clock)}", ghost: true);
@@ -447,10 +447,10 @@ internal sealed partial class SignalPlanSketch : IntersectionDrawing
     {
         var ink = SystemInformation.HighContrast ? Color.White : Color.FromArgb(255, 164, 82);
         using var pen = new Pen(Color.FromArgb((int)Math.Round(255 * opacity), ink),
-            DesktopTheme.Px(this, 2)) { LineJoin = LineJoin.Round, StartCap = LineCap.Round, EndCap = LineCap.Round };
-        var length = DesktopTheme.Px(this, 17);
-        var gap = DesktopTheme.Px(this, 6);
-        var head = DesktopTheme.Px(this, 6);
+            DesktopTheme.Px(this, 2)) { LineJoin = LineJoin.Round, StartCap = LineCap.Round, EndCap = LineCap.Round }; // grid-exempt: 도면 내부 및 렌더 기준 크기
+        var length = DesktopTheme.Px(this, 17); // grid-exempt: 도면 내부 및 렌더 기준 크기
+        var gap = DesktopTheme.Px(this, 6); // grid-exempt: 도면 내부 및 렌더 기준 크기
+        var head = DesktopTheme.Px(this, 6); // grid-exempt: 도면 내부 및 렌더 기준 크기
         var height = DesktopTheme.Px(this, 4);
         var angle = MajorAxisAngle(axis);
         var radians = angle * Math.PI / 180;
@@ -497,8 +497,8 @@ internal sealed partial class SignalPlanSketch : IntersectionDrawing
             var distance = planReach * (MissingApproachRestoreRequested is null ? .72f : .9f);
             var point = new PointF(planCenter.X + outward.X * distance, planCenter.Y + outward.Y * distance);
             var text = $"+ {DirectionName(direction)} 접근로";
-            var width = TextRenderer.MeasureText(text, Font, Size.Empty, TextFormatFlags.NoPadding).Width + DesktopTheme.Px(this, 18);
-            var height = Font.Height + DesktopTheme.Px(this, 10);
+            var width = TextRenderer.MeasureText(text, Font, Size.Empty, TextFormatFlags.NoPadding).Width + DesktopTheme.Px(this, 18); // grid-exempt: 도면 내부 및 렌더 기준 크기
+            var height = Font.Height + DesktopTheme.Px(this, 10); // grid-exempt: 도면 내부 및 렌더 기준 크기
             var left = Math.Clamp(point.X - width / 2f, 0, Math.Max(0, ClientSize.Width - width));
             var bottom = Math.Max(0, ClientSize.Height - height);
             var top = Math.Clamp(point.Y - height / 2f, Math.Min(DesktopTheme.Px(this, 24), bottom), bottom);
@@ -652,7 +652,7 @@ internal sealed partial class SignalPlanSketch : IntersectionDrawing
                 GuideCurve(i, SignalTurn.Right, outward, slipLanes) is not { } curve) continue;
             var center = new PointF((curve[0].X + 3 * curve[1].X + 3 * curve[2].X + curve[3].X) / 8,
                 (curve[0].Y + 3 * curve[1].Y + 3 * curve[2].Y + curve[3].Y) / 8);
-            var diameter = Math.Max(DesktopTheme.Px(this, 10), leg.Arm.LaneWidth * .7f);
+            var diameter = Math.Max(DesktopTheme.Px(this, 10), leg.Arm.LaneWidth * .7f); // grid-exempt: 도면 내부 및 렌더 기준 크기
             using var background = new SolidBrush(DesktopTheme.CustomColors ? Color.White : SystemColors.Window);
             graphics.FillEllipse(background, center.X - diameter * .6f, center.Y - diameter * .6f, diameter * 1.2f, diameter * 1.2f);
             SignalWindow.DrawRightProhibition(graphics, center, diameter,
@@ -672,8 +672,8 @@ internal sealed partial class SignalPlanSketch : IntersectionDrawing
         var inSlipLane = slipLanes.Values.Any(lane => lane.Curve == curve);
         if (curve.Length < 4 || (curve.Length - 1) % 3 != 0) return;
         if (progress < 1) curve = RevealedCurve(curve, (float)progress);
-        var width = Math.Max(inSlipLane ? 1.2f : DesktopTheme.Px(this, 3), laneWidth * .23f);
-        var border = inSlipLane ? Math.Max(1, laneWidth * .12f) : DesktopTheme.Px(this, 2);
+        var width = Math.Max(inSlipLane ? 1.2f : DesktopTheme.Px(this, 3), laneWidth * .23f); // grid-exempt: 도면 내부 및 렌더 기준 크기
+        var border = inSlipLane ? Math.Max(1, laneWidth * .12f) : DesktopTheme.Px(this, 2); // grid-exempt: 도면 내부 및 렌더 기준 크기
         var edge = DesktopTheme.CustomColors ? Color.FromArgb(47, 38, 18) : SystemColors.Window;
         var ink = DesktopTheme.CustomColors ? TrafficGuideInk : SystemColors.Highlight;
         using var outline = new Pen(edge, width + border) { StartCap = LineCap.Round };
@@ -689,9 +689,9 @@ internal sealed partial class SignalPlanSketch : IntersectionDrawing
         if (tangent <= 0) return;
         dx /= tangent;
         dy /= tangent;
-        var length = inSlipLane ? laneWidth * .9f : Math.Max(DesktopTheme.Px(this, 17), width * 4.5f);
-        var half = inSlipLane ? laneWidth * .34f : Math.Max(DesktopTheme.Px(this, 7), width * 1.8f);
-        var tipInset = inSlipLane ? 0 : Math.Min(width, DesktopTheme.Px(this, 3));
+        var length = inSlipLane ? laneWidth * .9f : Math.Max(DesktopTheme.Px(this, 17), width * 4.5f); // grid-exempt: 도면 내부 및 렌더 기준 크기
+        var half = inSlipLane ? laneWidth * .34f : Math.Max(DesktopTheme.Px(this, 7), width * 1.8f); // grid-exempt: 도면 내부 및 렌더 기준 크기
+        var tipInset = inSlipLane ? 0 : Math.Min(width, DesktopTheme.Px(this, 3)); // grid-exempt: 도면 내부 및 렌더 기준 크기
         tip = new PointF(tip.X + dx * tipInset, tip.Y + dy * tipInset);
         var shoulder = new PointF(tip.X - dx * length, tip.Y - dy * length);
         PointF[] head = [tip, new(shoulder.X - dy * half, shoulder.Y + dx * half),

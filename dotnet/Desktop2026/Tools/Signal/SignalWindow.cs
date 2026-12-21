@@ -72,21 +72,21 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
     private readonly DateTimePicker surveyDate = Calendar(), analysisDate = Calendar();
     private readonly SurveyTimeEditor hour = new(allowBlank: false, quarterHourChoices: true);
     private readonly ComboBox walkingSpeed = Choose(WalkingSpeeds.Select(item => item.Label).ToArray());
-    private readonly Label singlePointSurveyNote = new() { AutoSize = true, MaximumSize = new Size(650, 0), Padding = new Padding(6, 7, 6, 7) };
+    private readonly Label singlePointSurveyNote = new() { AutoSize = true, MaximumSize = new Size(656, 0), Padding = new Padding(8, 8, 8, 8) };
     private readonly Label queueImportNote = Note("");
     private Label? fiveQueueImportNote;
     private Dictionary<SignalDirection, double> unassignedQueues = [];
     private Dictionary<SignalDirection, SignalRightGeometry> rightGeometries = [];
     private string? singlePointSurveyTime;
     private readonly ComboBox addDirection = Choose(Directions.Select(SignalDrawingMap.DirectionLabel).ToArray());
-    private readonly LaneRoadStrip laneStrip = new() { Margin = new Padding(0, 0, 0, 6) };
+    private readonly LaneRoadStrip laneStrip = new() { Margin = new Padding(0, 0, 0, 8) };
     private readonly DataGridView lanes = Grid(), traffic = Grid(), phases = Grid(), rightTraffic = Grid(), uTurnTraffic = Grid();
     private readonly Label cycle = new() { AutoSize = true };
     private readonly TableLayoutPanel resultLayout = Stack();
     private readonly Panel resultView = new() { Dock = DockStyle.Fill, Visible = false };
     private readonly Label resultPrompt = new()
     {
-        Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter, Padding = new Padding(12),
+        Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter, Padding = new Padding(16),
         Text = "차로·교통량·현시를 확인하고 분석 실행(F5)을 누르세요.",
     };
     private readonly ToolStripStatusLabel status = new();
@@ -102,13 +102,13 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
     public SignalWindow(AnalysisWindows windows, string? startupPath)
     {
         this.windows = windows;
-        ClientSize = new Size(1160, 730);
-        MinimumSize = new Size(930, 620);
+        ClientSize = new Size(1160, 736);
+        MinimumSize = new Size(936, 624);
         StartPosition = FormStartPosition.CenterScreen;
         KeyPreview = true;
         var run = new AnalysisRunButton(RunImmediately, command => RunInteractive(command, SignalAnalysis.Calculate))
         {
-            Margin = new Padding(2), Padding = new Padding(7, 3, 7, 3), ToolTipText = "F5",
+            Margin = new Padding(4), Padding = new Padding(8, 4, 8, 4), ToolTipText = "F5",
         };
         KeyDown += (_, e) => { if (e.KeyCode == Keys.F5) { run.PerformClick(); e.SuppressKeyPress = true; } };
         // A late layout pass can reselect the edit text after the document is mounted.
@@ -274,7 +274,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         phasePage.Controls.AddRange([cardinalPhaseView, fivePhaseView]);
         // Tables as wide as the page: headings wrap instead of the tables running off the right edge (user request 2026-11-30).
         resultLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        var scroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true, Padding = new Padding(12), Controls = { resultLayout } };
+        var scroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true, Padding = new Padding(16), Controls = { resultLayout } };
         resultView.Controls.Add(scroll);
         void FitResults()
         {
@@ -629,8 +629,8 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         return select;
     }
     private static TableLayoutPanel Stack() => new() { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 1 };
-    private static Label Note(string value) => new() { AutoSize = true, Text = value, Padding = new Padding(6, 7, 6, 7) };
-    private static FlowLayoutPanel Bar() => new() { AutoSize = true, Dock = DockStyle.Top, Padding = new Padding(3), WrapContents = false };
+    private static Label Note(string value) => new() { AutoSize = true, Text = value, Padding = new Padding(8, 8, 8, 8) };
+    private static FlowLayoutPanel Bar() => new() { AutoSize = true, Dock = DockStyle.Top, Padding = new Padding(4), WrapContents = false };
     private static RoundedButton Button(FlowLayoutPanel parent, string name, Action action)
     {
         var button = new RoundedButton { Text = name, AutoSize = true };
@@ -640,7 +640,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
     }
     private static ToolStripButton Command(string text, Action action)
     {
-        var button = new ToolStripButton(text) { Margin = new Padding(2), Padding = new Padding(7, 3, 7, 3) };
+        var button = new ToolStripButton(text) { Margin = new Padding(4), Padding = new Padding(8, 4, 8, 4) };
         button.Click += (_, _) => action();
         return button;
     }

@@ -1437,8 +1437,9 @@ internal static class SignalPhaseCheck
         var activeEdge = HasInk(activeInk);
         Save(window, folder, $"phase-pedestrian-edge-{count}");
         ClickEdge();
-        check(beforeEdge && activeEdge && HasInk(inactiveInk),
-            $"{count}지에서 현시 카드의 횡단보도 선을 클릭해 보행 화살표로 전환하고 다시 클릭해 해제");
+        var restoredEdge = HasInk(inactiveInk);
+        check(beforeEdge && activeEdge && restoredEdge,
+            $"{count}지에서 현시 카드의 횡단보도 선을 클릭해 보행 화살표로 전환하고 다시 클릭해 해제 · {point} 초기={beforeEdge}, 활성={activeEdge}, 해제={restoredEdge}");
     }
 
     private static void CheckOptimizationMenuAndApply(AnalysisWindows windows, string folder, Action<bool, string> check)

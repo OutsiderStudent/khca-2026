@@ -173,7 +173,7 @@ internal static class SignalDrawingRender
                     Save(plan, Path.Combine(folder, $"plan-{test.Name}-{width}.png"));
                 }
                 // Clicks: middle of every entry lane and every name tag.
-                plan.Size = new Size(640, 420);
+                plan.Size = new Size(640, 420); // grid-exempt: 도면 내부 및 렌더 기준 크기
                 using (var bitmap = new Bitmap(640, 420)) plan.DrawToBitmap(bitmap, new Rectangle(0, 0, 640, 420));
                 (int, int?)? reported = null;
                 plan.ApproachSelected += approach => reported = (approach, null);
@@ -262,7 +262,7 @@ internal static class SignalDrawingRender
 
     private static void CheckChannelizedGuide(Dictionary<SignalDirection, SignalTurn[]> lanes, string folder)
     {
-        foreach (var size in new[] { new Size(640, 520), new Size(360, 300) })
+        foreach (var size in new[] { new Size(640, 520), new Size(360, 300) }) // grid-exempt: 도면 내부 및 렌더 기준 크기
         {
             using var plan = Sketch(new("도류화 유도선", lanes, d => d == S,
                 Deceleration: d => d == S ? 60 : 0, Acceleration: d => d == E ? 50 : 0,
@@ -345,7 +345,7 @@ internal static class SignalDrawingRender
         window.Show();
         if (window is SignalWindow signal) signal.Open(file);
         var stem = Path.GetFileNameWithoutExtension(file);
-        foreach (var size in new[] { new Size(1280, 860), new Size(820, 620) })
+        foreach (var size in new[] { new Size(1280, 860), new Size(820, 620) }) // grid-exempt: 도면 내부 및 렌더 기준 크기
         {
             window.Size = size;
             var outer = Descendants(window).OfType<TabControl>().First();

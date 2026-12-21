@@ -25,12 +25,12 @@ internal sealed partial class SignalWindow
         cycle.Font = cycleFont;
         cycle.Disposed += (_, _) => cycleFont.Dispose();
         cycle.ForeColor = DesktopTheme.Accent;
-        cycle.Margin = new Padding(3, 6, 16, 3);
+        cycle.Margin = new Padding(4, 8, 16, 4);
         actions.Controls.Add(cycle);
         actions.Controls.Add(new Label
         {
             Text = "카드의 시간 칸에 바로 입력 · + 현시 추가 · 카드를 끌어 순서 변경 · 오른쪽 클릭이나 휴지통으로 삭제",
-            AutoSize = true, Margin = new Padding(3, 10, 3, 3), ForeColor = DesktopTheme.Muted,
+            AutoSize = true, Margin = new Padding(4, 16, 4, 4), ForeColor = DesktopTheme.Muted,
         });
         // The phase cards edit times and the selected phase's movement table edits permissions.
         // Keep the backing grid with the page for disposal, but out of the workspace's fill-docked scroll hosts.
@@ -39,11 +39,11 @@ internal sealed partial class SignalWindow
         phasePage.Controls.Add(phases);
         var cards = BuildPhaseHeader();
         actions.WrapContents = true;
-        var view = cardinalPhaseLayout = new TableLayoutPanel { Dock = DockStyle.Top, ColumnCount = 1, Padding = new Padding(10) };
+        var view = cardinalPhaseLayout = new TableLayoutPanel { Dock = DockStyle.Top, ColumnCount = 1, Padding = new Padding(16) };
         view.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         view.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         var timingSection = PhaseSection(DockStyle.Top);
-        timingSection.Margin = new Padding(0, 0, 0, 10);
+        timingSection.Margin = new Padding(0, 0, 0, 16);
         cards.Dock = DockStyle.Top;
         timingSection.Controls.AddRange([actions, cards]);
         view.Controls.Add(timingSection, 0, 0);
@@ -73,8 +73,8 @@ internal sealed partial class SignalWindow
 
     private void UpdatePhaseScrollHeight()
     {
-        var uTurnHeight = movementTable.RowCount > movementTable.ColumnCount ? 66 : 0;
-        var minimum = DesktopTheme.Px(phasePage, 730 + DesktopTheme.Space8 + uTurnHeight) +
+        var uTurnHeight = movementTable.RowCount > movementTable.ColumnCount ? 72 : 0;
+        var minimum = DesktopTheme.Px(phasePage, 784 + DesktopTheme.Space8 + uTurnHeight) +
             phaseCards.PreferredHeaderHeight - DesktopTheme.Px(phasePage, PhaseCardStrip.HeaderHeight);
         if (cardinalPhaseLayout is { } layout)
         {

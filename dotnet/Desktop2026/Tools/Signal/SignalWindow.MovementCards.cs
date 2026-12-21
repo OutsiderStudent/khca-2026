@@ -7,7 +7,7 @@ internal sealed partial class SignalWindow
     {
         var card = PhaseSection(DockStyle.Fill);
         card.AccessibleName = "이동 설정";
-        card.Padding = new Padding(10, 4, 10, DesktopTheme.CardPadding);
+        card.Padding = new Padding(16, 4, 16, DesktopTheme.CardPadding);
         var content = new TableLayoutPanel
         {
             Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 4, Margin = Padding.Empty,
@@ -25,7 +25,7 @@ internal sealed partial class SignalWindow
             };
         content.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
-        var title = new Label { Text = "이동 설정", AutoSize = true, Margin = new Padding(0, 2, 6, 1) };
+        var title = new Label { Text = "이동 설정", AutoSize = true, Margin = new Padding(0, 4, 8, 0) };
         DesktopTheme.StyleTitle(title, 11);
         title.Padding = Padding.Empty;
         var toggles = new FlowLayoutPanel
@@ -33,6 +33,9 @@ internal sealed partial class SignalWindow
             AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false,
             Anchor = AnchorStyles.Right, Margin = Padding.Empty,
         };
+        left.Anchor = right.Anchor = AnchorStyles.Top | AnchorStyles.Left;
+        left.Margin = Padding.Empty;
+        right.Margin = new Padding(DesktopTheme.Space8, 0, 0, 0);
         toggles.Controls.AddRange([left, right]);
         var header = new TableLayoutPanel
         {
@@ -45,7 +48,7 @@ internal sealed partial class SignalWindow
         header.Controls.Add(toggles, 1, 0);
         var hint = new Label
         {
-            Text = "이동 칸을 선택하세요.", AutoSize = true, Margin = new Padding(0, 2, 0, 4),
+            Text = "이동 칸을 선택하세요.", AutoSize = true, Margin = new Padding(0, 4, 0, 4),
             ForeColor = DesktopTheme.CustomColors ? DesktopTheme.Muted : SystemColors.WindowText,
         };
         Control guidance = hint;
@@ -82,7 +85,7 @@ internal sealed partial class SignalWindow
             Chip("보호·비보호 겸용 좌회전", Color.FromArgb(0xDF, 0xF3, 0xF4), Color.FromArgb(0x0B, 0x62, 0x6A)),
             RightProhibitionLegend(),
         ]);
-        foreach (Control chip in legend.Controls) chip.Margin = new Padding(0, 2, 4, 2);
+        foreach (Control chip in legend.Controls) chip.Margin = new Padding(0, 4, 4, 4);
         content.Controls.Add(header, 0, 0);
         content.Controls.Add(legend, 0, 1);
         content.Controls.Add(table, 0, 2);
@@ -97,7 +100,7 @@ internal sealed partial class SignalWindow
 
         static Label Chip(string label, Color fill, Color ink) => new()
         {
-            Text = label, AutoSize = true, BackColor = fill, ForeColor = ink, Padding = new Padding(8, 3, 8, 3),
+            Text = label, AutoSize = true, BackColor = fill, ForeColor = ink, Padding = new Padding(8, 4, 8, 4),
         };
     }
 
@@ -118,6 +121,8 @@ internal sealed partial class SignalWindow
         planCard.Controls.Add(plan);
         editor.Controls.Add(card, 0, 0);
         editor.Controls.Add(planCard, 1, 0);
+        var switches = DesktopTheme.Descendants(card).OfType<ToggleSwitch>().ToArray();
+        foreach (var toggle in switches) toggle.SizeChanged += (_, _) => Fit();
         editor.ClientSizeChanged += (_, _) => Fit();
         Fit();
         return editor;
@@ -125,8 +130,12 @@ internal sealed partial class SignalWindow
         void Fit()
         {
             var width = editor.ClientSize.Width;
-            var planWidth = Math.Min(DesktopTheme.Px(editor, 423), Math.Max(width * .32f,
-                width - DesktopTheme.Px(editor, 525)));
+            var planWidth = Math.Min(DesktopTheme.Px(editor, 424), Math.Max(width * .32f,
+                width - DesktopTheme.Px(editor, 528)));
+            // Reserve the switch row before allocating the sketch column.
+            var reserved = switches.Sum(toggle => toggle.PreferredSize.Width + toggle.Margin.Horizontal)
+                + card.Padding.Horizontal + card.Margin.Horizontal + DesktopTheme.Px(editor, 16);
+            planWidth = Math.Min(planWidth, Math.Max(0, width - reserved));
             if (editor.ColumnStyles[1].Width != planWidth) editor.ColumnStyles[1].Width = planWidth;
         }
     }
@@ -154,7 +163,7 @@ internal sealed partial class SignalWindow
 
     private static Label MovementDiagonal() => new()
     {
-        Text = "—", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter, Margin = new Padding(2),
+        Text = "—", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter, Margin = new Padding(4),
         BackColor = DesktopTheme.CustomColors ? DesktopTheme.Background : SystemColors.Control,
         ForeColor = DesktopTheme.CustomColors ? DesktopTheme.Muted : SystemColors.GrayText,
         TabStop = false,

@@ -122,8 +122,8 @@ internal sealed partial class SignalWindow
         var table = new TableLayoutPanel { ColumnCount = roads.Length + 1, RowCount = roads.Length + 1 };
         var viewport = new Panel { AutoScroll = true, Dock = DockStyle.Top, Controls = { table } };
         StyleMovementMatrix(table);
-        table.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, DesktopTheme.Px(table, 76)));
-        table.RowStyles.Add(new RowStyle(SizeType.Absolute, DesktopTheme.Px(table, 22)));
+        table.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, DesktopTheme.Px(table, 80)));
+        table.RowStyles.Add(new RowStyle(SizeType.Absolute, DesktopTheme.Px(table, 24)));
         table.Controls.Add(MovementHeading("진입 → 진출", row: true, column: true), 0, 0);
         var labels = new List<(DataGridViewRow Road, Label Label)>();
         var choices = new List<(DataGridViewRow Origin, DataGridViewRow Exit, FiveMovementTile Tile)>();
@@ -139,13 +139,13 @@ internal sealed partial class SignalWindow
             (fivePhases.CurrentRow is { } row && FivePhaseOwner(row) is { } owner ? LegId(owner) : null))));
         var leftMode = new ToggleSwitch
         {
-            Boxed = true, Text = "비보호 좌회전 설정", AutoSize = true, Enabled = false, Margin = new Padding(6, 0, 0, 0),
+            Boxed = true, Text = "비보호 좌회전 설정", AutoSize = true, Enabled = false, Margin = new Padding(8, 0, 0, 0),
             AccessibleDescription = "5·6지 현시의 좌회전은 보호 이동으로 지정합니다.",
         };
         for (var index = 0; index < roads.Length; index++)
         {
             table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / roads.Length));
-            table.RowStyles.Add(new RowStyle(SizeType.Absolute, DesktopTheme.Px(table, 52)));
+            table.RowStyles.Add(new RowStyle(SizeType.Absolute, DesktopTheme.Px(table, 56)));
             var road = roads[index];
             var entry = MovementHeading("", row: true);
             var exit = MovementHeading("", column: true);
@@ -214,8 +214,8 @@ internal sealed partial class SignalWindow
         var help = WrappedNote("이동 카드를 눌러 녹색을 지정하세요. 직진 분기 카드는 아래 상세 입력으로 이동합니다.");
         void FitMatrix()
         {
-            var width = Math.Max(viewport.ClientSize.Width, DesktopTheme.Px(table, 76 + 65 * roads.Length));
-            var height = DesktopTheme.Px(table, 22 + 52 * roads.Length);
+            var width = Math.Max(viewport.ClientSize.Width, DesktopTheme.Px(table, 80 + 72 * roads.Length));
+            var height = DesktopTheme.Px(table, 24 + 56 * roads.Length);
             if (table.Size != new Size(width, height)) table.Size = new Size(width, height);
             var needed = height + (width > viewport.ClientSize.Width ? SystemInformation.HorizontalScrollBarHeight : 0);
             if (viewport.Height != needed) viewport.Height = needed;
@@ -337,7 +337,7 @@ internal sealed partial class SignalWindow
         internal FiveMovementTile()
         {
             Dock = DockStyle.Fill;
-            Margin = new Padding(2);
+            Margin = new Padding(4);
             AccessibleRole = AccessibleRole.CheckButton;
             SetStyle(ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
         }
@@ -433,7 +433,7 @@ internal sealed partial class SignalWindow
             var finish = SignalDrawingMap.Outward(to);
             PointF At(PointF p, float r) => new(center.X + p.X * r, center.Y + p.Y * r);
             using var cap = new System.Drawing.Drawing2D.AdjustableArrowCap(2.5f, 3);
-            using var pen = new Pen(ink, Math.Max(1.2f, DesktopTheme.Px(this, 2))) { CustomEndCap = cap };
+            using var pen = new Pen(ink, Math.Max(1.2f, DesktopTheme.Px(this, 2))) { CustomEndCap = cap }; // grid-exempt: 도면·아이콘 내부 선 및 선택 영역
             if (Conditional) pen.DashStyle = System.Drawing.Drawing2D.DashStyle.Dash;
             graphics.DrawBezier(pen, At(start, radius), At(start, radius * .15f), At(finish, radius * .15f), At(finish, radius));
             if (prohibited) DrawRightProhibition(graphics, new PointF(Width - 9, 9), 10, ink);

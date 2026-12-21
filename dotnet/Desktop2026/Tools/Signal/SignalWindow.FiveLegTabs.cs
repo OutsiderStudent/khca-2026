@@ -71,7 +71,7 @@ internal sealed partial class SignalWindow
         var hasCrosswalk = AddCrosswalkSwitch(crosswalkFields, () => !syncingFive &&
             FiveLegTab(fiveLegTabs) is int id && LegRow(fiveRoads, id) is { } row ? row.Cells[FiveCrosswalkColumn] : null);
         BindFive(crosswalkFields, "횡단보도 길이 (m)", () => fiveRoads, FiveCrosswalkColumn, true);
-        var strip = new LaneRoadStrip { Margin = new Padding(0, 0, 0, 6) };
+        var strip = new LaneRoadStrip { Margin = new Padding(0, 0, 0, 8) };
         strip.LaneClicked += index => { if (FiveLegTab(fiveLegTabs) is int id) markLane(id, index); };
         fiveLanes.Visible = false;
         foreach (var row in new[] { RowStyle(), RowStyle(), RowStyle(), RowStyle(), RowStyle(), RowStyle() }) laneEditor.RowStyles.Add(row);
@@ -86,7 +86,7 @@ internal sealed partial class SignalWindow
         laneEditor.Controls.Add(new RoundedGroupBox { Text = "횡단보도", Dock = DockStyle.Top, AutoSize = true, Controls = { crosswalkFields } });
         laneEditor.Controls.Add(WrappedNote("차로 번호는 진행방향의 왼쪽부터 셉니다. 대향진출로 차로 수에서 자동을 선택하면 도면에서 추정합니다. 진입을 끄면 갈래는 진출로로만 남고, 진출을 끄면 그 갈래로 나가는 이동류는 계산에서 빠집니다."));
         foreach (var leg in order)
-            fiveLegTabs.TabPages.Add(new TabPage(LegName(leg)) { Tag = leg.Id, Padding = new Padding(6) });
+            fiveLegTabs.TabPages.Add(new TabPage(LegName(leg)) { Tag = leg.Id, Padding = new Padding(8) });
         var showingLeg = false;
         void ShowLeg()
         {
@@ -187,8 +187,8 @@ internal sealed partial class SignalWindow
         var volumeStorage = fiveVolumes;
         trafficTabs.Disposed += (_, _) => volumeStorage.Dispose();
         foreach (var leg in order.Where(leg => leg.HasEntry))
-            fiveTrafficTabs.TabPages.Add(new TabPage(LegName(leg)) { Tag = leg.Id, Padding = new Padding(6) });
-        var odPage = new TabPage("기종점 기록") { Padding = new Padding(6) };
+            fiveTrafficTabs.TabPages.Add(new TabPage(LegName(leg)) { Tag = leg.Id, Padding = new Padding(8) });
+        var odPage = new TabPage("기종점 기록") { Padding = new Padding(8) };
         foreach (var control in od) odPage.Controls.Add(control);
         fiveTrafficTabs.TabPages.Add(odPage);
         void ShowTraffic()
@@ -270,8 +270,8 @@ internal sealed partial class SignalWindow
         var host = new ReferenceField(label, editor, fiveFields.Count)
         {
             Dock = parent is TableLayoutPanel ? DockStyle.Fill : DockStyle.None,
-            MinimumSize = parent is TableLayoutPanel ? Size.Empty : new Size(DesktopTheme.Px(parent, 196), 0),
-            Margin = new Padding(0, 0, 12, 8),
+            MinimumSize = parent is TableLayoutPanel ? Size.Empty : new Size(DesktopTheme.Px(parent, 200), 0),
+            Margin = new Padding(0, 0, 8, 8),
         };
         if ((SurveyHelp(label) ?? sample.HeaderCell.ToolTipText) is { Length: > 0 } tip)
         {

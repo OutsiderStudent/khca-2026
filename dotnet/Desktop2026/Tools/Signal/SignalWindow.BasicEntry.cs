@@ -14,7 +14,7 @@ internal sealed partial class SignalWindow
     {
         var panel = Stack();
         panel.SuspendLayout();
-        panel.Padding = new Padding(12);
+        panel.Padding = new Padding(16);
         var fields = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 3, Padding = new Padding(DesktopTheme.Space8, DesktopTheme.Space8, 0, 0) };
         fields.SuspendLayout();
         for (var col = 0; col < fields.ColumnCount; col++)

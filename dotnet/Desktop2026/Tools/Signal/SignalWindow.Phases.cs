@@ -32,7 +32,7 @@ internal sealed partial class SignalWindow
     private readonly ToggleSwitch cardinalRightRestriction = CreateRightRestrictionSwitch();
     private readonly ToggleSwitch permissiveMode = new()
     {
-        Boxed = true, Text = "비보호 좌회전 설정", AutoSize = true, Anchor = AnchorStyles.Right, Margin = new Padding(6, 0, 0, 0),
+        Boxed = true, Text = "비보호 좌회전 설정", AutoSize = true, Anchor = AnchorStyles.Right, Margin = new Padding(8, 0, 0, 0),
         AccessibleDescription = "켜면 좌회전 칸을 눌러 비보호/보호 좌회전을 바꿉니다.",
     };
 
@@ -73,7 +73,7 @@ internal sealed partial class SignalWindow
         AutoSize = dock == DockStyle.Top,
         AutoSizeMode = AutoSizeMode.GrowAndShrink,
         BackColor = DesktopTheme.CustomColors ? DesktopTheme.Surface : SystemColors.Window,
-        Padding = new Padding(10, 8, 10, 3),
+        Padding = new Padding(16, 8, 16, 4),
         Margin = Padding.Empty,
     };
 
@@ -163,7 +163,7 @@ internal sealed partial class SignalWindow
         };
         permissiveNotice.Controls.AddRange([new Label
         {
-            AutoSize = true, Text = "비보호 좌회전은 직진과 함께 켜고 꺼집니다", Margin = new Padding(0, 7, 6, 2),
+            AutoSize = true, Text = "비보호 좌회전은 직진과 함께 켜고 꺼집니다", Margin = new Padding(0, 8, 8, 4),
         }, unlink]);
         return BuildMovementCard(movementTable, permissiveMode, cardinalRightRestriction, notice: permissiveNotice);
     }
@@ -341,11 +341,11 @@ internal sealed partial class SignalWindow
         movementTable.RowStyles.Clear();
         movementTable.ColumnCount = sources.Length + 1;
         movementTable.RowCount = sources.Length + 1 + (hasUTurn ? 1 : 0);
-        movementTable.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, DesktopTheme.Px(movementTable, 76)));
+        movementTable.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, DesktopTheme.Px(movementTable, 80)));
         foreach (var _ in sources) movementTable.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / sources.Length));
-        movementTable.RowStyles.Add(new RowStyle(SizeType.Absolute, DesktopTheme.Px(movementTable, 26)));
+        movementTable.RowStyles.Add(new RowStyle(SizeType.Absolute, DesktopTheme.Px(movementTable, 32)));
         foreach (var _ in sources) movementTable.RowStyles.Add(new RowStyle(SizeType.Percent, 100f / Math.Max(1, sources.Length)));
-        if (hasUTurn) movementTable.RowStyles.Add(new RowStyle(SizeType.Absolute, DesktopTheme.Px(movementTable, 66)));
+        if (hasUTurn) movementTable.RowStyles.Add(new RowStyle(SizeType.Absolute, DesktopTheme.Px(movementTable, 72)));
         movementTable.Controls.Add(MovementHeading("진입 → 진출", row: true, column: true), 0, 0);
         for (var column = 0; column < sources.Length; column++)
             movementTable.Controls.Add(MovementHeading(Short(sources[column]), column: true), column + 1, 0);
@@ -694,7 +694,7 @@ internal sealed partial class SignalWindow
             this.prohibited = prohibited;
             Enabled = enabled;
             Dock = DockStyle.Fill;
-            Margin = new Padding(2);
+            Margin = new Padding(4);
             TabStop = enabled;
             Cursor = enabled ? Cursors.Hand : Cursors.Default;
             AccessibleRole = AccessibleRole.CheckButton;

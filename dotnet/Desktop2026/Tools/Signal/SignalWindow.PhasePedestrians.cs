@@ -331,7 +331,10 @@ internal sealed partial class SignalWindow
             var nearest = arms.Where(arm => arm.Direction != direction)
                 .Select(arm => outward.X * arm.Outward.X + outward.Y * arm.Outward.Y).DefaultIfEmpty(0).Max();
             var reach = radius * Math.Min(.60f, .74f * MathF.Sqrt((1 - nearest) / (1 + Math.Max(nearest, -.95f))));
-            yield return new(direction, row, new(center.X + outward.X * radius * .88f, center.Y + outward.Y * radius * .88f),
+            // Snap once for both painting and mouse hit testing. A subpixel hairline
+            // can otherwise blend into the card on both adjacent pixel rows.
+            var crossing = Point.Round(new PointF(center.X + outward.X * radius * .88f, center.Y + outward.Y * radius * .88f));
+            yield return new(direction, row, crossing,
                 new(-outward.Y, outward.X), reach);
         }
     }
@@ -342,7 +345,7 @@ internal sealed partial class SignalWindow
         var windows = PhaseWindows(five);
         if (index < 0 || index >= windows.Length) return null;
         var edge = PhasePedestrianEdges(box, five).OrderBy(item => item.Distance(position)).FirstOrDefault();
-        if (edge is null || edge.Distance(position) > DesktopTheme.Px(this, 5)) return null;
+        if (edge is null || edge.Distance(position) > DesktopTheme.Px(this, 5)) return null; // grid-exempt: 도면·아이콘 내부 선 및 선택 영역
         return () =>
         {
             var selected = Enumerable.Range(0, windows.Length)
@@ -366,7 +369,8 @@ internal sealed partial class SignalWindow
         var margin = radius * .32f + 2;
         drawVehicles(graphics, RectangleF.Inflate(box, -margin, -margin));
         var ink = DesktopTheme.CustomColors ? SignalPlanSketch.PedestrianGuideInk : SystemColors.Highlight;
-        using var inactive = new Pen(DesktopTheme.CustomColors ? Color.FromArgb(0x46, 0x71, 0xAC) : SystemColors.WindowText);
+        using var inactive = new Pen(DesktopTheme.CustomColors ? Color.FromArgb(0x46, 0x71, 0xAC) : SystemColors.WindowText,
+            DesktopTheme.Px(this, 2)); // grid-exempt: 횡단보도 선 굵기
         var stroke = Math.Max(1.6f, radius * .075f);
         using var shaft = new Pen(ink, stroke) { DashPattern = [2.2f, 1.45f] };
         using var head = new Pen(ink, stroke) { LineJoin = System.Drawing.Drawing2D.LineJoin.Round };
@@ -380,7 +384,9 @@ internal sealed partial class SignalWindow
                 continue;
             }
             var tip = Math.Min(reach / 2, radius * .12f);
-            graphics.DrawLine(shaft, edge.At(-reach + tip / 2), edge.At(reach - tip / 2));
+            // Start both dash sequences at the clickable midpoint at every scale.
+            graphics.DrawLine(shaft, edge.Center, edge.At(-reach + tip / 2));
+            graphics.DrawLine(shaft, edge.Center, edge.At(reach - tip / 2));
             graphics.DrawLines(head, new PointF[] { edge.At(-reach + tip, -tip), edge.At(-reach), edge.At(-reach + tip, tip) });
             graphics.DrawLines(head, new PointF[] { edge.At(reach - tip, -tip), edge.At(reach), edge.At(reach - tip, tip) });
         }
@@ -506,7 +512,7 @@ internal sealed partial class SignalWindow
         {
             Body.Controls.Add(new Label
             {
-                AutoSize = true, Margin = new Padding(0, 0, 0, 6), Text = "보행 가능한 현시 · 횡단보도 길이로 최소 보행시간 적용",
+                AutoSize = true, Margin = new Padding(0, 0, 0, 8), Text = "보행 가능한 현시 · 횡단보도 길이로 최소 보행시간 적용",
             });
             var phases = new TableLayoutPanel
             {
