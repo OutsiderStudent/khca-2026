@@ -11,6 +11,16 @@ internal static partial class UiSnapshot
         foreach (var item in DesktopTheme.Descendants(shown).Where(c => c.Visible && (c is ButtonBase or Label || c.GetType().Name == "CloseGlyph")))
         {
             var bounds = shown.RectangleToClient(item.Parent!.RectangleToScreen(item.Bounds));
+            if (item.Text == "닫기" || item.GetType().Name == "CloseGlyph")
+            {
+                var center = item.PointToScreen(new Point(item.Width / 2, item.Height / 2));
+                for (Control child = item; child.Parent is { } parent; child = parent)
+                    if (parent.GetChildAtPoint(parent.PointToClient(center), GetChildAtPointSkip.Invisible) != child)
+                    {
+                        fail($"{shown.Text} · {item.Text} 닫기 클릭 영역 가림");
+                        break;
+                    }
+            }
             if (!shown.ClientRectangle.Contains(bounds))
                 fail($"{shown.Text} · {item.Text} {bounds} 창 영역 {shown.ClientRectangle} 밖");
         }

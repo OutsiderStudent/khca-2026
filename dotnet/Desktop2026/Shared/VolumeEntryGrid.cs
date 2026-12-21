@@ -21,26 +21,34 @@ internal class VolumeEntryGrid : DataGridView
 
     internal bool FinishVolume()
     {
-        if (!IsCurrentCellInEditMode || ending) return true;
+        if (ending) return false;
+        if (!IsCurrentCellInEditMode && !IsCurrentCellDirty) return true;
         ending = true;
-        try { return EndEdit(); }
+        try
+        {
+            if (EditingControl is TextBox text && CurrentCell is { } cell &&
+                text.Text != Convert.ToString(cell.FormattedValue)) NotifyCurrentCellDirty(true);
+            return EndEdit();
+        }
         finally { ending = false; }
     }
 
-    private bool FinishLastRow(Keys key) =>
+    internal bool CommitLastColumnOnEnter { get; set; }
+
+    private bool ShouldFinishVolume(Keys key) =>
         IsVolumeEntry && key == Keys.Enter && CurrentCell is { } cell &&
-        cell.RowIndex == RowCount - 1 && (IsCurrentCellInEditMode || IsCurrentCellDirty);
+        (cell.RowIndex == RowCount - 1 || CommitLastColumnOnEnter && cell.ColumnIndex == ColumnCount - 1) && (IsCurrentCellInEditMode || IsCurrentCellDirty);
 
     protected override bool ProcessDialogKey(Keys keyData)
     {
-        if (!FinishLastRow(keyData)) return base.ProcessDialogKey(keyData);
+        if (!ShouldFinishVolume(keyData)) return base.ProcessDialogKey(keyData);
         FinishVolume();
         return true;
     }
 
     protected override bool ProcessDataGridViewKey(KeyEventArgs e)
     {
-        if (!FinishLastRow(e.KeyData)) return base.ProcessDataGridViewKey(e);
+        if (!ShouldFinishVolume(e.KeyData)) return base.ProcessDataGridViewKey(e);
         FinishVolume();
         return true;
     }

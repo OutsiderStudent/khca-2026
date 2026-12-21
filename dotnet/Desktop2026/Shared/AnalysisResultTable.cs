@@ -32,8 +32,10 @@ internal static class AnalysisResultTable
                 var selected = (e.State & DataGridViewElementStates.Selected) != 0;
                 var font = e.CellStyle?.Font ?? grid.Font;
                 using var small = new Font(font.FontFamily, font.Size * .82f);
-                var top = new Rectangle(e.CellBounds.X + 2, e.CellBounds.Y + 2, e.CellBounds.Width - 4, e.CellBounds.Height / 2 + 2);
-                var bottom = new Rectangle(e.CellBounds.X + 2, top.Bottom - 2, e.CellBounds.Width - 4, e.CellBounds.Height - top.Height - 2);
+                var gap = DesktopTheme.Px(grid, 4);
+                var y = e.CellBounds.Top + (e.CellBounds.Height - font.Height - small.Height - gap) / 2;
+                var top = new Rectangle(e.CellBounds.X + 2, y, e.CellBounds.Width - 4, font.Height);
+                var bottom = new Rectangle(top.Left, top.Bottom + gap, top.Width, small.Height);
                 TextRenderer.DrawText(e.Graphics, lines[0], font, top, selected ? e.CellStyle!.SelectionForeColor : e.CellStyle?.ForeColor ?? grid.ForeColor,
                     TextFormatFlags.HorizontalCenter | TextFormatFlags.Bottom | TextFormatFlags.NoPrefix);
                 TextRenderer.DrawText(e.Graphics, lines[1], small, bottom, selected ? e.CellStyle!.SelectionForeColor : DesktopTheme.Muted,

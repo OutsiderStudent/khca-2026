@@ -132,11 +132,16 @@ internal sealed partial class CalculationDialog : ThemedDialog
         if (Visible) grid.HighlightLinkedRow(step);
     }
 
+    // A detail replaces the current dialog. Closing it returns to its parent step.
+    private Explanation? nextDetail;
+    [ThreadStatic] private static CalculationDialog? active;
+
     private void OpenDetail(int row)
     {
         if (row < 0 || row >= explanation.Steps.Count || explanation.Steps[row].Detail is not { } detail) return;
-        using var inner = new CalculationDialog(detail());
-        inner.ShowDialog(this);
+        if (nextDetail != null) return;
+        nextDetail = detail();
+        DialogResult = DialogResult.OK;
     }
 
     internal static void Bind(DataGridView grid, Action<int, string> open)
@@ -147,8 +152,10 @@ internal sealed partial class CalculationDialog : ThemedDialog
         grid.Disposed += (_, _) => tip.Dispose();
         grid.CellClick += (_, e) =>
         {
-            if (e.RowIndex >= 0 && e.ColumnIndex >= 0)
-                open(e.RowIndex, grid.Columns[e.ColumnIndex].HeaderText);
+            if (e.RowIndex < 0 || e.ColumnIndex < 0) return;
+            // The modal window must receive its first mouse-up, not the underlying grid.
+            if (grid.Capture) grid.Capture = false;
+            open(e.RowIndex, grid.Columns[e.ColumnIndex].HeaderText);
         };
         grid.KeyDown += (_, e) =>
         {
@@ -160,7 +167,31 @@ internal sealed partial class CalculationDialog : ThemedDialog
 
     internal static void Show(IWin32Window owner, Explanation explanation)
     {
-        using var dialog = new CalculationDialog(explanation);
-        dialog.ShowDialog(TopLevelOwner(owner));
+        if (active is { } current)
+        {
+            current.Activate();
+            return;
+        }
+        var history = new Stack<Explanation>();
+        history.Push(explanation);
+        try
+        {
+            while (history.TryPeek(out var page))
+            {
+                using var dialog = new CalculationDialog(page);
+                active = dialog;
+                dialog.ShowDialog(TopLevelOwner(owner));
+                if (dialog.nextDetail is { } child) history.Push(child);
+                else history.Pop();
+            }
+        }
+        finally { active = null; }
     }
+}
+
+// Mouse focus on a large result grid must not scroll the clicked value away before MouseUp.
+internal sealed class ResultScrollPanel : Panel
+{
+    protected override Point ScrollToControl(Control activeControl) =>
+        (MouseButtons & MouseButtons.Left) != 0 ? AutoScrollPosition : base.ScrollToControl(activeControl);
 }

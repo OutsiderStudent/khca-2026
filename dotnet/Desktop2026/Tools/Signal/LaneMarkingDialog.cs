@@ -79,7 +79,7 @@ internal sealed class LaneMarkingDialog : ThemedDialog
     protected override void OnShown(EventArgs e)
     {
         base.OnShown(e);
-        if (compact || style == RoadMarkingStyle.Roundabout) FocusCurrent();
+        FocusCurrent();
     }
 
     private void FitToCards()
@@ -181,7 +181,11 @@ internal sealed class LaneMarkingDialog : ThemedDialog
             if (CancelButton is Control close) ActiveControl = close;
             return;
         }
-        (selected ?? available.FirstOrDefault())?.Focus();
+        if ((selected ?? available.FirstOrDefault()) is { } tile)
+        {
+            ActiveControl = tile;
+            tile.Focus();
+        }
     }
 
     private string CurrentName(SignalTurn turns) => style == RoadMarkingStyle.Roundabout && turns != SignalTurn.None

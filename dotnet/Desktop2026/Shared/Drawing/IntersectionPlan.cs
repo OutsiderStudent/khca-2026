@@ -6,7 +6,7 @@ namespace Khcm.Desktop;
 // analysis's legs: lanes come from each approach's lane plan, the two-lane major road option and the major
 // right-turn lane option. The road drawing shows a line at each approach entrance in either control mode.
 // Approach mapping: the 북측 approach (traffic from the north) is the 2026 Southbound leg at 12 o'clock, and so on.
-internal sealed class IntersectionPlan : Control
+internal sealed class IntersectionPlan : IntersectionDrawing
 {
     private static readonly Dictionary<Approach, SignalDirection> Legs = new()
     {
@@ -216,6 +216,8 @@ internal sealed class IntersectionPlan : Control
         var layout = LanePlanOf?.Invoke(approach) ?? LanePlan.Shared;
         return ApproachLanes(approach, layout, nextTwoLaneMajor).Length == ApproachLanes(approach, layout).Length + delta;
     }
+
+    protected override void DrawIntersection(PaintEventArgs e) { } // The child sketch draws the plan.
 
     protected override void OnInvalidated(InvalidateEventArgs e)
     {

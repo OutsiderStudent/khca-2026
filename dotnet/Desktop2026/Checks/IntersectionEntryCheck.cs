@@ -10,23 +10,49 @@ internal static class IntersectionEntryCheck
     internal static void Run(string folder, Action<bool, string> require)
     {
         using var windows = new AnalysisWindows();
-        windows.ShowUnsignalized();
-        var workspace = (WorkspaceWindow)windows.MainForm!;
-        var junction = workspace.ActiveAnalysis!;
-        CheckLaneCard(junction);
-        CheckVolume(junction, "approachVolumes");
-        var drawing = DesktopTheme.Descendants(junction).OfType<IntersectionPlan>().First();
-        Reveal(drawing);
-        drawing.Refresh();
-        require(DesktopTheme.Descendants(drawing).OfType<SignalPlanSketch>().Single().PaintFailures == 0,
-            "비신호 교통량 입력·분석 후 입력 도면 다시 그리기");
-
         windows.ShowRoundabout();
+        var workspace = (WorkspaceWindow)windows.MainForm!;
         var roundabout = workspace.ActiveAnalysis!;
+        Application.DoEvents();
+        var firstStrip = Field<LaneRoadStrip>(roundabout, "laneStrip");
+        var firstCard = DesktopTheme.Descendants(roundabout).OfType<RoundedGroupBox>()
+            .Single(card => card.AccessibleName == "차로 구성");
+        require(Field<TabControl>(roundabout, "approachTabs").SelectedIndex == 0 &&
+            firstCard.Visible && firstCard.Width > 0 && firstCard.Height > 0 &&
+            firstStrip.Visible && firstStrip.Width > 0 && firstStrip.Height > 0, "첫 도구 회전교차로 SB 차로 구성");
         CheckLaneCard(roundabout);
         CheckEmpty(roundabout);
         CheckVolume(roundabout, "traffic");
 
+        windows.ShowUnsignalized();
+        var junction = workspace.ActiveAnalysis!;
+        CheckLaneCard(junction);
+        var volumes = Field<VolumeEntryGrid>(junction, "approachVolumes");
+        var tabs = Field<TabControl>(junction, "approachTabs");
+        Reveal(volumes);
+        foreach (var origin in new[] { Approach.North, Approach.East, Approach.South, Approach.West })
+        {
+            tabs.SelectedTab = tabs.TabPages.Cast<TabPage>().Single(page => Equals(page.Tag, origin));
+            volumes.Focus();
+            volumes.CurrentCell = volumes[0, 0];
+            foreach (var value in new[] { 50, 200, origin == Approach.South ? 45 : 55 })
+            {
+                require(volumes.BeginEdit(true) || volumes.IsCurrentCellInEditMode, "비신호 소형 행 편집");
+                ((TextBox)volumes.EditingControl!).Text = value.ToString();
+                typeof(VolumeEntryGrid).GetMethod("ProcessDialogKey", Private)!.Invoke(volumes,
+                    [volumes.CurrentCell!.ColumnIndex == 2 ? Keys.Enter : Keys.Tab]);
+            }
+        }
+        require(workspace.AnalyzeForExport(junction) != null &&
+            typeof(UnsignalizedWindow).GetField("result", Private)!.GetValue(junction) is UnsignalizedResult { Observed: 1210 },
+            "SB→WB→NB→EB 소형 입력 후 NB 우회전 45 포함 1,210대");
+        var drawing = DesktopTheme.Descendants(junction).OfType<IntersectionPlan>().First();
+        Reveal(drawing);
+        drawing.Refresh();
+        require(drawing.PaintFailures == 0 && DesktopTheme.Descendants(drawing).OfType<SignalPlanSketch>().Single().PaintFailures == 0,
+            "비신호 교통량 입력·분석 후 입력 도면 다시 그리기");
+
+        CheckVolume(junction, "approachVolumes");
         windows.ShowSignal();
         CheckLaneCard(workspace.ActiveAnalysis!);
         var blank = SignalExamples.FourLegBlank();

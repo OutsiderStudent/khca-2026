@@ -81,7 +81,11 @@ internal partial class ThemedDialog : Form
         TextChanged += (_, _) => title.Text = Text;
         title.ForeColor = DesktopTheme.Muted;
         close.Width = 40;
-        close.Click += (_, _) => { DialogResult = CancelButton is System.Windows.Forms.Button cancel ? cancel.DialogResult : DialogResult.Cancel; Close(); };
+        close.Click += (_, _) =>
+        {
+            DialogResult = CancelButton is System.Windows.Forms.Button cancel ? cancel.DialogResult : DialogResult.Cancel;
+            if (!Modal || DialogResult == DialogResult.None) Close();
+        };
         header.Controls.Add(title);
         header.Controls.Add(close);
         header.Paint += (_, e) =>
@@ -166,6 +170,12 @@ internal partial class ThemedDialog : Form
                 visible.Top + Math.Max(0, (visible.Height - Height) / 2));
         }
         base.OnShown(e);
+        if (this is CalculationDialog)
+        {
+            // Keep the live controls in their final positions during the first click.
+            Opacity = 1;
+            return;
+        }
         if (Modal && MotionClock.Allowed && MotionClock.IsOwnerActive(this)) StartEntrancePreview();
         entrance.Start(MotionClock.Normal);
         DrawEntrance();
@@ -188,7 +198,7 @@ internal partial class ThemedDialog : Form
         base.OnFormClosing(e);
         if (e.Cancel) return;
         EndEntrancePreview(restoreVisible: true);
-        if (!Modal || !Visible || !MotionClock.Allowed || !MotionClock.IsOwnerActive(this)) return;
+        if (this is CalculationDialog || !Modal || !Visible || !MotionClock.Allowed || !MotionClock.IsOwnerActive(this)) return;
 
         // Keep the first accepted modal response while the window fades. WinForms clears
         // DialogResult when this close is deferred, so restore it on the final close.
@@ -529,6 +539,12 @@ internal static class AppMessage
                 bodyWidth = Math.Min(maximum, Math.Max(bodyWidth, Buttons.PreferredSize.Width + footerInset));
             }
             var markWidth = icon == MessageBoxIcon.None ? 0 : DesktopTheme.Px(this, 56);
+            if (message.Text.Contains(UpdateService.ReleasesPage, StringComparison.Ordinal))
+            {
+                var needed = TextRenderer.MeasureText(UpdateService.ReleasesPage, message.Font).Width +
+                    Body.Padding.Horizontal + Padding.Horizontal + markWidth + DesktopTheme.Px(this, 32);
+                bodyWidth = Math.Max(bodyWidth, Math.Min(needed, Screen.FromControl(this).WorkingArea.Width - DesktopTheme.Px(this, 24)));
+            }
             var textWidth = bodyWidth - Body.Padding.Horizontal - Padding.Horizontal - markWidth;
             message.Text = WrapWords(message.Text, Math.Max(1, textWidth));
             message.MaximumSize = new Size(Math.Max(1, textWidth), 0);

@@ -57,7 +57,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
     {
         AccessibleName = "이동류 상세 주석", Dock = DockStyle.Top, AutoSize = true,
     };
-    private readonly Panel resultScroll = new() { Dock = DockStyle.Fill, AutoScroll = true, Padding = new Padding(16), Visible = false };
+    private readonly Panel resultScroll = new ResultScrollPanel() { Dock = DockStyle.Fill, AutoScroll = true, Padding = new Padding(16), Visible = false };
     private readonly RoundedGroupBox resultDetails = new() { Text = "이동류 상세", Dock = DockStyle.Top, AutoSize = true };
     private readonly TabControl tabs = new() { Dock = DockStyle.Fill };
     private readonly TabPage resultPage = new("분석 결과");
@@ -203,7 +203,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        layout.Controls.Add(new Label { Text = "비신호교차로  ·  2026 도로용량편람 제10장", AutoSize = true,
+        layout.Controls.Add(new Label { Text = "비신호교차로 · 2026 도로용량편람 제10장", AutoSize = true,
             Font = new Font(Font, FontStyle.Bold), Padding = new Padding(8) });
         layout.Controls.Add(toolbar);
         layout.Controls.Add(tabs);

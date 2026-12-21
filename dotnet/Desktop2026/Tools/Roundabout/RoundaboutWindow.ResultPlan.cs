@@ -8,7 +8,7 @@ internal sealed partial class RoundaboutWindow
     private RoundaboutPlan resultPlan = null!;
     private bool resultPlanCurrent;
     private Action? refreshResultPlan;
-    private readonly Panel resultScroll = new() { Dock = DockStyle.Fill, AutoScroll = true };
+    private readonly Panel resultScroll = new ResultScrollPanel() { Dock = DockStyle.Fill, AutoScroll = true };
     private readonly TableLayoutPanel resultContent = InputStack();
     private readonly List<(DataGridView Grid, string[] Keys, ResultRow[] Rows)> resultTables = [];
     private Control resultPlanCard = null!;
@@ -104,7 +104,8 @@ internal sealed partial class RoundaboutWindow
         var page = new Panel { Dock = DockStyle.Fill, Controls = { resultScroll, notice } };
         void LayoutDrawing()
         {
-            resultPlan.Height = DesktopTheme.Px(this, page.ClientSize.Width < DesktopTheme.Px(this, 850) ? 220 : 320);
+            resultPlan.Height = page.ClientSize.Width < DesktopTheme.Px(this, 850) ? DesktopTheme.Px(this, 220) :
+                Math.Clamp(page.ClientSize.Width / 3, DesktopTheme.Px(this, 320), DesktopTheme.Px(this, 512));
             drawingClip.Height = resultFolded ? 0 : resultPlan.Height;
             drawingClip.Visible = drawingHint.Visible = !resultFolded;
             fold.Text = resultFolded ? "도면 펼치기" : "도면 접기";

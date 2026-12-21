@@ -663,7 +663,7 @@ internal sealed partial class SignalPlanSketch : IntersectionDrawing
     private void DrawTrafficGuide(Graphics graphics, PointF[] outward,
         IReadOnlyDictionary<(int Source, int Destination), ChannelizedTurn> slipLanes, TrafficMovement movement, double progress)
     {
-        if (progress <= 0) return;
+        if (!double.IsFinite(progress) || progress <= 0) return;
         var source = Array.FindIndex(legs, leg => leg.Direction == movement.Origin);
         if (movement.Exit is { } exit && !legs.Any(leg => leg.Direction == exit)) return;
         if (source < 0 || GuideCurve(source, movement.Turn, outward, slipLanes, movement.EntryLane, movement.Exit, traffic: true) is not { } curve)
@@ -672,6 +672,9 @@ internal sealed partial class SignalPlanSketch : IntersectionDrawing
         var inSlipLane = slipLanes.Values.Any(lane => lane.Curve == curve);
         if (curve.Length < 4 || (curve.Length - 1) % 3 != 0) return;
         if (progress < 1) curve = RevealedCurve(curve, (float)progress);
+        if (!float.IsFinite(laneWidth) || laneWidth <= 0 ||
+            curve.Any(point => !float.IsFinite(point.X) || !float.IsFinite(point.Y)) ||
+            curve.All(point => point == curve[0])) return;
         var width = Math.Max(inSlipLane ? 1.2f : DesktopTheme.Px(this, 3), laneWidth * .23f); // grid-exempt: 도면 내부 및 렌더 기준 크기
         var border = inSlipLane ? Math.Max(1, laneWidth * .12f) : DesktopTheme.Px(this, 2); // grid-exempt: 도면 내부 및 렌더 기준 크기
         var edge = DesktopTheme.CustomColors ? Color.FromArgb(47, 38, 18) : SystemColors.Window;
