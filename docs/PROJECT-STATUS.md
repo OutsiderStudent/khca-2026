@@ -1,6 +1,6 @@
 # KHCA 2026 현재 상태
 
-최신 배포는 **v0.1.0-beta.72** Windows x64 공개 베타입니다. [다운로드와 Windows 배율 캡처](https://github.com/OutsiderStudent/khca-2026/releases/tag/v0.1.0-beta.72)
+최신 배포는 **v0.1.0-beta.73** Windows x64 공개 베타입니다. [다운로드와 Windows 배율 캡처](https://github.com/OutsiderStudent/khca-2026/releases/tag/v0.1.0-beta.73)
 
 | 도구 | 상태 | 검증 근거 |
 | --- | --- | --- |
@@ -27,15 +27,12 @@
 
 - 배율 변경 직후 실행 시 창 미표시는 실기기·CI에서 미재현. 로그 유지, 재발 시 확인.
 
-beta.72는 #180·#181의 교차로 입력 손실과 도면 오류 수정, 모두 내보내기와 신호 최적화 화면 개선을 포함합니다. 태그 커밋은 `8f25466c`입니다.
+beta.73은 #183~185의 서피스 150% 표시 수정과 공통 창·교차로 3종의 그리드 정리, 현시 카드 횡단보도 클릭 개선을 포함합니다.
 
-- 기본 1,726줄 바이트 동일, Excel 엄격 대조 13개 도구, 두 형식 왕복 108건을 확인했습니다.
-- [Windows 96·120·144 DPI](https://github.com/OutsiderStudent/khca-2026/actions/runs/50618083760)와 [동일 러너 성능 판정](https://github.com/OutsiderStudent/khca-2026/actions/runs/50618083775)을 통과했습니다. 화면 배율은 150%까지 지원합니다.
-- [배포 검사](https://github.com/OutsiderStudent/khca-2026/actions/runs/50647289405)를 통과했습니다. 공개 설치 파일과 ZIP의 SHA-256 일치 및 캡처 ZIP 무결성을 확인했습니다.
-- beta.69는 기록 후 릴리스만 삭제하고 태그를 보존했습니다. 공개 베타는 beta.70~72입니다.
-- 실제 PC, Microsoft Excel 인쇄, beta.71에서의 업데이트 알림 확인은 미실행입니다.
+- 동일 소스 #185의 [Windows 96·120·144 DPI](https://github.com/OutsiderStudent/khca-2026/actions/runs/50742576111)와 [성능 판정](https://github.com/OutsiderStudent/khca-2026/actions/runs/50742576086)을 통과했습니다.
+- 실기기 확인(PC 100%, 서피스 150%) 미실행. Microsoft Excel 인쇄 PDF도 미실행입니다.
 
 ## 참조
 
 - [문서 목록](README.md) · [사용자 결정](DECISIONS.md) · [배포 절차](RELEASING.md) · [저작권 점검](COPYRIGHT-REVIEW.md)
-- 최근 릴리스 노트 [beta.72](release-notes/0.1.0-beta.72.md) · [beta.71](release-notes/0.1.0-beta.71.md) · [beta.70](release-notes/0.1.0-beta.70.md)
+- 최근 릴리스 노트 [beta.73](release-notes/0.1.0-beta.73.md) · [beta.72](release-notes/0.1.0-beta.72.md) · [beta.71](release-notes/0.1.0-beta.71.md)
