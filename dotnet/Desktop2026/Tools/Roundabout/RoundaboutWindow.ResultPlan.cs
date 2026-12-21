@@ -21,7 +21,7 @@ internal sealed partial class RoundaboutWindow
     private Control BuildResultPlan()
     {
         var view = Choice(["서비스수준", "평균제어지체", "포화도", "보정 교통량"]);
-        view.Width = 175;
+        view.Width = 176;
         view.AccessibleName = "도면 결과 표시";
         view.SelectedIndex = 0;
         var displayedMetric = view.SelectedIndex;
@@ -86,7 +86,7 @@ internal sealed partial class RoundaboutWindow
         var fold = new RoundedButton { Text = "도면 접기", AutoSize = true };
         var commands = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, WrapContents = true, Controls = { view, fold } };
         var drawingHint = new Label { Text = "접근로를 누르면 접근로별 결과 행으로 이동합니다.",
-            AutoSize = true, Dock = DockStyle.Top, Padding = new Padding(4, 4, 4, 5) };
+            AutoSize = true, Dock = DockStyle.Top, Padding = new Padding(4, 4, 4, 4) };
         var drawingClip = new Panel { Dock = DockStyle.Top, Controls = { resultPlan }, Margin = Padding.Empty };
         resultPlanCard = new RoundedGroupBox { Text = "서비스수준 도면", Dock = DockStyle.Top, AutoSize = true,
             Controls = { drawingClip, drawingHint, commands } };
@@ -116,7 +116,7 @@ internal sealed partial class RoundaboutWindow
             noticeMotion.At(MotionClock.Normal, 0, MotionClock.Out);
         void LayoutNotice()
         {
-            notice.Height = (int)Math.Round(DesktopTheme.Px(notice, 37) * NoticeFraction());
+            notice.Height = (int)Math.Round(DesktopTheme.Px(notice, 40) * NoticeFraction());
             notice.Visible = noticeStale || notice.Height > 0;
         }
         noticeMotion = new MotionClock(LayoutNotice, animateTabs: true, owner: page);
@@ -190,10 +190,10 @@ internal sealed partial class RoundaboutWindow
         RoundedButton? details = null;
         if (info.Count > 0)
         {
-            details = new RoundedButton { Text = "자세히", Dock = DockStyle.Right, Width = DesktopTheme.Px(this, 68) };
+            details = new RoundedButton { Text = "자세히", Dock = DockStyle.Right, Width = DesktopTheme.Px(this, 72) };
             var message = new Label { Text = string.Join(" · ", info), AccessibleName = "계산 조건 안내",
                 Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true };
-            var banner = new Panel { Dock = DockStyle.Top, Height = DesktopTheme.Px(this, 33), Padding = new Padding(8, 2, 4, 2),
+            var banner = new Panel { Dock = DockStyle.Top, Height = DesktopTheme.Px(this, 40), Padding = new Padding(8, 4, 4, 4),
                 BackColor = DesktopTheme.CustomColors ? Color.FromArgb(0xE9, 0xF2, 0xF9) : SystemColors.Info,
                 Controls = { message, details } };
             resultContent.Controls.Add(banner);
@@ -248,7 +248,7 @@ internal sealed partial class RoundaboutWindow
         notes.AddRange(TrafficNotices(input, result));
         if (betaNotice is not null) notes.Add(betaNotice);
         var note = new Label { Text = string.Join(Environment.NewLine, notes.Distinct()), AccessibleName = "계산 조건 상세 주석",
-            AutoSize = true, Padding = new Padding(6, 7, 6, 7) };
+            AutoSize = true, Padding = new Padding(16, 8, 16, 16) };
         resultContent.Controls.Add(note);
         if (details is not null) details.Click += (_, _) => resultScroll.ScrollControlIntoView(note);
         note.MaximumSize = new Size(Math.Max(1, resultScroll.ClientSize.Width - 24), 0);

@@ -25,7 +25,7 @@ internal static class SpecialInputCard
 
     internal static RoundedGroupBox Build(Font font, (ToggleSwitch Switch, string When)[] rows)
     {
-        var guide = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 2, Padding = new Padding(8, 2, 8, 2) };
+        var guide = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 2, Padding = new Padding(8, 4, 8, 4) };
         guide.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         guide.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         var background = DesktopTheme.CustomColors ? DesktopTheme.Surface : SystemColors.Control;
@@ -39,7 +39,7 @@ internal static class SpecialInputCard
             toggle.Font = switchFont;
             toggle.Anchor = AnchorStyles.Left;
             toggle.AccessibleDescription = when;
-            toggle.Margin = new Padding(4, DesktopTheme.Px(guide, 8), DesktopTheme.Px(guide, 18), DesktopTheme.Px(guide, 8));
+            toggle.Margin = new Padding(4, DesktopTheme.Px(guide, 8), DesktopTheme.Px(guide, 16), DesktopTheme.Px(guide, 8));
             var description = new Description
             {
                 Text = when, AutoSize = true, MaximumSize = new Size(DesktopTheme.Px(guide, 680), 0), Anchor = AnchorStyles.Left,
@@ -79,7 +79,7 @@ internal static class SpecialInputCard
         void FitDescriptions()
         {
             if (wrapping || guide.GetColumnWidths() is not { Length: > 0 } widths) return;
-            var width = Math.Max(DesktopTheme.Px(guide, 100), widths[^1] - 2);
+            var width = Math.Max(DesktopTheme.Px(guide, 104), widths[^1] - 2);
             if (descriptions.All(label => label.MaximumSize.Width == width)) return;
             wrapping = true;
             guide.SuspendLayout();
@@ -97,7 +97,7 @@ internal static class SpecialInputCard
 
     internal static RoundedGroupBox BuildWithToolTips(Font font, (ToggleSwitch Switch, string When)[] rows, ToolTip tips)
     {
-        var guide = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 1, Padding = new Padding(8, 2, 8, 2) };
+        var guide = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 1, Padding = new Padding(8, 4, 8, 4) };
         guide.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         var switchFont = new Font(font, FontStyle.Bold);
         guide.Disposed += (_, _) => switchFont.Dispose();
@@ -109,7 +109,7 @@ internal static class SpecialInputCard
             };
             toggle.AutoSize = true;
             toggle.Font = switchFont;
-            toggle.Margin = new Padding(4, 6, 4, 6);
+            toggle.Margin = new Padding(4, 8, 4, 8);
             toggle.AccessibleDescription = when;
             row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             toggle.Dock = DockStyle.Top;

@@ -122,7 +122,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         Text = Program.ProductName;
         var workArea = Screen.PrimaryScreen?.WorkingArea.Size ?? new Size(1440, 900);
         ClientSize = new Size(Math.Min(1440, workArea.Width - 24), Math.Min(900, workArea.Height - 54));
-        MinimumSize = new Size(900, 680);
+        MinimumSize = new Size(900, 680); // grid-exempt: 주 창 최소 크기(UnsignalizedScreenCheck 기준)
         StartPosition = FormStartPosition.CenterScreen;
         AutoScaleMode = AutoScaleMode.Dpi;
 
@@ -148,7 +148,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
             FixedPanel = FixedPanel.Panel1,
             SplitterDistance = DesktopTheme.Px(this, DesktopTheme.NavigationWidth),
             Panel1MinSize = DesktopTheme.Px(this, 150),
-            Panel2MinSize = DesktopTheme.Px(this, 550),
+            Panel2MinSize = DesktopTheme.Px(this, 552),
             SplitterWidth = 5,
         };
         navigationSelection = new SlidingTabPill();
@@ -164,7 +164,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         summaryHost.Controls.Add(sidebar);
         AutoHideScroll.Attach(sidebar);
         summaryHost.Visible = false;
-        layout.Panel1.Padding = new Padding(DesktopTheme.Px(this, 10), DesktopTheme.Px(this, 12), DesktopTheme.Px(this, 9), DesktopTheme.Px(this, 8));
+        layout.Panel1.Padding = new Padding(DesktopTheme.Px(this, 8));
         navigation.ShowNodeToolTips = false;
         navigation.MouseDown += (_, _) => HideNavigationHint();
         navigation.MouseLeave += (_, _) => HideNavigationHint();
@@ -183,8 +183,8 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
 
         navigationHeader = new Label
         {
-            Text = "분석 도구", Dock = DockStyle.Top, Height = DesktopTheme.Px(this, 34),
-            TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(10, 0, 0, 0),
+            Text = "분석 도구", Dock = DockStyle.Top, Height = DesktopTheme.Px(this, 32),
+            TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(8, 0, 0, 0),
             Font = new Font(Font, FontStyle.Bold),
             ForeColor = DesktopTheme.CustomColors ? DesktopTheme.AccentText : SystemColors.ControlText,
         };
@@ -208,7 +208,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
             menu.Renderer = new MenuRenderer();
         }
         var viewMenu = new ToolStripMenuItem("보기");
-        menu.Items.AddRange([new ToolStripLabel(Program.ProductName) { Margin = new Padding(12, 0, 10, 0), Font = navigationHeader.Font,
+        menu.Items.AddRange([new ToolStripLabel(Program.ProductName) { Margin = new Padding(16, 0, 8, 0), Font = navigationHeader.Font,
             ForeColor = DesktopTheme.CustomColors ? DesktopTheme.AccentText : SystemColors.ControlText },
             fileMenu, analysisMenu, resultMenu, viewMenu, helpMenu]);
         BuildHelpMenu();
@@ -324,7 +324,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         emptyHint.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         var startTitle = new Label { Text = "분석을 시작하세요", AutoSize = true, Anchor = AnchorStyles.None };
         DesktopTheme.StyleTitle(startTitle, 12);
-        startTitle.Padding = new Padding(0, 8, 0, 5);
+        startTitle.Padding = new Padding(0, 8, 0, 4);
         emptyHint.Controls.Add(startTitle);
         emptyHint.Controls.Add(new Label
         {
@@ -337,7 +337,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
             Text = "최근 분석 파일", AutoSize = true, Anchor = AnchorStyles.None, Margin = new Padding(0, inset, 0, 8),
         };
         DesktopTheme.StyleTitle(recentTitle, 11);
-        recentTitle.Padding = new Padding(0, 8, 0, 5);
+        recentTitle.Padding = new Padding(0, 8, 0, 4);
         emptyHint.Controls.Add(recentTitle);
         recentEmpty.ForeColor = DesktopTheme.CustomColors ? DesktopTheme.Muted : SystemColors.WindowText;
         emptyHint.Controls.Add(recentEmpty);
@@ -438,7 +438,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         var group = new TableLayoutPanel
         {
             ColumnCount = 1, AutoSize = true, Dock = DockStyle.Fill, Margin = Padding.Empty,
-            Padding = new Padding(DesktopTheme.Px(this, 12), 0, DesktopTheme.Px(this, 12), DesktopTheme.Px(this, 12)),
+            Padding = new Padding(DesktopTheme.Px(this, 16), 0, DesktopTheme.Px(this, 16), DesktopTheme.Px(this, 16)),
             AccessibleName = title,
         };
         group.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
@@ -450,7 +450,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         };
         if (glyph is not null)
         {
-            heading.Padding = new Padding(DesktopTheme.Px(this, 23), 0, 0, 0);
+            heading.Padding = new Padding(DesktopTheme.Px(this, 24), 0, 0, 0);
             heading.Paint += (_, e) =>
             {
                 var size = DesktopTheme.Px(heading, 16);
@@ -473,7 +473,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
                 Text = caption,
                 AutoEllipsis = true, UseMnemonic = false, TextAlign = ContentAlignment.MiddleLeft,
                 Dock = DockStyle.Top, Height = DesktopTheme.Px(this, 32), Width = 1,
-                Margin = new Padding(0, 0, 0, 2), TabIndex = i,
+                Margin = new Padding(0, 0, 0, 4), TabIndex = i,
                 AccessibleName = $"최근 파일 {Path.GetFileName(file)}",
             };
             if (DesktopTheme.CustomColors)
@@ -487,11 +487,11 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
             }
             if (glyph is not null)
             {
-                button.Padding = new Padding(DesktopTheme.Px(button, 22), 0, 0, 0);
+                button.Padding = new Padding(DesktopTheme.Px(button, 24), 0, 0, 0);
                 button.Paint += (_, e) =>
                 {
-                    var size = DesktopTheme.Px(button, 14);
-                    Glyphs.Draw(e.Graphics, glyph, new RectangleF(DesktopTheme.Px(button, 5),
+                    var size = DesktopTheme.Px(button, 14); // grid-exempt: 선·글리프 내부 및 그림자
+                    Glyphs.Draw(e.Graphics, glyph, new RectangleF(DesktopTheme.Px(button, 5), // grid-exempt: 선·글리프 내부 및 그림자
                         (button.Height - size) / 2f, size, size), button.ForeColor);
                 };
             }
@@ -506,7 +506,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
                 (slot + 1) % recentColumnCount == 0) return;
             using var pen = new Pen(DesktopTheme.CustomColors ? DesktopTheme.Divider : SystemColors.ControlDark);
             var x = group.ClientSize.Width - 1;
-            e.Graphics.DrawLine(pen, x, 2, x, group.ClientSize.Height - DesktopTheme.Px(this, 10));
+            e.Graphics.DrawLine(pen, x, 2, x, group.ClientSize.Height - DesktopTheme.Px(this, 8));
         };
         recentGroups.Add(group);
     }
@@ -520,7 +520,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
 
     private void LayoutRecentColumns()
     {
-        var columns = Math.Clamp(recentPanel.ClientSize.Width / DesktopTheme.Px(this, 265), 1, 4);
+        var columns = Math.Clamp(recentPanel.ClientSize.Width / DesktopTheme.Px(this, 264), 1, 4);
         if (recentGroups.Count == 0 || columns == recentColumnCount) return;
         recentColumnCount = columns;
         recentPanel.SuspendLayout();
@@ -659,7 +659,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         var smallestClient = MinimumSize.Width - (Width - ClientSize.Width) - layout.SplitterWidth;
         var rightLimit = Math.Max(0, Math.Min(available, smallestClient) - minimum - 1);
         if (layout.Panel1MinSize > minimum) layout.Panel1MinSize = minimum;
-        layout.Panel2MinSize = Math.Min(DesktopTheme.Px(this, 550), rightLimit);
+        layout.Panel2MinSize = Math.Min(DesktopTheme.Px(this, 552), rightLimit);
         if (layout.SplitterDistance < minimum) layout.SplitterDistance = minimum;
         layout.Panel1MinSize = minimum;
         var maximum = Math.Max(minimum, available - layout.Panel2MinSize);
@@ -696,7 +696,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
             layout.IsSplitterFixed = compact;
             layout.Panel1.Padding = compact
                 ? new Padding(DesktopTheme.Px(this, 4), DesktopTheme.Px(this, 8), DesktopTheme.Px(this, 4), DesktopTheme.Px(this, 8))
-                : new Padding(DesktopTheme.Px(this, 10), DesktopTheme.Px(this, 12), DesktopTheme.Px(this, 9), DesktopTheme.Px(this, 8));
+                : new Padding(DesktopTheme.Px(this, 8));
             navigation.BeginUpdate();
             try
             {
@@ -723,7 +723,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
     private void ShowFocusedToolTip()
     {
         if (!compactNavigation || !navigation.Focused || navigation.SelectedNode is not ToolNode item) return;
-        workspaceTips.Show(item.Label, navigation, new Point(navigation.ClientSize.Width - 4, item.Bounds.Bottom), 2400);
+        workspaceTips.Show(item.Label, navigation, new Point(navigation.ClientSize.Width, item.Bounds.Bottom + DesktopTheme.Px(navigation, 8)), 2400);
     }
 
     private static void EnsureMenuChild(ToolStripMenuItem menu)
@@ -845,7 +845,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         hovered = node;
         HideNavigationHint();
         if (compactNavigation && node is ToolNode item)
-            workspaceTips.Show(item.Label, navigation, new Point(navigation.ClientSize.Width, node.Bounds.Bottom), 2400);
+            workspaceTips.Show(item.Label, navigation, new Point(navigation.ClientSize.Width, node.Bounds.Bottom + DesktopTheme.Px(navigation, 8)), 2400);
         navigationHover.Start(MotionClock.Short);
         RefreshNavigationHover();
     }
@@ -960,7 +960,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         {
             using var divider = new Pen(DesktopTheme.Divider);
             var center = bounds.Top + bounds.Height / 2;
-            var inset = DesktopTheme.Px(navigation, 12);
+            var inset = DesktopTheme.Px(navigation, 16);
             e.Graphics.DrawLine(divider, bounds.Left + inset, center, bounds.Right - inset, center);
             return;
         }
@@ -971,13 +971,13 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         var text = node is ToolNode tool ? tool.Title : node.Text;
         if (!group && Glyphs.ForAnalysis(node.Name) is { } glyph)
         {
-            var size = DesktopTheme.Px(navigation, 17);
+            var size = DesktopTheme.Px(navigation, 16);
             var ink = selected ? DesktopTheme.Accent : DesktopTheme.Muted;
             if (DrawCompactNavigation)
                 Glyphs.Draw(e.Graphics, glyph, CompactNavigationIcon(bounds), ink);
             else
                 Glyphs.Draw(e.Graphics, glyph, new RectangleF(textBounds.X, bounds.Y + (bounds.Height - size) / 2f, size, size), ink);
-            textBounds.X += size + DesktopTheme.Px(navigation, 9);
+            textBounds.X += size + DesktopTheme.Px(navigation, 8);
             textBounds.Width = Math.Max(1, bounds.Right - textBounds.X - 4);
         }
         var flags = TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix |
@@ -1009,7 +1009,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         }
         if (!group && navigation.Focused && navigation.KeyboardCues && node == navigation.SelectedNode)
             DesktopTheme.Round(e.Graphics, Rectangle.Inflate(bounds, -1, -1), DesktopTheme.Px(navigation, DesktopTheme.Radius),
-                Color.Transparent, DesktopTheme.Accent, DesktopTheme.Px(navigation, 2));
+                Color.Transparent, DesktopTheme.Accent, DesktopTheme.Px(navigation, 2)); // grid-exempt: 선·글리프 내부 및 그림자
     }
 
     // Current: the tool's last shown analysis (a new one when it has none). Fresh: always a new tab.
@@ -1183,7 +1183,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         DesktopTheme.StyleTitle(toolEmptyTitle, 12);
         table.Controls.Add(toolEmptyTitle, 0, 1);
         var buttons = new FlowLayoutPanel { AutoSize = true, Anchor = AnchorStyles.None, WrapContents = false, Margin = new Padding(0, 16, 0, 0) };
-        var start = new RoundedButton { Text = "새 분석 (Ctrl+N)", AutoSize = true, Margin = new Padding(0, 0, 10, 0) };
+        var start = new RoundedButton { Text = "새 분석 (Ctrl+N)", AutoSize = true, Margin = new Padding(0, 0, 8, 0) };
         start.Click += (_, _) => NewDocument();
         var open = new RoundedButton { Text = "파일 열기 (Ctrl+O)", AutoSize = true, Margin = Padding.Empty };
         open.Click += (_, _) => OpenDocument();

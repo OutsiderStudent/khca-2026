@@ -25,7 +25,7 @@ internal sealed class AnalysisToolbarRenderer(ToolStripButton? primary = null) :
         var bounds = primary.Bounds;
         bounds.Height -= 2;
         DesktopTheme.DrawShadow(e.Graphics, bounds, bounds.Height / 2, DesktopTheme.Px(e.ToolStrip, 8),
-            DesktopTheme.Px(e.ToolStrip, 2), DesktopTheme.Accent, 89);
+            DesktopTheme.Px(e.ToolStrip, 2), DesktopTheme.Accent, 89); // grid-exempt: 선·글리프 내부 및 그림자
     }
 
     protected override void OnRenderToolStripBorder(ToolStripRenderEventArgs e)
@@ -65,7 +65,7 @@ internal sealed class AnalysisToolbarRenderer(ToolStripButton? primary = null) :
     }
 
     internal static Rectangle OverflowFace(ToolStrip strip) => Rectangle.FromLTRB(
-        DesktopTheme.Px(strip, 2), strip.DisplayRectangle.Top,
+        DesktopTheme.Px(strip, 2), strip.DisplayRectangle.Top, // grid-exempt: 선·글리프 내부 및 그림자
         strip.OverflowButton.Width - DesktopTheme.Px(strip, 8), strip.DisplayRectangle.Bottom);
 
     protected override void OnRenderDropDownButtonBackground(ToolStripItemRenderEventArgs e)
@@ -162,7 +162,7 @@ internal sealed class AnalysisToolbarRenderer(ToolStripButton? primary = null) :
             timer.Stop();
             if (!strip.Visible || !run.Enabled || !run.Available || run.GetCurrentParent() != strip ||
                 !run.Bounds.Contains(strip.PointToClient(Control.MousePosition))) return;
-            tip.Show("분석 실행 (F5)", strip, run.Bounds.Left, run.Bounds.Bottom + DesktopTheme.Px(strip, 3), 3000);
+            tip.Show("분석 실행 (F5)", strip, run.Bounds.Left, run.Bounds.Bottom + DesktopTheme.Px(strip, 4), 3000);
         };
         void Hide()
         {
@@ -186,14 +186,14 @@ internal sealed class AnalysisToolbarRenderer(ToolStripButton? primary = null) :
         strip.AutoSize = false;
         strip.Stretch = true;
         strip.Dock = DockStyle.Fill;
-        strip.Padding = new Padding(DesktopTheme.Px(strip, 12), 0, DesktopTheme.Px(strip, 10), 0);
+        strip.Padding = new Padding(DesktopTheme.Px(strip, 16), 0, DesktopTheme.Px(strip, 8), 0);
         var overflow = strip.OverflowButton;
         overflow.AccessibleName = "더 보기 명령";
         overflow.ToolTipText = overflow.AccessibleName;
         if (DesktopTheme.CustomColors)
         {
             // The native layout remeasures this item on every pass. Padding widens its preferred width.
-            overflow.Padding = new Padding(DesktopTheme.Px(strip, 13), 0, DesktopTheme.Px(strip, 13), 0);
+            overflow.Padding = new Padding(DesktopTheme.Px(strip, 16), 0, DesktopTheme.Px(strip, 16), 0);
             var menu = overflow.DropDown;
             if (strip.Renderer is AnalysisToolbarRenderer renderer) menu.Renderer = renderer.OverflowMenu;
             var toolbarPadding = new Dictionary<ToolStripItem, Padding>();
@@ -239,10 +239,10 @@ internal sealed class AnalysisToolbarRenderer(ToolStripButton? primary = null) :
             // so the separator keeps the same 6px before the next button (user request 2026-11-30).
             if (item is ToolStripSeparator)
             {
-                item.Margin = new Padding(0, 0, DesktopTheme.Px(strip, 6), 0);
+                item.Margin = new Padding(0, 0, DesktopTheme.Px(strip, 8), 0);
                 continue;
             }
-            item.Margin = new Padding(0, 0, DesktopTheme.Px(strip, 6), 0);
+            item.Margin = new Padding(0, 0, DesktopTheme.Px(strip, 8), 0);
             item.Padding = new Padding(DesktopTheme.Px(strip, 8), 0, DesktopTheme.Px(strip, 8), 0);
             var primaryItem = strip.Renderer is AnalysisToolbarRenderer { Primary: { } main } && item == main;
             if (Glyphs.ForCommand(item.Text) is { } glyph && item is (ToolStripButton or ToolStripDropDownButton or ToolStripSplitButton))

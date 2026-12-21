@@ -9,10 +9,10 @@ internal static class DesktopTheme
     internal const int Space4 = 4, Space8 = 8, Space16 = 16, Space24 = 24, Space32 = 32;
     internal const int ControlHeight = Space32, TabHeight = 40, ToolbarHeight = 48;
     internal const int CardPadding = Space16;
-    internal const int MenuHeight = ControlHeight, StatusHeight = 28;
+    internal const int MenuHeight = ControlHeight, StatusHeight = ControlHeight;
     // Shapes follow the layout reference the user pointed to (design-references/khca-2026-ui-spec.md):
     // pill buttons, 10px fields, cards and list items. Widths from the KHCA boards.
-    internal const int NavigationWidth = 220, SummaryWidth = 340, Radius = 10;
+    internal const int NavigationWidth = 220, SummaryWidth = 340, Radius = 10; // grid-exempt: UI-GRID-01 목록·결과 폭과 반경
     internal const int Stagger = 60;
     internal static readonly Color Accent = Color.FromArgb(0x6C, 0x47, 0xE8);
     internal static readonly Color AccentTint = Color.FromArgb(0xEF, 0xEA, 0xFD);
@@ -32,11 +32,11 @@ internal static class DesktopTheme
     internal static bool CustomColors => !SystemInformation.HighContrast;
     internal static void FocusRing(Graphics graphics, Control owner, Rectangle bounds, Color? ink = null)
     {
-        var inset = Px(owner, 2);
+        var inset = Px(owner, 2); // grid-exempt: 선·글리프 내부 및 그림자
         bounds.Inflate(-inset, -inset);
         if (bounds.Width <= 1 || bounds.Height <= 1) return;
         if (!CustomColors) ControlPaint.DrawFocusRectangle(graphics, bounds);
-        else Round(graphics, bounds, Px(owner, Radius), Color.Transparent, ink ?? Accent, Px(owner, 2));
+        else Round(graphics, bounds, Px(owner, Radius), Color.Transparent, ink ?? Accent, Px(owner, 2)); // grid-exempt: 선·글리프 내부 및 그림자
     }
 
     internal static int Px(Control control, int pixels) => control.LogicalToDeviceUnits(pixels);
@@ -121,7 +121,7 @@ internal static class DesktopTheme
             FocusRing(e.Graphics, button, bounds, main ? Color.White : null);
         if (button.Image is { } image && button.Text.Length == 0)
         {
-            var size = Px(button, 17);
+            var size = Px(button, 17); // grid-exempt: 선·글리프 내부 및 그림자
             var imageBounds = new Rectangle((bounds.Width - size) / 2, (bounds.Height - size) / 2, size, size);
             if (button.ImageRotation == 0) e.Graphics.DrawImage(image, imageBounds);
             else
@@ -151,7 +151,7 @@ internal static class DesktopTheme
     internal static int GroupTitleTop(GroupBox group)
     {
         var contentTop = group is RoundedGroupBox rounded ? rounded.TitleContentTop : group.DisplayRectangle.Top;
-        return Math.Max(0, Math.Min(Px(group, 2) + Px(group, GroupTopSpace), contentTop - group.Font.Height - 2 - Px(group, 1)));
+        return Math.Max(0, Math.Min(Px(group, 2) + Px(group, GroupTopSpace), contentTop - group.Font.Height - 2 - Px(group, 1))); // grid-exempt: 선·글리프 내부 및 그림자
     }
 
     internal static void PaintGroup(GroupBox group, Graphics graphics)
@@ -159,17 +159,17 @@ internal static class DesktopTheme
         using (var fill = new SolidBrush(group.Parent?.BackColor ?? Background))
             graphics.FillRectangle(fill, group.ClientRectangle);
         // The card stays inside the group box, so its light shadow takes the bottom few pixels.
-        var card = new Rectangle(1, 0, group.Width - 3, group.Height - 1 - Px(group, 3));
+        var card = new Rectangle(1, 0, group.Width - 3, group.Height - 1 - Px(group, 3)); // grid-exempt: 선·글리프 내부 및 그림자
         // The opaque card covers the centre of all four shadow layers.
         var state = graphics.Save();
         var inner = Rectangle.Inflate(card, -Px(group, Radius), -Px(group, Radius));
         if (inner.Width > 0 && inner.Height > 0) graphics.ExcludeClip(inner);
-        DrawShadow(graphics, card, Px(group, Radius), Px(group, 3), Px(group, 1), Text, 22);
+        DrawShadow(graphics, card, Px(group, Radius), Px(group, 3), Px(group, 1), Text, 22); // grid-exempt: 선·글리프 내부 및 그림자
         graphics.Restore(state);
         var enabled = group.Enabled && group is not RoundedGroupBox { Dimmed: true };
         Round(graphics, card, Px(group, Radius), enabled ? Surface : DisabledFill, Border);
         if (group.Text.Length == 0) return;
-        var inset = Px(group, 10);
+        var inset = Px(group, 16);
         // Room above the title inside the card (user request 2026-11-30); GroupTopSpace moves the content down as much.
         // The title always ends above the content (DisplayRectangle), so a table docked at the top never covers it
         // (user request 2026-11-30), also where the group has not had its extra top space yet.
@@ -184,7 +184,7 @@ internal static class DesktopTheme
     {
         var font = new Font(label.Font.FontFamily, points, FontStyle.Bold);
         label.Font = font;
-        label.Padding = new Padding(14, 8, 8, 5);
+        label.Padding = new Padding(16, 8, 8, 4);
         if (CustomColors) label.ForeColor = AccentText;
         label.Disposed += (_, _) => font.Dispose();
     }
@@ -256,7 +256,7 @@ internal static class DesktopTheme
                 void SizeTabs()
                 {
                     tabs.ItemSize = new Size(0, Px(tabs, TabHeight));
-                    tabs.Padding = new Point(Px(tabs, 14), 0);
+                    tabs.Padding = new Point(Px(tabs, 16), 0);
                 }
                 SizeTabs();
                 tabs.VisibleChanged += (_, _) => { if (tabs.Visible && tabs.ItemSize.Height != Px(tabs, TabHeight)) SizeTabs(); };
@@ -332,7 +332,7 @@ internal static class DesktopTheme
             case Label heading when heading.Font.Bold && heading.Text.Contains("2026 도로용량편람", StringComparison.Ordinal):
                 heading.ForeColor = AccentText;
                 heading.Margin = Padding.Empty;
-                heading.Padding = new Padding(Px(heading, 14), Px(heading, 12), Px(heading, 8), Px(heading, 6));
+                heading.Padding = new Padding(Px(heading, 16), Px(heading, 16), Px(heading, 8), Px(heading, 8));
                 break;
             case Label label when label.Font.Bold && (label.ForeColor == Text || label.ForeColor == SystemColors.ControlText ||
                 label.ForeColor == Color.Black || label.ForeColor == SystemColors.WindowText):
@@ -498,7 +498,7 @@ internal static class DesktopTheme
         Round(graphics, box, Px(owner, Space4), fill, border);
         if (on)
         {
-            using var tick = new Pen(enabled ? Color.White : DisabledText, Math.Max(1.6f, Px(owner, 2)))
+            using var tick = new Pen(enabled ? Color.White : DisabledText, Math.Max(1.6f, Px(owner, 2))) // grid-exempt: 선·글리프 내부 및 그림자
             {
                 StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round,
             };
@@ -556,7 +556,7 @@ internal static class DesktopTheme
         if (!double.TryParse(value.Split('\n')[0], out _)) return 0;
         var style = cell.InheritedStyle;
         return value.Split('\n').Max(line => TextRenderer.MeasureText(line, style.Font).Width)
-            + style.Padding.Horizontal + Px(cell.DataGridView!, 6);
+            + style.Padding.Horizontal + Px(cell.DataGridView!, 8);
     }
 
     private static void FitNumbers(DataGridView grid)
@@ -573,10 +573,10 @@ internal static class DesktopTheme
 
     private static void FitDataRows(DataGridView grid)
     {
-        var height = Math.Max(Px(grid, 30), grid.Font.Height + Px(grid, 8));
+        var height = Math.Max(Px(grid, 32), grid.Font.Height + Px(grid, 8));
         if (grid.ReadOnly)
         {
-            var padding = new Padding(Px(grid, 4), Px(grid, 3), Px(grid, 4), Px(grid, 3));
+            var padding = new Padding(Px(grid, 4), Px(grid, 4), Px(grid, 4), Px(grid, 4));
             grid.DefaultCellStyle.Padding = padding;
         }
         // A nested grid can acquire its monitor DPI only when its HWND is created.
@@ -587,7 +587,7 @@ internal static class DesktopTheme
         {
             var multiline = grid.ReadOnly && row.Cells.Cast<DataGridViewCell>().Any(cell =>
                 cell.Value is string value && value.Contains('\n'));
-            var minimum = multiline ? Math.Max(height, 2 * grid.Font.Height + Px(grid, 12)) : height;
+            var minimum = multiline ? Math.Max(height, 2 * grid.Font.Height + Px(grid, 16)) : height;
             if (grid is PresentationGrid { MinimumResultRowHeight: { } customHeight })
                 minimum = Math.Max(minimum, customHeight());
             row.MinimumHeight = minimum;
@@ -609,7 +609,7 @@ internal static class DesktopTheme
                 .SelectMany(line => line.StartsWith('(') && line.EndsWith(')') ? [line] : line.Split(' ', StringSplitOptions.RemoveEmptyEntries))
                 .Select(word => TextRenderer.MeasureText(word, font, Size.Empty, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix).Width)
                 .DefaultIfEmpty(0).Max();
-            column.MinimumWidth = Math.Max(column.MinimumWidth, widest + Px(grid, 10));
+            column.MinimumWidth = Math.Max(column.MinimumWidth, widest + Px(grid, 16));
         }
         if (column is DataGridViewComboBoxColumn combo)
         {
@@ -618,7 +618,7 @@ internal static class DesktopTheme
             combo.FlatStyle = FlatStyle.Flat;
             var widest = combo.Items.Cast<object>().Select(item => TextRenderer.MeasureText(item?.ToString() ?? "", grid.Font).Width)
                 .DefaultIfEmpty(0).Max();
-            combo.DropDownWidth = Math.Max(combo.DropDownWidth, widest + Px(grid, 28));
+            combo.DropDownWidth = Math.Max(combo.DropDownWidth, widest + Px(grid, 32));
         }
         FitHeaderHeight(grid);
     }
@@ -636,7 +636,7 @@ internal static class DesktopTheme
                 column.ToolTipText = column.HeaderText;
             return lines.Length * font.Height;
         }).DefaultIfEmpty(font.Height).Max();
-        var height = Math.Max(font.Height, text) + Px(grid, 14);
+        var height = Math.Max(font.Height, text) + Px(grid, 16);
         if (grid.ColumnHeadersHeight >= height) return;
         try
         {
@@ -706,11 +706,11 @@ internal static class DesktopTheme
             using (var rule = new Pen(header ? Border : Divider))
                 e.Graphics.DrawLine(rule, bounds.Left, bounds.Bottom - 1, bounds.Right, bounds.Bottom - 1);
             using (var divider = new Pen(Divider))
-                e.Graphics.DrawLine(divider, bounds.Right - 1, bounds.Top + (header ? Px(grid, 6) : 0), bounds.Right - 1, bounds.Bottom - (header ? Px(grid, 6) : 1));
+                e.Graphics.DrawLine(divider, bounds.Right - 1, bounds.Top + (header ? Px(grid, 6) : 0), bounds.Right - 1, bounds.Bottom - (header ? Px(grid, 6) : 1)); // grid-exempt: 선·글리프 내부 및 그림자
             if (current)
             {
                 using var bar = new SolidBrush(Accent);
-                e.Graphics.FillRectangle(bar, bounds.Left, bounds.Top, Px(grid, 3), bounds.Height);
+                e.Graphics.FillRectangle(bar, bounds.Left, bounds.Top, Px(grid, 3), bounds.Height); // grid-exempt: 선·글리프 내부 및 그림자
             }
             var box = Rectangle.Inflate(bounds, -Px(grid, 4), 0);
             var font = grid.ColumnHeadersDefaultCellStyle.Font ?? grid.Font;
@@ -749,15 +749,15 @@ internal static class DesktopTheme
             e.Paint(e.ClipBounds, paint & ~DataGridViewPaintParts.ContentForeground);
             var selected = (!input || currentInput) && (e.State & DataGridViewElementStates.Selected) != 0;
             var style = e.CellStyle;
-            var textBox = Rectangle.FromLTRB(bounds.Left + Px(grid, 4), bounds.Top, bounds.Right - Px(grid, 22), bounds.Bottom - 1);
+            var textBox = Rectangle.FromLTRB(bounds.Left + Px(grid, 4), bounds.Top, bounds.Right - Px(grid, 24), bounds.Bottom - 1);
             var align = style?.Alignment is DataGridViewContentAlignment.MiddleLeft or DataGridViewContentAlignment.TopLeft or DataGridViewContentAlignment.BottomLeft
                 ? TextFormatFlags.Left : TextFormatFlags.HorizontalCenter;
             TextRenderer.DrawText(e.Graphics, e.FormattedValue?.ToString() ?? "", style?.Font ?? grid.Font, textBox,
                 selected ? style?.SelectionForeColor ?? AccentText : style?.ForeColor ?? Text,
                 align | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
             var half = Px(grid, 4);
-            var center = new Point(bounds.Right - Px(grid, 12), bounds.Top + bounds.Height / 2);
-            using var pen = new Pen(comboCell.ReadOnly ? DisabledText : Muted, Math.Max(1.2f, Px(grid, 1) * 1.4f));
+            var center = new Point(bounds.Right - Px(grid, 12), bounds.Top + bounds.Height / 2); // grid-exempt: 선·글리프 내부 및 그림자
+            using var pen = new Pen(comboCell.ReadOnly ? DisabledText : Muted, Math.Max(1.2f, Px(grid, 1) * 1.4f)); // grid-exempt: 선·글리프 내부 및 그림자
             var smoothing = e.Graphics.SmoothingMode;
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
             e.Graphics.DrawLines(pen, new Point[] { new(center.X - half, center.Y - half / 2), new(center.X, center.Y + half / 2), new(center.X + half, center.Y - half / 2) });

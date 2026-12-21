@@ -56,7 +56,7 @@ internal sealed class AnalysisPresentation
     internal static Control Cards(params (string Label, string Value)[] metrics)
     {
         var layout = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Top, WrapContents = true,
-            Margin = new Padding(0, 0, 0, 12), AccessibleName = "분석 요약", AccessibleRole = AccessibleRole.Grouping };
+            Margin = new Padding(0, 0, 0, 16), AccessibleName = "분석 요약", AccessibleRole = AccessibleRole.Grouping };
         for (var i = 0; i < metrics.Length; i++)
         {
             var (label, value) = metrics[i];
@@ -78,8 +78,8 @@ internal sealed class AnalysisPresentation
             this.label = label;
             this.value = value;
             this.delay = delay;
-            Size = new Size(212, 82);
-            Margin = new Padding(0, 0, 12, 9);
+            Size = new Size(216, 88);
+            Margin = new Padding(0, 0, 16, 8);
             AccessibleName = $"{label}, {value}";
             AccessibleRole = AccessibleRole.StaticText;
             TabStop = false;
@@ -107,18 +107,18 @@ internal sealed class AnalysisPresentation
             var bounds = ClientRectangle;
             if (DesktopTheme.CustomColors)
             {
-                var gutter = DesktopTheme.Px(this, 5);
-                bounds = Rectangle.FromLTRB(gutter, gutter, Width - gutter, Height - gutter - DesktopTheme.Px(this, 2));
+                var gutter = DesktopTheme.Px(this, 5); // grid-exempt: 선·글리프 내부 및 그림자
+                bounds = Rectangle.FromLTRB(gutter, gutter, Width - gutter, Height - gutter - DesktopTheme.Px(this, 2)); // grid-exempt: 선·글리프 내부 및 그림자
             }
             bounds.Inflate(-(int)(Width * .03 * (1 - progress)), -(int)(Height * .03 * (1 - progress)));
             bounds.Offset(0, (int)(DesktopTheme.Px(this, 16) * (1 - progress)));
             var radius = DesktopTheme.Px(this, DesktopTheme.Radius);
             // Light shadow under the card, as in the layout reference.
-            DesktopTheme.DrawShadow(e.Graphics, bounds, radius, DesktopTheme.Px(this, 5), DesktopTheme.Px(this, 2),
+            DesktopTheme.DrawShadow(e.Graphics, bounds, radius, DesktopTheme.Px(this, 5), DesktopTheme.Px(this, 2), // grid-exempt: 선·글리프 내부 및 그림자
                 DesktopTheme.Text, (int)(30 * Math.Clamp(progress, 0, 1)));
             DesktopTheme.Round(e.Graphics, bounds, radius,
                 DesktopTheme.Blend(background, surface, progress), DesktopTheme.Blend(background, border, progress));
-            var inset = DesktopTheme.Px(this, 12);
+            var inset = DesktopTheme.Px(this, 16);
             var heading = new Rectangle(bounds.X + inset, bounds.Y + 7, Math.Max(1, bounds.Width - inset * 2), bounds.Height / 2);
             var number = new Rectangle(heading.X, heading.Bottom - 2, heading.Width, Math.Max(1, bounds.Height / 2 - 8));
             TextRenderer.DrawText(e.Graphics, label, Font, heading, DesktopTheme.Blend(background, ink, progress),
@@ -157,7 +157,7 @@ internal sealed class ResultSidebar : Panel
     private readonly List<ResultCard> cards = [];
     private bool hasGradeState;
     private static int ScrollbarGutter => SystemInformation.VerticalScrollBarWidth;
-    private int ResultCardWidth => Math.Max(DesktopTheme.Px(this, 180), ClientSize.Width - Padding.Horizontal - ScrollbarGutter);
+    private int ResultCardWidth => Math.Max(DesktopTheme.Px(this, 184), ClientSize.Width - Padding.Horizontal - ScrollbarGutter);
     internal sealed record Entry(object Key, string Title, string? Grade, (string Label, string Value)[] Metrics, bool Active, bool Batch = false, bool Completed = false);
     internal Func<IReadOnlyList<Entry>>? Source { get; set; }
     internal event Action<object>? EntryClicked;
@@ -178,7 +178,7 @@ internal sealed class ResultSidebar : Panel
         AccessibleName = "분석 결과 및 내보내기";
         AccessibleRole = AccessibleRole.Grouping;
         AutoScroll = true;
-        Padding = new Padding(20);
+        Padding = new Padding(16);
         headingFont = new Font(Font, FontStyle.Bold);
         title.Font = headingFont;
         var header = new TableLayoutPanel
@@ -191,7 +191,7 @@ internal sealed class ResultSidebar : Panel
         export.Margin = new Padding(8, 0, 0, 0);
         header.Controls.Add(title, 0, 0);
         header.Controls.Add(export, 1, 0);
-        status.Margin = new Padding(0, 7, 0, 13);
+        status.Margin = new Padding(0, 8, 0, 16);
         var exportTip = new MotionToolTip();
         exportTip.SetToolTip(export, export.AccessibleDescription);
         Disposed += (_, _) => exportTip.Dispose();
@@ -199,7 +199,7 @@ internal sealed class ResultSidebar : Panel
         metrics.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 55));
         metrics.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 45));
         foreach (var control in new Control[] { header, status, list, badge, grades, metrics }) body.Controls.Add(control);
-        list.Margin = new Padding(0, 0, 0, 6);
+        list.Margin = new Padding(0, 0, 0, 8);
         Controls.Add(body);
         motion = new MotionClock(Animate);
     }
@@ -214,7 +214,7 @@ internal sealed class ResultSidebar : Panel
 
     private void Animate()
     {
-        var inset = DesktopTheme.Px(this, 20);
+        var inset = DesktopTheme.Px(this, 16);
         var offset = (int)(DesktopTheme.Px(this, 32) * (1 - motion.At(500, 150, MotionClock.Sheet)));
         Padding = new Padding(inset + offset, inset, inset, inset);
         ResizeCards();
@@ -241,8 +241,8 @@ internal sealed class ResultSidebar : Panel
                     var selected = value == state.Grade;
                     grades.Controls.Add(new Label
                     {
-                        Text = selected ? $"[{value}]" : value, Width = DesktopTheme.Px(this, 41), Height = DesktopTheme.Px(this, 27),
-                        TextAlign = ContentAlignment.MiddleCenter, Margin = new Padding(0, 0, 3, 10),
+                        Text = selected ? $"[{value}]" : value, Width = DesktopTheme.Px(this, 40), Height = DesktopTheme.Px(this, 32),
+                        TextAlign = ContentAlignment.MiddleCenter, Margin = new Padding(0, 0, 4, 8),
                         BackColor = DesktopTheme.CustomColors ? DesktopTheme.GradeColor(value)!.Value : SystemColors.Window,
                         ForeColor = DesktopTheme.CustomColors ? DesktopTheme.Text : SystemColors.WindowText,
                         AccessibleName = selected ? $"선택된 서비스수준 {value}" : $"서비스수준 {value}",
@@ -252,8 +252,8 @@ internal sealed class ResultSidebar : Panel
             foreach (var (label, value) in state.Metrics)
             {
                 var row = metrics.RowCount++;
-                metrics.Controls.Add(new Label { Text = label, AutoSize = true, Dock = DockStyle.Fill, Margin = new Padding(0, 6, 10, 6) }, 0, row);
-                metrics.Controls.Add(new Label { Text = value, AutoSize = true, Dock = DockStyle.Fill, Margin = new Padding(0, 6, 0, 6),
+                metrics.Controls.Add(new Label { Text = label, AutoSize = true, Dock = DockStyle.Fill, Margin = new Padding(0, 8, 8, 8) }, 0, row);
+                metrics.Controls.Add(new Label { Text = value, AutoSize = true, Dock = DockStyle.Fill, Margin = new Padding(0, 8, 0, 8),
                     TextAlign = ContentAlignment.MiddleRight }, 1, row);
             }
             body.ResumeLayout();
@@ -286,10 +286,10 @@ internal sealed class ResultSidebar : Panel
                 if (entry.Batch && !batchHeading)
                 {
                     batchHeading = true;
-                    list.Controls.Add(new Label { Text = "일괄 분석", AutoSize = true, Margin = new Padding(0, 10, 0, 4),
+                    list.Controls.Add(new Label { Text = "일괄 분석", AutoSize = true, Margin = new Padding(0, 8, 0, 4),
                         ForeColor = DesktopTheme.CustomColors ? DesktopTheme.Muted : SystemColors.GrayText });
                 }
-                var card = new ResultCard(entry) { Width = width, Margin = new Padding(0, 0, 0, DesktopTheme.Px(this, 6)) };
+                var card = new ResultCard(entry) { Width = width, Margin = new Padding(0, 0, 0, DesktopTheme.Px(this, 8)) };
                 card.Click += (_, _) => EntryClicked?.Invoke(entry.Key);
                 cards.Add(card);
                 list.Controls.Add(card);
@@ -387,8 +387,8 @@ internal sealed class ResultSidebar : Panel
 
         private Rectangle TitleBounds()
         {
-            var pad = DesktopTheme.Px(this, 10);
-            return new(pad, pad, Width - 3 * pad - (entry.Grade is { Length: > 0 } ? DesktopTheme.Px(this, 26) : 0), HeaderHeight);
+            var pad = DesktopTheme.Px(this, 8);
+            return new(pad, pad, Width - 3 * pad - (entry.Grade is { Length: > 0 } ? DesktopTheme.Px(this, 32) : 0), HeaderHeight);
         }
 
         protected override void OnFontChanged(EventArgs e)
@@ -397,9 +397,9 @@ internal sealed class ResultSidebar : Panel
             FitHeight();
         }
 
-        private int HeaderHeight => Math.Max(Font.Height + DesktopTheme.Px(this, 4), DesktopTheme.Px(this, 26));
+        private int HeaderHeight => Math.Max(Font.Height + DesktopTheme.Px(this, 4), DesktopTheme.Px(this, 32));
         private int MetricHeight => Font.Height + DesktopTheme.Px(this, 4);
-        private void FitHeight() => Height = 2 * DesktopTheme.Px(this, 10) + HeaderHeight +
+        private void FitHeight() => Height = 2 * DesktopTheme.Px(this, 8) + HeaderHeight +
             DesktopTheme.Px(this, 4) + Math.Max(1, shown?.Length ?? 0) * MetricHeight;
 
         protected override void OnDpiChangedAfterParent(EventArgs e)
@@ -431,15 +431,15 @@ internal sealed class ResultSidebar : Panel
             var edge = entry.Active ? DesktopTheme.CustomColors ? DesktopTheme.Accent : SystemColors.Highlight
                 : DesktopTheme.CustomColors ? DesktopTheme.Border : SystemColors.ControlDark;
             DesktopTheme.Round(g, bounds, DesktopTheme.Px(this, DesktopTheme.Radius), fill, edge, Focused ? 2 : 1);
-            var pad = DesktopTheme.Px(this, 10);
-            var chip = DesktopTheme.Px(this, 26);
+            var pad = DesktopTheme.Px(this, 8);
+            var chip = DesktopTheme.Px(this, 32);
             var ink = DesktopTheme.CustomColors ? DesktopTheme.Text : entry.Active ? SystemColors.HighlightText : SystemColors.WindowText;
             var muted = DesktopTheme.CustomColors ? DesktopTheme.Muted : ink;
             if (entry.Grade is { Length: > 0 } grade)
             {
                 var chipBounds = new Rectangle(Width - pad - chip, pad + (HeaderHeight - chip) / 2, chip, chip);
                 var color = DesktopTheme.GradeColor(grade) ?? surface;
-                DesktopTheme.Round(g, chipBounds, DesktopTheme.Px(this, 5), color, DesktopTheme.Blend(color, Color.Black, .25f));
+                DesktopTheme.Round(g, chipBounds, DesktopTheme.Px(this, 5), color, DesktopTheme.Blend(color, Color.Black, .25f)); // grid-exempt: 선·글리프 내부 및 그림자
                 using var letters = new System.Drawing.Drawing2D.GraphicsPath();
                 using var format = StringFormat.GenericTypographic;
                 letters.AddString(grade, Font.FontFamily, (int)FontStyle.Bold, Font.SizeInPoints * g.DpiY / 72f, PointF.Empty, format);
@@ -482,7 +482,7 @@ internal sealed class ResultSidebar : Panel
         internal LosBadge()
         {
             Size = new Size(88, 88);
-            Margin = new Padding(0, 0, 0, 12);
+            Margin = new Padding(0, 0, 0, 16);
             AccessibleRole = AccessibleRole.StaticText;
             TabStop = false;
             gradeFont = new Font(Font.FontFamily, 39, FontStyle.Bold);
@@ -513,7 +513,7 @@ internal sealed class ResultSidebar : Panel
             var pulse = (float)Math.Sin(Math.PI * progress);
             using var raised = pulse > .01f ? new Font(gradeFont.FontFamily, gradeFont.Size * (1 + .08f * pulse), gradeFont.Style) : null;
             DesktopTheme.Round(e.Graphics, bounds, DesktopTheme.Px(this, DesktopTheme.Radius),
-                fill, ink, DesktopTheme.Px(this, 3));
+                fill, ink, DesktopTheme.Px(this, 3)); // grid-exempt: 선·글리프 내부 및 그림자
             TextRenderer.DrawText(e.Graphics, grade, raised ?? gradeFont, bounds, ink,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
         }

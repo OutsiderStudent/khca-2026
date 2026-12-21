@@ -8,7 +8,7 @@ namespace Khcm.Desktop;
 // its grade colour.
 internal sealed class KeyFigures : Control
 {
-    private const int CardHeight = 86, RowHeight = 40, RowGap = 4, Arrow = 24, WideMinimum = 520;
+    private const int CardHeight = 88, RowHeight = 40, RowGap = 4, Arrow = 24, WideMinimum = 520;
     private readonly (string Label, string Unit, string Value)[] figures;
     private readonly MotionClock motion;
     private readonly Font valueFont, rowValueFont, unitFont;
@@ -55,7 +55,7 @@ internal sealed class KeyFigures : Control
     {
         figures = metrics.Take(3).Select(metric => Split(metric.Label, metric.Value)).ToArray();
         Dock = DockStyle.Top;
-        Margin = new Padding(0, 0, 0, 12);
+        Margin = new Padding(0, 0, 0, 16);
         TabStop = false;
         AccessibleRole = AccessibleRole.StaticText;
         AccessibleName = "핵심 결과: " + string.Join(", ", figures.Select(f =>
@@ -161,7 +161,7 @@ internal sealed class KeyFigures : Control
             // Leave a few pixels around each card for its light shadow.
             var bounds = CardBounds(i, wide);
             if (custom)
-                DesktopTheme.DrawShadow(e.Graphics, bounds, radius, DesktopTheme.Px(this, 4), DesktopTheme.Px(this, 1),
+                DesktopTheme.DrawShadow(e.Graphics, bounds, radius, DesktopTheme.Px(this, 4), DesktopTheme.Px(this, 1), // grid-exempt: 선·글리프 내부 및 그림자
                     DesktopTheme.Text, (int)(26 * Math.Clamp(progress, 0, 1)));
             DesktopTheme.Round(e.Graphics, bounds, radius, Fade(surface), Fade(border));
 
@@ -172,10 +172,10 @@ internal sealed class KeyFigures : Control
                 DesktopTheme.Round(e.Graphics, bounds, radius, Color.Transparent, custom ? DesktopTheme.Accent : SystemColors.Highlight);
             if (wide)
             {
-                var top = new Rectangle(bounds.X + inset, bounds.Y + DesktopTheme.Px(this, 12), bounds.Width - inset * 2, Font.Height + 2);
+                var top = new Rectangle(bounds.X + inset, bounds.Y + DesktopTheme.Px(this, 8), bounds.Width - inset * 2, Font.Height + 2);
                 var labelBox = WithGlyph(e.Graphics, label, top, DesktopTheme.Accent);
                 TextRenderer.DrawText(e.Graphics, caption, Font, labelBox, muted, Flags);
-                var line = new Rectangle(top.X, top.Bottom + DesktopTheme.Px(this, 4), top.Width, bounds.Bottom - top.Bottom - DesktopTheme.Px(this, 12));
+                var line = new Rectangle(top.X, top.Bottom + DesktopTheme.Px(this, 4), top.Width, bounds.Bottom - top.Bottom - DesktopTheme.Px(this, 8));
                 DrawValue(e.Graphics, value, unit, grade, valueFont, line, false, ink, muted, radius);
                 if (!PlainCardSpacing && i < figures.Length - 1)
                 {
@@ -198,9 +198,9 @@ internal sealed class KeyFigures : Control
     private Rectangle WithGlyph(Graphics graphics, string label, Rectangle box, Color ink)
     {
         if (!DesktopTheme.CustomColors || Glyphs.ForQuantity(label) is not { } glyph) return box;
-        var size = DesktopTheme.Px(this, 15);
+        var size = DesktopTheme.Px(this, 15); // grid-exempt: 선·글리프 내부 및 그림자
         Glyphs.Draw(graphics, glyph, new RectangleF(box.X, box.Y + (box.Height - size) / 2f, size, size), ink);
-        var shift = size + DesktopTheme.Px(this, 6);
+        var shift = size + DesktopTheme.Px(this, 6); // grid-exempt: 선·글리프 내부 및 그림자
         return new Rectangle(box.X + shift, box.Y, Math.Max(1, box.Width - shift), box.Height);
     }
 
@@ -213,14 +213,14 @@ internal sealed class KeyFigures : Control
         var plain = TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
         var valueSize = TextRenderer.MeasureText(graphics, value, font, Size.Empty, plain);
         var unitSize = unit.Length == 0 ? Size.Empty : TextRenderer.MeasureText(graphics, unit, unitFont, Size.Empty, plain);
-        var pad = grade is null ? 0 : DesktopTheme.Px(this, 12);
-        var spacing = unit.Length == 0 ? 0 : DesktopTheme.Px(this, 5);
+        var pad = grade is null ? 0 : DesktopTheme.Px(this, 12); // grid-exempt: 선·글리프 내부 및 그림자
+        var spacing = unit.Length == 0 ? 0 : DesktopTheme.Px(this, 4);
         var total = valueSize.Width + pad * 2 + spacing + unitSize.Width;
         var x = right ? box.Right - total : box.X;
         var y = box.Y + (box.Height - valueSize.Height) / 2;
         if (grade is { } fill && DesktopTheme.CustomColors)
         {
-            var pill = new Rectangle(x, y - DesktopTheme.Px(this, 2), valueSize.Width + pad * 2, valueSize.Height + DesktopTheme.Px(this, 4));
+            var pill = new Rectangle(x, y - DesktopTheme.Px(this, 2), valueSize.Width + pad * 2, valueSize.Height + DesktopTheme.Px(this, 4)); // grid-exempt: 선·글리프 내부 및 그림자
             DesktopTheme.Round(graphics, pill, radius, fill, fill);
         }
         // Emphasised values use the accent; a grade on its colour keeps the dark ink.
@@ -229,7 +229,7 @@ internal sealed class KeyFigures : Control
         TextRenderer.DrawText(graphics, value, font, new Point(x + pad, y), valueInk, plain);
         if (unit.Length > 0)
             TextRenderer.DrawText(graphics, unit, unitFont,
-                new Point(x + pad * 2 + valueSize.Width + spacing, y + valueSize.Height - unitSize.Height - DesktopTheme.Px(this, 2)),
+                new Point(x + pad * 2 + valueSize.Width + spacing, y + valueSize.Height - unitSize.Height - DesktopTheme.Px(this, 2)), // grid-exempt: 선·글리프 내부 및 그림자
                 muted, plain);
     }
 

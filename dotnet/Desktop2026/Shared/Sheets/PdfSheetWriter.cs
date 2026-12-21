@@ -300,7 +300,7 @@ internal sealed class SheetFonts : IDisposable
 // Page layout in points (1/72 inch) on A4 landscape.
 internal static class SheetPages
 {
-    internal const float PageWidth = 841.89f, PageHeight = 595.28f, Left = 30, Right = 30, Top = 30, Bottom = 36;
+    internal const float PageWidth = 841.89f, PageHeight = 595.28f, Left = 30, Right = 30, Top = 30, Bottom = 36; // grid-exempt: 분석지
     internal static readonly Color Ink = Color.FromArgb(0x1F, 0x24, 0x30), Muted = Color.FromArgb(0x6B, 0x72, 0x80),
         BandFill = Color.FromArgb(0x4A, 0x4F, 0x63), HeaderFill = Color.FromArgb(0xEC, 0xEB, 0xFB),
         LabelFill = Color.FromArgb(0xF6, 0xF7, 0xF9), Line = Color.FromArgb(0xC9, 0xCD, 0xD6), Accent = Color.FromArgb(0x3C, 0x2A, 0x8C);

@@ -131,19 +131,19 @@ internal sealed partial class WorkspaceWindow
 
     private Rectangle CompactNavigationIcon(Rectangle row)
     {
-        var size = DesktopTheme.Px(navigation, 20);
-        return new Rectangle(row.Left + DesktopTheme.Px(navigation, 12), row.Top + (row.Height - size) / 2 + 1, size, size);
+        var size = DesktopTheme.Px(navigation, 20); // grid-exempt: 배지 내부 그리기
+        return new Rectangle(row.Left + DesktopTheme.Px(navigation, 12), row.Top + (row.Height - size) / 2 + 1, size, size); // grid-exempt: 배지 내부 그리기
     }
 
     private Rectangle NavigationBadgeBounds(Graphics graphics, Rectangle row, string label, int offset)
     {
         var height = DesktopTheme.Px(navigation, DrawCompactNavigation ? 14 : 18);
         var width = Math.Max(height, TextRenderer.MeasureText(graphics, label, navigationGroup ?? navigation.Font,
-            Size.Empty, TextFormatFlags.NoPadding).Width + DesktopTheme.Px(navigation, 7));
+            Size.Empty, TextFormatFlags.NoPadding).Width + DesktopTheme.Px(navigation, 7)); // grid-exempt: 배지 내부 그리기
         if (DrawCompactNavigation)
-            return new Rectangle(Math.Min(CompactNavigationIcon(row).Right + DesktopTheme.Px(navigation, 2),
-                row.Right - width - DesktopTheme.Px(navigation, 2)),
-                row.Top + DesktopTheme.Px(navigation, 5) - offset, width, height);
+            return new Rectangle(Math.Min(CompactNavigationIcon(row).Right + DesktopTheme.Px(navigation, 2), // grid-exempt: 배지 내부 그리기
+                row.Right - width - DesktopTheme.Px(navigation, 2)), // grid-exempt: 배지 내부 그리기
+                row.Top + DesktopTheme.Px(navigation, 5) - offset, width, height); // grid-exempt: 배지 내부 그리기
         return new Rectangle(row.Right - width - DesktopTheme.Px(navigation, 4),
             row.Top + (row.Height - height) / 2 - offset, width, height);
     }
@@ -156,7 +156,7 @@ internal sealed partial class WorkspaceWindow
         // Easing (이징): a high hop followed by a smaller bounce.
         var progress = time / (double)BadgeBounceDurationMs;
         var arc = progress < .7 ? Math.Sin(Math.PI * progress / .7) : .35 * Math.Sin(Math.PI * (progress - .7) / .3);
-        return (int)Math.Round(DesktopTheme.Px(navigation, 5) * arc);
+        return (int)Math.Round(DesktopTheme.Px(navigation, 5) * arc); // grid-exempt: 배지 내부 그리기
     }
 
     [DllImport("user32.dll")]

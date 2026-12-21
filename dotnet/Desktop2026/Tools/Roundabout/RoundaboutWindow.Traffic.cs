@@ -147,7 +147,7 @@ internal sealed partial class RoundaboutWindow
                 {
                     Name = $"exit{destination}{(bypass ? "Bypass" : "")}", HeaderText = label + (reason.Length > 0 ? " ⓘ" : ""),
                     ToolTipText = tooltip, Tag = (destination, bypass), ReadOnly = excluded,
-                    SortMode = DataGridViewColumnSortMode.NotSortable, MinimumWidth = 23,
+                    SortMode = DataGridViewColumnSortMode.NotSortable, MinimumWidth = 24,
                 };
                 if (excluded && DesktopTheme.CustomColors) column.DefaultCellStyle.BackColor = DesktopTheme.DisabledFill;
                 traffic.Columns.Add(column);

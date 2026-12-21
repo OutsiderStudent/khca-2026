@@ -25,7 +25,7 @@ internal sealed class AnalysisToast : Panel
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
             BackColor = DesktopTheme.CustomColors ? DesktopTheme.Surface : SystemColors.Window,
-            Padding = new Padding(12, 8, 8, 8),
+            Padding = new Padding(16, 8, 8, 8),
             WrapContents = false,
         };
         row.Controls.Add(new Label
@@ -35,11 +35,11 @@ internal sealed class AnalysisToast : Panel
             AutoSize = true,
             ForeColor = DesktopTheme.CustomColors ? DesktopTheme.Text : SystemColors.WindowText,
             BackColor = Color.Transparent,
-            Margin = new Padding(0, 7, 8, 0),
+            Margin = new Padding(0, 8, 8, 0),
         });
         foreach (var (label, run) in actions)
         {
-            var button = new RoundedButton { Text = label, AutoSize = true, Margin = new Padding(3, 0, 0, 0) };
+            var button = new RoundedButton { Text = label, AutoSize = true, Margin = new Padding(4, 0, 0, 0) };
             button.Click += (_, _) =>
             {
                 Dismiss(owner);

@@ -27,16 +27,16 @@ internal sealed class ReferenceField : TableLayoutPanel
         AutoSize = true;
         ColumnCount = 1;
         RowCount = 3;
-        Margin = new Padding(0, 0, 12, 12);
+        Margin = new Padding(0, 0, 8, 8);
         RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         RowStyles.Add(new RowStyle(SizeType.Absolute, EditorRowHeight));
         // The final row absorbs any rounding remainder, away from the native combo frame.
         RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        caption.Margin = new Padding(1, 0, 0, 4);
+        caption.Margin = new Padding(0, 0, 0, 4);
         caption.Paint += (_, e) =>
         {
             if (glyph is null || !DesktopTheme.CustomColors) return;
-            var size = DesktopTheme.Px(caption, 14);
+            var size = DesktopTheme.Px(caption, 14); // grid-exempt: 필드 아이콘 내부
             Glyphs.Draw(e.Graphics, glyph, new RectangleF(0, (caption.Height - caption.Padding.Bottom - size) / 2f, size, size), DesktopTheme.Accent);
         };
         if (DesktopTheme.CustomColors) caption.ForeColor = DesktopTheme.Muted;
@@ -120,7 +120,7 @@ internal sealed class ReferenceField : TableLayoutPanel
         if (message is null && hint is null) return;
         if (hint is null)
         {
-            hint = new Label { Dock = DockStyle.Top, AutoSize = true, UseMnemonic = false, Margin = new Padding(3, 2, 3, 2) };
+            hint = new Label { Dock = DockStyle.Top, AutoSize = true, UseMnemonic = false, Margin = new Padding(4, 4, 4, 4) };
             Controls.Add(hint, 0, 2);
             SetColumnSpan(hint, ColumnCount);
             void Fit() => hint.MaximumSize = new Size(Math.Max(1, Width - hint.Margin.Horizontal), 0);
@@ -144,7 +144,7 @@ internal sealed class ReferenceField : TableLayoutPanel
         caption.Text = unit.Length == 0 ? label : label[..start];
         // Key quantities (traffic volume, speed, width, time...) get a small pictogram before the caption.
         glyph = DesktopTheme.CustomColors && editor is not CheckBox ? Glyphs.ForQuantity(label) : null;
-        caption.Padding = new Padding(glyph is null ? 0 : DesktopTheme.Px(caption, 19), 0, 0, 0);
+        caption.Padding = new Padding(glyph is null ? 0 : DesktopTheme.Px(caption, 24), 0, 0, 0);
         caption.Invalidate();
         editor.AccessibleName = editor is CheckBox ? editor.Text : label;
         frame.Unit = unit;
@@ -270,8 +270,8 @@ internal sealed class ReferenceField : TableLayoutPanel
             var own = editor switch { ComboBox => 2, DateTimePicker => 3, _ => 1 };
             var left = Grouped ? 0 : DesktopTheme.Px(this, 14 - own);
             var unitSize = unit.Text.Length == 0 ? Size.Empty : unit.GetPreferredSize(Size.Empty);
-            unit.Location = new Point(Width - DesktopTheme.Px(this, 14) - unitSize.Width,
-                (Height - unitSize.Height) / 2 + DesktopTheme.Px(this, 2));
+            unit.Location = new Point(Width - DesktopTheme.Px(this, 16) - unitSize.Width,
+                (Height - unitSize.Height) / 2 + DesktopTheme.Px(this, 2)); // grid-exempt: 네이티브 편집 영역 보정
             var editorRight = unitSize.IsEmpty ? ClientSize.Width : unit.Left;
             if (Restore is { } restore)
             {
@@ -288,15 +288,15 @@ internal sealed class ReferenceField : TableLayoutPanel
                 editor is DateTimePicker date ? Math.Min(inner.Height, date.PreferredHeight) : fillsEditorRow ? inner.Height :
                 Math.Min(Height, editor.GetPreferredSize(new Size(width, Height)).Height);
             // Text and numeric edits sit slightly above the center of their line box.
-            var nudge = editor is TextBox or UpDownBase ? DesktopTheme.Px(this, 2) : 0;
+            var nudge = editor is TextBox or UpDownBase ? DesktopTheme.Px(this, 2) : 0; // grid-exempt: 네이티브 편집 영역 보정
             var top = fillsEditorRow ? inner.Top + (inner.Height - height) / 2 :
                 Math.Clamp((Height - height) / 2 + nudge, 0, Math.Max(0, Height - height));
             // Keep the time editor's vertical offset aligned with the date's text.
             // The native preferred height is used for its position only.
             var useTimeOffset = combo is SurveyTimeEditor && height == NativeChrome.ClosedComboHeight(combo);
             if (useTimeOffset && combo is not null)
-                top = (Height - combo.PreferredHeight) / 2 + DesktopTheme.Px(this, 2);
-            if (Grouped) width = Math.Max(1, Width - (unitSize.IsEmpty ? 0 : unitSize.Width + DesktopTheme.Px(this, 14)));
+                top = (Height - combo.PreferredHeight) / 2 + DesktopTheme.Px(this, 2); // grid-exempt: 네이티브 편집 영역 보정
+            if (Grouped) width = Math.Max(1, Width - (unitSize.IsEmpty ? 0 : unitSize.Width + DesktopTheme.Px(this, 16)));
             editor.SetBounds(left, top, width, Math.Max(1, height));
             if (combo is not null)
             {
@@ -325,7 +325,7 @@ internal sealed class ReferenceField : TableLayoutPanel
         {
             get
             {
-                var inset = DesktopTheme.Px(this, 3);
+                var inset = DesktopTheme.Px(this, 3); // grid-exempt: 네이티브 편집 영역 보정
                 var verticalPadding = DesktopTheme.Px(this, DesktopTheme.Space8);
                 var height = Math.Clamp(ClientSize.Height - verticalPadding, 0, DesktopTheme.Px(this, DesktopTheme.ControlHeight));
                 return new Rectangle(inset, (ClientSize.Height - height) / 2, Math.Max(0, ClientSize.Width - 2 * inset), height);

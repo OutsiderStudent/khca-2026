@@ -19,7 +19,7 @@ internal static partial class UiSnapshot
             if (control is TabControl { TabCount: > 1 } tabs && tabs.TabPages[0].Text == "입력")
             {
                 Equal(tabs.ItemSize.Height, DesktopTheme.Px(tabs, DesktopTheme.TabHeight), "입력 탭 높이");
-                Equal(tabs.Padding.X, DesktopTheme.Px(tabs, 14), "입력 탭 간격");
+                Equal(tabs.Padding.X, DesktopTheme.Px(tabs, 16), "입력 탭 간격");
             }
             if (control is DisclosureHeader { Summary: { Visible: true } summary } header)
             {

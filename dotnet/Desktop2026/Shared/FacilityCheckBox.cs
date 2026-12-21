@@ -12,7 +12,7 @@ internal sealed class FacilityCheckBox : CheckBox
 
     public override Size GetPreferredSize(Size proposedSize)
     {
-        var minimum = DesktopTheme.Px(this, 22);
+        var minimum = DesktopTheme.Px(this, 24);
         return new Size(minimum, minimum);
     }
 
@@ -45,7 +45,7 @@ internal sealed class FacilityCheckBox : CheckBox
         var hovered = ClientRectangle.Contains(PointToClient(Cursor.Position));
         DesktopTheme.PaintCheckBox(g, this, box, CheckState, hovered);
         if (Enabled && Focused && ShowFocusCues)
-            DesktopTheme.Round(g, Rectangle.Inflate(box, 2, 2), DesktopTheme.Px(this, 5), Color.Transparent,
-                DesktopTheme.Accent, DesktopTheme.Px(this, 2));
+            DesktopTheme.Round(g, Rectangle.Inflate(box, 2, 2), DesktopTheme.Px(this, 5), Color.Transparent, // grid-exempt: 선·글리프 내부 및 그림자
+                DesktopTheme.Accent, DesktopTheme.Px(this, 2)); // grid-exempt: 선·글리프 내부 및 그림자
     }
 }

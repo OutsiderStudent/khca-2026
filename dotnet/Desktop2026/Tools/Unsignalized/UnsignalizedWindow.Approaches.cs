@@ -72,7 +72,7 @@ internal sealed partial class UnsignalizedWindow
         var stack = Stack();
         stack.Dock = DockStyle.Top;
         stack.AutoSize = true;
-        stack.Padding = new Padding(8, 0, 8, 10);
+        stack.Padding = new Padding(8, 0, 8, 8);
         stack.Controls.AddRange([approachTabs, cards]);
         TabHeader.FitToContent(approachTabs);
         return stack;

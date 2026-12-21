@@ -21,7 +21,7 @@ internal static class ApproachPlanButtons
         var gap = DesktopTheme.Px(owner, 4);
         var northSouth = Math.Abs(outward.Y) >= Math.Abs(outward.X);
         var above = northSouth && outward.Y < 0;
-        var top = DesktopTheme.Px(owner, 22);
+        var top = DesktopTheme.Px(owner, 22); // grid-exempt: 도면 내부 접근로 표시
         var y = above ? badge.Top - gap - size : badge.Bottom + gap;
         if (y < top || y + size > owner.ClientSize.Height) y = above ? badge.Bottom + gap : badge.Top - gap - size;
         var centre = badge.X + badge.Width / 2;
@@ -37,10 +37,10 @@ internal static class ApproachPlanButtons
     internal static RectangleF DiagonalBounds(Control owner, int clock, string text)
     {
         var margin = DesktopTheme.Px(owner, 8);
-        var width = TextRenderer.MeasureText(text, owner.Font, Size.Empty, TextFormatFlags.NoPadding).Width + DesktopTheme.Px(owner, 18);
-        var height = owner.Font.Height + DesktopTheme.Px(owner, 10);
+        var width = TextRenderer.MeasureText(text, owner.Font, Size.Empty, TextFormatFlags.NoPadding).Width + DesktopTheme.Px(owner, 18); // grid-exempt: 도면 내부 접근로 표시
+        var height = owner.Font.Height + DesktopTheme.Px(owner, 10); // grid-exempt: 도면 내부 접근로 표시
         var left = clock is 10 or 8 ? margin : owner.ClientSize.Width - width - margin;
-        var top = clock is 10 or 2 ? DesktopTheme.Px(owner, 28) : owner.ClientSize.Height - height - margin;
+        var top = clock is 10 or 2 ? DesktopTheme.Px(owner, 28) : owner.ClientSize.Height - height - margin; // grid-exempt: 도면 내부 접근로 표시
         return new RectangleF(Math.Max(0, left), Math.Max(0, top), width, height);
     }
 

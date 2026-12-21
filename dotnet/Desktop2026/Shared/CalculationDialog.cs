@@ -23,8 +23,8 @@ internal sealed partial class CalculationDialog : ThemedDialog
         this.explanation = explanation;
         grid.HoverOnly = true;
         ShowClose = true;
-        Body.Controls.Add(new Label { Text = explanation.Title, AutoSize = true, Font = new Font(Font, FontStyle.Bold), Margin = new Padding(0, 0, 0, 2) });
-        Body.Controls.Add(new Label { Text = explanation.Subtitle, AutoSize = true, ForeColor = DesktopTheme.Muted, Margin = new Padding(0, 0, 0, 10) });
+        Body.Controls.Add(new Label { Text = explanation.Title, AutoSize = true, Font = new Font(Font, FontStyle.Bold), Margin = new Padding(0, 0, 0, 4) });
+        Body.Controls.Add(new Label { Text = explanation.Subtitle, AutoSize = true, ForeColor = DesktopTheme.Muted, Margin = new Padding(0, 0, 0, 8) });
         var headers = explanation.Facility
             ? new[] { ("단계", 22f), ("식·표 번호", 21f), ("대입", 37f), ("결과·단위", 20f) }
             : new[] { ("항목", 22f), ("식·근거", 26f), ("대입", 34f), ("결과", 18f) };
@@ -68,18 +68,21 @@ internal sealed partial class CalculationDialog : ThemedDialog
     protected override void OnLoad(EventArgs e)
     {
         base.OnLoad(e);
-        grid.Height = Math.Min(DesktopTheme.Px(this, 460), grid.ColumnHeadersHeight + grid.Rows.GetRowsHeight(DataGridViewElementStates.Visible) + 4);
+        grid.Height = Math.Min(DesktopTheme.Px(this, 464), grid.ColumnHeadersHeight + grid.Rows.GetRowsHeight(DataGridViewElementStates.Visible) + 4);
         if (!MotionClock.Allowed) SelectStep();
         var available = Screen.FromControl(Owner ?? this).WorkingArea.Size;
         if (Owner is { } owner) available = new Size(Math.Min(available.Width, owner.Width), Math.Min(available.Height, owner.Height));
-        grid.Height = Math.Min(grid.Height, Math.Max(DesktopTheme.Px(this, 120), available.Height - DesktopTheme.Px(this, 210)));
-        var preferred = explanation.Facility && explanation.Steps.All(step => step.Substitution.Length <= 36) ? 690 : 820;
-        FitHeight(Math.Min(DesktopTheme.Px(this, preferred), available.Width - DesktopTheme.Px(this, 24)));
+        grid.Height = Math.Min(grid.Height, Math.Max(DesktopTheme.Px(this, 120), available.Height - DesktopTheme.Px(this, 208)));
+        var preferred = explanation.Facility && explanation.Steps.All(step => step.Substitution.Length <= 36) ? 696 : 824;
+        var width = Math.Min(DesktopTheme.Px(this, preferred), available.Width - DesktopTheme.Px(this, 24));
+        foreach (var label in Body.Controls.OfType<Label>())
+            label.MaximumSize = new Size(Math.Max(1, width - Padding.Horizontal - Body.Padding.Horizontal - label.Margin.Horizontal), 0);
+        FitHeight(width);
         if (explanation.Facility)
         {
             grid.Height = Math.Min(grid.Height,
                 grid.ColumnHeadersHeight + grid.Rows.GetRowsHeight(DataGridViewElementStates.Visible) + 4);
-            FitHeight(Math.Min(DesktopTheme.Px(this, preferred), available.Width - DesktopTheme.Px(this, 24)));
+            FitHeight(width);
         }
     }
 

@@ -52,7 +52,7 @@ internal static class DefaultHints
         var reset = new RoundedButton
         {
             Image = icon, AccessibleName = $"{editor.AccessibleName} 기본값으로",
-            Size = new Size(27, 27), Margin = new Padding(2), Anchor = AnchorStyles.None,
+            Size = new Size(32, 32), Margin = new Padding(4), Anchor = AnchorStyles.None,
         };
         tip.SetToolTip(reset, "기본값으로");
         reset.Disposed += (_, _) => { icon.Dispose(); tip.Dispose(); };
@@ -109,7 +109,7 @@ internal static class DefaultHints
                 (explicitDefault is not null ? value == standard : Math.Abs(value - standard) <= Math.Abs(standard) * 1e-12);
             var used = TextRenderer.MeasureText(box.Text, box.Font).Width;
             var size = hint.PreferredSize;
-            var gap = DesktopTheme.Px(box, 6);
+            var gap = DesktopTheme.Px(box, 8);
             var fits = used + gap + size.Width <= box.ClientSize.Width;
             var next = same && fits ? 1d : 0d;
             if (!initialized || !box.Visible || !fits || !MotionClock.Allowed || explicitDefault is not null && !same)

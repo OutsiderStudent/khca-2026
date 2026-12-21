@@ -53,18 +53,18 @@ internal sealed class SurveyDateEditor : Panel
         DateOnly.TryParseExact(Text.Trim(), DateFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out date);
 
     public override Size GetPreferredSize(Size proposedSize) =>
-        new(proposedSize.Width, Math.Max(TextInput.PreferredHeight, DesktopTheme.Px(this, 22)));
+        new(proposedSize.Width, Math.Max(TextInput.PreferredHeight, DesktopTheme.Px(this, 22))); // grid-exempt: 네이티브 편집 영역 보정
 
     protected override void OnLayout(LayoutEventArgs e)
     {
         base.OnLayout(e);
         if (TextInput is null || button is null) return;
-        var buttonWidth = Math.Min(Width, DesktopTheme.Px(this, 22));
+        var buttonWidth = Math.Min(Width, DesktopTheme.Px(this, 22)); // grid-exempt: 네이티브 편집 영역 보정
         var textHeight = Math.Min(TextInput.PreferredHeight, Height);
         button.SetBounds(Width - buttonWidth, 0, buttonWidth, Height);
         // Native edit text sits above the center of its line box; compensate without moving the calendar.
         var space = Height - textHeight;
-        var top = Math.Min(space, space / 2 + DesktopTheme.Px(this, 2));
+        var top = Math.Min(space, space / 2 + DesktopTheme.Px(this, 2)); // grid-exempt: 네이티브 편집 영역 보정
         TextInput.SetBounds(0, top, Math.Max(0, Width - buttonWidth), textHeight);
     }
 
@@ -101,7 +101,7 @@ internal sealed class SurveyDateEditor : Panel
         protected override void OnPaint(PaintEventArgs e)
         {
             e.Graphics.Clear(Parent?.BackColor ?? SystemColors.Window);
-            var size = DesktopTheme.Px(this, 17);
+            var size = DesktopTheme.Px(this, 17); // grid-exempt: 네이티브 편집 영역 보정
             var bounds = new RectangleF((Width - size) / 2f, (Height - size) / 2f, size, size);
             Glyphs.Draw(e.Graphics, "calendar", bounds, DesktopTheme.CustomColors ? DesktopTheme.Muted : SystemColors.ControlText);
         }

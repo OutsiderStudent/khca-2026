@@ -21,7 +21,7 @@ internal sealed class AnalysisToolDialog : ThemedDialog
             var tools = new TableLayoutPanel
             {
                 ColumnCount = 1, AutoSize = true, Dock = DockStyle.Top, Margin = Padding.Empty,
-                Padding = new Padding(18, 1, 0, 3),
+                Padding = new Padding(16, 0, 0, 4),
             };
             tools.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             foreach (TreeNode tool in group.Nodes)
@@ -82,22 +82,22 @@ internal sealed class AnalysisToolDialog : ThemedDialog
             AccessibleDescription = "접힘. 누르면 펼칩니다.";
             Text = title;
             TextAlign = ContentAlignment.MiddleLeft;
-            Padding = new Padding(8, 1, 26, 1);
+            Padding = new Padding(8, 0, 32, 0);
             Dock = DockStyle.Top;
-            Height = 36;
-            Margin = new Padding(0, 0, 0, 6);
+            Height = 32;
+            Margin = new Padding(0, 0, 0, 8);
         }
 
         protected override void OnPaint(PaintEventArgs e)
         {
             base.OnPaint(e);
-            var center = new Point(Width - DesktopTheme.Px(this, 18), Height / 2);
+            var center = new Point(Width - DesktopTheme.Px(this, 18), Height / 2); // grid-exempt: 선·글리프 내부 및 그림자
             var half = DesktopTheme.Px(this, 4);
             var state = e.Graphics.Save();
             e.Graphics.TranslateTransform(center.X, center.Y);
             if (expanded) e.Graphics.RotateTransform(180);
             using var pen = new Pen(DesktopTheme.CustomColors ? Color.White : SystemColors.ControlText,
-                Math.Max(1.2f, DesktopTheme.Px(this, 1)));
+                Math.Max(1.2f, DesktopTheme.Px(this, 1))); // grid-exempt: 선·글리프 내부 및 그림자
             e.Graphics.DrawLines(pen, new Point[]
             {
                 new Point(-half, -half / 2),
@@ -117,10 +117,10 @@ internal sealed class AnalysisToolDialog : ThemedDialog
             Glyph = Glyphs.ForAnalysis(tool.Name);
             Text = WorkspaceWindow.ToolSelectionLabel(tool);
             TextAlign = ContentAlignment.MiddleLeft;
-            Padding = new Padding(36, 1, 5, 1);
+            Padding = new Padding(40, 0, 4, 0);
             Dock = DockStyle.Top;
-            Height = 34;
-            Margin = new Padding(0, 0, 0, 5);
+            Height = 32;
+            Margin = new Padding(0, 0, 0, 4);
         }
 
         protected override void OnHandleCreated(EventArgs e)
@@ -135,15 +135,15 @@ internal sealed class AnalysisToolDialog : ThemedDialog
             FitPadding();
         }
 
-        private void FitPadding() => Padding = new Padding(DesktopTheme.Px(this, 38), 1, DesktopTheme.Px(this, 5), 1);
+        private void FitPadding() => Padding = new Padding(DesktopTheme.Px(this, 40), 0, DesktopTheme.Px(this, 4), 0);
 
         protected override void OnPaint(PaintEventArgs e)
         {
             base.OnPaint(e);
             if (Glyph is null) return;
-            var size = DesktopTheme.Px(this, 17);
+            var size = DesktopTheme.Px(this, 17); // grid-exempt: 선·글리프 내부 및 그림자
             var ink = DesktopTheme.CustomColors ? DesktopTheme.Muted : SystemColors.ControlText;
-            Glyphs.Draw(e.Graphics, Glyph, new RectangleF(DesktopTheme.Px(this, 15), (Height - size) / 2f, size, size), ink);
+            Glyphs.Draw(e.Graphics, Glyph, new RectangleF(DesktopTheme.Px(this, 15), (Height - size) / 2f, size, size), ink); // grid-exempt: 선·글리프 내부 및 그림자
         }
     }
 
@@ -151,7 +151,7 @@ internal sealed class AnalysisToolDialog : ThemedDialog
     {
         base.OnLoad(e);
         var area = Screen.FromControl(Owner ?? this).WorkingArea;
-        var width = Math.Min(DesktopTheme.Px(this, 540), area.Width - DesktopTheme.Px(this, 24));
+        var width = Math.Min(DesktopTheme.Px(this, 544), area.Width - DesktopTheme.Px(this, 24));
         // Size for the longest section so switching between sections does not move the dialog.
         var longest = Enumerable.Range(0, sections.Count).MaxBy(i => sections[i].Body.Controls[0].Controls.Count);
         Expand(longest);

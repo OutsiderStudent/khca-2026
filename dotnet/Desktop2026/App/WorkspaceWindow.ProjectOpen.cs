@@ -14,7 +14,7 @@ internal sealed partial class WorkspaceWindow
             Text = "파일 열기 취소",
             AccessibleName = "파일 열기 취소",
             Dock = DockStyle.Right,
-            Width = DesktopTheme.Px(this, 116),
+            Width = DesktopTheme.Px(this, 120),
         };
         using var progress = new ProgressBar
         {
@@ -22,7 +22,7 @@ internal sealed partial class WorkspaceWindow
             Dock = DockStyle.Right,
             Maximum = files.Length,
             Visible = false,
-            Width = DesktopTheme.Px(this, 100),
+            Width = DesktopTheme.Px(this, 104),
         };
         using var showProgress = new System.Windows.Forms.Timer { Interval = ProjectOpenProgressDelay };
         showProgress.Tick += (_, _) =>
