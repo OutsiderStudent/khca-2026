@@ -88,6 +88,18 @@ internal sealed partial class SignalWindow
         foreach (Control chip in legend.Controls) chip.Margin = new Padding(0, 4, 4, 4);
         content.Controls.Add(header, 0, 0);
         content.Controls.Add(legend, 0, 1);
+        if (!scrollableMatrix && table is TableLayoutPanel matrix)
+        {
+            void LimitRows()
+            {
+                var fixedRows = matrix.RowStyles.Cast<RowStyle>().Where(row => row.SizeType == SizeType.Absolute);
+                var limit = (int)fixedRows.Sum(row => row.Height) +
+                    Math.Max(1, matrix.RowCount - fixedRows.Count()) * DesktopTheme.Px(table, 64);
+                if (matrix.MaximumSize.Height != limit) matrix.MaximumSize = new Size(0, limit);
+            }
+            matrix.Layout += (_, _) => LimitRows();
+            matrix.DpiChangedAfterParent += (_, _) => LimitRows();
+        }
         content.Controls.Add(table, 0, 2);
         if (details is not null && tools is not null)
         {

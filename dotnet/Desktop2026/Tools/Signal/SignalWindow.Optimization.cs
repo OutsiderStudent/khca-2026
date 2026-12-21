@@ -108,7 +108,7 @@ internal sealed partial class SignalWindow
         content.Controls.Add(new RoundedGroupBox
         {
             Text = "최적화 조건", Dock = DockStyle.Top, AutoSize = true,
-            Padding = new Padding(8, 4, 8, 4), Controls = { searchOptions },
+            Padding = new Padding(16, 4, 16, 4), Controls = { searchOptions },
         });
         var changeCycle = new ToggleSwitch { Boxed = true, Name = "changeCycle", AccessibleName = "검토 주기 지정", AutoSize = true, Anchor = AnchorStyles.Left };
         var restrict = new ToggleSwitch { Boxed = true, Name = "limitApproachDelay", AccessibleName = "접근로별 지체 증가 제한", AutoSize = true, Anchor = AnchorStyles.Left };
@@ -302,7 +302,7 @@ internal sealed partial class SignalWindow
             var cycleText = Math.Abs(candidateCycle.GetValueOrDefault() - timing.Original.Cycle) < 1e-8 ? DisplayCycle(timing.Original.Cycle) :
                 $"{DisplayCycle(timing.Original.Cycle)} → {DisplayCycle(candidateCycle)}";
             summaryValues.SetValues($"{ResultNumber.Format(timing.Original.Delay, 1, ResultMeasure.LowerInclusive)} → {ResultNumber.Format(candidateDelay, 1, ResultMeasure.LowerInclusive)}",
-                DisplayDifference(timing.Original.Delay, candidateDelay),
+                DelayDifference(timing.Original.Delay, candidateDelay),
                 CompareLos(timing.Original.Los, available ? timing.Candidate.Los : null), cycleText);
             for (var i = 0; i < timing.Original.Approaches.Count; i++)
             {
@@ -715,8 +715,8 @@ internal sealed partial class SignalWindow
                 {
                     var comparable = CanCompareCycle(trial);
                     var after = trial.Timing.Candidate;
-                    var index = grid.Rows.Add(trial.Cycle.ToString("0.#"), Display(comparable ? after.Delay : null),
-                        DisplayDifference(trial.Timing.Original.Delay, comparable ? after.Delay : null),
+                    var index = grid.Rows.Add(trial.Cycle.ToString("0.#"), comparable ? ResultNumber.Format(after.Delay, 1, ResultMeasure.LowerInclusive) : "—",
+                        DelayDifference(trial.Timing.Original.Delay, comparable ? after.Delay : null),
                         comparable ? after.Los : "—", CycleTrialStatus(trial, best));
                     grid.Rows[index].Tag = trial;
                     if (ReferenceEquals(best, trial)) grid.CurrentCell = grid[0, index];
@@ -853,6 +853,8 @@ internal sealed partial class SignalWindow
             };
             void FitWidth()
             {
+                var target = DesktopTheme.Px(Frame, OptimizationControlHeight);
+                if (Frame.Height != target) Frame.Height = target;
                 var sample = TextRenderer.MeasureText("115.0", Font).Width;
                 var gutter = Math.Max(0, Width - Controls.OfType<TextBoxBase>().Single().Width);
                 Frame.Width = Math.Max(DesktopTheme.Px(Frame, width), sample + DesktopTheme.Px(Frame, 24) +
@@ -866,7 +868,9 @@ internal sealed partial class SignalWindow
             {
                 var inset = DesktopTheme.Px(Frame, 8);
                 var height = Math.Min(PreferredHeight, Frame.ClientSize.Height);
-                SetBounds(inset, (Frame.ClientSize.Height - height) / 2, Math.Max(1, Frame.ClientSize.Width - 2 * inset), height);
+                var edit = Controls.OfType<TextBoxBase>().Single();
+                var top = (Frame.ClientSize.Height - edit.Height) / 2 - edit.Top;
+                SetBounds(inset, top, Math.Max(1, Frame.ClientSize.Width - 2 * inset), height);
             };
             Frame.Paint += (_, e) =>
             {
@@ -939,6 +943,14 @@ internal sealed partial class SignalWindow
 
     private static string CompareLos(string? before, string? after) =>
         before == after ? before ?? "—" : $"{before ?? "—"} → {after ?? "—"}";
+
+    private static string DelayDifference(double? before, double? after)
+    {
+        // Subtract the two displayed tenths, keeping the original timing result untouched.
+        static double? Shown(double? value) => value is double n && double.IsFinite(n)
+            ? ResultNumber.Quantize(n, 1, ResultMeasure.LowerInclusive) : value;
+        return DisplayDifference(Shown(before), Shown(after));
+    }
 
     private static string DisplayDifference(double? before, double? after)
     {

@@ -30,6 +30,7 @@ internal sealed partial class UnsignalizedWindow
         approachVolumes.HideIdleSelection = true;
         approachVolumes.Dock = DockStyle.Top;
         approachVolumes.IsVolumeEntry = true;
+        approachVolumes.CommitLastColumnOnEnter = true;
         approachTabs.Deselecting += (_, e) => e.Cancel |= !syncingApproach && !approachVolumes.FinishVolume();
         approachVolumes.RowHeadersVisible = true;
         approachVolumes.RowHeadersWidth = 54;
@@ -41,6 +42,7 @@ internal sealed partial class UnsignalizedWindow
             approachVolumes.ContainsFocus && approachVolumes.CurrentCell is { Visible: true, ReadOnly: false } cell &&
             cell.ColumnIndex >= 0 && cell.ColumnIndex < Turns.Length && selectedApproach is { } origin && origin != missingArm ? (origin, Turns[cell.ColumnIndex]) : null;
         approachVolumes.CurrentCellChanged += (_, _) => plan.Invalidate();
+        approachVolumes.CellEndEdit += (_, _) => plan.Invalidate();
         approachVolumes.Enter += (_, _) => plan.Invalidate();
         approachVolumes.Leave += (_, _) => plan.Invalidate();
         Columns(approachVolumes, "좌회전 (대/시)", "직진 (대/시)", "우회전 (대/시)");
@@ -60,7 +62,7 @@ internal sealed partial class UnsignalizedWindow
         };
         approachTabs.SelectedIndexChanged += (_, _) =>
         {
-            if (!syncingApproach && approachVolumes.EndEdit()) RefreshApproachEditor();
+            if (!syncingApproach && approachVolumes.FinishVolume()) RefreshApproachEditor();
         };
 
         var volumes = new RoundedGroupBox
@@ -114,7 +116,7 @@ internal sealed partial class UnsignalizedWindow
         if (!supported.HasValue) UpdateTitle("사용자 지정 노면표시 · 도면 표시 전용");
     }
 
-    private bool EndTrafficEdit() => approachVolumes.EndEdit() && traffic.EndEdit();
+    private bool EndTrafficEdit() => approachVolumes.FinishVolume() && traffic.EndEdit();
 
     private void SelectApproach(Approach approach)
     {
@@ -155,6 +157,8 @@ internal sealed partial class UnsignalizedWindow
     private void RefreshApproachEditor()
     {
         if (syncingApproach || approachTabs.SelectedTab?.Tag is not Approach approach) return;
+        // A refresh must never rebind a live editor to another approach.
+        if (!approachVolumes.FinishVolume()) return;
         selectedApproach = approach;
         syncingApproach = true;
         try

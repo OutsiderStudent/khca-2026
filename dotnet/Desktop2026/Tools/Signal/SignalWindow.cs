@@ -274,7 +274,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         phasePage.Controls.AddRange([cardinalPhaseView, fivePhaseView]);
         // Tables as wide as the page: headings wrap instead of the tables running off the right edge (user request 2026-11-30).
         resultLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        var scroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true, Padding = new Padding(16), Controls = { resultLayout } };
+        var scroll = new ResultScrollPanel { Dock = DockStyle.Fill, AutoScroll = true, Padding = new Padding(16), Controls = { resultLayout } };
         resultView.Controls.Add(scroll);
         void FitResults()
         {

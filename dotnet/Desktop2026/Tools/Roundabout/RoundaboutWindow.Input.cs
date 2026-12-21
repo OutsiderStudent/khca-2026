@@ -71,6 +71,8 @@ internal sealed partial class RoundaboutWindow
         var laneCard = BuildLaneCard();
         bool pendingLanes = false;
         laneCard.VisibleChanged += FitVisibleLanes;
+        inputPage.VisibleChanged += FitVisibleLanes;
+        Shown += FitVisibleLanes;
         laneCard.HandleCreated += FitVisibleLanes;
         void FitVisibleLanes(object? sender, EventArgs e)
         {
@@ -81,7 +83,10 @@ internal sealed partial class RoundaboutWindow
                 pendingLanes = false;
                 if (laneCard.IsDisposed || !laneCard.Visible || loadingInput) return;
                 UpdateLaneCard();
+                laneCard.Parent?.PerformLayout();
                 laneCard.PerformLayout();
+                laneStepper?.PerformLayout();
+                laneCard.Invalidate(true);
                 laneCard.Parent?.PerformLayout();
             }));
         }

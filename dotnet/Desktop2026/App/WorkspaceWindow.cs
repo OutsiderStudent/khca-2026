@@ -594,7 +594,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         releases.Click += (_, _) => UpdateFlow.OpenPage(UpdateService.ReleasesPage);
         var about = new ToolStripMenuItem("버전 정보");
         about.Click += (_, _) => AppMessage.Show(this,
-            $"{Program.ProductName} {UpdateService.Current}\n2026 도로용량편람 준용\n.NET {Environment.Version}\n\n업데이트: {UpdateService.ReleasesPage}",
+            $"{Program.ProductName} {UpdateService.Current}\n2026 도로용량편람 준용\n.NET {Environment.Version}\n\n업데이트\n{UpdateService.ReleasesPage}",
             Program.ProductName, MessageBoxButtons.OK, MessageBoxIcon.Information);
         var keys = new ToolStripMenuItem("단축키 안내");
         keys.Click += (_, _) => AppMessage.Show(this,

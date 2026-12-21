@@ -671,7 +671,7 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
             var directionWidth = Math.Max(LogicalToDeviceUnits(MinimumPedestrianDirectionWidth), strip.pedestrianDirectionWidth);
             var gap = LogicalToDeviceUnits(4);
             var topOfPedestrianRow = LogicalToDeviceUnits(CardHeight) + LogicalToDeviceUnits(PedestrianTopInset);
-            noPedestrian.SetBounds(timeBounds.Left, topOfPedestrianRow, timeBounds.Width, strip.PedestrianHeight);
+            noPedestrian.SetBounds(timeBounds.Left, topOfPedestrianRow, timeBounds.Width, strip.PedestrianHeight - LogicalToDeviceUnits(PedestrianTopInset + PedestrianBottomInset));
             pedestrianDirection.SetBounds(timeBounds.Left, topOfPedestrianRow, directionWidth, PedestrianControlHeight);
             pedestrianTime.SetBounds(timeBounds.Left + directionWidth + gap, topOfPedestrianRow,
                 Math.Max(1, timeBounds.Width - directionWidth - gap), pedestrianDirection.Height);
@@ -679,7 +679,7 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
 
         private RectangleF DiagramBounds()
         {
-            var top = LogicalToDeviceUnits(8) + Font.Height;
+            var top = LogicalToDeviceUnits(16) + Font.Height;
             var side = Math.Min(Width - LogicalToDeviceUnits(16), RowTop(this, 0) - top - LogicalToDeviceUnits(4));
             return new RectangleF((Width - side) / 2f, top, side, side);
         }
@@ -777,7 +777,7 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
             using var bold = new Font(Font, FontStyle.Bold);
             var flags = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis;
             var line = Font.Height + 1;
-            TextRenderer.DrawText(graphics, data.Title, bold, new Rectangle(4, 4, Width - 8, line),
+            TextRenderer.DrawText(graphics, data.Title, bold, new Rectangle(4, LogicalToDeviceUnits(8), Width - 8, line),
                 picked && !contrast ? Color.FromArgb(0x4B, 0x2F, 0xB8) : ink, flags);
             for (var field = 0; field < times.Length; field++)
             {

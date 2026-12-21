@@ -82,37 +82,8 @@ internal sealed partial class RoundaboutWindow
             title.Font = card.Font;
             title.Location = new Point(DesktopTheme.Px(card, 16), DesktopTheme.GroupTitleTop(card));
         };
-        Control? viewport = null;
-        void FitCardWidth(object? sender, EventArgs e)
-        {
-            if (viewport is null || viewport.ClientSize.Width <= 0) return;
-            var width = viewport.ClientSize.Width - viewport.Padding.Horizontal;
-            if (viewport is TableLayoutPanel table)
-            {
-                var column = table.GetColumn(card);
-                var columns = table.GetColumnWidths();
-                if (column >= 0 && column < columns.Length && columns[column] > 0)
-                    width = Math.Min(width, columns[column]);
-            }
-            var maximum = new Size(Math.Max(1, width - card.Margin.Horizontal), 0);
-            if (card.MaximumSize != maximum) card.MaximumSize = maximum;
-        }
-        card.ParentChanged += (_, _) =>
-        {
-            if (viewport is not null)
-            {
-                viewport.Layout -= FitCardWidth;
-                viewport.ClientSizeChanged -= FitCardWidth;
-            }
-            viewport = card.Parent;
-            if (viewport is not null)
-            {
-                viewport.Layout += FitCardWidth;
-                viewport.ClientSizeChanged += FitCardWidth;
-            }
-            FitCardWidth(card, EventArgs.Empty);
-        };
-        card.SizeChanged += FitCardWidth;
+        // Dock.Fill in the shared percentage column owns the final width.
+        // A MaximumSize measured during the first layout can retain a 1px column.
         return card;
     }
 
