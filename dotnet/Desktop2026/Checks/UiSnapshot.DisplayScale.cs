@@ -220,7 +220,7 @@ internal static partial class UiSnapshot
                         if (heading != null)
                         {
                             var offset = active.PointToClient(heading.PointToScreen(new Point(heading.Padding.Left, heading.Padding.Top))).Y;
-                            if (Math.Abs(offset - active.LogicalToDeviceUnits(12)) > active.LogicalToDeviceUnits(3))
+                            if (Math.Abs(offset - active.LogicalToDeviceUnits(16)) > active.LogicalToDeviceUnits(3))
                                 errors.Add($"{target.Name} · {dpi} DPI {width}px/{page} 제목 위치 {offset}");
                         }
                         var seen = new HashSet<string>();

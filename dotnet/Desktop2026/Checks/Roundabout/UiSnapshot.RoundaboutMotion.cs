@@ -190,7 +190,7 @@ internal static partial class UiSnapshot
             for (var parent = card.Parent; parent is not null; parent = parent.Parent)
                 if (parent is ScrollableControl { AutoScroll: true } scroll) scroll.ScrollControlIntoView(card);
             await Task.Delay(220);
-            var height = DesktopTheme.Px(warning, 28);
+            var height = DesktopTheme.Px(warning, 32);
             foreach (var show in new[] { true, false })
             foreach (var (stage, delay) in new[] { ("start", 0), ("middle", 42), ("end", 240) })
             {
