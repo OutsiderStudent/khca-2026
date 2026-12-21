@@ -33,6 +33,9 @@ internal sealed partial class SignalWindow
             AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false,
             Anchor = AnchorStyles.Right, Margin = Padding.Empty,
         };
+        left.Anchor = right.Anchor = AnchorStyles.Top | AnchorStyles.Left;
+        left.Margin = Padding.Empty;
+        right.Margin = new Padding(DesktopTheme.Space8, 0, 0, 0);
         toggles.Controls.AddRange([left, right]);
         var header = new TableLayoutPanel
         {
@@ -114,10 +117,12 @@ internal sealed partial class SignalWindow
         plan.Margin = Padding.Empty;
         var planCard = PhaseSection(DockStyle.Fill);
         planCard.Padding = new Padding(DesktopTheme.CardPadding);
-        planCard.Margin = new Padding(DesktopTheme.Space16, 0, 0, 0);
+        planCard.Margin = new Padding(DesktopTheme.Space8, 0, 0, 0);
         planCard.Controls.Add(plan);
         editor.Controls.Add(card, 0, 0);
         editor.Controls.Add(planCard, 1, 0);
+        var switches = DesktopTheme.Descendants(card).OfType<ToggleSwitch>().ToArray();
+        foreach (var toggle in switches) toggle.SizeChanged += (_, _) => Fit();
         editor.ClientSizeChanged += (_, _) => Fit();
         Fit();
         return editor;
@@ -127,6 +132,10 @@ internal sealed partial class SignalWindow
             var width = editor.ClientSize.Width;
             var planWidth = Math.Min(DesktopTheme.Px(editor, 424), Math.Max(width * .32f,
                 width - DesktopTheme.Px(editor, 528)));
+            // Reserve the switch row before allocating the sketch column.
+            var reserved = switches.Sum(toggle => toggle.PreferredSize.Width + toggle.Margin.Horizontal)
+                + card.Padding.Horizontal + card.Margin.Horizontal + DesktopTheme.Px(editor, 16);
+            planWidth = Math.Min(planWidth, Math.Max(0, width - reserved));
             if (editor.ColumnStyles[1].Width != planWidth) editor.ColumnStyles[1].Width = planWidth;
         }
     }

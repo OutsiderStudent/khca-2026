@@ -23,13 +23,13 @@ Shared·App·Tools의 C#에서 직접 대입한 치수, 여백, 위치, 크기, 
 | Multilane | 24 | 24 |
 | Pedestrian | 6 | 6 |
 | Roundabout | 39 | 1 |
-| Signal | 218 | 1 |
+| Signal | 218 | 3 |
 | Transit | 4 | 4 |
 | TwoLane | 29 | 29 |
 | Unsignalized | 27 | 0 |
 | Weaving | 17 | 17 |
-| 합계 | 890 | 199 |
+| 합계 | 890 | 201 |
 
 ## 신호교차로
 
-#184 병합 직후와 같은 집계 기준으로 218 → 1이다. 도면·글리프 내부와 렌더 검사용 화면 크기는 줄별 예외로 표시했다. 남은 900은 [SIG-UI-06](decisions/signal.md#sig-ui-06)의 분할 기준이다.
+#184 병합 직후와 같은 집계 기준으로 218 → 3이다. 도면·글리프 내부와 렌더 검사용 화면 크기는 줄별 예외로 표시했다. 710·460은 좁은 검색 창의 최소 크기 상한이고, 900은 [SIG-UI-06](decisions/signal.md#sig-ui-06)의 분할 기준이다.

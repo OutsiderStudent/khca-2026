@@ -368,6 +368,7 @@ internal sealed partial class SignalWindow
         dialog.Controls.Add(layout);
 
         var settings = OptimizationBar();
+        settings.WrapContents = true;
         content.Controls.Add(settings);
         NumericUpDown Seconds(string name, string label, decimal value)
         {
@@ -435,6 +436,8 @@ internal sealed partial class SignalWindow
         referenceColumn.ToolTipText = "각 후보의 평균접근지체에서 고정 후보의 평균접근지체를 뺀 값입니다.";
         var empty = OptimizationLabel("주기 범위를 정하고 검색을 누르세요.");
         empty.AutoSize = false;
+        empty.AutoEllipsis = true;
+        empty.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
         empty.Height = OptimizationControlHeight;
         empty.TextAlign = ContentAlignment.MiddleCenter;
         empty.TabStop = false;
@@ -516,6 +519,10 @@ internal sealed partial class SignalWindow
         selectedChart.PhaseSelected += SelectChartPhase;
         const string instructions = "끝 주기를 포함해 최대 120개를 검색합니다.";
         var status = Note(instructions);
+        status.AutoSize = false;
+        status.AutoEllipsis = true;
+        status.Dock = DockStyle.Top;
+        status.Height = Math.Max(OptimizationControlHeight, status.Font.Height + status.Padding.Vertical);
         status.Margin = new Padding(8, 0, 8, 0);
         layout.Controls.Add(status, 0, 1);
         var footer = new TableLayoutPanel
@@ -553,7 +560,7 @@ internal sealed partial class SignalWindow
         close.Click += (_, _) => dialog.DialogResult = DialogResult.Cancel;
         footer.Controls.Add(close, 1, 0);
         dialog.CancelButton = close;
-        FitOptimizationWindow(dialog, settings, footer);
+        FitOptimizationWindow(dialog, settings, footer, stop);
         void FitFooter()
         {
             var height = DesktopTheme.Px(footer, OptimizationControlHeight);
@@ -751,18 +758,27 @@ internal sealed partial class SignalWindow
         return dialog;
     }
 
-    private static void FitOptimizationWindow(Form dialog, Control options, Control actions)
+    private static void FitOptimizationWindow(Form dialog, Control options, Control actions, Button? lastInputButton = null)
     {
         void Fit()
         {
             var area = Screen.FromControl(dialog).WorkingArea;
-            var requiredWidth = Math.Max(options.GetPreferredSize(Size.Empty).Width + DesktopTheme.Px(dialog, 64),
-                actions.GetPreferredSize(Size.Empty).Width + DesktopTheme.Px(dialog, 32));
-            var requiredHeight = options.PreferredSize.Height + actions.PreferredSize.Height + DesktopTheme.Px(dialog, 240);
+            var inset = DesktopTheme.Px(dialog, 32);
+            // Ignore docked containers, progress indicators and status text when measuring the rows.
+            var range = lastInputButton is not null;
+            var inputWidth = range
+                ? options.Controls.Cast<Control>().Take(options.Controls.GetChildIndex(lastInputButton!) + 1).Sum(c => c.Width + c.Margin.Horizontal)
+                : options.GetPreferredSize(Size.Empty).Width + inset;
+            var buttonWidth = DesktopTheme.Descendants(actions).OfType<Button>()
+                .Sum(button => button.PreferredSize.Width + button.Margin.Horizontal);
             var chrome = dialog.Size - dialog.ClientSize;
+            var requiredWidth = Math.Max(inputWidth, buttonWidth) + inset;
+            var requiredHeight = options.Height + actions.Height + DesktopTheme.Px(dialog, 240);
+            var limit = range ? dialog.LogicalToDeviceUnits(new Size(710, 460)) : area.Size;
+            var minimum = dialog.LogicalToDeviceUnits(range ? new Size(712, 464) : new Size(744, 536));
             dialog.MinimumSize = new Size(
-                Math.Min(area.Width, Math.Max(dialog.MinimumSize.Width, requiredWidth + chrome.Width)),
-                Math.Min(area.Height, Math.Max(dialog.MinimumSize.Height, requiredHeight + chrome.Height)));
+                Math.Min(area.Width, Math.Max(minimum.Width, Math.Min(limit.Width, requiredWidth) + chrome.Width)),
+                Math.Min(area.Height, Math.Max(minimum.Height, Math.Min(limit.Height, requiredHeight) + chrome.Height)));
             dialog.Size = new Size(Math.Min(dialog.Width, area.Width), Math.Min(dialog.Height, area.Height));
             dialog.Location = new Point(Math.Clamp(dialog.Left, area.Left, Math.Max(area.Left, area.Right - dialog.Width)),
                 Math.Clamp(dialog.Top, area.Top, Math.Max(area.Top, area.Bottom - dialog.Height)));
