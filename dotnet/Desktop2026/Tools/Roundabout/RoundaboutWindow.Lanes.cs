@@ -70,6 +70,18 @@ internal sealed partial class RoundaboutWindow
             Text = "차로 구성", AccessibleName = "차로 구성", InlineHeading = true, Dock = DockStyle.Top, AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink, Padding = new Padding(DesktopTheme.CardPadding), Controls = { body },
         };
+        var title = new Label
+        {
+            Name = "laneCardTitle", Text = card.Text, AutoSize = true, BackColor = body.BackColor,
+            ForeColor = DesktopTheme.CustomColors ? DesktopTheme.AccentText : SystemColors.WindowText,
+        };
+        card.Controls.Add(title);
+        title.BringToFront();
+        card.Layout += (_, _) =>
+        {
+            title.Font = card.Font;
+            title.Location = new Point(DesktopTheme.Px(card, 10), DesktopTheme.GroupTitleTop(card));
+        };
         Control? viewport = null;
         void FitCardWidth(object? sender, EventArgs e)
         {

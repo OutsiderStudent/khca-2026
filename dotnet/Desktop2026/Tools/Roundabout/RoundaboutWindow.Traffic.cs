@@ -11,6 +11,7 @@ internal sealed partial class RoundaboutWindow
 
     private void ConfigureTraffic()
     {
+        FacilityInputLayout.InputGrid(traffic);
         traffic.SelectionMode = DataGridViewSelectionMode.CellSelect;
         traffic.CellValidating += (_, e) =>
         {
