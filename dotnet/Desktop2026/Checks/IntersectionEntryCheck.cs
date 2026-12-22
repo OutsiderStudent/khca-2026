@@ -73,6 +73,7 @@ internal static class IntersectionEntryCheck
         var signal = workspace.ActiveAnalysis!;
         CheckEmpty(signal);
         CheckVolume(signal, "volumeMatrix");
+        CheckClosingResults(folder, require);
 
         void CheckEmpty(Form form)
         {
@@ -148,6 +149,68 @@ internal static class IntersectionEntryCheck
             approaches.SelectedIndex = (start + 1) % approaches.TabCount;
             approaches.SelectedIndex = start;
             require(Stored(12), $"{form.Text} 분석 후 마지막 칸 유지");
+        }
+    }
+
+    private static void CheckClosingResults(string folder, Action<bool, string> require)
+    {
+        using var context = new AnalysisWindows();
+        context.Start(null);
+        using var host = (WorkspaceWindow)context.MainForm!;
+        var panel = Field<ResultSidebar>(host, "sidebar");
+        var signal = Path.Combine(folder, "닫기-신호.khca26");
+        var stop = Path.Combine(folder, "닫기-비신호.khca26");
+        var circle = Path.Combine(folder, "닫기-회전.khca26");
+        // 두 갈래 Protected 예제에는 직진 진출로가 없어 화면 입력 검증에서 거부된다.
+        SignalFiles.Write(signal, SignalExamples.ManualIntersection());
+        UnsignalizedFiles.Write(stop, UnsignalizedExamples.Load(1));
+        RoundaboutFiles.Write(circle, RoundaboutExamples.Load(1));
+
+        void AnalyzeAndClose(Action open)
+        {
+            open();
+            var form = host.ActiveAnalysis!;
+            var previous = AppMessage.Automatic;
+            var messages = new List<string>();
+            AnalysisSheet? sheet;
+            try
+            {
+                AppMessage.Automatic = (text, buttons) =>
+                {
+                    messages.Add(text.ReplaceLineEndings(" "));
+                    return previous?.Invoke(text, buttons) ?? DialogResult.OK;
+                };
+                sheet = host.AnalyzeForExport(form);
+            }
+            finally { AppMessage.Automatic = previous; }
+            var tool = typeof(WorkspaceWindow).GetField("currentTool", Private)!.GetValue(host);
+            var state = AnalysisPresentation.Get(form);
+            var result = state is null ? default : panel.InspectResult(state);
+            var info = $"{form.Text} currentTool={tool}, ActiveAnalysis={host.ActiveAnalysis?.Text}, " +
+                $"AnalyzeForExport null={sheet is null}, 입력 안내={string.Join(" / ", messages)}, " +
+                $"Grade={state?.Grade}, Metrics={string.Join(", ", state?.Metrics ?? [])}, Basis={state?.Basis}, " +
+                $"hasGradeState={result.HasGrade}, lastMetrics 일치={result.SameMetrics}, 행={result.Rows}, 카드={result.Details}";
+            require(sheet != null, $"분석 반환값 · {info}");
+            require(state != null, $"결과 상태 · {info}");
+            require(tool as Type == form.GetType() && host.ActiveAnalysis == form, $"현재 도구와 탭 · {info}");
+            require(result.HasGrade, $"등급 표시 · {info}");
+            require(result.SameMetrics, $"지표 갱신 · {info}");
+            require(result.Rows > 0, $"지표 행 · {info}");
+            require(result.MatchingCard, $"활성 카드 등급과 지표 · {info}");
+            form.Close();
+            Application.DoEvents();
+            require(host.ActiveAnalysis is null && panel.IsResultEmpty, "마지막 탭을 닫으면 오른쪽 결과 초기화");
+        }
+
+        context.ShowSignal(signal);
+        AnalyzeAndClose(() => context.ShowRoundabout(circle));
+        require(host.FindDocument(signal) != null, "회전 탭을 닫아도 신호 탭 유지");
+        AnalyzeAndClose(() => context.ShowSignal(signal));
+        foreach (Action open in new Action[] { () => context.ShowSignal(signal),
+                     () => context.ShowUnsignalized(stop), () => context.ShowRoundabout(circle) })
+        {
+            AnalyzeAndClose(open);
+            AnalyzeAndClose(open);
         }
     }
 

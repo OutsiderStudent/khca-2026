@@ -35,6 +35,7 @@ internal sealed class RoundaboutPlan : IntersectionDrawing
     private RectangleF[]? bypassBadgeSlots;
     internal RectangleF BypassBounds { get; private set; }
 
+    internal bool ApproachEndsClear { get; private set; }
     internal IReadOnlyList<float> BypassEndErrors { get; private set; } = [];
 
     private sealed record BypassDrawing(int Approach, ChannelizedTurn Turn, PointF[] Pavement, PointF[]? Merge);
@@ -225,6 +226,7 @@ internal sealed class RoundaboutPlan : IntersectionDrawing
         var scale = 1f;
         var originalSlots = rows.Any(row => row.Bypass != RoundaboutBypass.None)
             ? Enumerable.Range(0, arms.Length).Select(BadgeBounds).ToArray() : null;
+        var originalEnds = originalSlots is null ? null : arms.Select(arm => arm.Entry.End).ToArray();
         var bypasses = BuildBypasses(scale);
         if (bypasses.Count > 0)
         {
@@ -246,7 +248,29 @@ internal sealed class RoundaboutPlan : IntersectionDrawing
                 var inkMargin = Math.Max(3.4f, w * scale * .31f) / 2 + 1;
                 var bounds = RectangleF.Inflate(pavement.GetBounds(graphics), inkMargin, inkMargin);
                 BypassBounds = bounds;
-                if (available.Contains(bounds) && labels.All(label => !pavement.IsVisible(RectangleF.Inflate(label, inkMargin, inkMargin))))
+                ApproachEndsClear = true;
+                var freeEndsClear = true;
+                foreach (var bypass in bypasses)
+                {
+                    var index = (bypass.Approach + arms.Length - 1) % arms.Length;
+                    var (entry, exit, _) = arms[index];
+                    // Include both sides of the road and the outer half of each shoulder.
+                    // Result badges can already cover the original end at small heights.
+                    var start = CanChangeLanes is null ? originalEnds![index] : entry.Junction;
+                    if (entry.End <= start) continue;
+                    var left = -entry.InboundWidth - inkMargin;
+                    var right = exit.OutboundWidth + inkMargin;
+                    using var road = new GraphicsPath();
+                    road.AddPolygon([entry.Map(left, start), entry.Map(left, entry.End),
+                        exit.Map(right, exit.End), exit.Map(right, start)]);
+                    using var footprint = new Region(road);
+                    if (!available.Contains(road.GetBounds()) || labels.Any(label => footprint.IsVisible(label)))
+                    {
+                        ApproachEndsClear = false;
+                        if (bypass.Merge != null) freeEndsClear = false;
+                    }
+                }
+                if (freeEndsClear && available.Contains(bounds) && labels.All(label => !pavement.IsVisible(RectangleF.Inflate(label, inkMargin, inkMargin))))
                     break;
                 // Do not reduce a lane below one drawable pixel in a collapsed control.
                 if (w * scale * .92f < 1) break;
@@ -293,7 +317,23 @@ internal sealed class RoundaboutPlan : IntersectionDrawing
             foreach (var bypass in bypasses)
             {
                 graphics.DrawLines(kerb, bypass.Turn.OuterKerb);
-                if (bypass.Merge is { } merge) graphics.DrawLines(kerb, merge[1..]);
+                if (bypass.Merge is { } merge)
+                {
+                    // Clip the slanted stroke at the transverse end line instead of
+                    // leaving a diagonal pen cap. Keep the taper polygon unchanged.
+                    var exit = arms[(bypass.Approach + arms.Length - 1) % arms.Length].Exit;
+                    var edge = exit.OutboundWidth;
+                    var pad = exit.LaneWidth + strip.Width;
+                    using var clip = new GraphicsPath();
+                    clip.AddPolygon([exit.Map(edge - pad, 0), exit.Map(edge + pad, 0),
+                        exit.Map(edge + pad, exit.End), exit.Map(edge - pad, exit.End)]);
+                    var saved = graphics.Save();
+                    graphics.SetClip(clip, CombineMode.Intersect);
+                    using var line = (Pen)kerb.Clone();
+                    line.EndCap = LineCap.Square;
+                    graphics.DrawLines(line, merge[1..]);
+                    graphics.Restore(saved);
+                }
             }
             graphics.Restore(state);
             foreach (var bypass in bypasses)

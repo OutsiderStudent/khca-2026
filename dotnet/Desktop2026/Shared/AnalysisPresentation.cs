@@ -220,6 +220,25 @@ internal sealed class ResultSidebar : Panel
         ResizeCards();
     }
 
+    private static readonly AnalysisPresentation Empty = new();
+
+    internal void ClearCurrentResult()
+    {
+        // RefreshList still owns any batch entries belonging to the selected tool.
+        Update(Empty, resultsTab: false, canExport: false);
+        lastMetrics = null;
+    }
+
+    internal bool IsResultEmpty => !hasGradeState && lastMetrics is null && !badge.Visible &&
+        grades.Controls.Count == 0 && metrics.Controls.Count == 0 && !export.Visible &&
+        status.Text == "분석 실행 후 결과가 표시됩니다.";
+
+    internal (bool HasGrade, bool SameMetrics, int Rows, bool MatchingCard, string Details)
+        InspectResult(AnalysisPresentation state) =>
+        (hasGradeState, ReferenceEquals(lastMetrics, state.Metrics), metrics.RowCount,
+            cards.Any(card => card.MatchesResult(state)),
+            string.Join(" / ", cards.Select(card => card.DescribeMatch(state))));
+
     internal void Update(AnalysisPresentation state, bool resultsTab, bool canExport)
     {
         title.Text = resultsTab && canExport ? "결과 및 내보내기" : "분석 결과";
@@ -307,7 +326,7 @@ internal sealed class ResultSidebar : Panel
     {
         list.Visible = listed;
         badge.Visible = grades.Visible = !listed && hasGradeState;
-        metrics.Visible = !listed;
+        metrics.Visible = !listed && metrics.RowCount > 0;
     }
 
     protected override void OnClientSizeChanged(EventArgs e)
@@ -345,6 +364,12 @@ internal sealed class ResultSidebar : Panel
             UpdateAccessibleName();
             FitHeight();
         }
+
+        internal string DescribeMatch(AnalysisPresentation state) =>
+            $"Active={entry.Active}, Grade={entry.Grade} 일치={entry.Grade == state.Grade}, Metrics 일치={entry.Metrics.AsSpan().SequenceEqual(state.Metrics)}";
+
+        internal bool MatchesResult(AnalysisPresentation state) => entry.Active && entry.Grade == state.Grade &&
+            entry.Metrics.AsSpan().SequenceEqual(state.Metrics);
 
         internal bool Matches(Entry next) => Equals(entry.Key, next.Key) && entry.Batch == next.Batch;
 
