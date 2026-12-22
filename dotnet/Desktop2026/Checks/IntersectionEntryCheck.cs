@@ -168,9 +168,35 @@ internal static class IntersectionEntryCheck
         void AnalyzeAndClose(Action open)
         {
             open();
+            Application.DoEvents();
             var form = host.ActiveAnalysis!;
-            require(host.AnalyzeForExport(form) != null && AnalysisPresentation.Get(form) is { } state &&
-                panel.HasCurrentResult(state), $"{form.Text} 분석 후 오른쪽 결과 표시");
+            var previous = AppMessage.Automatic;
+            var messages = new List<string>();
+            AnalysisSheet? sheet;
+            try
+            {
+                AppMessage.Automatic = (text, buttons) =>
+                {
+                    messages.Add(text.ReplaceLineEndings(" "));
+                    return previous?.Invoke(text, buttons) ?? DialogResult.OK;
+                };
+                sheet = host.AnalyzeForExport(form);
+            }
+            finally { AppMessage.Automatic = previous; }
+            var tool = typeof(WorkspaceWindow).GetField("currentTool", Private)!.GetValue(host);
+            var state = AnalysisPresentation.Get(form);
+            var result = state is null ? default : panel.InspectResult(state);
+            var info = $"{form.Text} currentTool={tool}, ActiveAnalysis={host.ActiveAnalysis?.Text}, " +
+                $"AnalyzeForExport null={sheet is null}, 입력 안내={string.Join(" / ", messages)}, " +
+                $"Grade={state?.Grade}, Metrics={string.Join(", ", state?.Metrics ?? [])}, Basis={state?.Basis}, " +
+                $"hasGradeState={result.HasGrade}, lastMetrics 일치={result.SameMetrics}, 행={result.Rows}, 카드={result.Details}";
+            require(sheet != null, $"분석 반환값 · {info}");
+            require(state != null, $"결과 상태 · {info}");
+            require(tool as Type == form.GetType() && host.ActiveAnalysis == form, $"현재 도구와 탭 · {info}");
+            require(result.HasGrade, $"등급 표시 · {info}");
+            require(result.SameMetrics, $"지표 갱신 · {info}");
+            require(result.Rows > 0, $"지표 행 · {info}");
+            require(result.MatchingCard, $"활성 카드 등급과 지표 · {info}");
             form.Close();
             Application.DoEvents();
             require(host.ActiveAnalysis is null && panel.IsResultEmpty, "마지막 탭을 닫으면 오른쪽 결과 초기화");

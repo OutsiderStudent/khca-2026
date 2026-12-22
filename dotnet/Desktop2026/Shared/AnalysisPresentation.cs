@@ -233,9 +233,11 @@ internal sealed class ResultSidebar : Panel
         grades.Controls.Count == 0 && metrics.Controls.Count == 0 && !export.Visible &&
         status.Text == "분석 실행 후 결과가 표시됩니다.";
 
-    internal bool HasCurrentResult(AnalysisPresentation state) => hasGradeState &&
-        ReferenceEquals(lastMetrics, state.Metrics) && metrics.Controls.Count > 0 &&
-        cards.Any(card => card.MatchesResult(state));
+    internal (bool HasGrade, bool SameMetrics, int Rows, bool MatchingCard, string Details)
+        InspectResult(AnalysisPresentation state) =>
+        (hasGradeState, ReferenceEquals(lastMetrics, state.Metrics), metrics.Controls.Count / 2,
+            cards.Any(card => card.MatchesResult(state)),
+            string.Join(" / ", cards.Select(card => card.DescribeMatch(state))));
 
     internal void Update(AnalysisPresentation state, bool resultsTab, bool canExport)
     {
@@ -362,6 +364,9 @@ internal sealed class ResultSidebar : Panel
             UpdateAccessibleName();
             FitHeight();
         }
+
+        internal string DescribeMatch(AnalysisPresentation state) =>
+            $"Active={entry.Active}, Grade={entry.Grade} 일치={entry.Grade == state.Grade}, Metrics 일치={entry.Metrics.AsSpan().SequenceEqual(state.Metrics)}";
 
         internal bool MatchesResult(AnalysisPresentation state) => entry.Active && entry.Grade == state.Grade &&
             entry.Metrics.AsSpan().SequenceEqual(state.Metrics);
