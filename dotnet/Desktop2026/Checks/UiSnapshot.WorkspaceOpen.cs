@@ -78,6 +78,10 @@ internal static partial class UiSnapshot
             "Opening the recent file removes the tooltip from the analysis tab");
         log.AppendLine("통과 · 시작 화면 경로 툴팁은 메뉴·창 이동·최근 파일 열기에서 숨김");
         await Task.Delay(200);
+        Control? focused = workspace.ActiveControl;
+        while (focused is ContainerControl { ActiveControl: { } child }) focused = child;
+        Require(focused is not SplitContainer && !DesktopTheme.Descendants(workspace).OfType<SplitContainer>().Any(split => split.Focused),
+            "파일 열기 후 구분선에 포커스가 남지 않음");
         var strip = DesktopTheme.Descendants(workspace).OfType<DocumentTabStrip>().Single();
         using (var inputTip = new MotionToolTip())
         {

@@ -35,6 +35,8 @@ internal sealed class RoundaboutPlan : IntersectionDrawing
     private RectangleF[]? bypassBadgeSlots;
     internal RectangleF BypassBounds { get; private set; }
 
+    internal IReadOnlyList<float> BypassEndErrors { get; private set; } = [];
+
     private sealed record BypassDrawing(int Approach, ChannelizedTurn Turn, PointF[] Pavement, PointF[]? Merge);
 
     internal event Action<int, int>? LaneSelected;
@@ -152,6 +154,7 @@ internal sealed class RoundaboutPlan : IntersectionDrawing
         bypassPaths.Clear();
         bypassBadgeSlots = null;
         BypassBounds = RectangleF.Empty;
+        BypassEndErrors = [];
         Invalidate();
     }
 
@@ -194,6 +197,7 @@ internal sealed class RoundaboutPlan : IntersectionDrawing
         bypassPaths.Clear();
         bypassBadgeSlots = null;
         BypassBounds = RectangleF.Empty;
+        BypassEndErrors = [];
         if (rows.Length < 2 || ClientSize.Width < 120 || ClientSize.Height < 120) return;
         var (w, ring, inner, reach, gap, center) = PlanGeometry(shape);
         if (w < 1 || reach <= ring + w) return;
@@ -219,11 +223,13 @@ internal sealed class RoundaboutPlan : IntersectionDrawing
 
         arms = BuildArms(1);
         var scale = 1f;
+        var originalSlots = rows.Any(row => row.Bypass != RoundaboutBypass.None)
+            ? Enumerable.Range(0, arms.Length).Select(BadgeBounds).ToArray() : null;
         var bypasses = BuildBypasses(scale);
         if (bypasses.Count > 0)
         {
             // Keep end labels and their hit rectangles in the original space reserved for them.
-            bypassBadgeSlots = Enumerable.Range(0, arms.Length).Select(BadgeBounds).ToArray();
+            bypassBadgeSlots = originalSlots!;
             var labels = new List<RectangleF>(bypassBadgeSlots);
             if (CanChangeLanes is not null)
                 for (var i = 0; i < arms.Length; i++)
@@ -249,6 +255,11 @@ internal sealed class RoundaboutPlan : IntersectionDrawing
                 bypasses = BuildBypasses(scale);
             }
         }
+        BypassEndErrors = bypasses.Select(b =>
+        {
+            var target = arms[(b.Approach + arms.Length - 1) % arms.Length].Exit;
+            return Math.Abs((b.Merge ?? b.Pavement).Max(point => target.Unmap(point).Distance) - target.End);
+        }).ToArray();
         w *= scale;
         ring *= scale;
         inner *= scale;
@@ -382,12 +393,14 @@ internal sealed class RoundaboutPlan : IntersectionDrawing
                 graphics.DrawArc(arrow, box, middle + 10, -20);
             }
         }
-        if (movement is { } highlighted) DrawMovement(graphics, highlighted, center, ring - circulating * w / 2);
+        if (movement is { } highlighted) DrawMovement(graphics, highlighted, center, ring - circulating * w / 2, bypasses);
     }
 
     private List<BypassDrawing> BuildBypasses(float scale)
     {
         var bypasses = new List<BypassDrawing>();
+        if (arms.All(arm => arm.Leg.Bypass == RoundaboutBypass.None)) return bypasses;
+        var incoming = arms.Select(arm => arm.Entry).ToArray();
         for (var i = 0; i < arms.Length; i++)
         {
             if (arms[i].Leg.Bypass == RoundaboutBypass.None || arms[i].Leg.EntryLanes == 0) continue;
@@ -395,11 +408,26 @@ internal sealed class RoundaboutPlan : IntersectionDrawing
             var exit = arms[destination].Exit;
             var free = arms[i].Leg.Bypass == RoundaboutBypass.Free;
             var mergeLength = (int)MathF.Round(40 * scale);
-            var entry = arms[i].Entry;
+            var entry = incoming[i];
             var turn = RoadPlanGeometry.RightTurn(entry, exit, 0, free ? mergeLength : 0);
             turn = turn with { Island = BypassIsland(entry, exit, turn, free) };
+            // The curve uses the incoming arm's length. The outgoing arm may be
+            // shorter because its labels reserve a different amount of space.
+            // Extend the straight pavement, never rescale the curve or its island.
+            var end = Math.Max(exit.End, turn.ExitJoin + (free ? exit.LaneWidth : 0));
+            exit = exit with { End = end };
+            arms[destination].Exit = exit;
+            arms[destination].Entry = arms[destination].Entry with { End = end };
             PointF[] polygon = [.. turn.OuterKerb, .. turn.InnerKerb.Reverse()];
+            if (!free && end > turn.ExitJoin)
+                polygon = [.. turn.OuterKerb, exit.Map(exit.OutboundWidth, end),
+                    exit.Map(exit.OutboundWidth - exit.LaneWidth, end), .. turn.InnerKerb.Reverse()];
             var merge = free ? RoadPlanGeometry.AuxiliaryLaneOutline(exit, false, mergeLength, turn.ExitJoin) : null;
+            if (merge is not null)
+            {
+                merge[2] = exit.Map(exit.OutboundWidth + exit.LaneWidth, turn.ExitJoin + (end - turn.ExitJoin) * .65f);
+                merge[3] = exit.Map(exit.OutboundWidth, end);
+            }
             bypasses.Add(new BypassDrawing(i, turn, polygon, merge));
         }
         return bypasses;
@@ -453,7 +481,7 @@ internal sealed class RoundaboutPlan : IntersectionDrawing
     }
 
     private void DrawMovement(Graphics graphics, (int Origin, int Destination, bool Bypass, double Volume) move,
-        PointF center, float radius)
+        PointF center, float radius, List<BypassDrawing> bypasses)
     {
         if (move.Origin >= arms.Length || move.Destination >= arms.Length) return;
         var entry = arms[move.Origin].Entry;
@@ -487,9 +515,14 @@ internal sealed class RoundaboutPlan : IntersectionDrawing
             var end = exit.Map(exit.LaneWidth / 2, exit.End);
             if (move.Bypass && arms[move.Origin].Leg.Bypass != RoundaboutBypass.None && move.Origin != move.Destination)
             {
-                var slip = RoadPlanGeometry.RightTurn(entry, exit, 0, 0);
-                PointF[] points = [start, .. slip.Curve, end];
-                graphics.DrawLines(line, points);
+                var slip = bypasses.Find(b => b.Approach == move.Origin);
+                if (slip is null) return;
+                var finish = exit.Map(exit.OutboundWidth - laneWidth / 2, exit.End);
+                using var route = new GraphicsPath();
+                route.AddLine(start, slip.Turn.Curve[0]);
+                route.AddBeziers(slip.Turn.Curve);
+                if (slip.Turn.Curve[^1] != finish) route.AddLine(slip.Turn.Curve[^1], finish);
+                graphics.DrawPath(line, route);
                 return;
             }
             static float Angle(PointF direction) => MathF.Atan2(direction.Y, direction.X) * 180 / MathF.PI;
