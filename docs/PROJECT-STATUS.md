@@ -1,6 +1,6 @@
 # KHCA 2026 현재 상태
 
-최신 배포는 **v0.1.0-beta.74** Windows x64 공개 베타입니다. [다운로드와 Windows 배율 캡처](https://github.com/OutsiderStudent/khca-2026/releases/tag/v0.1.0-beta.74)
+최신 배포는 **v0.1.0-beta.75** Windows x64 공개 베타입니다. [다운로드와 Windows 배율 캡처](https://github.com/OutsiderStudent/khca-2026/releases/tag/v0.1.0-beta.75)
 
 | 도구 | 상태 | 검증 근거 |
 | --- | --- | --- |
@@ -27,12 +27,13 @@
 
 - 배율 변경 직후 실행 시 창 미표시는 실기기·CI에서 미재현. 로그 유지, 재발 시 확인.
 
-beta.74는 #187의 교통량 확정, 회전교차로 첫 배치, 계산 과정 창과 고배율 표시 수정을 포함합니다. 비신호 도면 오류 보호를 강화했습니다. 빨간 X의 정확한 원인은 미확인입니다.
+beta.75는 #189의 회전교차로 결과 초기화와 도면 조정, 신호 최적화 지체 표시 통일 및 이동 설정 표 정리를 포함합니다.
 
-- 동일 앱 소스 #187의 [Windows 96·120·144 DPI](https://github.com/OutsiderStudent/khca-2026/actions/runs/50818102040)와 [성능 판정](https://github.com/OutsiderStudent/khca-2026/actions/runs/50818102120)이 통과했습니다.
-- 서피스 100%·150% 실기기 확인과 Microsoft Excel 인쇄 PDF는 미실행입니다.
+- beta.74 PC 실기기(1920×1080, 100%)에서 연속 입력 3회 동안 비신호교차로 도면의 빨간 X는 재현되지 않았습니다. 원인은 미확인입니다.
+- 동일 앱 소스 #189의 [Windows 96·120·144 DPI](https://github.com/OutsiderStudent/khca-2026/actions/runs/50930200419)와 [성능 판정](https://github.com/OutsiderStudent/khca-2026/actions/runs/50930200448)이 통과했습니다.
+- beta.75 실기기 확인(PC 100%, 서피스 150%)과 Microsoft Excel 인쇄 PDF는 미실행입니다. 회전교차로를 첫 화면으로 여는 경우는 미확인입니다.
 
 ## 참조
 
 - [문서 목록](README.md) · [사용자 결정](DECISIONS.md) · [배포 절차](RELEASING.md) · [저작권 점검](COPYRIGHT-REVIEW.md)
-- 최근 릴리스 노트 [beta.74](release-notes/0.1.0-beta.74.md) · [beta.73](release-notes/0.1.0-beta.73.md) · [beta.72](release-notes/0.1.0-beta.72.md)
+- 최근 릴리스 노트 [beta.75](release-notes/0.1.0-beta.75.md) · [beta.74](release-notes/0.1.0-beta.74.md) · [beta.73](release-notes/0.1.0-beta.73.md)

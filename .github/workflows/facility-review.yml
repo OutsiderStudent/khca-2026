@@ -186,7 +186,7 @@ jobs:
     needs: [scope, capture]
     if: always() && !cancelled() && needs.scope.result == 'success' && needs.capture.result != 'skipped'
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 19  # 12 minutes plus one 5-minute install and interrupted-package recovery
     strategy:
       fail-fast: false
       matrix:
@@ -209,9 +209,31 @@ jobs:
       - name: Install workbook and page renderers
         if: steps.sheets.outcome == 'success'
         run: |
-          timeout --kill-after=15s 300s sudo apt-get -o Acquire::Retries=3 \
-            -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 \
-            install -y -q --no-install-recommends libreoffice-calc poppler-utils fonts-noto-cjk python3-openpyxl python3-pil
+          set -eo pipefail
+          log="$RUNNER_TEMP/renderer-install.log"
+          install_renderers() {
+            timeout --kill-after=15s 300s sudo env LC_ALL=C DEBIAN_FRONTEND=noninteractive apt-get \
+              -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 \
+              -o DPkg::Lock::Timeout=30 install -y -q --no-install-recommends "$@" \
+              libreoffice-calc poppler-utils fonts-noto-cjk python3-openpyxl python3-pil
+          }
+          if install_renderers 2>&1 | tee "$log"; then
+            exit 0
+          else
+            status=$?
+          fi
+          if [[ $status != 124 && $status != 137 ]] &&
+             ! grep -Eqi 'failed to fetch|unable to fetch|could not (resolve|connect)|temporary failure resolving|connection (failed|reset|timed out)|network is unreachable|TLS handshake' "$log"; then
+            exit "$status"
+          fi
+          echo "::warning::Renderer install interrupted ($status). Recovering and retrying once."
+          # Keep apt's archives and partial downloads. Missing dependencies are repaired by the retry.
+          timeout --kill-after=10s 60s sudo env DEBIAN_FRONTEND=noninteractive dpkg --configure -a || {
+            status=$?
+            [[ $status == 1 ]] || exit "$status"
+          }
+          install_renderers --fix-broken
+          sudo apt-get check
       - name: Verify numbers appear in the native PDFs
         id: number_display
         if: steps.sheets.outcome == 'success'
