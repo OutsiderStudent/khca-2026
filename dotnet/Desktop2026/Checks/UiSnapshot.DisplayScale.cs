@@ -285,6 +285,11 @@ internal static partial class UiSnapshot
                         review.SnapshotTargets().Single(target => target.Name == nameof(RoundaboutWindow)).Open();
                         review.Activate();
                         var roundabout = (RoundaboutWindow)review.ActiveAnalysis!;
+                        if (dpi is 96 or 144 && width == 1280)
+                            RoundaboutScreenCheck.CheckBypassEnds((ok, message) =>
+                            {
+                                if (!ok) errors.Add($"{nameof(RoundaboutWindow)} · {message}");
+                            }, review);
                         await CaptureRoundaboutInput(roundabout, dpi, width, CaptureReviewWindow);
                     }
                     catch (InvalidOperationException error)

@@ -6,7 +6,7 @@ namespace Khcm.Desktop;
 
 internal static partial class RoundaboutScreenCheck
 {
-    private static void CheckBypassEnds(Action<bool, string> require)
+    internal static void CheckBypassEnds(Action<bool, string> require, Control? host = null)
     {
         foreach (var lanes in new[] { 1, 2 })
         foreach (var kind in new[] { RoundaboutBypass.Yield, RoundaboutBypass.Free })
@@ -20,8 +20,17 @@ internal static partial class RoundaboutScreenCheck
                 { Size = input ? new Size(480, 400) : new Size(960, 320) };
             if (input) plan.CanChangeLanes = (_, _) => true;
             else plan.BadgeValue = _ => "A";
+            if (host != null)
+            {
+                plan.Visible = false;
+                host.Controls.Add(plan);
+                plan.Size = host.LogicalToDeviceUnits(plan.Size);
+                _ = plan.Handle;
+            }
             using var bitmap = new Bitmap(plan.Width, plan.Height);
             plan.DrawToBitmap(bitmap, plan.ClientRectangle);
+            require(plan.ApproachEndsClear && (host == null || host.DeviceDpi == plan.DeviceDpi),
+                $"{plan.DeviceDpi} DPI {lanes}차로형 {kind} {count}개 입력={input} 접근로와 이름표·버튼 겹침 없음");
             require(plan.PaintFailures == 0 && plan.BypassEndErrors.Count == count &&
                 plan.BypassEndErrors.All(error => error <= 1),
                 $"{lanes}차로형 {kind} {count}개 {(input ? "입력" : "결과")} 우회로 끝과 진출로 끝 차이 1px 이하");

@@ -73,6 +73,7 @@ internal static class IntersectionEntryCheck
         var signal = workspace.ActiveAnalysis!;
         CheckEmpty(signal);
         CheckVolume(signal, "volumeMatrix");
+        CheckClosingResults(folder, require);
 
         void CheckEmpty(Form form)
         {
@@ -148,6 +149,42 @@ internal static class IntersectionEntryCheck
             approaches.SelectedIndex = (start + 1) % approaches.TabCount;
             approaches.SelectedIndex = start;
             require(Stored(12), $"{form.Text} 분석 후 마지막 칸 유지");
+        }
+    }
+
+    private static void CheckClosingResults(string folder, Action<bool, string> require)
+    {
+        using var context = new AnalysisWindows();
+        context.Start(null);
+        using var host = (WorkspaceWindow)context.MainForm!;
+        var panel = Field<ResultSidebar>(host, "sidebar");
+        var signal = Path.Combine(folder, "닫기-신호.khca26");
+        var stop = Path.Combine(folder, "닫기-비신호.khca26");
+        var circle = Path.Combine(folder, "닫기-회전.khca26");
+        SignalFiles.Write(signal, SignalExamples.Protected());
+        UnsignalizedFiles.Write(stop, UnsignalizedExamples.Load(1));
+        RoundaboutFiles.Write(circle, RoundaboutExamples.Load(1));
+
+        void AnalyzeAndClose(Action open)
+        {
+            open();
+            var form = host.ActiveAnalysis!;
+            require(host.AnalyzeForExport(form) != null && AnalysisPresentation.Get(form) is { } state &&
+                panel.HasCurrentResult(state), $"{form.Text} 분석 후 오른쪽 결과 표시");
+            form.Close();
+            Application.DoEvents();
+            require(host.ActiveAnalysis is null && panel.IsResultEmpty, "마지막 탭을 닫으면 오른쪽 결과 초기화");
+        }
+
+        context.ShowSignal(signal);
+        AnalyzeAndClose(() => context.ShowRoundabout(circle));
+        require(host.FindDocument(signal) != null, "회전 탭을 닫아도 신호 탭 유지");
+        AnalyzeAndClose(() => context.ShowSignal(signal));
+        foreach (Action open in new Action[] { () => context.ShowSignal(signal),
+                     () => context.ShowUnsignalized(stop), () => context.ShowRoundabout(circle) })
+        {
+            AnalyzeAndClose(open);
+            AnalyzeAndClose(open);
         }
     }
 

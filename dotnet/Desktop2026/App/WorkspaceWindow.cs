@@ -753,7 +753,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         resultMenu.Enabled = resultMenu.Available && FindExport()?.Enabled == true;
         if (state is null)
         {
-            sidebar.RefreshList();
+            sidebar.ClearCurrentResult();
             return;
         }
         sidebar.Update(state, view?.Tabs?.SelectedTab?.Text.Contains("결과") == true, resultMenu.Enabled);
