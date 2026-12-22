@@ -427,7 +427,7 @@ internal sealed partial class SignalWindow
                 Focused ? DesktopTheme.Accent : DesktopTheme.Border);
             if (!available) return;
             var height = Font.Height + 2;
-            var radius = Math.Min(Width - 10, Height - height - 6) * .38f;
+            var radius = Math.Max(0, Math.Min(Width - 10, Height - height - 6)) * .44f;
             var center = new PointF(Width / 2f, (Height - height) / 2f);
             var start = SignalDrawingMap.Outward(from);
             var finish = SignalDrawingMap.Outward(to);

@@ -309,8 +309,8 @@ internal sealed partial class SignalWindow
                 var before = timing.Original.Approaches[i];
                 var after = timing.Candidate.Approaches.Single(a => a.Direction == before.Direction);
                 var delay = available ? after.Delay : null;
-                approachGrid[3, i].Value = Display(delay);
-                approachGrid[4, i].Value = DisplayDifference(before.Delay, delay);
+                approachGrid[3, i].Value = ResultNumber.Format(delay, 1, ResultMeasure.LowerInclusive);
+                approachGrid[4, i].Value = DelayDifference(before.Delay, delay);
                 approachGrid[5, i].Value = CompareLos(before.Los, available ? after.Los : null);
             }
             RefreshButtons();
@@ -588,7 +588,7 @@ internal sealed partial class SignalWindow
                 if (row.Tag is not SignalCycleTrial item) continue;
                 var delay = CanCompareCycle(item) ? item.Timing.Candidate.Delay : null;
                 row.Cells[0].Value = ReferenceEquals(item, reference) ? $"{item.Cycle:0.#} (고정)" : item.Cycle.ToString("0.#");
-                row.Cells[referenceColumn.Index].Value = DisplayDifference(reference?.Timing.Candidate.Delay, delay);
+                row.Cells[referenceColumn.Index].Value = DelayDifference(reference?.Timing.Candidate.Delay, delay);
             }
             RefreshSelectedCycle();
         }
@@ -647,15 +647,15 @@ internal sealed partial class SignalWindow
                 var referenceDelay = reference?.Timing.Candidate.Approaches.Single(a => a.Direction == before.Direction).Delay;
                 var cap = CycleApproachLimit(before.Direction, limit, individuals);
                 var difference = FiniteDelayChange(before.Delay, after?.Delay);
-                if (difference is double increase && increase > largestIncrease && ResultTenths(increase) > 0)
+                if (FiniteDelayChange(ShownDelay(before.Delay), ShownDelay(after?.Delay)) is double increase && increase > largestIncrease && ResultTenths(increase) > 0)
                 {
                     largestIncrease = increase;
                     mostAffected = before;
                 }
                 double? headroom = cap is double applied && difference is double change ? Math.Max(0, applied - change) : null;
                 approachGrid.Rows[i].SetValues(ApproachName(before), ResultNumber.Format(before.Delay, 1, ResultMeasure.LowerInclusive), ResultNumber.Format(after?.Delay, 1, ResultMeasure.LowerInclusive),
-                    DisplayDifference(before.Delay, after?.Delay), cap is double allowed ? F(allowed) : "미설정", Display(headroom),
-                    ResultNumber.Format(referenceDelay, 1, ResultMeasure.LowerInclusive), DisplayDifference(referenceDelay, after?.Delay));
+                    DelayDifference(before.Delay, after?.Delay), cap is double allowed ? F(allowed) : "미설정", Display(headroom),
+                    ResultNumber.Format(referenceDelay, 1, ResultMeasure.LowerInclusive), DelayDifference(referenceDelay, after?.Delay));
                 approachGrid[4, i].ToolTipText = individuals.ContainsKey(before.Direction) ? "접근로 개별 한도" :
                     cap.HasValue ? "공통 한도" : "";
             }
@@ -869,7 +869,10 @@ internal sealed partial class SignalWindow
                 var inset = DesktopTheme.Px(Frame, 8);
                 var height = Math.Min(PreferredHeight, Frame.ClientSize.Height);
                 var edit = Controls.OfType<TextBoxBase>().Single();
-                var top = (Frame.ClientSize.Height - edit.Height) / 2 - edit.Top;
+                var textHeight = TextRenderer.MeasureText(edit.Text.Length == 0 ? "0" : edit.Text, edit.Font,
+                    Size.Empty, TextFormatFlags.SingleLine | TextFormatFlags.NoPadding).Height;
+                var top = Math.Clamp((Frame.ClientSize.Height - textHeight + 1) / 2 - edit.Top,
+                    0, Math.Max(0, Frame.ClientSize.Height - height));
                 SetBounds(inset, top, Math.Max(1, Frame.ClientSize.Width - 2 * inset), height);
             };
             Frame.Paint += (_, e) =>
@@ -944,13 +947,11 @@ internal sealed partial class SignalWindow
     private static string CompareLos(string? before, string? after) =>
         before == after ? before ?? "—" : $"{before ?? "—"} → {after ?? "—"}";
 
-    private static string DelayDifference(double? before, double? after)
-    {
-        // Subtract the two displayed tenths, keeping the original timing result untouched.
-        static double? Shown(double? value) => value is double n && double.IsFinite(n)
-            ? ResultNumber.Quantize(n, 1, ResultMeasure.LowerInclusive) : value;
-        return DisplayDifference(Shown(before), Shown(after));
-    }
+    private static double? ShownDelay(double? value) => value is double n && double.IsFinite(n)
+        ? ResultNumber.Quantize(n, 1, ResultMeasure.LowerInclusive) : value;
+
+    private static string DelayDifference(double? before, double? after) =>
+        DisplayDifference(ShownDelay(before), ShownDelay(after));
 
     private static string DisplayDifference(double? before, double? after)
     {

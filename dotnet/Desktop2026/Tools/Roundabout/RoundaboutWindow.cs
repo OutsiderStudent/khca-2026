@@ -232,6 +232,7 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnaly
         edits.Changed += () =>
         {
             if (loadingInput) return;
+            AnalysisPresentation.Clear(this);
             csv.Enabled = false;
             UpdateTitle("입력 변경 · 분석 실행으로 결과를 갱신할 수 있습니다.");
         };

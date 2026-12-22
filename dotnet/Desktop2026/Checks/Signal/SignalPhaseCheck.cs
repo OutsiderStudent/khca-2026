@@ -1468,6 +1468,7 @@ internal static class SignalPhaseCheck
         }
         menu.HideDropDown();
 
+        string[][] displayed = [];
         SignalTimingResult? selected = null;
         var applyCandidate = false;
         var shown = false;
@@ -1486,6 +1487,9 @@ internal static class SignalPhaseCheck
                 !Descendants(dialog).OfType<TabControl>().Any() && !Descendants(dialog).OfType<SignalTimeline>().Any() &&
                 summaries.Contains("교차로 비교") && summaries.Contains("접근로별 평균접근지체"),
                 "최적화 비교에 교차로·접근로 결과와 같은 높이의 적용·닫기 버튼 표시");
+            var comparison = (DataGridView)dialog.Controls.Find("optimizationApproaches", true).Single();
+            displayed = comparison.Rows.Cast<DataGridViewRow>().Where(row => !row.IsNewRow)
+                .Select(row => new[] { 2, 3, 4 }.Select(i => row.Cells[i].Value?.ToString() ?? "").ToArray()).ToArray();
             if (apply.Enabled) apply.PerformClick();
             if (dialog.DialogResult == DialogResult.None) dialog.DialogResult = DialogResult.Cancel;
             selected = dialog.Tag as SignalTimingResult;
@@ -1504,6 +1508,16 @@ internal static class SignalPhaseCheck
         Field<ToolStripMenuItem>("optimizeDelay").PerformClick();
         timer.Stop();
         var applied = (SignalInput)read.Invoke(window, null)!;
+        var recalculated = SignalAnalysis.Calculate(applied);
+        check(selected != null && displayed.Length == selected.Original.Approaches.Count && displayed.Length > 0 &&
+            selected.Original.Approaches.Select((approach, index) =>
+            {
+                var delay = recalculated.Approaches.Single(a => a.Direction == approach.Direction).Delay;
+                var cells = displayed[index];
+                return cells[1] == ResultNumber.Format(delay, 1, ResultMeasure.LowerInclusive) &&
+                    decimal.TryParse(cells[0], out var from) && decimal.TryParse(cells[1], out var to) &&
+                    decimal.TryParse(cells[2].Replace('−', '-'), out var delta) && delta == to - from;
+            }).All(matches => matches), "최적화 접근로별 지체와 적용 후 표시 및 증감 일치");
         var saved = typeof(SignalWindow).GetMethod("Save", Private)!.Invoke(window, [false]) is true;
         check(selected is not null && saved && selected.Candidate.Delay < selected.Original.Delay &&
             applied.Stages.Select(stage => stage.Green).SequenceEqual(selected.Input.Stages.Select(stage => stage.Green)) &&
