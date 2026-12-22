@@ -161,14 +161,14 @@ internal static class IntersectionEntryCheck
         var signal = Path.Combine(folder, "닫기-신호.khca26");
         var stop = Path.Combine(folder, "닫기-비신호.khca26");
         var circle = Path.Combine(folder, "닫기-회전.khca26");
-        SignalFiles.Write(signal, SignalExamples.Protected());
+        // 두 갈래 Protected 예제에는 직진 진출로가 없어 화면 입력 검증에서 거부된다.
+        SignalFiles.Write(signal, SignalExamples.ManualIntersection());
         UnsignalizedFiles.Write(stop, UnsignalizedExamples.Load(1));
         RoundaboutFiles.Write(circle, RoundaboutExamples.Load(1));
 
         void AnalyzeAndClose(Action open)
         {
             open();
-            Application.DoEvents();
             var form = host.ActiveAnalysis!;
             var previous = AppMessage.Automatic;
             var messages = new List<string>();

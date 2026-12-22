@@ -235,7 +235,7 @@ internal sealed class ResultSidebar : Panel
 
     internal (bool HasGrade, bool SameMetrics, int Rows, bool MatchingCard, string Details)
         InspectResult(AnalysisPresentation state) =>
-        (hasGradeState, ReferenceEquals(lastMetrics, state.Metrics), metrics.Controls.Count / 2,
+        (hasGradeState, ReferenceEquals(lastMetrics, state.Metrics), metrics.RowCount,
             cards.Any(card => card.MatchesResult(state)),
             string.Join(" / ", cards.Select(card => card.DescribeMatch(state))));
 
