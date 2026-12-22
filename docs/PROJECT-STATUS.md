@@ -1,6 +1,6 @@
 # KHCA 2026 현재 상태
 
-최신 배포는 **v0.1.0-beta.76** Windows x64 공개 베타입니다. [다운로드와 Windows 배율 캡처](https://github.com/OutsiderStudent/khca-2026/releases/tag/v0.1.0-beta.76)
+최신 배포는 **v0.1.0-beta.77** Windows x64 공개 베타입니다. [다운로드와 Windows 배율 캡처](https://github.com/OutsiderStudent/khca-2026/releases/tag/v0.1.0-beta.77)
 
 | 도구 | 상태 | 검증 근거 |
 | --- | --- | --- |
@@ -27,10 +27,14 @@
 
 - 배율 변경 직후 실행 시 창 미표시는 실기기·CI에서 미재현. 로그 유지, 재발 시 확인.
 
-beta.76은 #191의 회전교차로 우회로 끝 정렬과 왼쪽 메뉴 경계선 포커스 수정을 포함합니다.
+beta.77은 #193에서 마지막 분석 탭을 닫은 뒤 결과가 남는 문제와 회전교차로 1차로형 비양보형 우회로의 이름표·버튼 겹침을 고쳤습니다.
 
-- 동일 앱 소스 #191의 [Windows 96·120·144 DPI](https://github.com/OutsiderStudent/khca-2026/actions/runs/51038341006)와 [성능 판정](https://github.com/OutsiderStudent/khca-2026/actions/runs/51038341154)이 통과했습니다.
-- beta.76 실기기 확인 미실행. Microsoft Excel 인쇄 PDF도 미실행입니다.
+- beta.77 실기기 확인 미실행. Microsoft Excel 인쇄 PDF도 미실행입니다.
+
+## beta.76 실기기 확인
+
+- 서피스 150%에서 양보형 우회로 끝이 접근로 끝과 맞았습니다. 왼쪽 메뉴 경계선에 점선이 보이지 않았고 폭 조절도 정상이었습니다. 이 환경에서 위 두 문제를 발견했습니다.
+- beta.76 PC 100% 확인은 미실행입니다.
 
 ## beta.75 실기기 확인
 
@@ -41,4 +45,4 @@ beta.76은 #191의 회전교차로 우회로 끝 정렬과 왼쪽 메뉴 경계�
 ## 참조
 
 - [문서 목록](README.md) · [사용자 결정](DECISIONS.md) · [배포 절차](RELEASING.md) · [저작권 점검](COPYRIGHT-REVIEW.md)
-- 최근 릴리스 노트 [beta.76](release-notes/0.1.0-beta.76.md) · [beta.75](release-notes/0.1.0-beta.75.md) · [beta.74](release-notes/0.1.0-beta.74.md)
+- 최근 릴리스 노트 [beta.77](release-notes/0.1.0-beta.77.md) · [beta.76](release-notes/0.1.0-beta.76.md) · [beta.75](release-notes/0.1.0-beta.75.md)
