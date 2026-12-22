@@ -6,6 +6,28 @@ namespace Khcm.Desktop;
 
 internal static partial class RoundaboutScreenCheck
 {
+    private static void CheckBypassEnds(Action<bool, string> require)
+    {
+        foreach (var lanes in new[] { 1, 2 })
+        foreach (var kind in new[] { RoundaboutBypass.Yield, RoundaboutBypass.Free })
+        foreach (var count in new[] { 1, 4 })
+        foreach (var input in new[] { true, false })
+        {
+            var legs = RoundaboutPlan.DefaultBearings(4).Select((bearing, i) =>
+                new RoundaboutPlan.Leg(new[] { "SB", "WB", "NB", "EB" }[i], lanes, lanes,
+                    i == 3 || count == 4 ? kind : RoundaboutBypass.None, true, [], bearing)).ToArray();
+            using var plan = new RoundaboutPlan(() => legs, () => lanes, () => false, () => null)
+                { Size = input ? new Size(480, 400) : new Size(960, 320) };
+            if (input) plan.CanChangeLanes = (_, _) => true;
+            else plan.BadgeValue = _ => "A";
+            using var bitmap = new Bitmap(plan.Width, plan.Height);
+            plan.DrawToBitmap(bitmap, plan.ClientRectangle);
+            require(plan.PaintFailures == 0 && plan.BypassEndErrors.Count == count &&
+                plan.BypassEndErrors.All(error => error <= 1),
+                $"{lanes}차로형 {kind} {count}개 {(input ? "입력" : "결과")} 우회로 끝과 진출로 끝 차이 1px 이하");
+        }
+    }
+
     private static void CheckDiagramMarkings(Action<bool, string> require)
     {
         var otherDirections = new[]
@@ -38,6 +60,7 @@ internal static partial class RoundaboutScreenCheck
         try
         {
             CheckDiagramMarkings(Require);
+            CheckBypassEnds(Require);
             CheckVerifiedEntryPoints(folder, Require);
             CheckBatch(folder, Require);
             using var context = new AnalysisWindows();

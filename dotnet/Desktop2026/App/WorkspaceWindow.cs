@@ -143,6 +143,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
 
         layout = new SplitContainer
         {
+            TabStop = false,
             Dock = DockStyle.Fill,
             Size = ClientSize,
             FixedPanel = FixedPanel.Panel1,
@@ -151,6 +152,8 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
             Panel2MinSize = DesktopTheme.Px(this, 552),
             SplitterWidth = 5,
         };
+        layout.GotFocus += (_, _) => QueueDividerFocusCheck();
+        layout.MouseCaptureChanged += (_, _) => QueueDividerFocusCheck();
         navigationSelection = new SlidingTabPill();
         expandedNavigationWidth = layout.SplitterDistance;
         layout.SplitterMoving += (_, e) =>
@@ -387,6 +390,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         Shown += (_, _) =>
         {
             PaintMountedAnalysis(firstDisplay: true);
+            LeaveDivider();
             UpdateFlow.CheckOnStartup(this);
         };
         UpdateSidebar();
@@ -1428,7 +1432,21 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         navigation.Invalidate();
         SwitchCheckpoint?.Invoke("before-paint");
         PaintMountedAnalysis(firstDisplay: !reuseLayout);
+        LeaveDivider();
         SwitchCheckpoint?.Invoke("painted");
+    }
+
+    // Only redirect the divider's own focus, never its children or an active drag.
+    private void LeaveDivider()
+    {
+        if (!IsDisposed && !Disposing && layout.Focused && !layout.Capture && navigation.CanFocus)
+            navigation.Focus();
+    }
+
+    private void QueueDividerFocusCheck()
+    {
+        if (IsHandleCreated && !Disposing && layout.Focused && !layout.Capture)
+            BeginInvoke((Action)LeaveDivider);
     }
 
     private void UpdateActiveSidebar(object? sender, EventArgs e) => UpdateSidebar();
