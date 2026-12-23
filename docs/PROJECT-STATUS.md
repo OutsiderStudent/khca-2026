@@ -1,6 +1,6 @@
 # KHCA 2026 현재 상태
 
-최신 배포는 **v0.1.0-beta.77** Windows x64 공개 베타입니다. [다운로드와 Windows 배율 캡처](https://github.com/OutsiderStudent/khca-2026/releases/tag/v0.1.0-beta.77)
+최신 배포는 **베타 1.0.0** Windows x64 공개 베타입니다. [다운로드와 Windows 배율 캡처](https://github.com/OutsiderStudent/khca-2026/releases/tag/v1.0.0-beta)
 
 | 도구 | 상태 | 검증 근거 |
 | --- | --- | --- |
@@ -27,6 +27,8 @@
 
 - 배율 변경 직후 실행 시 창 미표시는 실기기·CI에서 미재현. 로그 유지, 재발 시 확인.
 
+베타 1.0.0은 부서 배포용이며 기능과 계산은 beta.77과 같습니다. 베타 1.0.0 실기기 확인은 미실행입니다.
+
 beta.77은 #193에서 마지막 분석 탭을 닫은 뒤 결과가 남는 문제와 회전교차로 1차로형 비양보형 우회로의 이름표·버튼 겹침을 고쳤습니다.
 
 - beta.77 실기기 확인 미실행. Microsoft Excel 인쇄 PDF도 미실행입니다.
@@ -45,4 +47,4 @@ beta.77은 #193에서 마지막 분석 탭을 닫은 뒤 결과가 남는 문제
 ## 참조
 
 - [문서 목록](README.md) · [사용자 결정](DECISIONS.md) · [배포 절차](RELEASING.md) · [저작권 점검](COPYRIGHT-REVIEW.md)
-- 최근 릴리스 노트 [beta.77](release-notes/0.1.0-beta.77.md) · [beta.76](release-notes/0.1.0-beta.76.md) · [beta.75](release-notes/0.1.0-beta.75.md)
+- 최근 릴리스 노트 [베타 1.0.0](release-notes/1.0.0-beta.md) · [beta.77](release-notes/0.1.0-beta.77.md) · [beta.76](release-notes/0.1.0-beta.76.md)
