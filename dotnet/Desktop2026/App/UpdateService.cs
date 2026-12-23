@@ -316,5 +316,8 @@ internal readonly record struct ReleaseVersion(int Major, int Minor, int Patch, 
         return left.Length.CompareTo(right.Length);
     }
 
+    internal string DisplayName(bool prefix = false) =>
+        Pre == "beta" ? $"베타 {Major}.{Minor}.{Patch}" : (prefix ? "v" : "") + ToString();
+
     public override string ToString() => $"{Major}.{Minor}.{Patch}" + (string.IsNullOrEmpty(Pre) ? "" : "-" + Pre);
 }

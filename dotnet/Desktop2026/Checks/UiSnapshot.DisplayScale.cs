@@ -277,6 +277,23 @@ internal static partial class UiSnapshot
                     review.Location = area.Location;
                     reviewBounds.Resize(size);
                     review.Show();
+                    if (width == 1280)
+                    {
+                        var release = new ReleaseVersion(1, 0, 0, "beta");
+                        using var splash = new StartupSplash(release);
+                        using var image = splash.RenderSurface(dpi, StartupSplash.Duration);
+                        if (!splash.VersionFits) errors.Add($"{dpi} DPI 시작 화면 버전 표시 영역 부족");
+                        using var about = new AppMessage.MessageDialog(WorkspaceWindow.AboutText(release),
+                            Program.ProductName, MessageBoxButtons.OK, MessageBoxIcon.Information, MessageBoxDefaultButton.Button1);
+                        if (!Modal<ThemedDialog>(() => about.ShowDialog(review), shown =>
+                        {
+                            var label = DesktopTheme.Descendants(shown).OfType<Label>().Single(l => l.Text.Contains(release.DisplayName()));
+                            var bounds = shown.RectangleToClient(label.RectangleToScreen(label.ClientRectangle));
+                            if (shown.DeviceDpi != dpi || !shown.ClientRectangle.Contains(bounds) ||
+                                TextRenderer.MeasureText(label.Text.Split('\n')[0], label.Font).Width > label.Width)
+                                errors.Add($"{dpi} DPI 버전 정보 표시 영역 부족");
+                        })) errors.Add($"{dpi} DPI 버전 정보 창 표시 실패");
+                    }
                     if (dpi == 144 && width == 1280)
                         CheckDialogBounds(review, errors);
                     await CaptureDefaultPhf(review, dpi, width, CaptureReviewWindow, errors);

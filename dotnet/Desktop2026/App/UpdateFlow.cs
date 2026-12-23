@@ -53,7 +53,7 @@ internal static class UpdateFlow
             if (owner.IsDisposed) return;
             if (offer is null)
             {
-                AppMessage.Show(owner, $"사용 중인 {Program.ProductName} {UpdateService.Current}이 최신 버전입니다.",
+                AppMessage.Show(owner, $"사용 중인 {Program.ProductName} {UpdateService.Current.DisplayName()}이 최신 버전입니다.",
                     Program.ProductName, MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
             }
@@ -175,7 +175,7 @@ internal sealed class UpdateOfferForm : ThemedDialog
         };
         var versions = new Label
         {
-            AutoSize = true, Text = $"사용 중 {UpdateService.Current}   →   새 버전 {offer.Version}", ForeColor = DesktopTheme.Muted,
+            AutoSize = true, Text = $"사용 중 {UpdateService.Current.DisplayName()}   →   새 버전 {offer.Version.DisplayName()}", ForeColor = DesktopTheme.Muted,
             Margin = new Padding(0, 0, 0, 8),
         };
         message.Text = cannotInstall is null
@@ -272,7 +272,7 @@ internal sealed class UpdateProgressForm : ThemedDialog
     internal UpdateProgressForm(ReleaseVersion version) : base($"{Program.ProductName} 업데이트")
     {
         ShowClose = false;
-        message.Text = $"새 버전 {version}을 내려받는 중입니다.";
+        message.Text = $"새 버전 {version.DisplayName()}을 내려받는 중입니다.";
         bar.AccessibleName = "내려받기 진행률";
         percent.Text = "0%";
         Body.Controls.Add(message);

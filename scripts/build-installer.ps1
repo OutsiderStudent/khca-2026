@@ -13,7 +13,16 @@ if (-not (Test-Path -LiteralPath $compiler)) {
 }
 $source = (Resolve-Path -LiteralPath $PublishDirectory).Path
 $destination = (Resolve-Path -LiteralPath $OutputDirectory).Path
-$defines = @("/DAppVersion=$Version", "/DBinaryVersion=$($Version.Split('-')[0]).0",
+$info = [Diagnostics.ProcessStartInfo]::new((Join-Path $source 'KHCA-2026.exe'), '--display-version')
+$info.UseShellExecute = $false
+$info.RedirectStandardOutput = $true
+$info.StandardOutputEncoding = [Text.Encoding]::UTF8
+$process = [Diagnostics.Process]::Start($info)
+$display = $process.StandardOutput.ReadToEnd().Trim()
+$process.WaitForExit()
+if ($process.ExitCode -ne 0 -or !$display) { throw '배포 버전 표시를 읽지 못했습니다.' }
+if ($env:GITHUB_OUTPUT) { "display=$display" >> $env:GITHUB_OUTPUT }
+$defines = @("/DAppVersion=$Version", "/DDisplayVersion=$display", "/DBinaryVersion=$($Version.Split('-')[0]).0",
     "/DPublishDir=$source", "/DOutputPath=$destination")
 if ($Architecture -eq 'arm64') { $defines += '/DSetupArchitectures=arm64', '/DSetupSuffix=-win-arm64' }
 & $compiler @defines (Join-Path $PSScriptRoot 'khca-setup.iss')

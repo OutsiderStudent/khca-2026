@@ -47,6 +47,14 @@ internal static class SignalPhaseCheck
                 CheckFiveProtectedEditor(guideWindow, folder, Check);
                 CheckApproachRoadNames(guideWindow, cardinalFile, fiveLegFile, Check);
             }
+            Check(ReleaseVersion.TryParse("0.1.0-beta.77", out var priorBeta) &&
+                ReleaseVersion.TryParse("1.0.0-beta", out var firstBeta) &&
+                ReleaseVersion.TryParse("1.0.1-beta", out var nextBeta) &&
+                ReleaseVersion.TryParse("1.0.1", out var stableRelease) &&
+                priorBeta.CompareTo(firstBeta) < 0 && firstBeta.CompareTo(nextBeta) < 0 &&
+                nextBeta.CompareTo(stableRelease) < 0 && priorBeta.DisplayName() == "0.1.0-beta.77" &&
+                firstBeta.DisplayName() == "베타 1.0.0" && firstBeta.ToString() == "1.0.0-beta",
+                "이전·새 베타와 정식판 버전 순서 및 표시명");
             var updateOffer = new UpdateOffer(new ReleaseVersion(0, 1, 0, "beta.99"), "- 업데이트 알림 문구 정리", "", "", "", "");
             using (var update = new UpdateOfferForm(updateOffer, null))
             {

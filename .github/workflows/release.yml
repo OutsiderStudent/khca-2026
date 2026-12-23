@@ -123,6 +123,7 @@ jobs:
           -p:Version=${{ steps.version.outputs.value }} -p:DebugType=none -p:PublishReadyToRun=true -o artifacts/publish
 
       - name: Windows 사용자 전용 설치 파일 생성
+        id: setup
         shell: pwsh
         env:
           VERSION: ${{ steps.version.outputs.value }}
@@ -218,7 +219,7 @@ jobs:
             throw "보관된 공개 릴리스 태그는 다시 게시할 수 없습니다: $tag"
           }
           gh release create "$tag" @assets --verify-tag `
-            --repo $env:GITHUB_REPOSITORY --title "KHCA 2026 $env:VERSION" --notes-file $notes @flags
+            --repo $env:GITHUB_REPOSITORY --title "KHCA 2026 ${{ steps.setup.outputs.display }}" --notes-file $notes @flags
           exit $LASTEXITCODE
 
   update-check:
@@ -258,7 +259,7 @@ jobs:
 
   prune-beta-releases:
     needs: [package, archive-screens]
-    if: github.event_name == 'push' && github.ref_type == 'tag' && startsWith(github.ref_name, 'v0.1.0-beta.')
+    if: github.event_name == 'push' && github.ref_type == 'tag' && (startsWith(github.ref_name, 'v0.1.0-beta.') || endsWith(github.ref_name, '-beta'))
     runs-on: ubuntu-latest
     concurrency:
       group: prune-published-beta-releases
@@ -274,7 +275,7 @@ jobs:
         env:
           RELEASE_TAG: ${{ github.ref_name }}
         run: |
-          if [[ "$RELEASE_TAG" =~ ^v0\.1\.0-beta\.[0-9]+$ ]]; then
+          if [[ "$RELEASE_TAG" =~ ^(v0\.1\.0-beta\.[0-9]+|v[0-9]+\.[0-9]+\.[0-9]+-beta)$ ]]; then
             printf 'version=%s\n' "${RELEASE_TAG#v}" >> "$GITHUB_OUTPUT"
           fi
       - name: 공개 설치 파일과 ZIP의 SHA-256 확인
