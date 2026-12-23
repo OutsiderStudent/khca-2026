@@ -9,7 +9,7 @@ from pathlib import Path
 import re
 import subprocess
 
-BETA_TAG = re.compile(r"v0\.1\.0-beta\.[0-9]+")
+BETA_TAG = re.compile(r"(v0\.1\.0-beta\.[0-9]+|v[0-9]+\.[0-9]+\.[0-9]+-beta)")
 ARCHIVE_PATH = "docs/archive/releases.md"
 
 

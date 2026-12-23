@@ -18,6 +18,7 @@
 [Setup]
 AppId={{7589DCE7-82AE-4EA3-98EC-2F1BA4F57AA6}
 AppName=KHCA 2026
+AppVerName=KHCA 2026 {#DisplayVersion}
 AppVersion={#AppVersion}
 AppPublisher=KHCA 2026 프로젝트
 DefaultDirName={localappdata}\Programs\KHCA 2026

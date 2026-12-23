@@ -21,10 +21,11 @@ internal sealed partial class StartupSplash : Form
     private readonly Font versionFont = new(FontFamily.GenericSansSerif, 8.25f);
     private SplashLayer? layer;
     private bool animate;
-    private readonly string version = $"v{UpdateService.Current}";
+    private readonly string version;
 
-    internal StartupSplash()
+    internal StartupSplash(ReleaseVersion? release = null)
     {
+        version = (release ?? UpdateService.Current).DisplayName(prefix: true);
         AutoScaleMode = AutoScaleMode.Dpi;
         ClientSize = new Size(506, 296);
         StartPosition = FormStartPosition.CenterScreen;
@@ -173,12 +174,16 @@ internal sealed partial class StartupSplash : Form
         graphics.Restore(saved);
     }
 
+    internal bool VersionFits { get; private set; }
+
     private void DrawVersion(Graphics graphics, Size content, int dpi)
     {
         var inset = Scale(14, dpi);
         var bounds = Rectangle.Inflate(new Rectangle(Point.Empty, content), -inset, -inset);
         using var format = new StringFormat { Alignment = StringAlignment.Far, LineAlignment = StringAlignment.Far };
         using var ink = new SolidBrush(Color.FromArgb(111, 118, 128));
+        var size = graphics.MeasureString(version, versionFont);
+        VersionFits = size.Width <= bounds.Width && size.Height <= bounds.Height;
         graphics.DrawString(version, versionFont, ink, bounds, format);
     }
 

@@ -125,6 +125,13 @@ internal static partial class Program
     [STAThread]
     private static void Main(string[] args)
     {
+        // Packaging reads the same display name as the UI from the published executable.
+        if (args is ["--display-version"])
+        {
+            using var output = new StreamWriter(Console.OpenStandardOutput(), new System.Text.UTF8Encoding(false));
+            output.WriteLine(UpdateService.Current.DisplayName());
+            return;
+        }
         if (args.FirstOrDefault() == ExcelReportPdf.WorkerArgument)
         {
             Environment.ExitCode = ExcelReportPdf.RunWorker(args);

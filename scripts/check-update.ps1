@@ -94,7 +94,16 @@ try {
             $offer = Wait-Ui $process {
                 param($window)
                 foreach ($child in $window.FindAll($descendants, $all)) {
-                    if ($child.Current.Name -like "*$PreviousVersion*$ExpectedVersion*") {
+                    # The previous executable controls how both versions are rendered.
+                    $current = $PreviousVersion
+                    $next = $ExpectedVersion
+                    if ($PreviousVersion -match '-beta$') {
+                        $current = ([char]0xBCA0).ToString() + [char]0xD0C0 + ' ' + $PreviousVersion.Split('-')[0]
+                        if ($ExpectedVersion -match '-beta$') {
+                            $next = $current.Split(' ')[0] + ' ' + $ExpectedVersion.Split('-')[0]
+                        }
+                    }
+                    if ($child.Current.Name -like "*$current*$next*") {
                         return @{ Window = $window; Label = $child.Current.Name }
                     }
                 }
