@@ -4,11 +4,11 @@ using Khcm.Edition2026;
 
 namespace Khcm.Desktop;
 
-internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSource
+internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSource, ISectionDocument
 {
     string? IAnalysisDocument.DocumentPath => path;
     string? IAnalysisDocument.DocumentName => string.IsNullOrWhiteSpace(name.Text) ? route.Text : name.Text;
-    bool IAnalysisDocument.IsDirty => dirty;
+    bool IAnalysisDocument.IsDirty => dirty || sections.Pending;
 
     private readonly AnalysisWindows windows;
     private readonly TextBox name = new() { MaxLength = 300 };
@@ -38,8 +38,12 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
     private readonly ComboBox facility = Choose("일반구간", "터널", "교량");
     private readonly CheckBox work = new() { Text = "차로폐쇄 공사", AutoSize = true };
     private readonly TabControl tabs = new() { Dock = DockStyle.Fill };
+    private readonly SectionTableView sections = new(SectionLayout.Freeway);
+    private readonly TabPage tablePage = new("분석표"), inputPage = new("상세 입력"), resultPage = new("분석 결과");
+    private bool detailChanged;
+    public SectionTableView? ActiveTable => tabs.SelectedTab == tablePage ? sections : null;
     private readonly ToolStripStatusLabel status = new();
-    private readonly ToolStripButton export = new("결과 CSV") { Enabled = false };
+    private readonly ToolStripButton export = new("결과 CSV") { Enabled = false, Name = WorkspaceWindow.KeepResultCsv };
     private readonly DataGridView detail = AnalysisResultTable.StackedGrid(hoverOnly: true), forecast = AnalysisResultTable.StackedGrid(hoverOnly: true);
 
     private readonly HighwayPlan plan;
@@ -60,8 +64,19 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         MinimumSize = new Size(870, 650);
         StartPosition = FormStartPosition.CenterScreen;
         KeyPreview = true;
-        var calculate = AnalysisRunButton.For(this, () => analysisGeneration, Guard,
-            ReadAnalysisInput, HighwayAnalysis.Calculate, ShowResult, useF5: true);
+        var calculate = new AnalysisRunButton(() =>
+        {
+            if (ActiveTable != null) sections.Run();
+            else Guard(() => ShowResult(HighwayAnalysis.Calculate(ReadAnalysisInput())));
+        }, command =>
+        {
+            if (ActiveTable != null) { sections.Run(); return Task.CompletedTask; }
+            HighwayInput? captured = null;
+            if (!Guard(() => captured = ReadAnalysisInput()) || captured == null) return Task.CompletedTask;
+            var revision = analysisGeneration;
+            return command.Calculate(this, () => HighwayAnalysis.Calculate(captured),
+                () => revision == analysisGeneration, ShowResult, Guard);
+        }) { ToolTipText = "F5", Padding = new Padding(8,4,8,4), Margin = new Padding(4) };
         KeyDown += (_, e) =>
         {
             if (e.KeyCode == Keys.F5) { calculate.PerformClick(); e.SuppressKeyPress = true; }
@@ -85,23 +100,31 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
             examples.DropDownItems.Add(example.Name, null, (_, _) =>
             {
                 if (!ConfirmLeave()) return;
+                sections.LoadRows([]);
                 LoadInput(example, null);
             });
         }
         var toolbar = new ToolStrip { Dock = DockStyle.Fill, GripStyle = ToolStripGripStyle.Hidden };
         if (!SystemInformation.HighContrast) toolbar.Renderer = new AnalysisToolbarRenderer(calculate);
-        toolbar.Items.AddRange([Button("새 분석", () => { if (ConfirmLeave()) LoadInput(new(), null); }),
+        var batch = new ToolStripButton("일괄 분석");
+        batch.Click += async (_, _) => await RunBatch(batch);
+        toolbar.Items.AddRange([Button("새 분석", () => { if (ConfirmLeave()) NewTable(); }),
             Button("파일 열기", () => Open()), Button("저장", () => Save()), Button("다른 이름으로 저장", () => Save(true)),
             Button(Program.ConvertKhcsCommand, () => Guard(() =>
             {
+                if (ActiveTable != null) throw new InvalidDataException(SectionTableView.DetailRequired);
                 if (Program.ExportKhcs(this, path, file => HighwayFiles.WriteOfficial(file, ReadInput())))
                     UpdateTitle("KHCS 파일 변환 완료");
             })),
-            new ToolStripSeparator(), examples, calculate, export]);
+            new ToolStripSeparator(), examples, calculate, export, batch]);
         export.Click += (_, _) => Export();
 
         plan = new HighwayPlan(ReadInput) { Dock = DockStyle.Fill, Height = 185, TabStop = false };
-        tabs.TabPages.Add(new TabPage("입력") { Controls = { BuildInput() } });
+        tablePage.Controls.Add(sections);
+        inputPage.Controls.Add(BuildInput());
+        sections.Edited += () => { dirty = true; UpdateTitle("분석표 변경"); };
+        sections.Status += message => status.Text = message;
+        sections.OpenDetail += item => Guard(() => CopySection(item));
         resultView = new FacilityResultView(() =>
         {
             var output = new Panel { Dock = DockStyle.Fill, Padding = new Padding(12), AutoScroll = true };
@@ -127,7 +150,9 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
             output.Controls.Add(column);
             return output;
         }, detail, forecast);
-        tabs.TabPages.Add(new TabPage("분석 결과") { Controls = { resultView } });
+        resultPage.Controls.Add(resultView);
+        tabs.TabPages.AddRange([tablePage, inputPage, resultPage]);
+        tabs.SelectedIndexChanged += (_, _) => export.Enabled = ActiveTable != null || result != null;
         var statusBar = new StatusStrip { Dock = DockStyle.Fill };
         statusBar.Items.Add(status);
         var layout = Stack();
@@ -157,10 +182,60 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         FacilityDetails.InCard("highway", "weather", weather, dayNight);
         FacilityDetails.InCard("highway", "route", route, routeNumber, direction);
         FacilityDetails.InCard("highway", "location", start, end);
-        LoadInput(new(), null);
+        NewTable();
         FacilityInputLayout.RegisterNumericDefaults(this);
         DefaultHints.RecordField(phf);
         if (startupPath is not null) Shown += (_, _) => Open(startupPath);
+    }
+
+    private void NewTable()
+    {
+        sections.LoadRows([]);
+        LoadInput(new(), null);
+        tabs.SelectedTab = tablePage;
+    }
+
+    private void CopySection(SectionAnalysis item)
+    {
+        var input = FreewaySectionProject.ToDetail(item, sections.SelectedRoute);
+        if (detailChanged && AppMessage.Show(this, "저장하지 않은 상세 입력을 덮어쓸까요?", "상세 입력 열기",
+            MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+        var notes = new List<string>();
+        var design = item.Applied.Value(SectionField.Design);
+        if (design != input.DesignSpeed) notes.Add($"설계속도 {design}→{input.DesignSpeed} 적용");
+        if (item.Applied.Value(SectionField.Other) != 1) notes.Add("기타 보정계수는 상세 입력에서 제외합니다.");
+        LoadInput(input, path);
+        Changed();
+        if (notes.Count > 0) AppMessage.Show(this, string.Join("\n",notes), "상세 입력 적용",
+            MessageBoxButtons.OK, MessageBoxIcon.Information);
+    }
+
+    private Task RunBatch(ToolStripItem command) => AnalysisBatchCommand.Run<HighwayInput, HighwayResult>(
+        this, command, "고속도로 기본구간", folder => AnalysisBatch.Files(folder, HighwayFiles.IsHighway),
+        (folder, files, progress, cancellation) => AnalysisBatch.Run<HighwayInput, HighwayResult>(
+            folder, files, HighwayFiles.Read, HighwayAnalysis.Calculate,
+            (_, value) => HighwayReports.Basic(value).Sheet(), BatchSummary, progress: progress, cancellation: cancellation),
+        text => status.Text = text,
+        items => (Parent?.FindForm() as WorkspaceWindow)?.SetBatchResults(this,
+            items.Where(item => item.Result != null).Select(item =>
+            {
+                var value = item.Result!;
+                return (item.File, value.Input.Name, value.Design == null ? value.Grade : null,
+                    Summary(value).Select(m => (m.Label, $"{m.Value} {m.Unit}".TrimEnd())).ToArray());
+            })));
+
+    private static AnalysisSheet BatchSummary(string folder, IReadOnlyList<AnalysisBatch.Item<HighwayInput, HighwayResult>> items)
+    {
+        List<IReadOnlyList<SheetCell>> rows = [["파일", "구간", "분석 방식", "분석 결과"]];
+        foreach (var item in items)
+        {
+            if (item.Result is { } value)
+                rows.Add([Path.GetFileName(item.File), value.Input.Name, ModeLabels[(int)value.Input.Mode],
+                    new(string.Join("\n", Summary(value).Select(m => $"{m.Label} {m.Value} {m.Unit}"))) { FitText = true }]);
+            else rows.Add([Path.GetFileName(item.File), "", "", new(item.Error ?? "분석 실패") { FitText = true }]);
+        }
+        return new("고속도로 기본구간 일괄 분석 요약", folder, [new SheetTable(rows, 1)])
+            { FitNotes = true, ColumnWidths = [28, 24, 16, 54] };
     }
 
     private Control BuildInput()
@@ -243,9 +318,9 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         }
         finally { loading = false; }
         path = destination;
-        dirty = false;
+        detailChanged = dirty = false;
         ClearResults();
-        tabs.SelectedIndex = 0;
+        tabs.SelectedTab = inputPage;
         RefreshFields();
         FacilityDetails.AfterLoad(this, destination is not null);
         UpdateTitle(destination is null ? "분석 조건을 입력하세요." : "파일 열기 완료 · 입력값을 확인하세요.");
@@ -261,7 +336,7 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
             try { openLanes.Maximum = allowedOpenLanes; }
             finally { loading = false; }
         }
-        dirty = true;
+        detailChanged = dirty = true;
         ClearResults();
         RefreshFields();
         UpdateTitle("입력 변경 · F5로 분석");
@@ -333,7 +408,7 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
 
         detail.Rows.Clear();
         foreach (var row in ResultRows(calculated)) detail.Rows.Add(row.Label, row.Value, row.Unit);
-        tabs.SelectedIndex = 1;
+        tabs.SelectedTab = resultPage;
         FitTable(detail);
         forecast.Rows.Clear();
         foreach (var row in ForecastRows(calculated)) forecast.Rows.Add(row);
@@ -453,7 +528,10 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
             if (!HighwayFiles.IsHighway(file)) { windows.ShowUnsignalized(file); return; }
             if (!ConfirmLeave()) return;
             var imported = !HighwayFiles.IsProjectPath(file);
-            LoadInput(HighwayFiles.Read(file), imported ? null : file);
+            var project = FreewaySectionProject.Open(file);
+            sections.LoadRows(project.Rows);
+            LoadInput(project.Detail, imported ? null : file);
+            if (project.Rows.Length > 0) tabs.SelectedTab = tablePage;
             RecentFiles.AddOpened(file);
             if (imported) UpdateTitle($"{Path.GetFileName(file)} 가져오기 완료 · 새 .khca26 파일로 저장할 수 있습니다.");
         });
@@ -475,14 +553,14 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         destination = target;
         return Guard(() =>
         {
-            HighwayFiles.Write(destination, ReadInput());
+            new FreewaySectionProject(ReadInput(), sections.Snapshot()).Save(destination);
             path = destination; if (chooseFolder) SaveLocation.RememberFile(destination);
-            RecentFiles.Add(destination); dirty = false;
+            RecentFiles.Add(destination); detailChanged = dirty = false;
             UpdateTitle(migration + "저장 완료");
         });
     }
 
-    private bool ConfirmLeave() => !dirty || AppMessage.AskToSaveChanges(this) switch
+    private bool ConfirmLeave() => !dirty && !sections.Pending || AppMessage.AskToSaveChanges(this) switch
     {
         DialogResult.Yes => Save(),
         DialogResult.No => true,
@@ -491,6 +569,11 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
 
     private void Export()
     {
+        if (ActiveTable != null)
+        {
+            AppMessage.Show(this, SectionTableView.DetailRequired, "결과 CSV", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
         if (result is not { } calculated) return;
         using var dialog = SaveLocation.CreateDialog("CSV|*.csv", "csv");
         if (dialog.ShowDialog(ThemedDialog.TopLevelOwner(this)) != DialogResult.OK) return;

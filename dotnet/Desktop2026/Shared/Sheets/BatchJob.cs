@@ -34,6 +34,12 @@ internal static class BatchJob
             status("일괄 분석 · 파일을 찾는 중");
             var (files, excluded) = await Task.Run(() =>
             {
+                if (owner is HighwayWindow)
+                {
+                    var all = find(folder);
+                    var basic = all.Where(path => !FreewaySectionProject.IsTable(path)).ToList();
+                    return ((IReadOnlyList<string>)basic, all.Count - basic.Count);
+                }
                 if (owner is not MultilaneWindow) return (find(folder), 0);
                 var tables = AnalysisBatch.Files(folder, path => HighwayFiles.IsProjectPath(path) &&
                     FacilityProject.IsFacility(path, SectionProject.Facility));
@@ -46,10 +52,11 @@ internal static class BatchJob
                 return null;
             }
             if (excluded > 0)
-                AppMessage.Show(owner, $"다차로도로 분석표 {excluded}개는 여러 구간을 담고 있어 일괄 분석에서 제외했습니다.",
+                AppMessage.Show(owner, $"{(owner is HighwayWindow ? "고속도로 기본구간" : "다차로도로")} 분석표 {excluded}개는 여러 구간을 담고 있어 일괄 분석에서 제외했습니다.",
                     "일괄 분석", MessageBoxButtons.OK, MessageBoxIcon.Information);
             if (files.Count == 0)
             {
+                if (excluded > 0) return null;
                 status("일괄 분석 · 분석할 파일 없음");
                 AppMessage.Show(owner, emptyMessage, "일괄 분석", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return null;

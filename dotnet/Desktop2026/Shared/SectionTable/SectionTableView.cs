@@ -3,6 +3,11 @@ using static Khcm.Edition2026.SectionField;
 
 namespace Khcm.Desktop;
 
+internal interface ISectionDocument
+{
+    SectionTableView? ActiveTable { get; }
+}
+
 internal sealed partial class SectionTableView : UserControl
 {
     private sealed class SectionGrid : DataGridView
@@ -20,6 +25,8 @@ internal sealed partial class SectionTableView : UserControl
         }
     }
 
+    internal const string DetailRequired = "구간을 상세 입력으로 연 뒤 만들 수 있습니다.";
+    private readonly SectionLayout schema;
     private readonly SectionGrid grid = new()
     {
         Dock = DockStyle.Fill, RowHeadersVisible = false, AllowUserToAddRows = false, AllowUserToDeleteRows = false,
@@ -41,11 +48,21 @@ internal sealed partial class SectionTableView : UserControl
     internal event Action? Edited;
     internal event Action<string>? Status;
     internal event Action<SectionAnalysis>? OpenDetail;
+    internal string SelectedRoute
+    {
+        get
+        {
+            for(int i=Current;i>=0 && rows[i].Count>0;i--)
+                if(rows[i].TryGetValue(Route,out var value)) return value;
+            return "";
+        }
+    }
     internal bool Pending => grid.IsCurrentCellDirty;
     internal SectionRow[] Snapshot() { grid.EndEdit(); return rows.Take(rows.FindLastIndex(r=>r.Count>0)+1).ToArray(); }
 
-    internal SectionTableView()
+    internal SectionTableView(SectionLayout schema)
     {
+        this.schema=schema;
         Dock = DockStyle.Fill;
         BackColor = DesktopTheme.Surface;
         Padding=new Padding(1,4,1,4);
@@ -57,9 +74,9 @@ internal sealed partial class SectionTableView : UserControl
             button.Click += (_,_) => ChangeRows(text);
             commands.Controls.Add(button);
         }
-        for (int i=0;i<Widths.Length;i++)
-            grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = Titles[i], Name = ((SectionField)i).ToString(),
-                SortMode = DataGridViewColumnSortMode.NotSortable, Frozen = i < 3, ReadOnly = i == 0 || i >= (int)Peak });
+        for (int i=0;i<schema.Fields.Count;i++)
+            grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = Titles[(int)schema.Fields[i]], Name = schema.Fields[i].ToString(),
+                SortMode = DataGridViewColumnSortMode.NotSortable, Frozen = i < 3, ReadOnly = i == 0 || i >= schema.FirstResult });
         Controls.AddRange([grid,notices,legend,commands]);
         InitPanel();
         grid.CellPainting += PaintCell;
@@ -67,21 +84,21 @@ internal sealed partial class SectionTableView : UserControl
         grid.CellToolTipTextNeeded += (_,e) =>
         {
             if(e.RowIndex>=0 && e.RowIndex<rows.Count && e.ColumnIndex is 1 or 2)
-                e.ToolTipText=rows[e.RowIndex].Text((SectionField)e.ColumnIndex);
+                e.ToolTipText=rows[e.RowIndex].Text(schema.Fields[e.ColumnIndex]);
         };
         grid.Scroll += (_,_) => grid.Invalidate();
         grid.SizeChanged += (_,_) => Fit();
         DpiChangedAfterParent += (_,_) => Fit();
         VisibleChanged += (_,_) => { if (Visible) Fit(); };
         grid.CurrentCellChanged += (_,_) => { if (!syncing && rows.Count>0) { grid.Invalidate(); if(Current!=previousRow) RefreshDetails(); } };
-        grid.CellBeginEdit += (_,e) => e.Cancel = analyses[e.RowIndex].Applied.Unused((SectionField)e.ColumnIndex);
+        grid.CellBeginEdit += (_,e) => e.Cancel = analyses[e.RowIndex].Applied.Unused(schema.Fields[e.ColumnIndex]);
         grid.CellEndEdit += (_,e) =>
         {
             if (syncing) return;
             if (deferredFit) BeginInvoke((Action)Fit);
             else FillViewport();
             int i=e.RowIndex;
-            var f=(SectionField)e.ColumnIndex;
+            var f=schema.Fields[e.ColumnIndex];
             string value=grid[e.ColumnIndex,i].Value?.ToString() ?? "";
             if (value == rows[i].Text(f)) return;
             if (!Set(i,f,value))
@@ -95,7 +112,7 @@ internal sealed partial class SectionTableView : UserControl
         grid.CellMouseClick += (_,e) =>
         {
             if (e.RowIndex<0 || e.ColumnIndex<1 || grid.IsCurrentCellInEditMode) return;
-            var f=(SectionField)e.ColumnIndex;
+            var f=schema.Fields[e.ColumnIndex];
             var list=SectionRow.Choices(f);
             if (list.Length==0 || analyses[e.RowIndex].Applied.Unused(f)) return;
             choices.Items.Clear();
@@ -141,13 +158,13 @@ internal sealed partial class SectionTableView : UserControl
 
     private void RefreshRow(int i)
     {
-        var analysis=new SectionAnalysis(rows[i],i>0 ? analyses[i-1].Applied : null);
+        var analysis=new SectionAnalysis(rows[i],i>0 ? analyses[i-1].Applied : null,schema);
         if (i==analyses.Count) analyses.Add(analysis); else analyses[i]=analysis;
-        for(int c=1;c<(int)Peak;c++)
+        for(int c=1;c<schema.FirstResult;c++)
         {
             var cell=grid[c,i];
-            cell.Value=rows[i].Text((SectionField)c);
-            cell.ReadOnly=analysis.Applied.Unused((SectionField)c);
+            cell.Value=rows[i].Text(schema.Fields[c]);
+            cell.ReadOnly=analysis.Applied.Unused(schema.Fields[c]);
         }
         grid.InvalidateRow(i);
     }
@@ -232,13 +249,13 @@ internal sealed partial class SectionTableView : UserControl
         if (e.Control && e.KeyCode==Keys.C)
         {
             e.SuppressKeyPress=true;
-            var values=cells.ToDictionary(c=>(c.RowIndex,c.ColumnIndex),c=>Display(c.RowIndex,(SectionField)c.ColumnIndex));
+            var values=cells.ToDictionary(c=>(c.RowIndex,c.ColumnIndex),c=>Display(c.RowIndex,schema.Fields[c.ColumnIndex]));
             int left=cells.Min(c=>c.ColumnIndex), right=cells.Max(c=>c.ColumnIndex);
             var copy=string.Join("\r\n",cells.GroupBy(c=>c.RowIndex).OrderBy(g=>g.Key).Select(g=>
                 string.Join("\t",Enumerable.Range(left,right-left+1).Select(c=>values.GetValueOrDefault((g.Key,c),"")))));
             var data=new DataObject();
             data.SetData(DataFormats.UnicodeText,copy);
-            var bytes=SectionClipboard.Copy(rows,cells.Select(c=>(c.RowIndex,c.ColumnIndex)));
+            var bytes=SectionClipboard.Copy(rows,cells.Select(c=>(c.RowIndex,c.ColumnIndex)),schema);
             data.SetData(SectionClipboard.Format,false,new MemoryStream(bytes));
             Clipboard.SetDataObject(data,true);
             return;
@@ -250,9 +267,11 @@ internal sealed partial class SectionTableView : UserControl
         var text=source?.GetData(DataFormats.UnicodeText) as string;
         if(e.KeyCode!=Keys.Delete && stream==null && string.IsNullOrEmpty(text)) return;
         var edits=new HashSet<int>();
+        string message="";
         int rejected=SectionClipboard.Paste(rows,cells.Select(c=>(c.RowIndex,c.ColumnIndex)).ToArray(),
-            text ?? "",stream?.ToArray(),edits);
+            text ?? "",stream?.ToArray(),edits,schema,value=>message=value);
         if(edits.Count>0) UpdateRows(edits);
-        if(rejected>0) Status?.Invoke($"{rejected}개 칸을 넣지 못했습니다. 입력 범위와 형식을 확인하세요.");
+        if(rejected>0) message+=$" {rejected}개 칸을 넣지 못했습니다. 입력 범위와 형식을 확인하세요.";
+        if(message.Length>0) Status?.Invoke(message.Trim());
     }
 }
