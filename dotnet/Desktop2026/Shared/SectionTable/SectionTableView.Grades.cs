@@ -69,11 +69,11 @@ internal sealed partial class SectionTableView
 
     private int LayoutGrades(int width)
     {
-        int available=width-Px(32),gap=Px(8);
+        int available=width-Px(32),gap=Px(6);
         int visible=gradeButtons.Count(b=>b.Count>0);
-        int minimum=Px(56);
+        int minimum=Px(52);
         foreach(var button in gradeButtons.Where(b=>b.Count>0))
-            minimum=Math.Max(minimum,Px(40)+TextRenderer.MeasureText(button.Count.ToString(),button.Font).Width);
+            minimum=Math.Max(minimum,Px(40)+TextRenderer.MeasureText(button.Count.ToString(),button.Font,Size.Empty,TextFormatFlags.NoPadding).Width);
         int columns=Math.Max(1,Math.Min(visible,(available+gap)/(minimum+gap)));
         int step=Math.Min(Px(96),(available+gap)/columns);
         int index=0;

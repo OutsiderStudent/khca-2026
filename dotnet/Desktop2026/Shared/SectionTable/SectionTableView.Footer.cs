@@ -88,15 +88,18 @@ internal sealed partial class SectionTableView
             notices.EndUpdate();
         }
         notices.ItemHeight=Px(below ? 24 : 56);
-        footerHost.Visible=below && targets.Count>0;
         noticeCard.Visible=targets.Count>0;
         if(below)
         {
-            footerHost.Height=NoticeHeight+Px(16);
+            // Set the reservation before making a previously empty docked footer visible.
+            int required=NoticeHeight+Px(16);
+            footerHost.MinimumSize=new Size(0,required);
+            footerHost.Height=required;
             noticeCard.SetBounds(0,Px(16),footerHost.ClientSize.Width,NoticeHeight);
             noticeCard.Anchor=AnchorStyles.Top|AnchorStyles.Left|AnchorStyles.Right;
         }
         else noticeCard.Anchor=AnchorStyles.Top|AnchorStyles.Left;
+        footerHost.Visible=below && targets.Count>0;
         PositionNotices();
         notices.Invalidate();
         noticeCard.Invalidate();

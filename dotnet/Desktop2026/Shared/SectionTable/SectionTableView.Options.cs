@@ -24,6 +24,16 @@ internal sealed partial class SectionTableView
             strip.BringToFront();
         }
         PositionOptions();
+        if(strips.ContainsKey(row) && grid.Rows[i].Displayed)
+        {
+            int bottom=grid.ClientSize.Height-(narrow ? SystemInformation.HorizontalScrollBarHeight : 0);
+            int first=grid.FirstDisplayedScrollingRowIndex;
+            int excess=grid.GetRowDisplayRectangle(i,false).Bottom-bottom;
+            int next=first;
+            while(excess>0 && next>=0 && next<i) excess-=grid.Rows[next++].Height;
+            if(next>first) grid.FirstDisplayedScrollingRowIndex=next;
+            PinOptions();
+        }
         grid.InvalidateRow(i);
         FillViewport();
     }

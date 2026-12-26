@@ -55,13 +55,18 @@ internal sealed partial class SectionTableView
         }
         int used=commands.Controls.Cast<Control>().Where(c=>checkedRows.Count>0 || c!=selectionCount && c!=clearChecks)
             .Sum(c=>c.Width+c.Margin.Horizontal);
-        int space=commands.ClientSize.Width-used-Px(8);
+        // The docked flow panel can still have its previous width during the grid resize.
+        int widthAvailable=ClientSize.Width-Padding.Horizontal;
+        int space=widthAvailable-used-Px(8);
         bool wrap=space<0;
         commands.WrapContents=wrap;
         commands.SetFlowBreak(clearChecks,wrap && checkedRows.Count>0);
         commands.SetFlowBreak(commands.Controls[4],wrap && checkedRows.Count==0);
-        commands.Height=Px(wrap ? 88 : 48);
-        if(wrap) space=commands.ClientSize.Width-download.Width-upload.Width-Px(24);
+        int height=Px(wrap ? 88 : 48);
+        commands.MinimumSize=new Size(0,height);
+        commands.MaximumSize=new Size(0,height);
+        commands.Height=height;
+        if(wrap) space=widthAvailable-download.Width-upload.Width-Px(24);
         download.Margin=new Padding(Math.Max(0,space),Px(8),Px(8),0);
     }
 
