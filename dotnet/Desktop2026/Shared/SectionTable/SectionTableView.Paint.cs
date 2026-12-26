@@ -12,7 +12,33 @@ internal sealed partial class SectionTableView
     private static readonly (int First,int Last,string Label)[] Groups =
         [(0,4,"구간"),(5,7,"① 도로 조건"),(8,11,"② 단속류만 넣는 값"),(12,18,"③ 교통량"),(19,22,"④ 분석 결과")];
     private Font? italic;
-    private bool fitting;
+    private bool fitting, narrow, deferredFit, fillQueued;
+
+    private void FillViewport()
+    {
+        if(fillQueued || !grid.IsHandleCreated || grid.IsDisposed) return;
+        fillQueued=true;
+        grid.BeginInvoke((Action)(()=>
+        {
+            fillQueued=false;
+            if(grid.IsDisposed || syncing || grid.IsCurrentCellInEditMode) return;
+            int available=grid.ClientSize.Height-Px(64)-(narrow ? SystemInformation.HorizontalScrollBarHeight : 0);
+            int target=Math.Clamp(available/Px(40),1,SectionRow.Limit);
+            if(target<=rows.Count) return;
+            syncing=true;
+            while(rows.Count<target) rows.Add(new());
+            grid.RowCount=target;
+            while(analyses.Count<target) RefreshRow(analyses.Count);
+            syncing=false;
+        }));
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        base.OnPaint(e);
+        DesktopTheme.Round(e.Graphics,new Rectangle(0,0,Width-1,Height-1),Px(10),DesktopTheme.Surface,DesktopTheme.Divider);
+    }
+
     private int Px(int value) => DesktopTheme.Px(this,value);
 
     private void Fit()
@@ -24,22 +50,41 @@ internal sealed partial class SectionTableView
             grid.ColumnHeadersHeight=Px(64);
             grid.RowTemplate.Height=Px(40);
             foreach (DataGridViewRow row in grid.Rows) row.Height=Px(40);
-            int width=Math.Max(Px(1326),grid.ClientSize.Width-SystemInformation.VerticalScrollBarWidth);
+            int available=grid.ClientSize.Width-SystemInformation.VerticalScrollBarWidth-2;
+            int width=Math.Max(Px(1256),available);
+            int basis=Math.Max(Px(1326),width);
             int sum=0;
             for(int i=0;i<Widths.Length;i++)
             {
-                grid.Columns[i].Width=(sum+Widths[i])*width/1326-sum*width/1326;
+                int size=(sum+Widths[i])*basis/1326-sum*basis/1326;
+                int cut=basis-width;
+                if(i==1) size-=cut*2/5;
+                if(i==2) size-=cut-cut*2/5;
+                if(grid.Columns[i].Width!=size) grid.Columns[i].Width=size;
                 sum+=Widths[i];
             }
-            count.Margin=new Padding(Px(16),Px(14),Px(16),0);
+            deferredFit=grid.IsCurrentCellInEditMode && narrow!=(available<width);
+            if(!deferredFit && narrow!=(available<width))
+            {
+                narrow=available<width;
+                var grade=grid.Columns[(int)Grade];
+                if(!narrow) grade.Frozen=false;
+                grade.DisplayIndex=narrow ? 3 : (int)Grade;
+                if(narrow) grade.Frozen=true;
+                grid.HorizontalScrollingOffset=0;
+                grid.Invalidate();
+            }
+            FillViewport();
+            count.Size=new Size(Px(88),Px(32));
+            count.Margin=new Padding(Px(16),Px(8),Px(4),0);
             commands.Height=Px(48);
             foreach (Button button in commands.Controls.OfType<Button>())
             {
                 button.Size=new Size(Px(96),Px(32));
                 button.Margin=new Padding(0,Px(8),Px(8),0);
             }
-            notices.Height=Px(80);
-            notices.ItemHeight=Px(24);
+            FitNotices();
+            expand.Width=Px(152);
             legend.Height=Px(40);
             italic?.Dispose();
             italic=new Font(grid.Font,FontStyle.Italic);
@@ -84,7 +129,9 @@ internal sealed partial class SectionTableView
     {
         foreach(var (first,last,label) in Groups)
         {
-            var visible=Enumerable.Range(first,last-first+1).Select(i=>grid.GetCellDisplayRectangle(i,-1,true))
+            var visible=grid.Columns.Cast<DataGridViewColumn>()
+                .Where(c=>narrow && c.Index==(int)Grade ? first==0 : c.Index>=first && c.Index<=last)
+                .OrderBy(c=>c.DisplayIndex).Select(c=>grid.GetCellDisplayRectangle(c.Index,-1,true))
                 .Where(r=>r.Width>0).ToArray();
             if (visible.Length==0) continue;
             var box=Rectangle.Union(visible[0],visible[^1]);
@@ -125,8 +172,14 @@ internal sealed partial class SectionTableView
             var chip=Rectangle.Inflate(rect,-Px(4),-Px(8));
             DesktopTheme.Round(g,chip,Px(6),color,color);
         }
-        var ink=fallback ? Color.FromArgb(102,112,128) : inherited || i<0 ? DesktopTheme.Muted :
-            field==Flow && text=="단속류" ? DesktopTheme.AccentText : DesktopTheme.Text;
+        if(inherited) rect.Width-=Px(2);
+        if(i>=0 && field==Flow && text=="단속류")
+        {
+            var pill=Rectangle.Inflate(rect,0,-Px(8));
+            DesktopTheme.Round(g,pill,pill.Height/2,DesktopTheme.AccentTint,
+                fill==DesktopTheme.AccentTint ? DesktopTheme.Accent : DesktopTheme.AccentTint);
+        }
+        var ink=field==Flow && text=="단속류" ? DesktopTheme.AccentText : fallback ? Color.FromArgb(102,112,128) : inherited || i<0 ? DesktopTheme.Muted : DesktopTheme.Text;
         var align=i<0 || field is Number or Flow or Area or Grade ? TextFormatFlags.HorizontalCenter :
             field is Route or Segment or Road ? TextFormatFlags.Left : TextFormatFlags.Right;
         DrawText(g,text,rect,ink,inherited && italic!=null ? italic : grid.Font,align);

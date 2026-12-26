@@ -7,13 +7,13 @@ internal sealed partial class SectionTableView
 {
     private readonly Panel detailPanel = new() { Dock=DockStyle.Fill, AutoScroll=true, BackColor=DesktopTheme.Background };
     private readonly Panel drawer = new() { Dock=DockStyle.Bottom, Visible=false };
-    private readonly RoundedButton expand = new() { Dock=DockStyle.Bottom, Text="선택 구간 결과 펼치기", Visible=false };
+    private readonly RoundedButton expand = new() { Dock=DockStyle.Right, Text="선택 구간 결과 펼치기", Visible=false };
     private bool expanded, showDefaults;
     private int previousRow=-1;
     private void InitPanel()
     {
         Controls.Add(drawer);
-        Controls.Add(expand);
+        legend.Controls.Add(expand);
         expand.Click+=(_,_)=> { expanded=!expanded; ShowPanel(null); };
         detailPanel.ClientSizeChanged+=(_,_)=>ResizeCards();
     }

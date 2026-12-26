@@ -30,12 +30,11 @@ internal sealed partial class SectionTableView : UserControl
     };
     private readonly List<SectionRow> rows = [];
     private readonly List<SectionAnalysis> analyses = [];
-    private readonly Label count = new() { AutoSize = true, ForeColor = DesktopTheme.Text };
+    private readonly Label count = new() { TextAlign = ContentAlignment.MiddleLeft, ForeColor = DesktopTheme.Text };
     private readonly ListBox notices = new() { Dock = DockStyle.Bottom, IntegralHeight = false, BorderStyle = BorderStyle.None };
     private readonly List<int> targets = [];
     private readonly FlowLayoutPanel commands = new() { Dock = DockStyle.Top, WrapContents = false };
-    private readonly Label legend = new() { Dock = DockStyle.Bottom, TextAlign = ContentAlignment.MiddleLeft,
-        ForeColor = DesktopTheme.Muted, Text = "  🟧 꼭 넣을 칸    ▧ 계산 결과    기울임  윗줄에서 이어진 값    0.95  비웠을 때 기본값    ■ 안 쓰는 칸    ·    Ctrl+V 여러 칸 붙여넣기" };
+    private readonly Panel legend = new() { Dock=DockStyle.Bottom };
     private readonly ContextMenuStrip choices = new();
     private bool syncing;
     private int Current => Math.Clamp(grid.CurrentCell?.RowIndex ?? 0,0,rows.Count-1);
@@ -49,6 +48,8 @@ internal sealed partial class SectionTableView : UserControl
     {
         Dock = DockStyle.Fill;
         BackColor = DesktopTheme.Surface;
+        Padding=new Padding(1,4,1,4);
+        SetBold(count,16);
         commands.Controls.Add(count);
         foreach (string text in new[] { "구간 추가","구간 복사","구간 삭제" })
         {
@@ -67,11 +68,12 @@ internal sealed partial class SectionTableView : UserControl
         grid.SizeChanged += (_,_) => Fit();
         DpiChangedAfterParent += (_,_) => Fit();
         VisibleChanged += (_,_) => { if (Visible) Fit(); };
-        grid.CurrentCellChanged += (_,_) => { if (!syncing && rows.Count>0) { grid.Invalidate(); RefreshDetails(); } };
+        grid.CurrentCellChanged += (_,_) => { if (!syncing && rows.Count>0) { grid.Invalidate(); if(Current!=previousRow) RefreshDetails(); } };
         grid.CellBeginEdit += (_,e) => e.Cancel = analyses[e.RowIndex].Applied.Unused((SectionField)e.ColumnIndex);
         grid.CellEndEdit += (_,e) =>
         {
             if (syncing) return;
+            if (deferredFit) BeginInvoke((Action)Fit);
             int i=e.RowIndex;
             var f=(SectionField)e.ColumnIndex;
             string value=grid[e.ColumnIndex,i].Value?.ToString() ?? "";
@@ -97,8 +99,9 @@ internal sealed partial class SectionTableView : UserControl
             choices.Show(grid,cell.Left,cell.Bottom);
         };
         grid.CurrentCellDirtyStateChanged += (_,_) => { if (!syncing && grid.IsCurrentCellDirty) Edited?.Invoke(); };
+        grid.ClipboardCopyMode=DataGridViewClipboardCopyMode.Disable;
         grid.KeyDown += GridKey;
-        notices.Click += (_,_) => { if (notices.SelectedIndex>=0) Go(targets[notices.SelectedIndex]); };
+        InitFooter();
         Disposed += (_,_) => { choices.Dispose(); italic?.Dispose(); detailPanel.Dispose(); };
         LoadRows([]);
     }
@@ -127,6 +130,7 @@ internal sealed partial class SectionTableView : UserControl
         syncing=false;
         Go(Math.Clamp(focus,0,rows.Count-1));
         RefreshSummary();
+        FillViewport();
     }
 
     private void RefreshRow(int i)
@@ -179,17 +183,12 @@ internal sealed partial class SectionTableView : UserControl
     private void RefreshSummary()
     {
         count.Text=$"구간 {rows.Count(row=>row.Count>0)}개";
-        notices.BeginUpdate();
         targets.Clear();
+        for(int i=0;i<rows.Count;i++)
+            if(analyses[i].Message.Length>0) targets.Add(i);
         notices.Items.Clear();
-        for (int i=0;i<rows.Count;i++)
-            if (analyses[i].Message.Length>0)
-            {
-                targets.Add(i);
-                notices.Items.Add($"  {i+1}행     {analyses[i].Message.Trim()}");
-            }
-        notices.EndUpdate();
-        notices.Visible=targets.Count>0;
+        noticeExpanded=false;
+        FitNotices();
         RefreshDetails();
     }
 
@@ -205,7 +204,9 @@ internal sealed partial class SectionTableView : UserControl
         {
             index=selected[^1]+1;
             var insert=action=="구간 추가" ? [new SectionRow()] : selected.Select(i=>new SectionRow(rows[i])).ToArray();
-            if(rows.Count+insert.Length>SectionRow.Limit) { Status?.Invoke("최대 150행입니다."); return; }
+            int keep=Math.Max(index,rows.FindLastIndex(r=>r.Count>0)+1);
+            if(keep+insert.Length>SectionRow.Limit) { Status?.Invoke("최대 150행입니다."); return; }
+            rows.RemoveRange(keep,rows.Count-keep);
             rows.InsertRange(index,insert);
         }
         Rebuild(index);
