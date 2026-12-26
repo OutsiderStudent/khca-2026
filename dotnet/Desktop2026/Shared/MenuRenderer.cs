@@ -4,6 +4,44 @@ namespace Khcm.Desktop;
 // fill with no border instead of the system blue box (user request 2026-11-29).
 internal sealed class MenuRenderer(bool overflow = false) : ToolStripProfessionalRenderer(new Colors())
 {
+    internal static ContextMenuStrip Context()
+    {
+        var menu=new ContextMenuStrip();
+        if(!DesktopTheme.CustomColors || SystemInformation.HighContrast) return menu;
+        var renderer=new MenuRenderer();
+        menu.Renderer=renderer;
+        // Several menus are rebuilt on every click, including nested lane choices.
+        menu.Opening+=(_,_)=>StylePopup(menu,menu.SourceControl?.Font ?? menu.Font,renderer);
+        return menu;
+    }
+
+    private static void StylePopup(ToolStripDropDownMenu popup,Font font,MenuRenderer renderer)
+    {
+        popup.Renderer=renderer;
+        popup.Font=font;
+        popup.BackColor=DesktopTheme.Surface;
+        popup.ShowImageMargin=false;
+        popup.ShowCheckMargin=popup.Items.OfType<ToolStripMenuItem>().Any(i=>i.Checked || i.CheckOnClick);
+        foreach(var item in popup.Items.OfType<ToolStripMenuItem>())
+        {
+            item.Padding=new Padding(DesktopTheme.Px(popup,4),DesktopTheme.Px(popup,6),DesktopTheme.Px(popup,4),DesktopTheme.Px(popup,6));
+            if(item.HasDropDownItems && item.DropDown is ToolStripDropDownMenu child) StylePopup(child,font,renderer);
+        }
+    }
+
+    protected override void OnRenderItemCheck(ToolStripItemImageRenderEventArgs e)
+    {
+        if(e.ToolStrip is not ToolStripDropDownMenu { ShowCheckMargin:true } || SystemInformation.HighContrast)
+        { base.OnRenderItemCheck(e); return; }
+        var rect=e.ImageRectangle;
+        using var pen=new Pen(DesktopTheme.Accent,Math.Max(2,rect.Width/8f));
+        var previous=e.Graphics.SmoothingMode;
+        e.Graphics.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        e.Graphics.DrawLines(pen,new PointF[] { new(rect.Left+2,rect.Top+rect.Height*.5f),
+            new(rect.Left+rect.Width*.4f,rect.Top+rect.Height*.75f),new(rect.Right-2,rect.Top+rect.Height*.25f) });
+        e.Graphics.SmoothingMode=previous;
+    }
+
     internal Action<ToolStripItem, int>? OverflowTextPosition { get; set; }
 
     internal static int OverflowTextInset(ToolStrip strip) => DesktopTheme.Px(strip, 32);

@@ -119,6 +119,7 @@ internal sealed partial class SectionTableView
                 {
                     var button=new RoundedButton();
                     button.Click+=(_,_)=>ShowObstacles(button);
+                    button.KeyDown+=(_,e)=> { if(e.Alt && e.KeyCode==Keys.Down) { e.SuppressKeyPress=true; ShowObstacles(button); } };
                     editor=button;
                 }
                 else
@@ -164,10 +165,12 @@ internal sealed partial class SectionTableView
 
         private void ShowObstacles(Button button)
         {
-            var menu=new ContextMenuStrip();
+            var menu=MenuRenderer.Context();
+            menu.MinimumSize=new Size(button.Width,0);
             foreach(var label in new[] { "기본값","한쪽","양쪽" })
-                menu.Items.Add(label,null,(_,_)=>table.CommitOption(source,Obstacle,button,label=="기본값" ? "" : label));
-            menu.Closed+=(_,_)=>menu.Dispose();
+                menu.Items.Add(new ToolStripMenuItem(label,null,(_,_)=>table.CommitOption(source,Obstacle,button,label=="기본값" ? "" : label))
+                    { Checked=source.Text(Obstacle)==(label=="기본값" ? "" : label) });
+            menu.Closed+=(_,_)=>BeginInvoke(menu.Dispose);
             menu.Show(button,0,button.Height);
         }
 

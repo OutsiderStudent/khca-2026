@@ -1217,7 +1217,7 @@ internal sealed partial class SignalPlanSketch : IntersectionDrawing
         var hit = HitTest(location);
         var target = AddTarget(location) ?? hit?.Direction;
         if (target is not { } direction) return null;
-        var menu = new ContextMenuStrip();
+        var menu = MenuRenderer.Context();
         var leg = legs.FirstOrDefault(item => item.Direction == direction);
         if (leg is not null && EditApproachMenu is { } edit)
         {

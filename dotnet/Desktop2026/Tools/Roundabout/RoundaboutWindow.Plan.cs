@@ -5,7 +5,7 @@ namespace Khcm.Desktop;
 internal sealed partial class RoundaboutWindow
 {
     private readonly Stack<(int Index, IReadOnlyList<RoundaboutApproach> Approaches)> removedLegs = new();
-    private readonly ContextMenuStrip planMenu = new();
+    private readonly ContextMenuStrip planMenu = MenuRenderer.Context();
 
     private RoundaboutBearing BearingAt(int index) => (RoundaboutBearing)geometry.Rows[index].Tag!;
     private string DirectionAt(int index) => RoundaboutPlan.DirectionLabel(BearingAt(index));

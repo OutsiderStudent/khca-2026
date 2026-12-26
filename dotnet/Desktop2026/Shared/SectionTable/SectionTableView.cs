@@ -104,7 +104,8 @@ internal sealed partial class SectionTableView : UserControl
     private readonly List<int> targets = [];
     private readonly FlowLayoutPanel commands = new() { Dock = DockStyle.Top, WrapContents = false };
     private readonly Panel legend = new() { Dock=DockStyle.Bottom };
-    private readonly ContextMenuStrip choices = new();
+    private readonly ContextMenuStrip choices = MenuRenderer.Context();
+    private Point hoverCell=new(-1,-1);
     private bool syncing;
     private int Current => Math.Clamp(grid.CurrentCell?.RowIndex ?? 0,0,rows.Count-1);
     internal event Action? Edited;
@@ -202,14 +203,17 @@ internal sealed partial class SectionTableView : UserControl
         {
             if (e.RowIndex<0 || e.ColumnIndex<1 || grid.IsCurrentCellInEditMode) return;
             if(e.ColumnIndex==DetailColumn) { ToggleOptions(e.RowIndex); return; }
-            var f=schema.Fields[e.ColumnIndex];
-            var list=SectionRow.Choices(f);
-            if (list.Length==0 || analyses[e.RowIndex].Applied.Unused(f)) return;
-            choices.Items.Clear();
-            foreach (var label in list.Where(v=>v!="고속국도"))
-                choices.Items.Add(label,null,(_,_)=> { Set(e.RowIndex,f,label); UpdateRows([e.RowIndex]); });
-            var cell=grid.GetCellDisplayRectangle(e.ColumnIndex,e.RowIndex,true);
-            choices.Show(grid,cell.Left,cell.Bottom);
+            ShowChoices(e.ColumnIndex,e.RowIndex);
+        };
+        grid.CellMouseEnter+=(_,e)=>
+        {
+            hoverCell=new(e.ColumnIndex,e.RowIndex);
+            if(e.ColumnIndex>=0 && e.RowIndex>=0) grid.InvalidateCell(e.ColumnIndex,e.RowIndex);
+        };
+        grid.CellMouseLeave+=(_,e)=>
+        {
+            hoverCell=new(-1,-1);
+            if(e.ColumnIndex>=0 && e.RowIndex>=0 && e.RowIndex<grid.RowCount) grid.InvalidateCell(e.ColumnIndex,e.RowIndex);
         };
         grid.CurrentCellDirtyStateChanged += (_,_) => { if (!syncing && grid.IsCurrentCellDirty) Edited?.Invoke(); };
         grid.ClipboardCopyMode=DataGridViewClipboardCopyMode.Disable;
@@ -334,6 +338,24 @@ internal sealed partial class SectionTableView : UserControl
         if(operation==RowOperation.Delete) Status?.Invoke($"{selected.Length}개 구간을 삭제했습니다. Ctrl+Z로 되돌릴 수 있습니다.");
     }
 
+    internal bool ShowChoices(int column,int index)
+    {
+        if(!schema.DataColumn(column) || index<0) return false;
+        var field=schema.Fields[column];
+        var list=SectionRow.Choices(field);
+        if(list.Length==0 || analyses[index].Applied.Unused(field)) return false;
+        grid.EndEdit();
+        foreach(var old in choices.Items.Cast<ToolStripItem>().ToArray()) old.Dispose();
+        foreach(string label in list.Where(v=>v!="고속국도"))
+            choices.Items.Add(new ToolStripMenuItem(label,null,(_,_)=> { Set(index,field,label); UpdateRows([index]); })
+                { Checked=analyses[index].Applied.Text(field)==label });
+        var cell=grid.GetCellDisplayRectangle(column,index,true);
+        choices.MinimumSize=new Size(grid.Columns[column].Width,0);
+        choices.Show(grid,cell.Left,cell.Top+Px(40));
+        choices.Items.OfType<ToolStripMenuItem>().FirstOrDefault(item=>item.Checked)?.Select();
+        return true;
+    }
+
     private bool Set(int i, SectionField f, string text)
     {
         if (f==Road && text.Trim()=="고속국도") return false;
@@ -348,7 +370,9 @@ internal sealed partial class SectionTableView : UserControl
             return true;
         }
         if(keyData==Keys.Escape && dragging!=null) { EndDrag(false); return true; }
-        if(grid.ContainsFocus && keyData is (Keys.Alt|Keys.Up) or (Keys.Alt|Keys.Down))
+        if(grid.ContainsFocus && keyData==(Keys.Alt|Keys.Down) && grid.CurrentCell is { } current &&
+            ShowChoices(current.ColumnIndex,current.RowIndex)) return true;
+        if(grid.Focused && keyData is (Keys.Alt|Keys.Up) or (Keys.Alt|Keys.Down))
         {
             grid.EndEdit();
             MoveRows(keyData==(Keys.Alt|Keys.Up) ? -1 : 1);

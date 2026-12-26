@@ -258,6 +258,12 @@ internal sealed partial class SectionTableView
         var ink=field==Flow && text=="단속류" ? DesktopTheme.AccentText : fallback ? Color.FromArgb(102,112,128) : inherited || i<0 ? DesktopTheme.Muted : DesktopTheme.Text;
         var align=i<0 || field is Number or Flow or Area or Grade ? TextFormatFlags.HorizontalCenter :
             field is Route or Segment or Road ? TextFormatFlags.Left : TextFormatFlags.Right;
+        if(i>=0 && (focus || hoverCell==new Point(c,i)) && SectionRow.Choices(field).Length>0)
+        {
+            var arrow=new Rectangle(rect.Right-Px(8),rect.Top,Px(10),rect.Height);
+            DrawText(g,"▾",arrow,DesktopTheme.Muted,grid.Font,TextFormatFlags.HorizontalCenter);
+            rect.Width-=Px(8);
+        }
         if(inherited && italic!=null)
         {
             var state=g.Save();
