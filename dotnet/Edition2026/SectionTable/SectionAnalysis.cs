@@ -47,14 +47,16 @@ public sealed class SectionAnalysis
         var noSignal = row.ContainsKey(Signals) && N(Signals) == 0;
         if (row.Interrupted && !noSignal) { Need(Cycle); Need(Green); }
         if (!row.Interrupted && N(Slope) >= 2) Need(SlopeLength);
-        if (Missing.Count != 0)
+        bool blocked = Missing.Count != 0;
+        if (row.Interrupted) { Need(Length); Need(Signals); }
+        if (blocked)
         {
-            Message = string.Join("·", Missing.Select(f => SectionRow.Labels[(int)f])) + " 입력이 필요합니다.";
+            var labels = string.Join(", ", Missing.Select(f => SectionRow.Labels[(int)f]));
+            Message = row.Interrupted && !noSignal && (!row.ContainsKey(Cycle) || !row.ContainsKey(Green))
+                ? $"단속류에 필요한 {labels}를 넣으세요." : $"{labels} 입력이 필요합니다.";
             return;
         }
         if (N(Light)+N(Middle)+N(Heavy)>100) { Message = "소형·중형·대형 합은 100% 이하여야 합니다."; return; }
-        if (row.Interrupted && N(Green)>N(Cycle) && row.ContainsKey(Cycle))
-        { Message = "직진 녹색이 주기보다 깁니다."; return; }
         var design = N(Design);
         var lanes = (int)N(Lanes)/2;
         var volume = Volume!.Value;
@@ -70,7 +72,7 @@ public sealed class SectionAnalysis
             var capacity = HighwayAnalysis.BasicLaneCapacity(speed)*lanes*width*fhv*tunnel*(double)N(Other);
             var traffic = HighwayAnalysis.EvaluateTraffic((double)volume,peak,capacity,(speed-80)/20);
             if (speed != design) Message = $"설계속도 {design}→{speed} 적용";
-            if (traffic.VolumeCapacityRatio>1) Message += " 용량 초과. 차로 수나 교통량 분산을 검토하세요.";
+            if (traffic.VolumeCapacityRatio>1) Message += " 용량 초과. 차로 추가나 교통량 분산을 검토하세요.";
             Result = new(fhv,peak,capacity,traffic.VolumeCapacityRatio,traffic.VolumeCapacityRatio>1 ? null : traffic.Density,
                 null,traffic.Grade,null,null,speed);
             return;
@@ -80,10 +82,12 @@ public sealed class SectionAnalysis
         if (noSignal)
         {
             if (design >= 80) Message = "신호가 없으면 종류를 연속류로 바꾸세요";
-            else if (length == 0) { Need(Length); Message = "구간 길이를 넣으세요"; }
+            else if (length == 0) { Message = "구간 길이를 넣으세요"; }
             else if (design < 70) Message = "신호가 없는 단속류는 설계속도 70 이상만 분석합니다";
             if (Message.Length > 0) return;
         }
+        if (row.Interrupted && N(Green)>N(Cycle) && row.ContainsKey(Cycle))
+        { Message = "직진 녹색이 주기보다 깁니다."; return; }
         decimal? gc = noSignal ? null : (N(Green)-.3m)/N(Cycle);
         string? reason = gc < .60m ? "g/C 0.6 미만, 대략적인 용량만 참고" :
             design is <70 or >80 ? "설계속도 70~80만 정식 판정" :

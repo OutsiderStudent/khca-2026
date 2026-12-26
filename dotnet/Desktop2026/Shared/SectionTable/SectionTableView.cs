@@ -229,43 +229,22 @@ internal sealed partial class SectionTableView : UserControl
             int left=cells.Min(c=>c.ColumnIndex), right=cells.Max(c=>c.ColumnIndex);
             var copy=string.Join("\r\n",cells.GroupBy(c=>c.RowIndex).OrderBy(g=>g.Key).Select(g=>
                 string.Join("\t",Enumerable.Range(left,right-left+1).Select(c=>values.GetValueOrDefault((g.Key,c),"")))));
-            if (copy.Length>0) Clipboard.SetText(copy);
+            var data=new DataObject();
+            data.SetData(DataFormats.UnicodeText,copy);
+            var bytes=SectionClipboard.Copy(rows,cells.Select(c=>(c.RowIndex,c.ColumnIndex)));
+            data.SetData(SectionClipboard.Format,false,new MemoryStream(bytes));
+            Clipboard.SetDataObject(data,true);
             return;
         }
         if (e.KeyCode!=Keys.Delete && !(e.Control && e.KeyCode==Keys.V)) return;
         e.SuppressKeyPress=true;
-        string text=e.KeyCode==Keys.Delete ? "" : Clipboard.GetText().ReplaceLineEndings("\n").TrimEnd('\n');
+        var source=e.KeyCode==Keys.Delete ? null : Clipboard.GetDataObject();
+        var stream=source?.GetData(SectionClipboard.Format,false) as MemoryStream;
+        var text=source?.GetData(DataFormats.UnicodeText) as string;
+        if(e.KeyCode!=Keys.Delete && stream==null && string.IsNullOrEmpty(text)) return;
         var edits=new HashSet<int>();
-        int rejected=0;
-        void Write(int i,int c,string value, SectionRow? previous)
-        {
-            if (c<=0 || c>=(int)Peak || rows[i].Resolve(previous).Unused((SectionField)c)) return;
-            if (!Set(i,(SectionField)c,value)) rejected++;
-            else edits.Add(i);
-        }
-        if (!text.Contains('\t') && !text.Contains('\n'))
-        {
-            foreach (var cell in cells)
-                Write(cell.RowIndex,cell.ColumnIndex,text,cell.RowIndex==0 ? null : analyses[cell.RowIndex-1].Applied);
-        }
-        else
-        {
-            int i=cells.Min(c=>c.RowIndex), left=cells.Min(c=>c.ColumnIndex);
-            SectionRow? above=i==0 ? null : analyses[i-1].Applied;
-            foreach(string line in text.Split('\n'))
-            {
-                var fields=line.Split('\t');
-                if (i>=SectionRow.Limit) { rejected+=fields.Length; continue; }
-                if (i==rows.Count) rows.Add(new());
-                if (left==1 && fields.Length>=19)
-                {
-                    rejected+=rows[i].PasteSheet(fields,above);
-                    edits.Add(i);
-                }
-                else for(int j=0;j<fields.Length;j++) Write(i,left+j,fields[j],above);
-                above=rows[i++].Resolve(above);
-            }
-        }
+        int rejected=SectionClipboard.Paste(rows,cells.Select(c=>(c.RowIndex,c.ColumnIndex)).ToArray(),
+            text ?? "",stream?.ToArray(),edits);
         if(edits.Count>0) UpdateRows(edits);
         if(rejected>0) Status?.Invoke($"{rejected}개 칸을 넣지 못했습니다. 입력 범위와 형식을 확인하세요.");
     }
