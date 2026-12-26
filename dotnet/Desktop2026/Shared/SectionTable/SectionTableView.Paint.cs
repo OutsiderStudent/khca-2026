@@ -5,7 +5,7 @@ namespace Khcm.Desktop;
 
 internal sealed partial class SectionTableView
 {
-    private static readonly int[] Widths = [30,92,138,74,42,46,62,54,42,42,42,44,66,44,44,68,44,46,80,46,72,54,54];
+    private static readonly int[] Widths = [66,92,138,74,42,46,62,54,42,42,42,44,66,44,44,68,44,46,80,46,72,54,54];
     private static readonly string[] Titles = ["","노선","구간","도로구분","지역","차로수\n(왕복)","종류","설계속도\n(km/h)",
         "주기\n(초)","녹색\n(초)","길이\n(km)","신호 수\n(개)","일교통량\n(대/일)","K","D","시간교통량\n(대/시)","PHF",
         "중차량\n(%)","첨두교통류율\n(대/시)","V/c","밀도\n(pc/km/차로)","통행속도\n(km/h)","서비스\n수준"];
@@ -99,17 +99,7 @@ internal sealed partial class SectionTableView
                 grid.Invalidate();
             }
             FillViewport();
-            count.Size=new Size(Px(88),Px(32));
-            count.Margin=new Padding(Px(16),Px(8),Px(4),0);
-            commands.Height=Px(48);
-            foreach (Button button in commands.Controls.OfType<Button>())
-            {
-                int buttonWidth=button is ExcelButton excel ? excel.RequiredWidth : Px(96);
-                button.Size=new Size(buttonWidth,Px(32));
-                button.Margin=new Padding(0,Px(8),Px(8),0);
-            }
-            int used=commands.Controls.Cast<Control>().Sum(c=>c.Width+c.Margin.Horizontal);
-            download.Margin=new Padding(Math.Max(0,commands.ClientSize.Width-used-Px(8)),Px(8),Px(8),0);
+            FitCommands();
             FitNotices();
             expand.Width=Px(152);
             legend.Height=Px(40);
@@ -181,6 +171,14 @@ internal sealed partial class SectionTableView
             if(group.Key!=visible[0].Index)
                 e.Graphics.FillRectangle(divider,box.Left-1,box.Top,Px(2),bottom-box.Top);
         }
+        if(gap>=0 && dragging!=null)
+        {
+            using var veil=new SolidBrush(Color.FromArgb(155,Color.White));
+            foreach(int index in dragging)
+                if(grid.Rows[index].Displayed) e.Graphics.FillRectangle(veil,grid.GetRowDisplayRectangle(index,true));
+            using var line=new SolidBrush(DesktopTheme.Accent);
+            e.Graphics.FillRectangle(line,0,GapY()-Px(1),grid.Width,Px(3));
+        }
     }
 
     private void PaintCell(object? sender,DataGridViewCellPaintingEventArgs e)
@@ -219,6 +217,7 @@ internal sealed partial class SectionTableView
             g.FillRectangle(bar,rect.Left,rect.Top,Px(4),rect.Height);
         }
         if(i<0) { rect.Y+=Px(28);rect.Height-=Px(28); }
+        if(field==Number) { DrawNumber(g,rect,i); return; }
         rect.Inflate(-Px(i<0 ? 2 : 6),0);
         var text=i<0 ? Titles[(int)field] : Display(i,field);
         if(i>=0 && field==Grade && DesktopTheme.GradeColor(text) is { } color)

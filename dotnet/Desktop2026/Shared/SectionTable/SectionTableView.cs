@@ -14,6 +14,20 @@ internal sealed partial class SectionTableView : UserControl
     // AutoHideScroll reparents the grid. Its type remains stable when its parent changes.
     internal sealed class SectionGrid : DataGridView
     {
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            if(Table?.RowMouseDown(e)!=true) base.OnMouseDown(e);
+        }
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            if(Table?.dragging!=null) Table.DragAt(e.Location,false);
+            else base.OnMouseMove(e);
+        }
+        protected override void OnMouseUp(MouseEventArgs e)
+        {
+            if(Table?.dragging!=null) Table.EndDrag(true);
+            else base.OnMouseUp(e);
+        }
         internal SectionGrid() => DoubleBuffered=true;
         internal SectionTableView? Table { get; set; }
     }
@@ -117,6 +131,7 @@ internal sealed partial class SectionTableView : UserControl
             button.Click += (_,_) => ChangeRows(text);
             commands.Controls.Add(button);
         }
+        InitRows();
         commands.Controls.AddRange([download,upload]);
         download.Click += async (_,_) => await TransferAsync(false);
         upload.Click += async (_,_) => await TransferAsync(true);
@@ -186,6 +201,7 @@ internal sealed partial class SectionTableView : UserControl
     {
         syncing=true;
         grid.CancelEdit();
+        checkedRows.Clear();
         highlighted=null;
         rows.Clear();
         rows.AddRange(source);
@@ -261,6 +277,8 @@ internal sealed partial class SectionTableView : UserControl
 
     private void RefreshSummary()
     {
+        RefreshChecks();
+        FitCommands();
         RefreshGrades();
         count.Text=$"구간 {rows.Count(row=>row.Count>0)}개";
         targets.Clear();
@@ -277,6 +295,7 @@ internal sealed partial class SectionTableView : UserControl
     {
         grid.EndEdit();
         var selected=grid.SelectedCells.Cast<DataGridViewCell>().Select(c=>c.RowIndex).Distinct().Order().ToArray();
+        if(action!="구간 추가" && checkedRows.Count>0) selected=CheckedIndices();
         if (selected.Length==0) return;
         var operation=action switch { "구간 삭제"=>RowOperation.Delete, "구간 추가"=>RowOperation.Add, _=>RowOperation.Copy };
         ChangeRows(operation,selected,selected[^1]+1);
@@ -289,6 +308,7 @@ internal sealed partial class SectionTableView : UserControl
         Rebuild(index);
         history.Record(rows,Current);
         Edited?.Invoke();
+        if(operation==RowOperation.Delete) Status?.Invoke($"{selected.Length}개 구간을 삭제했습니다. Ctrl+Z로 되돌릴 수 있습니다.");
     }
 
     private bool Set(int i, SectionField f, string text)
@@ -299,6 +319,13 @@ internal sealed partial class SectionTableView : UserControl
 
     protected override bool ProcessCmdKey(ref Message msg,Keys keyData)
     {
+        if(keyData==Keys.Escape && dragging!=null) { EndDrag(false); return true; }
+        if(grid.ContainsFocus && keyData is (Keys.Alt|Keys.Up) or (Keys.Alt|Keys.Down))
+        {
+            grid.EndEdit();
+            MoveRows(keyData==(Keys.Alt|Keys.Up) ? -1 : 1);
+            return true;
+        }
         if(keyData is (Keys.Control|Keys.Z) or (Keys.Control|Keys.Y))
         {
             if(grid.IsCurrentCellInEditMode || ActiveControl is TextBoxBase { Focused:true })
