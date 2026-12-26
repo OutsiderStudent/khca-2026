@@ -13,15 +13,8 @@ internal static class FreewaySectionChecks
 
     internal static void Run(string folder)
     {
-        SectionRow[] rows=[
-            new() { [Route]="가고속도로",[Segment]="가IC~나IC",[Area]="지방",[Lanes]="4",[Design]="100",[Daily]="38000",[Middle]="12" },
-            new() { [Segment]="나IC~다JC",[Daily]="46000",[Middle]="12" },
-            new() { [Segment]="다JC~라IC",[Lanes]="6",[Daily]="61000",[K]="0.12",[Middle]="14",[Slope]="3",[SlopeLength]="1200" },
-            new() { [Segment]="라IC~마IC",[Design]="120",[Daily]="52000",[Phf]="0.92",[Middle]="13" },
-            new() { [Route]="나고속도로",[Segment]="바IC~사IC",[Area]="도시",[Lanes]="8",[Design]="110",[Daily]="98000",[Middle]="9" },
-            new() { [Segment]="사IC~아JC",[Design]="90",[Hour]="3900",[Middle]="10",[Tunnel]="1500" },
-            new() { [Segment]="아JC~자IC",[Design]="70",[Daily]="60000",[Middle]="9" }
-        ];
+        var rows=SectionSamples.Highway();
+        SectionWorkbookChecks.RoundTrip(folder,rows,Freeway);
         string[] expected=[
             "3458|3640|4150|0.88|22.5|E", "4186|4407|4150|1.07|–|F",
             "4758|5009|5756|0.88|22.2|E", "4732|5144|6478|0.80|18.0|D",

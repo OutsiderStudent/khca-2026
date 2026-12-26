@@ -108,7 +108,13 @@ internal static partial class UiSnapshot
             var active = workspace.ActiveAnalysis ?? throw new InvalidOperationException(target.Title);
             await Task.Delay(540);
             if (active is ISectionDocument multilane)
-                await CaptureSections(multilane, (kind, description) => Photo(kind, description));
+                await CaptureSections(multilane, (kind, description) =>
+                {
+                    Photo(kind, description);
+                    if (kind == "sections")
+                        SectionWorkbook.Save(Path.Combine(output, $"{key}-sections-{variant}.xlsx"),
+                            multilane.ActiveTable!.Snapshot(), active is HighwayWindow ? SectionLayout.Freeway : SectionLayout.Multilane);
+                });
             string[] detailsTitles = key switch
             {
                 "multilane" => ["세부 조건 · 차로폭·측방", "세부 조건 · 포화교통류율"],

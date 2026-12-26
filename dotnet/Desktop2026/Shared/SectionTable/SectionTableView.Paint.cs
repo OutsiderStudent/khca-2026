@@ -100,9 +100,11 @@ internal sealed partial class SectionTableView
             commands.Height=Px(48);
             foreach (Button button in commands.Controls.OfType<Button>())
             {
-                button.Size=new Size(Px(96),Px(32));
+                button.Size=new Size(Px(button==download || button==upload ? 120 : 96),Px(32));
                 button.Margin=new Padding(0,Px(8),Px(8),0);
             }
+            int used=commands.Controls.Cast<Control>().Sum(c=>c.Width+c.Margin.Horizontal);
+            download.Margin=new Padding(Math.Max(0,commands.ClientSize.Width-used-Px(8)),Px(8),Px(8),0);
             FitNotices();
             expand.Width=Px(152);
             legend.Height=Px(40);

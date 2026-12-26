@@ -7,7 +7,7 @@ namespace Khcm.Desktop;
 internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSource, ISectionDocument
 {
     string? IAnalysisDocument.DocumentPath => path;
-    string? IAnalysisDocument.DocumentName => string.IsNullOrWhiteSpace(name.Text) ? route.Text : name.Text;
+    string? IAnalysisDocument.DocumentName => importedTitle ?? (string.IsNullOrWhiteSpace(name.Text) ? route.Text : name.Text);
     bool IAnalysisDocument.IsDirty => dirty || sections.Pending;
 
     private readonly AnalysisWindows windows;
@@ -51,6 +51,16 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
     private HighwayResult? result;
     private int analysisGeneration;
     private string? path;
+    private string? importedTitle;
+
+    void ISectionDocument.MarkImported(string title)
+    {
+        path = null;
+        importedTitle = title;
+        dirty = true;
+        UpdateTitle("엑셀 분석시트 불러오기 완료 · .khca26으로 저장하세요.");
+    }
+
     private FacilityResultView resultView = null!;
 
     AnalysisSheet IAnalysisSheetSource.BuildAnalysisSheet() => result is { } value ? HighwayReports.Basic(value).Sheet() :
@@ -288,6 +298,7 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
             speedLimit.SelectedIndex = input.SpeedLimit is { } limit ? (limit - 60) / 20 : 0;
         }
         finally { loading = false; }
+        importedTitle = null;
         path = destination;
         detailChanged = dirty = false;
         ClearResults();
@@ -525,6 +536,7 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         return Guard(() =>
         {
             new FreewaySectionProject(ReadInput(), sections.Snapshot()).Save(destination);
+            importedTitle = null;
             path = destination; if (chooseFolder) SaveLocation.RememberFile(destination);
             RecentFiles.Add(destination); detailChanged = dirty = false;
             UpdateTitle(migration + "저장 완료");
@@ -573,7 +585,7 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
 
     private void UpdateTitle(string message)
     {
-        var current = path is null ? name.Text : Path.GetFileName(path);
+        var current = path is null ? importedTitle ?? name.Text : Path.GetFileName(path);
         Text = $"고속도로 기본구간 · {Program.ProductName}{(current.Length == 0 ? "" : $" · {current}")}{(dirty ? " *" : "")}";
         status.Text = message;
     }
