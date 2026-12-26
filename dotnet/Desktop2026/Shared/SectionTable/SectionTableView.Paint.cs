@@ -51,7 +51,7 @@ internal sealed partial class SectionTableView
             grid.RowTemplate.Height=Px(40);
             foreach (DataGridViewRow row in grid.Rows) row.Height=Px(40);
             int available=grid.ClientSize.Width-SystemInformation.VerticalScrollBarWidth-2;
-            int width=Math.Max(Px(1256),available);
+            int width=available<Px(1256) ? Px(1326) : available;
             int basis=Math.Max(Px(1326),width);
             int sum=0;
             for(int i=0;i<Widths.Length;i++)
@@ -172,7 +172,7 @@ internal sealed partial class SectionTableView
             var chip=Rectangle.Inflate(rect,-Px(4),-Px(8));
             DesktopTheme.Round(g,chip,Px(6),color,color);
         }
-        if(inherited) rect.Width-=Px(2);
+
         if(i>=0 && field==Flow && text=="단속류")
         {
             var pill=Rectangle.Inflate(rect,0,-Px(8));
@@ -182,6 +182,14 @@ internal sealed partial class SectionTableView
         var ink=field==Flow && text=="단속류" ? DesktopTheme.AccentText : fallback ? Color.FromArgb(102,112,128) : inherited || i<0 ? DesktopTheme.Muted : DesktopTheme.Text;
         var align=i<0 || field is Number or Flow or Area or Grade ? TextFormatFlags.HorizontalCenter :
             field is Route or Segment or Road ? TextFormatFlags.Left : TextFormatFlags.Right;
-        DrawText(g,text,rect,ink,inherited && italic!=null ? italic : grid.Font,align);
+        if(inherited && italic!=null)
+        {
+            var state=g.Save();
+            g.SetClip(Rectangle.Inflate(e.CellBounds,-1,-1),System.Drawing.Drawing2D.CombineMode.Intersect);
+            if(align==TextFormatFlags.Right) rect.Offset(-Px(3),0);
+            DrawText(g,text,rect,ink,italic,align|TextFormatFlags.NoClipping);
+            g.Restore(state);
+        }
+        else DrawText(g,text,rect,ink,grid.Font,align);
     }
 }

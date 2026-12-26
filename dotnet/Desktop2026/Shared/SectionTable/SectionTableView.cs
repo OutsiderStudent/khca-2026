@@ -64,6 +64,11 @@ internal sealed partial class SectionTableView : UserControl
         InitPanel();
         grid.CellPainting += PaintCell;
         grid.Paint += PaintGroups;
+        grid.CellToolTipTextNeeded += (_,e) =>
+        {
+            if(e.RowIndex>=0 && e.RowIndex<rows.Count && e.ColumnIndex is 1 or 2)
+                e.ToolTipText=rows[e.RowIndex].Text((SectionField)e.ColumnIndex);
+        };
         grid.Scroll += (_,_) => grid.Invalidate();
         grid.SizeChanged += (_,_) => Fit();
         DpiChangedAfterParent += (_,_) => Fit();

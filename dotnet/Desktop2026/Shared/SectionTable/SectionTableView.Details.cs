@@ -28,6 +28,7 @@ internal sealed partial class SectionTableView
             card.Paint+=PaintCard;
             card.SizeChanged+=(_,_)=>card.Invalidate();
         }
+        defaults.BackColor=open.BackColor=DesktopTheme.Surface;
         options.Controls.AddRange([defaults,open]);
         defaults.Click+=(_,_)=> { showDefaults=!showDefaults; RefreshDetails(); };
         open.Click+=(_,_)=> { if(selected!=null) OpenDetail?.Invoke(selected); };
@@ -51,7 +52,7 @@ internal sealed partial class SectionTableView
             }
             editors[f]=input;
             frames[f]=new ReferenceField(SectionRow.Labels[(int)f],input,(int)f)
-                { AutoSize=false, Dock=DockStyle.None, Visible=false };
+                { AutoSize=false, Dock=DockStyle.None, Visible=false, BackColor=DesktopTheme.Surface };
             options.Controls.Add(frames[f]);
         }
         detailPanel.ClientSizeChanged+=(_,_)=>ResizeCards();
@@ -110,7 +111,11 @@ internal sealed partial class SectionTableView
         try
         {
             var row=selected.Applied;
-            int inset=Px(16),w=Math.Max(Px(200),detailPanel.ClientSize.Width-2*inset);
+            // Reserve the scrollbar before showing more editors can change ClientSize.
+            int inset=Px(16);
+            int viewport=detailPanel.Width-SystemInformation.VerticalScrollBarWidth;
+            int w=Math.Max(1,viewport-2*inset);
+            if(w<=2*inset) return;
             int y=detailPanel.AutoScrollPosition.Y+inset;
             void Place(Panel card,int height)
             {
