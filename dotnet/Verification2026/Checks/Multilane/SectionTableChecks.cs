@@ -9,6 +9,7 @@ internal static class SectionTableChecks
         SectionWorkbookChecks.Run(folder);
         var errors = new List<string>();
         void Assert(bool pass,string label) { if (!pass) errors.Add(label); }
+        CheckRowEditing(Assert);
         Assert(SectionClipboard.PasteAsTable("서울\t시점\r\n부산\t종점\r\n",false,out _) &&
             SectionClipboard.PasteAsTable("10\n20",false,out _) && SectionClipboard.PasteAsTable("10\t20",false,out _) &&
             SectionClipboard.PasteAsTable("10",true,out _),"편집 중 여러 칸과 내부 형식은 표에 붙여넣기");
@@ -141,5 +142,72 @@ internal static class SectionTableChecks
             reopened.Rows[1].SequenceEqual(row) && reopened.Rows[2].SequenceEqual(paste) &&
             reopened.Detail.Segments.SequenceEqual(detail.Segments),"표·상세 왕복");
         if(errors.Count>0) throw new InvalidDataException(string.Join(Environment.NewLine,errors));
+    }
+
+    private static void CheckRowEditing(Action<bool,string> assert)
+    {
+        var layout=SectionLayout.Multilane;
+        SectionRow First()=>new() { [Route]="국도",[Segment]="A",[Road]="일반국도",[Area]="지방",
+            [Lanes]="4",[Flow]="연속류",[Design]="80",[Daily]="28000",[Middle]="8" };
+        foreach(var op in Enum.GetValues<RowOperation>())
+        {
+            List<SectionRow> rows=[First(),new() { [Segment]="B",[Daily]="20000",[Middle]="7" },
+                new() { [Segment]="C",[Daily]="30000",[Middle]="6" }];
+            Dictionary<SectionRow,SectionResult?> Results()
+            {
+                var results=new Dictionary<SectionRow,SectionResult?>();
+                SectionRow? previous=null;
+                foreach(var row in rows)
+                {
+                    var a=new SectionAnalysis(row,previous);
+                    previous=a.Applied;
+                    results.Add(row,a.Result);
+                }
+                return results;
+            }
+            var before=Results();
+            var history=new SectionHistory();
+            history.Reset(rows);
+            string? error=SectionRows.Change(rows,layout,op,[0],op==RowOperation.Move ? 3 : 1,out int focus);
+            history.Record(rows,focus);
+            var after=Results();
+            assert(error==null && before.All(p=>p.Value!=null && (after.TryGetValue(p.Key,out var v)
+                ? p.Value==v : op==RowOperation.Delete && p.Key.Text(Segment)=="A")) &&
+                (op!=RowOperation.Copy || after[rows[1]]==before[rows[0]]) &&
+                rows.First(r=>r.Count>0).Text(Route)=="국도",op+" 적용값과 결과 보존");
+            assert(history.Restore(rows,false,out _) && rows.SequenceEqual(before.Keys) && rows[1].Count==3 &&
+                history.Restore(rows,true,out _) && rows.SequenceEqual(after.Keys) &&
+                Results().SequenceEqual(after),op+" 행 작업 한 단계 취소와 복원");
+        }
+
+        var edits=new SectionHistory();
+        List<SectionRow> targets=[First(),First()];
+        targets[1][Flow]="단속류";
+        edits.Reset(targets);
+        var source=new SectionRow { [Slope]="3",[Bend]="15",[Heavy]="2" };
+        foreach(var row in targets) SectionRows.ApplyOptions(source,row,new SectionAnalysis(row).Applied);
+        edits.Record(targets,0);
+        assert(targets[0].ContainsKey(Slope) && !targets[1].ContainsKey(Slope) &&
+            !targets[0].ContainsKey(Bend) && targets[1].ContainsKey(Bend) &&
+            targets.All(r=>r.Text(Heavy)=="2" && !r.ContainsKey(Obstacle)) &&
+            edits.Restore(targets,false,out _) && targets.All(r=>!r.ContainsKey(Heavy)) &&
+            edits.Restore(targets,true,out _) && targets.All(r=>r.Text(Heavy)=="2"),"체크한 구간별 상세값 적용과 취소");
+        for(int i=1;i<=50;i++) { targets[0][Daily]=i.ToString(); edits.Record(targets,0); }
+        for(int i=50;i>0;i--) assert(edits.Restore(targets,false,out _) &&
+            targets[0].Value(Daily)==(i==1 ? 28000 : i-1),"50단계 실행 취소 "+i);
+
+        foreach(var schema in new[]{layout,SectionLayout.Freeway})
+        {
+            var row=First();
+            if(schema.IsFreeway) { row.Remove(Road); row.Remove(Flow); }
+            row[Phf]="0.91";
+            row[Slope]="3";
+            var columns=Enumerable.Range(1,schema.Fields.Count-1).ToList();
+            columns.Insert(columns.IndexOf(Array.IndexOf(schema.Fields.ToArray(),Design))+1,schema.Fields.Count);
+            var data=SectionClipboard.Copy([row],columns.Where(schema.DataColumn).Select(c=>(0,c)),schema);
+            List<SectionRow> copy=[new()];
+            assert(SectionClipboard.Paste(copy,[(0,1)],"",data,[],schema)==0 &&
+                copy[0].Count==row.Count && row.All(p=>copy[0].Text(p.Key)==p.Value),"상세 열을 건너뛰고 열 대응 유지");
+        }
     }
 }

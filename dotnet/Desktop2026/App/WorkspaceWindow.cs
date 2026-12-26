@@ -242,6 +242,11 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         analysisMenu.DropDownOpening += (_, _) => FillMenu(analysisMenu, item => (item.Text ?? "").Contains("실행") ||
             (item.Text ?? "").Contains("최적화") || (item.Text ?? "").Contains("예제") || (item.Text ?? "").Contains("비교") ||
             item.Text is "일괄 분석" or Program.ConvertKhcsCommand);
+        analysisMenu.DropDownOpening += (_,_) =>
+        {
+            if(ActiveAnalysis is ISectionDocument document)
+                analysisMenu.DropDownItems.Add("설계·특수 분석",null,(_,_)=>document.ShowDesign());
+        };
         resultMenu.DropDownOpening += (_, _) =>
         {
             FillMenu(resultMenu, item => (item.Text ?? "").Contains("분석지") || (item.Text ?? "").Contains("CSV"));
@@ -747,16 +752,17 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         var view = ActiveAnalysis is { } active ? chrome[active] : null;
         var state = ActiveAnalysis is { } form ? AnalysisPresentation.Get(form) : null;
         // At narrow widths the full results stay in the central, scrollable tab.
-        summaryHost.Width = DesktopTheme.Px(this, DesktopTheme.SummaryWidth);
+        var table = (ActiveAnalysis as ISectionDocument)?.ActiveTable;
+        int panelWidth = table == null ? DesktopTheme.SummaryWidth : 312;
+        summaryHost.Width = DesktopTheme.Px(this, panelWidth);
         summaryHost.Visible = (state is not null || currentTool is not null) &&
-            Width >= DesktopTheme.Px(this, DesktopTheme.SummaryWidth + 715 + 200 +
+            Width >= DesktopTheme.Px(this, panelWidth + 715 + 200 +
                 (summaryHost.Visible ? 0 : 16));
         SizeAnalysis();
         analysisMenu.Enabled = view?.Toolbar is not null;
         resultMenu.Available = SupportsCommand(ActiveAnalysis, "분석지 내보내기") ||
             SupportsCommand(ActiveAnalysis, "결과 CSV");
         resultMenu.Enabled = resultMenu.Available && FindExport()?.Enabled == true;
-        var table = (ActiveAnalysis as ISectionDocument)?.ActiveTable;
         if (mountedTable != table && mountedTable is { IsDisposed: false }) mountedTable.ShowPanel(null);
         mountedTable = table;
         sidebar.Visible = table == null;

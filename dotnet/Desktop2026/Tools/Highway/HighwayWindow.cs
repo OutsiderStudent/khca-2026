@@ -120,15 +120,16 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
             Button("파일 열기", () => Open()), Button("저장", () => Save()), Button("다른 이름으로 저장", () => Save(true)),
             Button(Program.ConvertKhcsCommand, () => Guard(() =>
             {
-                if (ActiveTable != null) throw new InvalidDataException(SectionTableView.DetailRequired);
-                if (Program.ExportKhcs(this, path, file => HighwayFiles.WriteOfficial(file, ReadInput())))
+                var input = ActiveTable==null ? ReadInput() : SectionForExport();
+                if(input==null) return;
+                if (Program.ExportKhcs(this, path, file => HighwayFiles.WriteOfficial(file, input)))
                     UpdateTitle("KHCS 파일 변환 완료");
             })),
             new ToolStripSeparator(), examples, calculate, export]);
         export.Click += (_, _) => Export();
 
         plan = new HighwayPlan(ReadInput) { Dock = DockStyle.Fill, Height = 185, TabStop = false };
-        tablePage.Controls.Add(sections);
+        sections.Mount(tablePage);
         inputPage.Controls.Add(BuildInput());
         SectionTableView.PrepareDetailPage(inputPage);
         sections.Edited += () => { dirty = true; UpdateTitle("분석표 변경"); };
@@ -173,7 +174,7 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.Controls.Add(FacilityInputLayout.Heading("고속도로 기본구간", 2), 0, 0);
         layout.Controls.Add(toolbar, 0, 1);
-        var tabHost = resultView.WithTabCommand(tabs);
+        var tabHost = tabs.WithLoadButton(resultView.WithTabCommand(tabs),sections);
         // The stack already includes this host's margin in the outer 16px inset.
         tablePage.Padding = new Padding(16) - tabHost.Margin;
         layout.Controls.Add(tabHost, 0, 2);
@@ -207,20 +208,42 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         tabs.SelectedTab = tablePage;
     }
 
+    void ISectionDocument.ShowDesign() => tabs.SelectedTab=inputPage;
+
+    AnalysisSheet? ISectionDocument.SectionSheet()
+    {
+        var input=SectionForExport();
+        return input==null ? null : HighwayReports.Basic(HighwayAnalysis.Calculate(input)).Sheet();
+    }
+
+    private HighwayInput? SectionForExport()
+    {
+        var item=sections.CurrentAnalysis;
+        if(item.Result==null) throw SectionTableView.MissingInput(item);
+        var warnings=new List<string>();
+        var input=ConvertSection(item,warnings);
+        return SectionTableView.ConfirmConversion(this,warnings) ? input : null;
+    }
+
     private void CopySection(SectionAnalysis item)
     {
-        if (item.Result == null) { tabs.SelectedTab = inputPage; return; }
-        var input = FreewaySectionProject.ToDetail(item, sections.SelectedRoute);
+        if(item.Result==null) throw SectionTableView.MissingInput(item);
+        var warnings=new List<string>();
+        var input=ConvertSection(item,warnings);
         if (detailChanged && AppMessage.Show(this, "저장하지 않은 상세 입력을 덮어쓸까요?", "상세 입력 열기",
             MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
-        var notes = new List<string>();
-        var design = item.Applied.Value(SectionField.Design);
-        if (design != input.DesignSpeed) notes.Add($"설계속도 {design}→{input.DesignSpeed} 적용");
-        if (item.Applied.Value(SectionField.Other) != 1) notes.Add("기타 보정계수는 상세 입력에서 제외합니다.");
-        LoadInput(input, path);
+        LoadInput(input,path);
         Changed();
-        if (notes.Count > 0) AppMessage.Show(this, string.Join("\n",notes), "상세 입력 적용",
-            MessageBoxButtons.OK, MessageBoxIcon.Information);
+        if(warnings.Count>0) AppMessage.Show(this,string.Join("\n",warnings),"상세 입력 적용",MessageBoxButtons.OK,MessageBoxIcon.Information);
+    }
+
+    private HighwayInput ConvertSection(SectionAnalysis item,List<string> warnings)
+    {
+        var input = FreewaySectionProject.ToDetail(item, sections.SelectedRoute);
+        var design = item.Applied.Value(SectionField.Design);
+        if (design != input.DesignSpeed) warnings.Add($"설계속도 {design}→{input.DesignSpeed} 적용");
+        if (item.Applied.Value(SectionField.Other) != 1) warnings.Add("기타 보정계수는 상세 입력에서 제외합니다.");
+        return input;
     }
 
     private Control BuildInput()

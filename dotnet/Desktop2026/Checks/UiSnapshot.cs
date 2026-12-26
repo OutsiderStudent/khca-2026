@@ -302,7 +302,7 @@ internal static partial class UiSnapshot
                 Save(workspace, folder, $"{index++:00}-{name}-{size.Width}-input", log);
                 if (workspace.ActiveAnalysis is ISectionDocument multilane)
                     await CaptureSections(multilane, (kind, description) =>
-                        Save(workspace, folder, $"{index++:00}-{name}-{size.Width}-{kind}", log));
+                        Save(workspace, folder, $"{index++:00}-{name}-{size.Width}-{kind}", log, includePopups: kind=="sections-area"));
                 // One open drop-down list per analysis at the wide size, to check the list rows.
                 if (size == sizes[0] && workspace.ActiveAnalysis is { } active &&
                     DesktopTheme.Descendants(active).OfType<ComboBox>().FirstOrDefault(box => box.Visible && box.Enabled && box.Items.Count > 1) is { } combo)

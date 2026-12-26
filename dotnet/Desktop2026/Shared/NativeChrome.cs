@@ -243,7 +243,13 @@ internal static partial class NativeChrome
             combo is not DataGridViewComboBoxEditingControl)
             combo.Width = Math.Max(combo.Width, widest + DesktopTheme.Px(combo, 40));
         combo.IntegralHeight = false;
-        combo.DropDown += (_, _) => FitListPopup(combo);
+        var border=new ListBorder();
+        combo.DropDown += (_, _) =>
+        {
+            FitListPopup(combo);
+            border.Attach(combo);
+        };
+        combo.Disposed+=(_,_)=>border.ReleaseHandle();
         if (combo is not DataGridViewComboBoxEditingControl)
         {
             var tooltip = new MotionToolTip();
@@ -289,6 +295,36 @@ internal static partial class NativeChrome
         var content = Math.Max(1, height - chrome);
         if (content != selectionHeight)
             SendMessage(combo.Handle, SetComboItemHeight, -1, (IntPtr)content);
+    }
+
+    // Only the non-client border belongs to the popup. Leave its rows and scrolling native.
+    private sealed class ListBorder : NativeWindow
+    {
+        internal void Attach(ComboBox combo)
+        {
+            if(SystemInformation.HighContrast || !DesktopTheme.CustomColors) return;
+            var info=new COMBOBOXINFO { cbSize=Marshal.SizeOf<COMBOBOXINFO>() };
+            if(!GetComboBoxInfo(combo.Handle,ref info) || info.hwndList==IntPtr.Zero || info.hwndList==Handle) return;
+            if(Handle!=IntPtr.Zero) ReleaseHandle();
+            AssignHandle(info.hwndList);
+        }
+
+        protected override void WndProc(ref Message m)
+        {
+            base.WndProc(ref m);
+            const int NcPaint=0x85,Paint=0x0F;
+            if(m.Msg is not (NcPaint or Paint) || Handle==IntPtr.Zero || SystemInformation.HighContrast ||
+                !GetWindowRect(Handle,out var bounds)) return;
+            var dc=GetWindowDC(Handle);
+            if(dc==IntPtr.Zero) return;
+            try
+            {
+                using var g=Graphics.FromHdc(dc);
+                using var pen=new Pen(DesktopTheme.Border);
+                g.DrawRectangle(pen,0,0,bounds.Right-bounds.Left-1,bounds.Bottom-bounds.Top-1);
+            }
+            finally { ReleaseDC(Handle,dc); }
+        }
     }
 
     private static void FitListPopup(ComboBox combo)
