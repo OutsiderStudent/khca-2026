@@ -918,7 +918,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
     private static TreeNode Item<T>(string title, Action select) where T : Form
     {
         var tool = typeof(T);
-        var verified = tool == typeof(SignalWindow) || tool == typeof(UnsignalizedWindow) || tool == typeof(RoundaboutWindow);
+        var verified = tool == typeof(SignalWindow) || tool == typeof(UnsignalizedWindow) || tool == typeof(RoundaboutWindow) || tool == typeof(MultilaneWindow);
         var node = new ToolNode(title, verified) { Name = tool.Name, Tag = select };
         node.ToolTipText = node.Text;
         return node;

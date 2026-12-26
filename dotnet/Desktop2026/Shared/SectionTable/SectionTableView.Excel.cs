@@ -4,8 +4,8 @@ namespace Khcm.Desktop;
 
 internal sealed partial class SectionTableView
 {
-    private readonly RoundedButton download=new() { Text="엑셀 내려받기", AutoSize=false };
-    private readonly RoundedButton upload=new() { Text="엑셀 불러오기", AutoSize=false };
+    private readonly ExcelButton download=new(false) { Text="엑셀 내려받기", AutoSize=false };
+    private readonly ExcelButton upload=new(true) { Text="엑셀 불러오기", AutoSize=false };
     private const string ExcelFilter="엑셀 분석시트 (*.xlsx)|*.xlsx";
 
     private async Task TransferAsync(bool importing)
@@ -28,7 +28,7 @@ internal sealed partial class SectionTableView
             {
                 var snapshot=Snapshot().Select(r=>new SectionRow(r)).ToArray();
                 string stem=string.Concat(workspace.SectionTitle(form).Split(Path.GetInvalidFileNameChars()));
-                using var dialog=SaveLocation.CreateDialog(ExcelFilter,"xlsx",stem+" 엑셀 분석시트.xlsx");
+                using var dialog=SaveLocation.CreateDialog(ExcelFilter,"xlsx",SectionWorkbook.DownloadName(stem));
                 if(dialog.ShowDialog(workspace)!=DialogResult.OK) return;
                 string path=dialog.FileName;
                 if(!Path.GetExtension(path).Equals(".xlsx",StringComparison.OrdinalIgnoreCase))

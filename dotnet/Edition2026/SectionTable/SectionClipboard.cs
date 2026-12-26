@@ -8,6 +8,14 @@ public sealed record SectionClipboard(int First, string?[][] Cells, SectionRow?[
 {
     public const string Format = "KHCA.SectionTable.v1";
 
+    // Excel terminates even a single copied cell with one line break.
+    internal static bool PasteAsTable(string text, bool internalFormat, out string cellText)
+    {
+        cellText = text.EndsWith("\r\n", StringComparison.Ordinal) ? text[..^2]
+            : text.EndsWith('\n') || text.EndsWith('\r') ? text[..^1] : text;
+        return internalFormat || cellText.IndexOfAny(['\t','\r','\n']) >= 0;
+    }
+
     public static byte[] Copy(IReadOnlyList<SectionRow> rows, IEnumerable<(int Row,int Column)> selection, SectionLayout? layout=null)
     {
         layout ??= SectionLayout.Multilane;

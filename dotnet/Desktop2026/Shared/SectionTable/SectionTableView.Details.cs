@@ -19,6 +19,7 @@ internal sealed partial class SectionTableView
 
     private void InitPanel()
     {
+        InitGrades();
         Controls.Add(drawer);
         legend.Controls.Add(expand);
         expand.Click+=(_,_)=> { expanded=!expanded; ShowPanel(null); };
@@ -146,10 +147,10 @@ internal sealed partial class SectionTableView
             defaults.Text=showDefaults ? "기본값 접기" : $"나머지 {remaining}개 · 기본값";
             defaults.SetBounds(inset,top,w-2*inset,Px(32));
             if(remaining>0 || showDefaults) top+=Px(40);
-            open.Enabled=selected.Result!=null;
+
             open.SetBounds(inset,top,w-2*inset,Px(32));
             Place(options,top+Px(48));
-            Place(totals,Px(120));
+            Place(totals,LayoutGrades(w));
         }
         finally
         {
@@ -216,20 +217,15 @@ internal sealed partial class SectionTableView
         else if(card==totals)
         {
             Label("전체 구간",p,16,w-2*p,24,bold,DesktopTheme.AccentText);
-            var groups=analyses.Where(a=>a.Result is { Reference:null }).GroupBy(a=>a.Result!.Los).OrderBy(a=>a.Key).ToArray();
-            int step=Math.Min(Px(68),(w-2*p)/Math.Max(1,groups.Length)),x=p;
-            foreach(var group in groups)
-            {
-                int size=Math.Min(Px(32),step/2);
-                var chip=new Rectangle(x,Px(48),size,Px(24));
-                var color=DesktopTheme.GradeColor(group.Key) ?? DesktopTheme.HeaderFill;
-                DesktopTheme.Round(g,chip,Px(6),color,color);
-                DrawText(g,group.Key,chip,DesktopTheme.Text,bold,TextFormatFlags.HorizontalCenter);
-                Label(group.Count().ToString(),x+size,48,step-size,24,bold,DesktopTheme.Text,TextFormatFlags.HorizontalCenter);
-                x+=step;
-            }
             Label($"참고 {analyses.Count(a=>a.Result?.Reference!=null)}개 · 입력 중 {analyses.Count(a=>a.Invalid)}개",
-                p,80,w-2*p,24,Font,DesktopTheme.Muted);
+                p,totalsCaptionTop,w-2*p,24,Font,DesktopTheme.Muted);
+            if(highlighted!=null)
+            {
+                int n=analyses.Count(Marked);
+                TextRenderer.DrawText(g,$"{highlighted} 구간 {n}개를 표에 표시 중. 다시 누르면 해제됩니다.",Font,
+                    new Rectangle(p,Px(totalsCaptionTop+24),w-2*p,Px(40)),DesktopTheme.AccentText,
+                    TextFormatFlags.WordBreak|TextFormatFlags.NoPadding);
+            }
         }
     }
 }

@@ -6,6 +6,13 @@ namespace Khcm.Edition2026;
 
 internal static partial class SectionWorkbook
 {
+    internal static string DownloadName(string stem)
+    {
+        const string suffix = "엑셀 분석시트";
+        stem = stem.TrimEnd();
+        return (stem.EndsWith(suffix, StringComparison.Ordinal) ? stem : $"{stem} {suffix}") + ".xlsx";
+    }
+
     internal const string Sheet="용량분석", ReferenceSheet="기준표";
     internal const int Version=27, Header=11, First=13, Last=162;
     internal static readonly (string Column, SectionField Field, string Title)[] Inputs =

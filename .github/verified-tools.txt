@@ -6,7 +6,7 @@ highway|고속도로 기본구간|advisory
 connector|연결로 접속부|advisory
 weaving|엇갈림구간|advisory
 corridor|고속도로 종합분석|advisory
-multilane|다차로도로|advisory
+multilane|다차로도로|required
 twolane|2차로도로|advisory
 arterial|도시부 간선도로|advisory
 diamond|연결로–일반도로 결합부|advisory

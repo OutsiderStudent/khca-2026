@@ -12,7 +12,42 @@ internal interface ISectionDocument
 internal sealed partial class SectionTableView : UserControl
 {
     // AutoHideScroll reparents the grid. Its type remains stable when its parent changes.
-    internal sealed class SectionGrid : DataGridView { }
+    internal sealed class SectionGrid : DataGridView
+    {
+        internal SectionTableView? Table { get; set; }
+    }
+
+    private sealed class SectionCell : DataGridViewTextBoxCell
+    {
+        public SectionCell() { }
+        public override Type EditType => typeof(SectionEditor);
+    }
+
+    private sealed class SectionEditor : DataGridViewTextBoxEditingControl
+    {
+        public SectionEditor() { }
+
+        private bool PasteIntoSelection()
+        {
+            if(EditingControlDataGridView is not SectionGrid { Table: { } table, CurrentCell: { } cell }
+                || Clipboard.GetDataObject() is not { } source) return false;
+            table.Paste([cell],source,this);
+            return true;
+        }
+
+        protected override bool ProcessCmdKey(ref Message msg,Keys keyData)
+        {
+            if(keyData is (Keys.Control | Keys.V) or (Keys.Shift | Keys.Insert) && PasteIntoSelection()) return true;
+            return base.ProcessCmdKey(ref msg,keyData);
+        }
+
+        protected override void WndProc(ref Message m)
+        {
+            const int WmPaste=0x0302; // Native edit context menu
+            if(m.Msg==WmPaste && PasteIntoSelection()) return;
+            base.WndProc(ref m);
+        }
+    }
 
     internal static void PrepareDetailPage(TabPage page)
     {
@@ -65,6 +100,7 @@ internal sealed partial class SectionTableView : UserControl
     internal SectionTableView(SectionLayout schema)
     {
         this.schema=schema;
+        grid.Table=this;
         Dock = DockStyle.Fill;
         BackColor = DesktopTheme.Surface;
         Padding=new Padding(1,4,1,4);
@@ -80,7 +116,7 @@ internal sealed partial class SectionTableView : UserControl
         download.Click += async (_,_) => await TransferAsync(false);
         upload.Click += async (_,_) => await TransferAsync(true);
         for (int i=0;i<schema.Fields.Count;i++)
-            grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = Titles[(int)schema.Fields[i]], Name = schema.Fields[i].ToString(),
+            grid.Columns.Add(new DataGridViewTextBoxColumn { CellTemplate = new SectionCell(), HeaderText = Titles[(int)schema.Fields[i]], Name = schema.Fields[i].ToString(),
                 SortMode = DataGridViewColumnSortMode.NotSortable, Frozen = i < 3, ReadOnly = i == 0 || i >= schema.FirstResult });
         Controls.AddRange([grid,notices,legend,commands]);
         InitPanel();
@@ -135,6 +171,7 @@ internal sealed partial class SectionTableView : UserControl
     {
         syncing=true;
         grid.CancelEdit();
+        highlighted=null;
         rows.Clear();
         rows.AddRange(source);
         Rebuild(0);
@@ -207,6 +244,7 @@ internal sealed partial class SectionTableView : UserControl
 
     private void RefreshSummary()
     {
+        RefreshGrades();
         count.Text=$"구간 {rows.Count(row=>row.Count>0)}개";
         targets.Clear();
         for(int i=0;i<rows.Count;i++)
@@ -263,12 +301,29 @@ internal sealed partial class SectionTableView : UserControl
             Clipboard.SetDataObject(data,true);
             return;
         }
-        if (e.KeyCode!=Keys.Delete && !(e.Control && e.KeyCode==Keys.V)) return;
+        if (e.KeyCode!=Keys.Delete && e.KeyData is not ((Keys.Control | Keys.V) or (Keys.Shift | Keys.Insert))) return;
         e.SuppressKeyPress=true;
-        var source=e.KeyCode==Keys.Delete ? null : Clipboard.GetDataObject();
+        if(e.KeyCode==Keys.Delete) Paste(cells,null,null);
+        else if(Clipboard.GetDataObject() is { } source) Paste(cells,source,null);
+    }
+
+    private void Paste(DataGridViewCell[] cells, IDataObject? source, SectionEditor? editor)
+    {
         var stream=source?.GetData(SectionClipboard.Format,false) as MemoryStream;
         var text=source?.GetData(DataFormats.UnicodeText) as string;
-        if(e.KeyCode!=Keys.Delete && stream==null && string.IsNullOrEmpty(text)) return;
+        if(source!=null && stream==null && string.IsNullOrEmpty(text)) return;
+        if(editor!=null)
+        {
+            if(!SectionClipboard.PasteAsTable(text ?? "",stream!=null,out var single))
+            {
+                editor.SelectedText=single;
+                return;
+            }
+            syncing=true;
+            try { grid.CancelEdit(); }
+            finally { syncing=false; }
+            if(deferredFit) BeginInvoke((Action)Fit);
+        }
         var edits=new HashSet<int>();
         string message="";
         int rejected=SectionClipboard.Paste(rows,cells.Select(c=>(c.RowIndex,c.ColumnIndex)).ToArray(),
