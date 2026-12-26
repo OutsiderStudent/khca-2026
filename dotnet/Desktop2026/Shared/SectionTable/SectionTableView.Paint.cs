@@ -1,0 +1,134 @@
+using Khcm.Edition2026;
+using static Khcm.Edition2026.SectionField;
+
+namespace Khcm.Desktop;
+
+internal sealed partial class SectionTableView
+{
+    private static readonly int[] Widths = [30,92,138,74,42,46,62,54,42,42,42,44,66,44,44,68,44,46,80,46,72,54,54];
+    private static readonly string[] Titles = ["","노선","구간","도로구분","지역","차로수\n(왕복)","종류","설계속도\n(km/h)",
+        "주기\n(초)","녹색\n(초)","길이\n(km)","신호 수\n(개)","일교통량\n(대/일)","K","D","시간교통량\n(대/시)","PHF",
+        "중차량\n(%)","첨두교통류율\n(대/시)","V/c","밀도\n(pc/km/차로)","통행속도\n(km/h)","서비스\n수준"];
+    private static readonly (int First,int Last,string Label)[] Groups =
+        [(0,4,"구간"),(5,7,"① 도로 조건"),(8,11,"② 단속류만 넣는 값"),(12,18,"③ 교통량"),(19,22,"④ 분석 결과")];
+    private Font? italic;
+    private bool fitting;
+    private int Px(int value) => DesktopTheme.Px(this,value);
+
+    private void Fit()
+    {
+        if (fitting || grid.Columns.Count!=Widths.Length) return;
+        fitting=true;
+        try
+        {
+            grid.ColumnHeadersHeight=Px(64);
+            grid.RowTemplate.Height=Px(40);
+            foreach (DataGridViewRow row in grid.Rows) row.Height=Px(40);
+            int width=Math.Max(Px(1326),grid.ClientSize.Width-SystemInformation.VerticalScrollBarWidth);
+            int sum=0;
+            for(int i=0;i<Widths.Length;i++)
+            {
+                grid.Columns[i].Width=(sum+Widths[i])*width/1326-sum*width/1326;
+                sum+=Widths[i];
+            }
+            count.Margin=new Padding(Px(16),Px(14),Px(16),0);
+            commands.Height=Px(48);
+            foreach (Button button in commands.Controls.OfType<Button>())
+            {
+                button.Size=new Size(Px(96),Px(32));
+                button.Margin=new Padding(0,Px(8),Px(8),0);
+            }
+            notices.Height=Px(80);
+            notices.ItemHeight=Px(24);
+            legend.Height=Px(40);
+            italic?.Dispose();
+            italic=new Font(grid.Font,FontStyle.Italic);
+        }
+        finally { fitting=false; }
+    }
+
+    private string Display(int i, SectionField field)
+    {
+        var a=analyses[i];
+        var applied=a.Applied;
+        if(field==Number) return (i+1).ToString();
+        if(applied.Unused(field)) return "";
+        if(field is >=Peak and <=Grade)
+        {
+            if(a.Result is not { } result) return "";
+            if(field==Grade) return result.Reference==null ? result.Los : "참고";
+            return result.Display[field switch { Peak=>1, Ratio=>3, Density=>4, _=>5 }];
+        }
+        if(field==Hour && a.Volume.HasValue) return a.Volume.Value.ToString("N0");
+        if(field==Daily && applied.ContainsKey(field)) return applied.Value(field).ToString("N0");
+        if(field is K or D or Phf && applied.ContainsKey(field)) return applied.Value(field).ToString("0.00####");
+        if(field==Middle && applied.ContainsKey(field)) return applied.Value(field).ToString("0.0###");
+        return applied.Text(field);
+    }
+
+    private void DrawText(Graphics graphics,string text,Rectangle box,Color ink,Font font,TextFormatFlags align)
+    {
+        var flags=TextFormatFlags.NoPadding|TextFormatFlags.NoPrefix|TextFormatFlags.EndEllipsis|TextFormatFlags.PreserveGraphicsClipping;
+        var lines=text.Split('\n');
+        var width=lines.Max(s=>TextRenderer.MeasureText(graphics,s,font,Size.Empty,TextFormatFlags.NoPadding).Width);
+        using var small=width>box.Width && box.Width>0
+            ? new Font(font.FontFamily,font.Size*Math.Max(.74f,(float)box.Width/width),font.Style) : null;
+        font=small ?? font;
+        int h=box.Height/lines.Length;
+        for(int i=0;i<lines.Length;i++)
+            TextRenderer.DrawText(graphics,lines[i],font,new Rectangle(box.X,box.Y+i*h,box.Width,h),ink,
+                flags|align|TextFormatFlags.SingleLine|TextFormatFlags.VerticalCenter);
+    }
+
+    private void PaintGroups(object? sender, PaintEventArgs e)
+    {
+        foreach(var (first,last,label) in Groups)
+        {
+            var visible=Enumerable.Range(first,last-first+1).Select(i=>grid.GetCellDisplayRectangle(i,-1,true))
+                .Where(r=>r.Width>0).ToArray();
+            if (visible.Length==0) continue;
+            var box=Rectangle.Union(visible[0],visible[^1]);
+            box.Height=Px(24)-1;
+            using var brush=new SolidBrush(DesktopTheme.AccentTint);
+            e.Graphics.FillRectangle(brush,box);
+            DrawText(e.Graphics,label,box,DesktopTheme.AccentText,grid.Font,TextFormatFlags.HorizontalCenter);
+        }
+    }
+
+    private void PaintCell(object? sender,DataGridViewCellPaintingEventArgs e)
+    {
+        int i=e.RowIndex,c=e.ColumnIndex;
+        if(c<0 || i>=analyses.Count || syncing) return;
+        e.Handled=true;
+        var g=e.Graphics!;
+        var rect=e.CellBounds;
+        var field=(SectionField)c;
+        var a=i<0 ? null : analyses[i];
+        bool missing=a?.Missing.Contains(field)==true;
+        bool inherited=i>=0 && SectionRow.Inherited.Contains(field) && !rows[i].ContainsKey(field);
+        bool fallback=i>=0 && field is K or D or Phf && !rows[i].ContainsKey(field);
+        bool focus=i>=0 && grid.CurrentCellAddress==new Point(c,i);
+        var fill=i<0 ? DesktopTheme.HeaderFill : a!.Applied.Unused(field) ? DesktopTheme.DisabledFill :
+            missing ? Color.FromArgb(255,241,220) : focus ? Color.White :
+            i==Current || grid[c,i].Selected ? DesktopTheme.AccentTint :
+            field>=Peak || field==Hour && !rows[i].ContainsKey(Hour) ? DesktopTheme.HeaderFill : DesktopTheme.Surface;
+        using var brush=new SolidBrush(fill);
+        g.FillRectangle(brush,rect);
+        using var pen=new Pen(focus ? DesktopTheme.Accent : missing ? Color.FromArgb(224,160,74) : DesktopTheme.Divider,
+            focus ? Px(2) : 1) { Alignment=System.Drawing.Drawing2D.PenAlignment.Inset };
+        g.DrawRectangle(pen,rect.X,rect.Y,rect.Width-1,rect.Height-1);
+        if(i<0) { rect.Y+=Px(24);rect.Height-=Px(24); }
+        rect.Inflate(-Px(i<0 ? 2 : 6),0);
+        var text=i<0 ? Titles[c] : Display(i,field);
+        if(i>=0 && field==Grade && DesktopTheme.GradeColor(text) is { } color)
+        {
+            var chip=Rectangle.Inflate(rect,-Px(4),-Px(8));
+            DesktopTheme.Round(g,chip,Px(6),color,color);
+        }
+        var ink=fallback ? Color.FromArgb(102,112,128) : inherited || i<0 ? DesktopTheme.Muted :
+            field==Flow && text=="단속류" ? DesktopTheme.AccentText : DesktopTheme.Text;
+        var align=i<0 || field is Number or Flow or Area or Grade ? TextFormatFlags.HorizontalCenter :
+            field is Route or Segment or Road ? TextFormatFlags.Left : TextFormatFlags.Right;
+        DrawText(g,text,rect,ink,inherited && italic!=null ? italic : grid.Font,align);
+    }
+}

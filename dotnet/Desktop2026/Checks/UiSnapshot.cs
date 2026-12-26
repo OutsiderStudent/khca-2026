@@ -300,6 +300,9 @@ internal static partial class UiSnapshot
                     throw new InvalidOperationException($"{title}: 마지막 탭에 분석 결과를 배치해야 합니다.");
                 log.AppendLine($"{title}: 마지막 분석 결과 탭 확인");
                 Save(workspace, folder, $"{index++:00}-{name}-{size.Width}-input", log);
+                if (workspace.ActiveAnalysis is MultilaneWindow multilane)
+                    await CaptureSections(multilane, (kind, description) =>
+                        Save(workspace, folder, $"{index++:00}-{name}-{size.Width}-{kind}", log));
                 // One open drop-down list per analysis at the wide size, to check the list rows.
                 if (size == sizes[0] && workspace.ActiveAnalysis is { } active &&
                     DesktopTheme.Descendants(active).OfType<ComboBox>().FirstOrDefault(box => box.Visible && box.Enabled && box.Items.Count > 1) is { } combo)

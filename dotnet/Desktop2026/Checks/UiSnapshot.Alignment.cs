@@ -16,7 +16,7 @@ internal static partial class UiSnapshot
                 if (need.Width > check.Width + 1 || need.Height > check.Height + 1)
                     errors.Add($"{page.DeviceDpi} DPI {tool} 체크박스 문구 잘림 {check.Text} {need}/{check.Size}");
             }
-            if (control is TabControl { TabCount: > 1 } tabs && tabs.TabPages[0].Text == "입력")
+            if (control is TabControl { TabCount: > 1 } tabs && tabs.TabPages.Cast<TabPage>().Any(p => p.Text is "입력" or "상세 입력"))
             {
                 Equal(tabs.ItemSize.Height, DesktopTheme.Px(tabs, DesktopTheme.TabHeight), "입력 탭 높이");
                 Equal(tabs.Padding.X, DesktopTheme.Px(tabs, 16), "입력 탭 간격");
