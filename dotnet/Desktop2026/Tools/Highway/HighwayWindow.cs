@@ -235,7 +235,7 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         var metadata = FacilityInputLayout.Cards(
             Fields("노선 정보", ("노선명", route), ("노선 번호", routeNumber), ("분석 방향", direction)),
             Fields("구간 위치", ("시점 (km)", start), ("종점 (km)", end)));
-        var inputTabs = new TabControl { Dock = DockStyle.Fill, Multiline = true };
+        var inputTabs = new NativeChrome.DetailTabs { Dock = DockStyle.Fill, Multiline = true };
         inputTabs.TabPages.Add(new TabPage("분석 조건") { Controls = { scroll } });
         inputTabs.TabPages.Add(new TabPage("노선·위치") { Controls = { metadata } });
         return inputTabs;
