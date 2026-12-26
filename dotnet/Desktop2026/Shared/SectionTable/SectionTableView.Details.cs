@@ -86,7 +86,7 @@ internal sealed partial class SectionTableView
             badge.TextAlign=ContentAlignment.MiddleCenter;
             badge.BackColor=r.Reference==null ? DesktopTheme.GradeColor(r.Los) ?? DesktopTheme.HeaderFill : DesktopTheme.HeaderFill;
             Add(top,badge,LabelFor(r.Reference!=null ? "" : row.Interrupted ? $"{labels[5]} km/h" : $"{labels[4]} pc/km/차로",true),48);
-            if (r.Reference!=null) Add(top,LabelFor(r.Reference),56);
+            if (r.Reference!=null) Add(top,LabelFor(r.Reference),height:56);
             var numbers=Card();
             Add(numbers,LabelFor("V/c"),LabelFor(labels[3],true));
             Add(numbers,LabelFor("첨두교통류율"),LabelFor(labels[1]+" 대/시",true));
@@ -94,7 +94,7 @@ internal sealed partial class SectionTableView
             Add(numbers,LabelFor("차로당 용량"),LabelFor(ResultNumber.Format(r.Capacity*2/(double)row.Value(Lanes),0,ResultMeasure.Supply)+" 대/시",true));
             if(row.Interrupted) Add(numbers,LabelFor("g/C"),LabelFor(r.GreenRatio?.ToString("0.000") ?? "–",true));
         }
-        else Add(top,LabelFor(a.Invalid ? a.Message : "교통량과 도로 조건을 입력하세요."),56);
+        else Add(top,LabelFor(a.Invalid ? a.Message : "교통량과 도로 조건을 입력하세요."),height:56);
         var options=Card();
         Add(options,LabelFor("필요할 때만 넣는 값"));
         var fields=Enum.GetValues<SectionField>().Where(f=>f>=Light && !row.Unused(f) &&
