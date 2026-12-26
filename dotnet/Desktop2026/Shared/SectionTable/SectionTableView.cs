@@ -275,18 +275,14 @@ internal sealed partial class SectionTableView : UserControl
         grid.EndEdit();
         var selected=grid.SelectedCells.Cast<DataGridViewCell>().Select(c=>c.RowIndex).Distinct().Order().ToArray();
         if (selected.Length==0) return;
-        int index=selected[0];
-        if(action=="구간 삭제")
-            foreach(int i in selected.Reverse()) rows.RemoveAt(i);
-        else
-        {
-            index=selected[^1]+1;
-            var insert=action=="구간 추가" ? [new SectionRow()] : selected.Select(i=>new SectionRow(rows[i])).ToArray();
-            int keep=Math.Max(index,rows.FindLastIndex(r=>r.Count>0)+1);
-            if(keep+insert.Length>SectionRow.Limit) { Status?.Invoke("최대 150행입니다."); return; }
-            rows.RemoveRange(keep,rows.Count-keep);
-            rows.InsertRange(index,insert);
-        }
+        var operation=action switch { "구간 삭제"=>RowOperation.Delete, "구간 추가"=>RowOperation.Add, _=>RowOperation.Copy };
+        ChangeRows(operation,selected,selected[^1]+1);
+    }
+
+    private void ChangeRows(RowOperation operation,int[] selected,int destination)
+    {
+        var error=SectionRows.Change(rows,schema,operation,selected,destination,out int index);
+        if(error!=null) { Status?.Invoke(error); return; }
         Rebuild(index);
         Edited?.Invoke();
     }
