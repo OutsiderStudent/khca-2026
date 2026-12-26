@@ -136,6 +136,7 @@ internal static partial class UiSnapshot
         {
             workspace.SnapshotTargets().Single(target => target.Name == nameof(HighwayWindow)).Open();
             var highway = (HighwayWindow)workspace.ActiveAnalysis!;
+            Member<TabControl>(highway, "tabs").SelectedIndex = 1;
             var plan = Member<HighwayPlan>(highway, "plan");
             var lanes = Member<NumericUpDown>(highway, "lanes");
             foreach (var reduced in new[] { false, true })

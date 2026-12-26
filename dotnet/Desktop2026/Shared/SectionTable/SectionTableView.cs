@@ -81,11 +81,6 @@ internal sealed partial class SectionTableView : UserControl
         InitPanel();
         grid.CellPainting += PaintCell;
         grid.Paint += PaintGroups;
-        grid.CellToolTipTextNeeded += (_,e) =>
-        {
-            if(e.RowIndex>=0 && e.RowIndex<rows.Count && e.ColumnIndex is 1 or 2)
-                e.ToolTipText=rows[e.RowIndex].Text(schema.Fields[e.ColumnIndex]);
-        };
         grid.Scroll += (_,_) => grid.Invalidate();
         grid.SizeChanged += (_,_) => Fit();
         DpiChangedAfterParent += (_,_) => Fit();
@@ -164,6 +159,7 @@ internal sealed partial class SectionTableView : UserControl
         {
             var cell=grid[c,i];
             cell.Value=rows[i].Text(schema.Fields[c]);
+            if(schema.Fields[c] is Route or Segment) cell.ToolTipText=rows[i].Text(schema.Fields[c]);
             cell.ReadOnly=analysis.Applied.Unused(schema.Fields[c]);
         }
         grid.InvalidateRow(i);

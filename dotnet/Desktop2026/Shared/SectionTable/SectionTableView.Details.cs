@@ -28,11 +28,12 @@ internal sealed partial class SectionTableView
             card.Paint+=PaintCard;
             card.SizeChanged+=(_,_)=>card.Invalidate();
         }
-        defaults.BackColor=open.BackColor=DesktopTheme.Surface;
+        // RoundedButton clears its corners with the parent colour.
+        options.BackColor=DesktopTheme.Surface;
         options.Controls.AddRange([defaults,open]);
         defaults.Click+=(_,_)=> { showDefaults=!showDefaults; RefreshDetails(); };
         open.Click+=(_,_)=> { if(selected!=null) OpenDetail?.Invoke(selected); };
-        for(var field=Light;field<=Maximum;field++)
+        for(var field=Light;field<=(schema.IsFreeway ? Other : Maximum);field++)
         {
             var f=field;
             Control input;
@@ -176,6 +177,7 @@ internal sealed partial class SectionTableView
             Label($"{previousRow+1}행 · {row.Text(Segment)}",0,22,w,18,Font,DesktopTheme.Muted);
             return;
         }
+        if(card==options) g.Clear(detailPanel.BackColor);
         DesktopTheme.Round(g,new Rectangle(0,0,w-1,card.Height-1),Px(10),DesktopTheme.Surface,DesktopTheme.Border);
         if(card==summary)
         {

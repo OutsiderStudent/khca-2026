@@ -56,7 +56,7 @@ internal static class BatchJob
                     "일괄 분석", MessageBoxButtons.OK, MessageBoxIcon.Information);
             if (files.Count == 0)
             {
-                if (excluded > 0) return null;
+                if (excluded > 0) { status($"일괄 분석 · 분석표 {excluded}개 제외"); return null; }
                 status("일괄 분석 · 분석할 파일 없음");
                 AppMessage.Show(owner, emptyMessage, "일괄 분석", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return null;

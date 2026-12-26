@@ -162,7 +162,7 @@ internal static partial class UiSnapshot
                         var mainTabs = active is SignalWindow ? Member<TabControl>(active, "tabs") :
                             DesktopTheme.Descendants(active).OfType<TabControl>()
                                 .FirstOrDefault(tabs => tabs.TabCount > 1 && tabs.TabPages.Cast<TabPage>().Any(p => p.Text is "입력" or "상세 입력"));
-                        if (mainTabs is not null) mainTabs.SelectedIndex = active is MultilaneWindow
+                        if (mainTabs is not null) mainTabs.SelectedIndex = active is ISectionDocument
                             ? mainTabs.TabPages.IndexOf(mainTabs.TabPages.Cast<TabPage>().Single(p => p.Text == "상세 입력")) : 0;
                         CheckDpiTool(errors, target.Name, () =>
                         {
