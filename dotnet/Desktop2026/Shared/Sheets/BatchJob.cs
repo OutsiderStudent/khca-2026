@@ -34,6 +34,7 @@ internal static class BatchJob
             status("일괄 분석 · 파일을 찾는 중");
             var (files, excluded) = await Task.Run(() =>
             {
+                if (owner is not MultilaneWindow) return (find(folder), 0);
                 var tables = AnalysisBatch.Files(folder, path => HighwayFiles.IsProjectPath(path) &&
                     FacilityProject.IsFacility(path, SectionProject.Facility));
                 return (find(folder), tables.Count);

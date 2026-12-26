@@ -8,14 +8,70 @@ internal sealed partial class SectionTableView
     private readonly Panel detailPanel = new() { Dock=DockStyle.Fill, AutoScroll=true, BackColor=DesktopTheme.Background };
     private readonly Panel drawer = new() { Dock=DockStyle.Bottom, Visible=false };
     private readonly RoundedButton expand = new() { Dock=DockStyle.Right, Text="선택 구간 결과 펼치기", Visible=false };
-    private bool expanded, showDefaults;
+    private readonly RoundedButton defaults=new(), open=new() { Text="상세 입력 열기" };
+    private readonly Panel heading=new(), summary=new(), numbers=new(), options=new(), totals=new();
+    private readonly Dictionary<SectionField,ReferenceField> frames=[];
+    private readonly Dictionary<SectionField,Control> editors=[];
+    private bool expanded, showDefaults, arranging;
     private int previousRow=-1;
+    private SectionAnalysis? selected;
+    private SectionRow? direct;
+
     private void InitPanel()
     {
         Controls.Add(drawer);
         legend.Controls.Add(expand);
         expand.Click+=(_,_)=> { expanded=!expanded; ShowPanel(null); };
+        detailPanel.Controls.AddRange([heading,summary,numbers,options,totals]);
+        foreach(Panel card in detailPanel.Controls)
+        {
+            card.Paint+=PaintCard;
+            card.SizeChanged+=(_,_)=>card.Invalidate();
+        }
+        options.Controls.AddRange([defaults,open]);
+        defaults.Click+=(_,_)=> { showDefaults=!showDefaults; RefreshDetails(); };
+        open.Click+=(_,_)=> { if(selected!=null) OpenDetail?.Invoke(selected); };
+        for(var field=Light;field<=Maximum;field++)
+        {
+            var f=field;
+            Control input;
+            if(f==Obstacle)
+            {
+                var list=new ComboBox { DropDownStyle=ComboBoxStyle.DropDownList };
+                list.Items.AddRange(["기본값","한쪽","양쪽"]);
+                list.SelectionChangeCommitted+=(_,_)=>CommitOption(f,list.SelectedIndex==0 ? "" : list.Text);
+                input=list;
+            }
+            else
+            {
+                var text=new TextBox { TextAlign=HorizontalAlignment.Right };
+                text.Leave+=(_,_)=>CommitOption(f,text.Text);
+                text.KeyDown+=(_,e)=> { if(e.KeyCode==Keys.Enter) { e.SuppressKeyPress=true; grid.Focus(); } };
+                input=text;
+            }
+            editors[f]=input;
+            frames[f]=new ReferenceField(SectionRow.Labels[(int)f],input,(int)f)
+                { AutoSize=false, Dock=DockStyle.None, Visible=false };
+            options.Controls.Add(frames[f]);
+        }
         detailPanel.ClientSizeChanged+=(_,_)=>ResizeCards();
+        detailPanel.DpiChangedAfterParent+=(_,_)=>ResizeCards();
+    }
+
+    private void CommitOption(SectionField field,string text)
+    {
+        if(syncing || arranging || direct==null || IsDisposed || Disposing) return;
+        int index=rows.IndexOf(direct);
+        if(index<0) return;
+        if(!SectionRow.Normalize(field,text,out var value))
+        {
+            editors[field].Text=direct.Text(field);
+            Status?.Invoke($"{index+1}행 · {SectionRow.Labels[(int)field]} 입력 범위를 확인하세요.");
+            return;
+        }
+        if(value==direct.Text(field)) return;
+        direct.Put(field,value);
+        UpdateRows([index]);
     }
 
     internal void ShowPanel(Panel? host)
@@ -23,121 +79,150 @@ internal sealed partial class SectionTableView
         expand.Visible=host==null;
         drawer.Visible=host==null && expanded;
         drawer.Height=Math.Min(Height/2,Px(320));
-        expand.Height=Px(32);
+        expand.Width=Px(152);
         expand.Text=expanded ? "선택 구간 결과 접기" : "선택 구간 결과 펼치기";
         var destination=host ?? drawer;
-        if (detailPanel.Parent!=destination)
+        if(detailPanel.Parent==destination) return;
+        destination.Controls.Add(detailPanel);
+        detailPanel.BringToFront();
+        ResizeCards();
+    }
+
+    private void RefreshDetails()
+    {
+        if(syncing || Disposing || IsDisposed || detailPanel.IsDisposed || rows.Count==0 || analyses.Count!=rows.Count) return;
+        if(Current!=previousRow)
         {
-            destination.Controls.Add(detailPanel);
-            detailPanel.BringToFront();
+            showDefaults=false;
+            detailPanel.AutoScrollPosition=Point.Empty;
         }
+        previousRow=Current;
+        direct=rows[Current];
+        selected=analyses[Current];
         ResizeCards();
     }
 
     private void ResizeCards()
     {
-        if (detailPanel.IsDisposed || detailPanel.Disposing) return;
-        foreach(Control card in detailPanel.Controls)
-            card.Width=Math.Max(1,detailPanel.ClientSize.Width-Px(32));
+        if(arranging || selected==null || direct==null || detailPanel.IsDisposed || detailPanel.Disposing) return;
+        arranging=true;
+        detailPanel.SuspendLayout();
+        try
+        {
+            var row=selected.Applied;
+            int inset=Px(16),w=Math.Max(Px(200),detailPanel.ClientSize.Width-2*inset);
+            int y=detailPanel.AutoScrollPosition.Y+inset;
+            void Place(Panel card,int height)
+            {
+                card.SetBounds(inset,y,w,height);
+                card.Invalidate();
+                y+=height+inset;
+            }
+            Place(heading,Px(40));
+            Place(summary,Px(selected.Result?.Reference==null ? 96 : 136));
+            numbers.Visible=selected.Result!=null;
+            if(selected.Result!=null) Place(numbers,Px(row.Interrupted ? 192 : 160));
+            int top=Px(48), remaining=0;
+            foreach(var (f,frame) in frames)
+            {
+                bool used=!row.Unused(f) && (row.Interrupted || f<=Other);
+                bool blank=!direct.ContainsKey(f);
+                if(used && blank) remaining++;
+                frame.Visible=used && (!blank || showDefaults);
+                if(!used || blank && !showDefaults) continue;
+                frame.SetBounds(inset,top,w-2*inset,Px(64));
+                var editor=editors[f];
+                if(editor is ComboBox list) list.SelectedIndex=blank ? 0 : list.FindStringExact(direct.Text(f));
+                else if(!editor.Focused) editor.Text=direct.Text(f);
+                top+=Px(72);
+            }
+            defaults.Visible=remaining>0 || showDefaults;
+            defaults.Text=showDefaults ? "기본값 접기" : $"나머지 {remaining}개 · 기본값";
+            defaults.SetBounds(inset,top,w-2*inset,Px(32));
+            if(remaining>0 || showDefaults) top+=Px(40);
+            open.Enabled=selected.Result!=null;
+            open.SetBounds(inset,top,w-2*inset,Px(32));
+            Place(options,top+Px(48));
+            Place(totals,Px(120));
+        }
+        finally
+        {
+            detailPanel.ResumeLayout(true);
+            arranging=false;
+        }
     }
 
-    private void RefreshDetails()
+    private void PaintCard(object? sender,PaintEventArgs e)
     {
-        if (syncing || Disposing || IsDisposed || detailPanel.IsDisposed || rows.Count==0 || analyses.Count!=rows.Count) return;
-        int index=Current;
-        if (index!=previousRow) showDefaults=false;
-        previousRow=index;
-        var raw=rows[index];
-        var a=analyses[index];
-        var row=a.Applied;
-        var result=a.Result;
-        detailPanel.SuspendLayout();
-        while(detailPanel.Controls.Count>0) detailPanel.Controls[0].Dispose();
-        detailPanel.AutoScrollPosition=Point.Empty;
-        int y=Px(16);
-        TableLayoutPanel Card()
+        if(selected==null || sender is not Panel card || card.Width<Px(96)) return;
+        var g=e.Graphics;
+        int w=card.Width,p=Px(16);
+        var r=selected.Result;
+        var row=selected.Applied;
+        using var bold=new Font(Font,FontStyle.Bold);
+        using var title=new Font(Font.FontFamily,12,FontStyle.Bold);
+        using var metric=new Font(Font.FontFamily,13.5f,FontStyle.Bold);
+        using var grade=new Font(Font.FontFamily,24,FontStyle.Bold);
+        void Label(string text,int x,int y,int width,int height,Font font,Color color,TextFormatFlags align=TextFormatFlags.Left)
+            =>DrawText(g,text,new Rectangle(x,Px(y),width,Px(height)),color,font,align);
+        if(card==heading)
         {
-            var card=new TableLayoutPanel { ColumnCount=2, RowCount=0, BackColor=DesktopTheme.Surface,
-                Padding=new Padding(Px(16)), Left=Px(16), Top=y, AutoSize=false };
-            card.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,60));
-            card.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,40));
-            detailPanel.Controls.Add(card);
-            ResizeCards();
-            return card;
+            Label("분석 결과",0,0,w,22,title,DesktopTheme.Text);
+            Label($"{previousRow+1}행 · {row.Text(Segment)}",0,22,w,18,Font,DesktopTheme.Muted);
+            return;
         }
-        Label LabelFor(string text, bool right=false) => new() { Text=text, Dock=DockStyle.Fill, AutoEllipsis=true,
-            Margin=Padding.Empty, TextAlign=right ? ContentAlignment.MiddleRight : ContentAlignment.MiddleLeft,
-            ForeColor=right ? DesktopTheme.Text : DesktopTheme.Muted };
-        void Add(TableLayoutPanel card,Control left,Control? right=null,int height=32)
+        DesktopTheme.Round(g,new Rectangle(0,0,w-1,card.Height-1),Px(10),DesktopTheme.Surface,DesktopTheme.Border);
+        if(card==summary)
         {
-            int r=card.RowCount++;
-            card.RowStyles.Add(new RowStyle(SizeType.Absolute,Px(height)));
-            card.Controls.Add(left,0,r);
-            if(right==null) card.SetColumnSpan(left,2); else card.Controls.Add(right,1,r);
-            card.Height=Px(32)+(int)card.RowStyles.Cast<RowStyle>().Sum(s=>s.Height);
-            y=card.Bottom+Px(16);
-        }
-        var top=Card();
-        Add(top,LabelFor($"{index+1}행 · {row.Text(Segment)}"));
-        if (result is { } r)
-        {
-            var labels=r.Display;
-            var badge=LabelFor(r.Reference==null ? r.Los : $"참고 · V/c 기준 {r.Los}");
-            badge.TextAlign=ContentAlignment.MiddleCenter;
-            badge.BackColor=r.Reference==null ? DesktopTheme.GradeColor(r.Los) ?? DesktopTheme.HeaderFill : DesktopTheme.HeaderFill;
-            Add(top,badge,LabelFor(r.Reference!=null ? "" : row.Interrupted ? $"{labels[5]} km/h" : $"{labels[4]} pc/km/차로",true),48);
-            if (r.Reference!=null) Add(top,LabelFor(r.Reference),height:56);
-            var numbers=Card();
-            Add(numbers,LabelFor("V/c"),LabelFor(labels[3],true));
-            Add(numbers,LabelFor("첨두교통류율"),LabelFor(labels[1]+" 대/시",true));
-            Add(numbers,LabelFor("용량(한 방향)"),LabelFor(labels[2]+" 대/시",true));
-            Add(numbers,LabelFor("차로당 용량"),LabelFor(ResultNumber.Format(r.Capacity*2/(double)row.Value(Lanes),0,ResultMeasure.Supply)+" 대/시",true));
-            if(row.Interrupted) Add(numbers,LabelFor("g/C"),LabelFor(r.GreenRatio?.ToString("0.000") ?? "–",true));
-        }
-        else Add(top,LabelFor(a.Invalid ? a.Message : "교통량과 도로 조건을 입력하세요."),height:56);
-        var options=Card();
-        Add(options,LabelFor("필요할 때만 넣는 값"));
-        var fields=Enum.GetValues<SectionField>().Where(f=>f>=Light && !row.Unused(f) &&
-            (row.Interrupted || f<=Other)).ToArray();
-        foreach(var f in fields.Where(f=>showDefaults || raw.ContainsKey(f)))
-        {
-            var input=new TextBox { Text=raw.Text(f),PlaceholderText=row.ContainsKey(f) ? row.Text(f) :
-                f==Maximum ? "추정" : "0", Dock=DockStyle.Fill, AccessibleName=SectionRow.Labels[(int)f] };
-            if(f==Obstacle)
+            if(r==null)
             {
-                input.AutoCompleteMode=AutoCompleteMode.SuggestAppend;
-                input.AutoCompleteSource=AutoCompleteSource.CustomSource;
-                input.AutoCompleteCustomSource.AddRange(SectionRow.Choices(f));
+                TextRenderer.DrawText(g,selected.Invalid ? selected.Message : "교통량과 도로 조건을 입력하세요.",Font,
+                    Rectangle.Inflate(card.ClientRectangle,-p,-p),DesktopTheme.Muted,TextFormatFlags.WordBreak|TextFormatFlags.VerticalCenter);
+                return;
             }
-            input.Validating+=(_,e)=>
-            {
-                if (!SectionRow.Normalize(f,input.Text,out var value))
-                {
-                    e.Cancel=true;
-                    Status?.Invoke($"{index+1}행 · {input.AccessibleName} 입력 범위를 확인하세요.");
-                    return;
-                }
-                if(value==raw.Text(f)) return;
-                raw.Put(f,value);
-                Edited?.Invoke();
-                BeginInvoke((Action)(()=> { if(!IsDisposed && rows.Contains(raw)) UpdateRows([rows.IndexOf(raw)]); }));
-            };
-            input.KeyDown+=(_,e)=> { if(e.KeyCode==Keys.Enter) { e.SuppressKeyPress=true; grid.Focus(); } };
-            Add(options,LabelFor(SectionRow.Labels[(int)f]),input);
+            bool reference=r.Reference!=null;
+            var box=new Rectangle(p,Px(20),Px(56),Px(56));
+            var fill=reference ? DesktopTheme.HeaderFill : DesktopTheme.GradeColor(r.Los) ?? DesktopTheme.HeaderFill;
+            DesktopTheme.Round(g,box,Px(10),fill,fill);
+            DrawText(g,reference ? "참고" : r.Los,box,DesktopTheme.Text,reference ? title : grade,TextFormatFlags.HorizontalCenter);
+            int x=Px(88),room=w-x-p;
+            Label(reference ? "V/c 기준 참고 등급" : "서비스수준",x,16,room,20,Font,DesktopTheme.Muted);
+            Label(reference ? r.Los : row.Interrupted ? "통행속도 "+r.Display[5] : "밀도 "+r.Display[4],x,36,room,24,metric,DesktopTheme.Text);
+            if(reference) TextRenderer.DrawText(g,r.Reference,Font,new Rectangle(p,Px(84),w-2*p,Px(44)),DesktopTheme.Muted,TextFormatFlags.WordBreak);
+            else Label(row.Interrupted ? "km/h" : "pc/km/차로",x,60,room,20,Font,DesktopTheme.Muted);
         }
-        var toggle=new RoundedButton { Text=showDefaults ? "기본값 접기" : $"나머지 {fields.Count(f=>!raw.ContainsKey(f))}개 · 기본값",
-            Dock=DockStyle.Fill, Margin=Padding.Empty };
-        toggle.Click+=(_,_)=> { showDefaults=!showDefaults; RefreshDetails(); };
-        Add(options,toggle);
-        var open=new RoundedButton { Text="상세 입력 열기", Dock=DockStyle.Fill, Enabled=result!=null, Margin=Padding.Empty };
-        open.Click+=(_,_)=>OpenDetail?.Invoke(new SectionAnalysis(raw,index==0 ? null : analyses[index-1].Applied));
-        Add(options,open);
-        var totals=Card();
-        Add(totals,LabelFor("전체 구간"));
-        var counts=analyses.Where(item=>item.Result is { Reference:null }).GroupBy(item=>item.Result!.Los)
-            .OrderBy(g=>g.Key).Select(g=>$"{g.Key}  {g.Count()}");
-        Add(totals,LabelFor(string.Join("    ",counts)));
-        Add(totals,LabelFor($"참고 {analyses.Count(item=>item.Result?.Reference!=null)}개 · 입력 중 {analyses.Count(item=>item.Invalid)}개"));
-        detailPanel.ResumeLayout(true);
+        else if(card==numbers && r!=null)
+        {
+            void Pair(int line,string caption,string value)
+            {
+                Label(caption,p,16+line*32,w/2-p,32,Font,DesktopTheme.Muted);
+                Label(value,w/2,16+line*32,w/2-p,32,bold,DesktopTheme.Text,TextFormatFlags.Right);
+            }
+            var values=r.Display;
+            Pair(0,"V/c",values[3]);
+            Pair(1,"첨두교통류율",values[1]+" 대/시");
+            Pair(2,"용량(한 방향)",values[2]+" 대/시");
+            Pair(3,"차로당 용량",ResultNumber.Format(r.Capacity*2/(double)row.Value(Lanes),0,ResultMeasure.Supply)+" 대/시");
+            if(row.Interrupted) Pair(4,"g/C",r.GreenRatio?.ToString("0.000") ?? "–");
+        }
+        else if(card==options) Label("필요할 때만 넣는 값",p,16,w-2*p,24,bold,DesktopTheme.AccentText);
+        else if(card==totals)
+        {
+            Label("전체 구간",p,16,w-2*p,24,bold,DesktopTheme.AccentText);
+            var groups=analyses.Where(a=>a.Result is { Reference:null }).GroupBy(a=>a.Result!.Los).OrderBy(a=>a.Key).ToArray();
+            int step=Math.Min(Px(68),(w-2*p)/Math.Max(1,groups.Length)),x=p;
+            foreach(var group in groups)
+            {
+                int size=Math.Min(Px(32),step/2);
+                var chip=new Rectangle(x,Px(48),size,Px(24));
+                var color=DesktopTheme.GradeColor(group.Key) ?? DesktopTheme.HeaderFill;
+                DesktopTheme.Round(g,chip,Px(6),color,color);
+                DrawText(g,group.Key,chip,DesktopTheme.Text,bold,TextFormatFlags.HorizontalCenter);
+                Label(group.Count().ToString(),x+size,48,step-size,24,bold,DesktopTheme.Text,TextFormatFlags.HorizontalCenter);
+                x+=step;
+            }
+            Label($"참고 {analyses.Count(a=>a.Result?.Reference!=null)}개 · 입력 중 {analyses.Count(a=>a.Invalid)}개",
+                p,80,w-2*p,24,Font,DesktopTheme.Muted);
+        }
     }
 }
