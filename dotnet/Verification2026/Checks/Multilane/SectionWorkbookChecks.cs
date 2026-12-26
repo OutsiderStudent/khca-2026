@@ -74,6 +74,30 @@ internal static class SectionWorkbookChecks
         }
     }
 
+    private static void CheckVersions(string path)
+    {
+        const string part="docProps/core.xml";
+        const string notice="프로그램보다 새 양식입니다. 최신 KHCA로 업데이트하세요.";
+        foreach(var (number,keywords,warn) in new (string?,string?,bool)[] {
+            ("25","v28",false),("26",null,false),("27","v27",false),("28","v27",true),
+            (null,null,false),(null,"v27",false),(null,"양식, v28",true),("미상",null,false),(null,"vunknown",false) })
+        {
+            using(var zip=ZipFile.Open(path,ZipArchiveMode.Update))
+            {
+                var doc=Xml(zip,part);
+                var root=doc.Root!;
+                root.SetElementValue(root.Name.Namespace+"version",number);
+                root.SetElementValue(root.Name.Namespace+"keywords",keywords);
+                zip.GetEntry(part)!.Delete();
+                using var stream=zip.CreateEntry(part).Open();
+                doc.Save(stream);
+            }
+            var data=SectionWorkbook.Load(path,SectionLayout.Multilane);
+            Require(data.Multilane.Length==1 && data.Message.Contains(notice)==warn &&
+                (warn || !data.Message.Contains('\n')), $"버전 {number} 키워드 {keywords}");
+        }
+    }
+
     internal static void Run(string folder)
     {
         var layout=SectionLayout.Multilane;
@@ -87,6 +111,17 @@ internal static class SectionWorkbookChecks
             template.CopyTo(copy);
             Require(File.ReadAllBytes(path).SequenceEqual(copy.ToArray()),"빈 양식");
         }
+        SectionWorkbook.Save(path,[rows[0]],layout);
+        CheckVersions(path);
+        using(var template=SectionWorkbook.Template())
+        using(var original=new ZipArchive(template))
+        foreach(int count in new[]{26,150})
+        {
+            SectionWorkbook.Save(path,Enumerable.Repeat(rows[0],count).ToArray(),layout);
+            using var saved=ZipFile.OpenRead(path);
+            const string book="xl/workbook.xml";
+            Require(Bytes(original,book).SequenceEqual(Bytes(saved,book)),$"{count}구간 동적 인쇄 영역 보존");
+        }
         var many=Enumerable.Range(0,150).Select(_=>new SectionRow()).ToArray();
         many[0]=new() { [Route]="=A1&<가>",[Segment]="=1+2" };
         many[^1]=rows[0];
@@ -94,8 +129,7 @@ internal static class SectionWorkbookChecks
         var loaded=SectionWorkbook.Load(path,layout).Multilane;
         Require(loaded.Length==150 && loaded[0].Text(Route)=="=A1&<가>" && loaded[0].Text(Segment)=="=1+2"
             && loaded[1..149].All(r=>r.Count==0) && loaded[^1].Text(Route)==rows[0].Text(Route),"문자·빈 줄·150행");
-        using(var zip=ZipFile.OpenRead(path))
-            Require(Xml(zip,"xl/workbook.xml").Descendants(X+"definedName").Any(n=>n.Value.EndsWith("$AD$162")),"인쇄 범위");
+
 
         var prior=File.ReadAllBytes(path);
         using(var locked=File.Open(path,FileMode.Open,FileAccess.Read,FileShare.None))
@@ -123,11 +157,16 @@ internal static class SectionWorkbookChecks
             Put("M13","str","28,000");
             Put("S13","str","8%");
             Put("R13","n","0.93",new XElement(X+"f","93/100"));
+            Put("S14","n","8.1999999999999993");
+            Put("R14","n","0.92000000000000004",new XElement(X+"f","92/100"));
+            Put("N14","n","7.0000000000000007E-2");
+            Put("O14","str","0.60000000000000004");
+            Put("E14","n","3.9999999999999999",new XElement(X+"f","E13"));
             Put("K13","n","999");
             Put("N13","e","#DIV/0!",new XElement(X+"f","1/0"));
             Put("O13","n","",new XElement(X+"f","1/2"));
             Put("D14","str","지방",new XElement(X+"f",new XAttribute("t","shared"),new XAttribute("si",1)));
-            Put("G14","n","100",new XElement(X+"f","50*2"));
+            Put("G14","n","9.9999999999999999E1",new XElement(X+"f","50*2"));
             doc.Descendants(X+"row").Single(r=>(string?)r.Attribute("r")=="18").Remove();
             Cell("K14").Remove();
             zip.GetEntry(Sheet)!.Delete();
@@ -138,11 +177,15 @@ internal static class SectionWorkbookChecks
         foreach(var tool in new[]{layout,SectionLayout.Freeway})
         {
             var data=SectionWorkbook.Load(path,tool);
-            Require(data.Highway.Length==2 && data.Multilane.Length==2 && data.Message.Contains("15행"),"혼합 분리");
+            Require(data.Highway.Length==2 && data.Multilane.Length==2 && data.Message.Contains("엑셀 15행 · 고속국도 단속류 제외, 종류를 연속류로 고치세요"),"혼합 분리");
             var first=data.Multilane[0];
             Require(first.Text(Route)=="가노선" && first.Text(Daily)=="28000" && first.Text(Middle)=="8" &&
                 first.Text(Phf)=="0.93" && !first.ContainsKey(Length) && !first.ContainsKey(K) && !first.ContainsKey(D) &&
                 data.Message.Contains("13행 K") && data.Message.Contains("13행 N") && data.Message.Contains("13행 O"),"수식과 잘못된 입력");
+            var second=data.Multilane[1];
+            Require(second.Text(Middle)=="8.2" && second.Text(Phf)=="0.92" && second.Text(K)=="0.07" &&
+                second.Text(D)=="0.60000000000000004" && !second.ContainsKey(Lanes) &&
+                !data.Message.Contains("14행"),"숫자·수식 15자리 정규화, 문자 원본과 상속 유지");
             Require(!data.Multilane[1].ContainsKey(Area) && data.Multilane[1].Text(Design)=="100","캐시와 이어받기");
         }
         using(var zip=ZipFile.Open(path,ZipArchiveMode.Update))

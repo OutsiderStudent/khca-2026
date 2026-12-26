@@ -37,6 +37,16 @@ public sealed class SectionAnalysis
         row.TryAdd(Obstacle,highway ? "한쪽" : "양쪽");
         row.TryAdd(Other,"1");
         if (!row.HasTraffic) return;
+        if (highway && row.Interrupted)
+        {
+            if (!row.ContainsKey(Lanes))
+            {
+                Missing.Add(Lanes);
+                Message = "차로수를 넣으세요";
+            }
+            else Message = "고속국도는 종류를 연속류로 고르세요";
+            return;
+        }
         foreach (var (f, text) in source)
             if (!row.Unused(f) && (!SectionRow.Normalize(f, text, out var normalized) || normalized == ""))
             { Message = "허용 범위와 입력 형식을 확인하세요."; return; }

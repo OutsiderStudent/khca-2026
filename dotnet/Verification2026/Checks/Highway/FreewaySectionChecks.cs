@@ -11,6 +11,35 @@ internal static class FreewaySectionChecks
         if(!condition) throw new InvalidDataException($"고속도로 분석표 · {message}");
     }
 
+    private static void CheckHighwayGuidance()
+    {
+        var row=new SectionRow { [Road]="고속국도",[Area]="지방",[Lanes]="4",[Flow]="연속류",
+            [Design]="70",[Daily]="20000",[Middle]="10" };
+        var slow=new SectionAnalysis(row,layout:Freeway);
+        Require(slow.Result==null && slow.Message=="고속도로는 설계속도 80 이상만 분석합니다.","70km/h 안내");
+        row[Flow]="단속류";
+        row[Design]="100";
+        row[Cycle]="150";
+        row[Green]="105";
+        row[Length]="8";
+        void Interrupted()
+        {
+            var a=new SectionAnalysis(row);
+            Require(a.Result==null && a.Message=="고속국도는 종류를 연속류로 고르세요","고속국도 단속류 우선 안내");
+        }
+        Interrupted();
+        row[Design]="70";
+        row[Signals]="0";
+        row.Remove(Cycle);
+        row.Remove(Green);
+        Interrupted();
+        row[Flow]="연속류";
+        row[Design]="100";
+        row[Signals]="2";
+        var values=new SectionAnalysis(row).Result?.Display;
+        Require(values!=null && values[3]=="0.46" && values[4]=="10.2" && values[6]=="C","신호 2개 연속류");
+    }
+
     internal static void Run(string folder)
     {
         var rows=SectionSamples.Highway();
@@ -26,6 +55,7 @@ internal static class FreewaySectionChecks
         try
         {
             CultureInfo.CurrentCulture=CultureInfo.InvariantCulture;
+            CheckHighwayGuidance();
             SectionRow? above=null;
             for(int i=0;i<rows.Length;i++)
             {

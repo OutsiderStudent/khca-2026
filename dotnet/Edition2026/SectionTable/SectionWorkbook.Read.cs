@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.IO.Compression;
+using System.Text.RegularExpressions;
 using System.Xml;
 using System.Xml.Linq;
 using static Khcm.Edition2026.SectionField;
@@ -62,6 +63,18 @@ internal static partial class SectionWorkbook
         }
     }
 
+    private static int? FormVersion(ZipArchive zip)
+    {
+        const string part="docProps/core.xml";
+        if(zip.GetEntry(part)==null) return null;
+        var properties=ReadXml(zip,part).Root;
+        string? Property(string name)=>properties?.Elements().FirstOrDefault(e=>e.Name.LocalName==name)?.Value.Trim();
+        var text=Property("version");
+        if(string.IsNullOrEmpty(text))
+            text=Regex.Match(Property("keywords")??"", @"\b[vV]([0-9]+)\b").Groups[1].Value;
+        return int.TryParse(text,NumberStyles.None,CultureInfo.InvariantCulture,out int version) ? version : null;
+    }
+
     private static SectionImport Parse(ZipArchive zip,SectionLayout fallback)
     {
         var sheet=ReadXml(zip,SheetPart(zip,ReadXml(zip,"xl/workbook.xml")));
@@ -79,9 +92,14 @@ internal static partial class SectionWorkbook
                 case "inlineStr": return Rich(cell.Element(X+"is"));
                 case "e": return null;
                 case "str": return raw;
-                default:
-                    return decimal.TryParse(raw,NumberStyles.Float,CultureInfo.InvariantCulture,out var n)
-                        ? n.ToString("0.############################",CultureInfo.InvariantCulture) : raw;
+                case null:
+                case "n":
+                    // Match Excel's 15 significant figures, then expand any exponent for SectionRow.Put.
+                    var culture=CultureInfo.InvariantCulture;
+                    if(!decimal.TryParse(raw,NumberStyles.Float,culture,out var n)) return raw;
+                    return decimal.Parse(n.ToString("G15",culture),NumberStyles.Float,culture)
+                        .ToString("0.############################",culture);
+                default: return raw;
             }
         }
         static string Compact(string? s)=>string.Concat((s??"").Where(c=>!char.IsWhiteSpace(c)));
@@ -89,8 +107,6 @@ internal static partial class SectionWorkbook
             if(!cells.TryGetValue(column+Header,out var cell) || Compact(Value(cell))!=Compact(title))
                 throw new InvalidDataException(WrongForm);
 
-        var version=zip.GetEntry("docProps/core.xml")==null ? null : ReadXml(zip,"docProps/core.xml")
-            .Descendants().FirstOrDefault(e=>e.Name.LocalName=="version")?.Value;
         var issues=new List<string>();
         var source=new List<SectionRow>();
         SectionRow? above=null;
@@ -136,7 +152,7 @@ internal static partial class SectionWorkbook
                 if(!filter.Keep(raw,raw.Text(Road)))
                 {
                     if(filter.Interrupted!=skipped && (filter.RoadName!="" || fallback==layout))
-                        issues.Add($"엑셀 {i+First}행 · 단속류 고속국도 제외");
+                        issues.Add($"엑셀 {i+First}행 · 고속국도 단속류 제외, 종류를 연속류로 고치세요");
                     continue;
                 }
                 if(filter.RoadName=="" && fallback!=layout) continue;
@@ -153,7 +169,7 @@ internal static partial class SectionWorkbook
         var highway=Split(SectionLayout.Freeway);
         var multi=Split(SectionLayout.Multilane);
         var message=$"고속도로 기본구간 {highway.Count(r=>r.Count!=0)}개, 다차로도로 {multi.Count(r=>r.Count!=0)}개 구간을 불러왔습니다.";
-        if(version!=Version) message+=$"\n양식 버전이 다릅니다 (파일 {version??"미상"}, 기준 {Version}).";
+        if(FormVersion(zip)>Version) message+="\n프로그램보다 새 양식입니다. 최신 KHCA로 업데이트하세요.";
         if(issues.Count>0) message+=$"\n제외하거나 비운 항목 {issues.Count}건\n"+string.Join("\n",issues.Take(6));
         return new(highway,multi,message);
     }

@@ -6,8 +6,8 @@ namespace Khcm.Edition2026;
 
 internal static partial class SectionWorkbook
 {
-    internal const string Sheet="용량분석", ReferenceSheet="기준표", Version="26";
-    internal const int Header=11, First=13, Last=162, PrintLast=37;
+    internal const string Sheet="용량분석", ReferenceSheet="기준표";
+    internal const int Version=27, Header=11, First=13, Last=162;
     internal static readonly (string Column, SectionField Field, string Title)[] Inputs =
     [
         ("A",Route,"노선"), ("B",Segment,"구간"), ("C",Road,"도로구분"), ("D",Area,"지역"),
@@ -79,20 +79,9 @@ internal static partial class SectionWorkbook
             }
             above=source.Count==0 ? null : applied;
         }
-        Replace(part,sheet);
-        int end=First+count-1;
-        if(end>PrintLast)
-        {
-            var area=book.Descendants(X+"definedName").Single(n=>(string?)n.Attribute("name")=="_xlnm.Print_Area");
-            area.Value=area.Value.Replace("$AD$"+PrintLast,"$AD$"+end);
-            Replace("xl/workbook.xml",book);
-        }
-
-        void Replace(string name,XDocument xml)
-        {
-            using var stream=zip.GetEntry(name)!.Open();
-            stream.SetLength(0);
-            xml.Save(stream,SaveOptions.DisableFormatting);
-        }
+        // v27 defines a dynamic print range. Only the visible worksheet needs rewriting.
+        using var stream=zip.GetEntry(part)!.Open();
+        stream.SetLength(0);
+        sheet.Save(stream,SaveOptions.DisableFormatting);
     }
 }
