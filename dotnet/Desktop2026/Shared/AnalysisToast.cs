@@ -66,6 +66,11 @@ internal sealed class AnalysisToast : Panel
             ("열기", () => OpenSavedReport(owner, path)),
             ("폴더 열기", () => OpenSavedReport(owner, Path.GetDirectoryName(path)!)));
 
+    internal static void ShowSavedSections(Form owner, string path) =>
+        Show(owner, "엑셀 분석시트를 저장했습니다.", 4000,
+            ("열기", () => OpenSavedReport(owner, path)),
+            ("폴더 열기", () => OpenSavedReport(owner, Path.GetDirectoryName(path)!)));
+
     private static void OpenSavedReport(Form owner, string path)
     {
         try

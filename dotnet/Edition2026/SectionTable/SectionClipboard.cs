@@ -75,45 +75,21 @@ public sealed record SectionClipboard(int First, string?[][] Cells, SectionRow?[
         var lines=clip?.Cells ?? text.Split('\n').Select(line=>line.Split('\t')).ToArray();
         SectionRow? above=null;
         for(int r=0;r<start;r++) above=layout.Resolve(rows[r],above);
-        int destination=start, wrongRoad=0, interrupted=0;
-        string road="", route="", lastRoute="";
-        SectionRow? originalAbove=null;
-        bool filtered=false;
+        int destination=start;
+        var filter=new SectionSheetFilter(layout);
         for(int n=0;n<lines.Length;n++)
         {
             var line=lines[n];
             bool sheet=clip==null && left==1 && line.Length>=19;
             bool blank=line.All(string.IsNullOrWhiteSpace);
-            SectionRow? original=null;
             if(sheet && !blank)
             {
-                // Resolve in source order, before removing other roads from the destination.
-                if(!string.IsNullOrWhiteSpace(line[2])) road=line[2]!.Trim();
-                if(!string.IsNullOrWhiteSpace(line[0])) route=line[0]!.Trim();
-                original=new SectionRow();
+                var original=new SectionRow();
                 foreach(var (f,j) in new[]{(Route,0),(Segment,1),(Road,2),(Area,3),(Lanes,4),(Flow,5),(Design,6),(Daily,12),(Hour,15)})
                     original.Put(f,line[j]!);
-                original=original.Resolve(originalAbove);
-                originalAbove=original;
-                if(road.Length>0 && (road=="고속국도")!=layout.IsFreeway)
-                {
-                    wrongRoad++;
-                    filtered=true;
-                    continue;
-                }
-                if(layout.IsFreeway && original.Interrupted)
-                {
-                    interrupted++;
-                    filtered=true;
-                    continue;
-                }
+                if(!filter.Keep(original,line[2]!.Trim())) continue;
             }
-            if(blank && clip==null)
-            {
-                road=route=lastRoute="";
-                originalAbove=null;
-                filtered=false;
-            }
+            if(blank && clip==null) filter.Blank();
             int i=destination++;
             if(i>=SectionRow.Limit) { rejected+=line.Length; continue; }
             if(i==rows.Count) rows.Add(new());
@@ -124,17 +100,9 @@ public sealed record SectionClipboard(int First, string?[][] Cells, SectionRow?[
                 else
                 {
                     var fields=line.Select(s=>s!).ToArray();
-                    if(fields[2].Trim()=="" && road!="") fields[2]=road;
+                    if(fields[2].Trim()=="" && filter.RoadName!="") fields[2]=filter.RoadName;
                     rejected+=row.PasteSheet(fields,above,layout);
-                    if(filtered)
-                    {
-                        if(route!=lastRoute && route!="") row.Put(Route,route);
-                        var applied=layout.Resolve(row,above);
-                        foreach(var f in SectionRow.Inherited)
-                            if(layout.Accepts(f) && original!.ContainsKey(f) && original.Text(f)!=applied.Text(f))
-                                row.Put(f,original.Text(f));
-                    }
-                    lastRoute=route;
+                    filter.Restore(row,above);
                 }
                 edits.Add(i);
             }
@@ -157,8 +125,8 @@ public sealed record SectionClipboard(int First, string?[][] Cells, SectionRow?[
             above=layout.Resolve(row,above);
         }
         var reasons=new List<string>();
-        if(wrongRoad>0) reasons.Add($"{(layout.IsFreeway ? "고속국도가 아닌" : "고속국도")} {wrongRoad}개 줄");
-        if(interrupted>0) reasons.Add($"단속류 고속국도 {interrupted}개 줄");
+        if(filter.WrongRoad>0) reasons.Add($"{(layout.IsFreeway ? "고속국도가 아닌" : "고속국도")} {filter.WrongRoad}개 줄");
+        if(filter.Interrupted>0) reasons.Add($"단속류 고속국도 {filter.Interrupted}개 줄");
         if(reasons.Count>0) notice?.Invoke(string.Join(", ",reasons)+"은 제외했습니다.");
         return rejected;
     }

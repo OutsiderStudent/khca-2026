@@ -6,6 +6,7 @@ internal static class SectionTableChecks
 {
     internal static void Run(string folder)
     {
+        SectionWorkbookChecks.Run(folder);
         var errors = new List<string>();
         void Assert(bool pass,string label) { if (!pass) errors.Add(label); }
         var country = new SectionRow { [Road]="일반국도",[Area]="지방",[Lanes]="4",[Flow]="연속류",[Design]="80" };

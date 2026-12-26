@@ -7,7 +7,7 @@ namespace Khcm.Desktop;
 internal sealed class MultilaneWindow : Form, IAnalysisDocument, IAnalysisSheetSource, ISectionDocument
 {
     string? IAnalysisDocument.DocumentPath => path;
-    string? IAnalysisDocument.DocumentName => name.Text;
+    string? IAnalysisDocument.DocumentName => importedTitle ?? name.Text;
     bool IAnalysisDocument.IsDirty => dirty || sections.Pending;
 
     private readonly AnalysisWindows windows;
@@ -51,6 +51,16 @@ internal sealed class MultilaneWindow : Form, IAnalysisDocument, IAnalysisSheetS
         throw new InvalidDataException("다차로도로 분석을 먼저 실행하세요.");
 
     private string? path;
+    private string? importedTitle;
+
+    void ISectionDocument.MarkImported(string title)
+    {
+        path = null;
+        importedTitle = title;
+        dirty = true;
+        SetStatus("엑셀 분석시트 불러오기 완료 · .khca26으로 저장하세요.");
+    }
+
     private bool loading, dirty;
 
     public MultilaneWindow(AnalysisWindows windows, string? startupPath)
@@ -285,6 +295,7 @@ internal sealed class MultilaneWindow : Form, IAnalysisDocument, IAnalysisSheetS
             segments.Clear(); segments.AddRange(model.Segments); ReloadRows();
         }
         finally { loading = false; }
+        importedTitle = null;
         path = file;
         dirty = detailChanged = false;
         ClearResults();
@@ -491,6 +502,7 @@ internal sealed class MultilaneWindow : Form, IAnalysisDocument, IAnalysisSheetS
         return Guard(() =>
         {
             new SectionProject(ReadInput(), sections.Snapshot()).Save(destination);
+            importedTitle = null;
             path = destination;
             if (chooseFolder) SaveLocation.RememberFile(destination);
             RecentFiles.Add(destination);
@@ -535,7 +547,7 @@ internal sealed class MultilaneWindow : Form, IAnalysisDocument, IAnalysisSheetS
 
     private void SetStatus(string text)
     {
-        var current = path is null ? name.Text : Path.GetFileName(path);
+        var current = path is null ? importedTitle ?? name.Text : Path.GetFileName(path);
         Text = $"다차로도로 · {Program.ProductName}{(current.Length > 0 ? $" · {current}" : "")}{(dirty ? " *" : "")}";
         status.Text = text;
     }

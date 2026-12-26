@@ -6,6 +6,7 @@ namespace Khcm.Desktop;
 internal interface ISectionDocument
 {
     SectionTableView? ActiveTable { get; }
+    void MarkImported(string title);
 }
 
 internal sealed partial class SectionTableView : UserControl
@@ -75,6 +76,9 @@ internal sealed partial class SectionTableView : UserControl
             button.Click += (_,_) => ChangeRows(text);
             commands.Controls.Add(button);
         }
+        commands.Controls.AddRange([download,upload]);
+        download.Click += async (_,_) => await TransferAsync(false);
+        upload.Click += async (_,_) => await TransferAsync(true);
         for (int i=0;i<schema.Fields.Count;i++)
             grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = Titles[(int)schema.Fields[i]], Name = schema.Fields[i].ToString(),
                 SortMode = DataGridViewColumnSortMode.NotSortable, Frozen = i < 3, ReadOnly = i == 0 || i >= schema.FirstResult });

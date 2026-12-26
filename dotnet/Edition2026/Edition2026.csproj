@@ -5,6 +5,7 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="SectionTable/Forms/capacity-sections.xlsx" LogicalName="capacity-sections.xlsx" />
     <InternalsVisibleTo Include="Verification2026" />
     <InternalsVisibleTo Include="KHCA-2026" />
     <InternalsVisibleTo Include="ReportAudit2026" />

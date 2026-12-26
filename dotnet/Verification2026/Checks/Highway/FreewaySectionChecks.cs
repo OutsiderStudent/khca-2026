@@ -11,17 +11,39 @@ internal static class FreewaySectionChecks
         if(!condition) throw new InvalidDataException($"고속도로 분석표 · {message}");
     }
 
+    private static void CheckHighwayGuidance()
+    {
+        var row=new SectionRow { [Road]="고속국도",[Area]="지방",[Lanes]="4",[Flow]="연속류",
+            [Design]="70",[Daily]="20000",[Middle]="10" };
+        var slow=new SectionAnalysis(row,layout:Freeway);
+        Require(slow.Result==null && slow.Message=="고속도로는 설계속도 80 이상만 분석합니다.","70km/h 안내");
+        row[Flow]="단속류";
+        row[Design]="100";
+        row[Cycle]="150";
+        row[Green]="105";
+        row[Length]="8";
+        void Interrupted()
+        {
+            var a=new SectionAnalysis(row);
+            Require(a.Result==null && a.Message=="고속국도는 종류를 연속류로 고르세요","고속국도 단속류 우선 안내");
+        }
+        Interrupted();
+        row[Design]="70";
+        row[Signals]="0";
+        row.Remove(Cycle);
+        row.Remove(Green);
+        Interrupted();
+        row[Flow]="연속류";
+        row[Design]="100";
+        row[Signals]="2";
+        var values=new SectionAnalysis(row).Result?.Display;
+        Require(values!=null && values[3]=="0.46" && values[4]=="10.2" && values[6]=="C","신호 2개 연속류");
+    }
+
     internal static void Run(string folder)
     {
-        SectionRow[] rows=[
-            new() { [Route]="가고속도로",[Segment]="가IC~나IC",[Area]="지방",[Lanes]="4",[Design]="100",[Daily]="38000",[Middle]="12" },
-            new() { [Segment]="나IC~다JC",[Daily]="46000",[Middle]="12" },
-            new() { [Segment]="다JC~라IC",[Lanes]="6",[Daily]="61000",[K]="0.12",[Middle]="14",[Slope]="3",[SlopeLength]="1200" },
-            new() { [Segment]="라IC~마IC",[Design]="120",[Daily]="52000",[Phf]="0.92",[Middle]="13" },
-            new() { [Route]="나고속도로",[Segment]="바IC~사IC",[Area]="도시",[Lanes]="8",[Design]="110",[Daily]="98000",[Middle]="9" },
-            new() { [Segment]="사IC~아JC",[Design]="90",[Hour]="3900",[Middle]="10",[Tunnel]="1500" },
-            new() { [Segment]="아JC~자IC",[Design]="70",[Daily]="60000",[Middle]="9" }
-        ];
+        var rows=SectionSamples.Highway();
+        SectionWorkbookChecks.RoundTrip(folder,rows,Freeway);
         string[] expected=[
             "3458|3640|4150|0.88|22.5|E", "4186|4407|4150|1.07|–|F",
             "4758|5009|5756|0.88|22.2|E", "4732|5144|6478|0.80|18.0|D",
@@ -33,6 +55,7 @@ internal static class FreewaySectionChecks
         try
         {
             CultureInfo.CurrentCulture=CultureInfo.InvariantCulture;
+            CheckHighwayGuidance();
             SectionRow? above=null;
             for(int i=0;i<rows.Length;i++)
             {
