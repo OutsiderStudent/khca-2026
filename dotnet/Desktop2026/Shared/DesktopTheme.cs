@@ -542,6 +542,7 @@ internal static class DesktopTheme
 
     private static void QueueNumberFit(DataGridView grid)
     {
+        if (grid.Parent is SectionTableView) return;
         if (!grid.Visible || !grid.IsHandleCreated || !PendingFits.Add(grid)) return;
         grid.BeginInvoke(() =>
         {
@@ -573,6 +574,7 @@ internal static class DesktopTheme
 
     private static void FitDataRows(DataGridView grid)
     {
+        if (grid.Parent is SectionTableView) return;
         var height = Math.Max(Px(grid, 32), grid.Font.Height + Px(grid, 8));
         if (grid.ReadOnly)
         {

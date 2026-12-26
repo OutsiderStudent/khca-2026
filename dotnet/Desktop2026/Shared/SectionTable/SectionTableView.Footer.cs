@@ -41,7 +41,7 @@ internal sealed partial class SectionTableView
         SizeChanged+=(_,_)=>FitNotices();
     }
 
-    private void ActivateNotice(int index)
+    internal void ActivateNotice(int index)
     {
         if(index<0 || index>=targets.Count) return;
         if(collapsed) { noticeExpanded=true; FitNotices(); }

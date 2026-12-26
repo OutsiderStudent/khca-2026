@@ -54,8 +54,15 @@ public sealed record SectionClipboard(int First, string?[][] Cells, SectionRow?[
         if(clip==null ? !text.Contains('\t') && !text.Contains('\n') :
            targets.Length>1 && clip.Cells.Length==1 && clip.Cells[0].Length==1)
         {
-            foreach(var (r,c) in targets)
-                if(c>0 && c<(int)Peak && !rows[r].Unused((SectionField)c)) Write(r,(SectionField)c,text);
+            var selection=targets.ToLookup(t=>t.Row);
+            SectionRow? previous=null;
+            for(int i=0;i<=targets.Max(t=>t.Row);i++)
+            {
+                var applied=rows[i].Resolve(previous);
+                foreach(var (_,c) in selection[i])
+                    if(c>0 && c<(int)Peak && !applied.Unused((SectionField)c)) Write(i,(SectionField)c,text);
+                previous=rows[i].Resolve(previous);
+            }
             return rejected;
         }
         int start=targets.Min(p=>p.Row), left=targets.Min(p=>p.Column);

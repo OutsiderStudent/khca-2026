@@ -34,13 +34,8 @@ internal static partial class UiSnapshot
                 if(i==3)
                 {
                     var messages=Member<ListBox>(table,"notices");
-                    if(messages.Items.Count==1)
-                    {
-                        messages.Focus();
-                        SendKeys.SendWait("{ENTER}");
-                        grid.Focus();
-                    }
-                    grid.FirstDisplayedScrollingRowIndex= Math.Max(0,11-grid.DisplayedRowCount(false));
+                    if(messages.Items.Count==1) table.ActivateNotice(0);
+                    if(grid.Visible) grid.FirstDisplayedScrollingRowIndex=Math.Max(0,11-Math.Max(1,grid.DisplayedRowCount(false)));
                 }
                 await Task.Delay(250);
                 capture(i==2 ? "sections" : "sections-interrupted", $"분석표 11개 구간 · {i+1}행 선택");

@@ -42,7 +42,7 @@ internal sealed partial class SectionTableView : UserControl
     internal event Action<string>? Status;
     internal event Action<SectionAnalysis>? OpenDetail;
     internal bool Pending => grid.IsCurrentCellDirty;
-    internal SectionRow[] Snapshot() { grid.EndEdit(); return rows.ToArray(); }
+    internal SectionRow[] Snapshot() { grid.EndEdit(); return rows.Take(rows.FindLastIndex(r=>r.Count>0)+1).ToArray(); }
 
     internal SectionTableView()
     {
@@ -74,6 +74,7 @@ internal sealed partial class SectionTableView : UserControl
         {
             if (syncing) return;
             if (deferredFit) BeginInvoke((Action)Fit);
+            else FillViewport();
             int i=e.RowIndex;
             var f=(SectionField)e.ColumnIndex;
             string value=grid[e.ColumnIndex,i].Value?.ToString() ?? "";
