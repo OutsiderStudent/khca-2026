@@ -29,6 +29,7 @@ internal sealed partial class SectionTableView
         checkedRows.Clear();
         foreach(int index in indices) checkedRows.Add(rows[index]);
         RefreshChecks();
+        PositionOptions();
         FitCommands();
     }
 

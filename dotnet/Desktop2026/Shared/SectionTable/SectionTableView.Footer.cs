@@ -111,6 +111,7 @@ internal sealed partial class SectionTableView
         Item("기울임",small ? "이어짐" : "윗줄에서 이어진 값",DesktopTheme.Muted,Color.Empty);
         Item("0.95",small ? "기본값" : "비워서 적용한 기본값",Color.FromArgb(102,112,128),Color.Empty);
         Item("","안 쓰는 칸",DesktopTheme.DisabledFill,DesktopTheme.Divider);
+        if(!small && !expand.Visible) Item("＋•","상세값을 넣은 행",DesktopTheme.Accent,Color.Empty);
         if(legend.Width-x>Px(360) && !expand.Visible)
             DrawText(e.Graphics,"엑셀에서 복사한 여러 칸을 Ctrl+V로 붙여 넣을 수 있습니다.",
                 new Rectangle(x,0,legend.Width-x-Px(16),h),DesktopTheme.Muted,Font,TextFormatFlags.Right);

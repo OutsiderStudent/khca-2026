@@ -6,6 +6,18 @@ internal enum RowOperation { Add, Copy, Delete, Move }
 
 internal static class SectionRows
 {
+    internal static bool ApplyOptions(SectionRow source,SectionRow target,SectionRow applied)
+    {
+        bool changed=false;
+        foreach(var (field,value) in source)
+        {
+            if(field<Light || applied.Unused(field) || target.Text(field)==value) continue;
+            target[field]=value;
+            changed=true;
+        }
+        return changed;
+    }
+
     // Destination is a gap in the original table. Keep row identity for check marks and editors.
     internal static string? Change(List<SectionRow> rows, SectionLayout layout, RowOperation action,
         int[] indices, int destination, out int focus)

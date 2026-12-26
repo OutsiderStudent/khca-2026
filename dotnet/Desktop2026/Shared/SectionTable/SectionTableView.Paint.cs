@@ -5,7 +5,7 @@ namespace Khcm.Desktop;
 
 internal sealed partial class SectionTableView
 {
-    private static readonly int[] Widths = [66,92,138,74,42,46,62,54,42,42,42,44,66,44,44,68,44,46,80,46,72,54,54];
+    private static readonly int[] Widths = [66,82,112,70,42,46,62,54,42,42,42,44,64,44,44,68,44,46,76,46,72,54,54];
     private static readonly string[] Titles = ["","노선","구간","도로구분","지역","차로수\n(왕복)","종류","설계속도\n(km/h)",
         "주기\n(초)","녹색\n(초)","길이\n(km)","신호 수\n(개)","일교통량\n(대/일)","K","D","시간교통량\n(대/시)","PHF",
         "중차량\n(%)","첨두교통류율\n(대/시)","V/c","밀도\n(pc/km/차로)","통행속도\n(km/h)","서비스\n수준"];
@@ -53,7 +53,7 @@ internal sealed partial class SectionTableView
 
     private void Fit()
     {
-        if (fitting || grid.Columns.Count!=schema.Fields.Count) return;
+        if (fitting || grid.Columns.Count!=schema.Fields.Count+1) return;
         fitting=true;
         try
         {
@@ -64,11 +64,13 @@ internal sealed partial class SectionTableView
             foreach (DataGridViewRow row in grid.Rows)
             {
                 if(row.MinimumHeight!=rowHeight) row.MinimumHeight=rowHeight;
-                if(row.Height!=rowHeight) row.Height=rowHeight;
+
             }
-            int available=grid.ClientSize.Width-SystemInformation.VerticalScrollBarWidth-2;
+            PositionOptions();
+            grid.Columns[DetailColumn].Width=Px(38);
+            int available=StripWidth-2-Px(38);
             int original=schema.Fields.Sum(field=>Widths[(int)field]);
-            int minimum=Px(schema.IsFreeway ? original : 1256);
+            int minimum=Px(original-(schema.IsFreeway ? 40 : 56));
             int width=available<minimum ? Px(original) : available;
             int basis=schema.IsFreeway ? Px(original) : Math.Max(Px(original),width);
             // Reserve the whole unit first, even with the grade column pinned.
@@ -93,7 +95,7 @@ internal sealed partial class SectionTableView
                 narrow=available<width;
                 var grade=grid.Columns[schema.Fields.Count-1];
                 if(!narrow) grade.Frozen=false;
-                grade.DisplayIndex=narrow ? 3 : schema.Fields.Count-1;
+                grade.DisplayIndex=narrow ? 3 : grid.Columns.Count-1;
                 if(narrow) grade.Frozen=true;
                 grid.HorizontalScrollingOffset=0;
                 grid.Invalidate();
@@ -144,6 +146,7 @@ internal sealed partial class SectionTableView
 
     private int GroupIndex(int column)
     {
+        if(column==DetailColumn) return 1;
         if(narrow && schema.Fields[column]==Grade) return 0;
         return Array.FindIndex(schema.IsFreeway ? FreewayGroups : Groups,
             group=>column>=group.First && column<=group.Last);
@@ -188,7 +191,9 @@ internal sealed partial class SectionTableView
         e.Handled=true;
         var g=e.Graphics!;
         var rect=e.CellBounds;
-        var field=schema.Fields[c];
+        bool detail=c==DetailColumn;
+        var field=detail ? Number : schema.Fields[c];
+        if(i>=0) rect.Height=Px(40);
         var a=i<0 ? null : analyses[i];
         bool missing=a?.Missing.Contains(field)==true;
         bool inherited=i>=0 && SectionRow.Inherited.Contains(field) && !rows[i].ContainsKey(field);
@@ -211,12 +216,30 @@ internal sealed partial class SectionTableView
             g.DrawLine(pen,rect.Right-1,rect.Top,rect.Right-1,rect.Bottom-1);
             g.DrawLine(pen,rect.Left,rect.Bottom-1,rect.Right-1,rect.Bottom-1);
         }
-        if(marked && field==Number)
+        if(marked && c==0)
         {
             using var bar=new SolidBrush(highlightBar);
             g.FillRectangle(bar,rect.Left,rect.Top,Px(4),rect.Height);
         }
         if(i<0) { rect.Y+=Px(28);rect.Height-=Px(28); }
+        if(detail)
+        {
+            if(i<0) DrawText(g,"상세",rect,DesktopTheme.Muted,grid.Font,TextFormatFlags.HorizontalCenter);
+            else if(rows[i].Count>0)
+            {
+                bool shown=strips.ContainsKey(rows[i]);
+                var box=new Rectangle(rect.X+(rect.Width-Px(20))/2,rect.Y+Px(10),Px(20),Px(20));
+                DesktopTheme.Round(g,box,Px(6),shown ? DesktopTheme.Accent : Color.White,DesktopTheme.InputBorder);
+                DrawText(g,shown ? "−" : "+",box,shown ? Color.White : DesktopTheme.AccentText,
+                    DesktopTheme.Bold(grid),TextFormatFlags.HorizontalCenter);
+                if(rows[i].Keys.Any(f=>f>=Light))
+                {
+                    using var dot=new SolidBrush(DesktopTheme.Accent);
+                    g.FillEllipse(dot,box.Right-Px(6),box.Top-Px(2),Px(8),Px(8));
+                }
+            }
+            return;
+        }
         if(field==Number) { DrawNumber(g,rect,i); return; }
         rect.Inflate(-Px(i<0 ? 2 : 6),0);
         var text=i<0 ? Titles[(int)field] : Display(i,field);

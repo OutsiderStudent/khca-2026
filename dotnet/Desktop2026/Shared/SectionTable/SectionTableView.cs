@@ -28,6 +28,13 @@ internal sealed partial class SectionTableView : UserControl
             if(Table?.dragging!=null) Table.EndDrag(true);
             else base.OnMouseUp(e);
         }
+        protected override bool ProcessDialogKey(Keys keyData)
+        {
+            if(keyData==Keys.Tab && Focused && Table is { } table && CurrentCell?.ColumnIndex==table.DetailColumn &&
+                table.strips.TryGetValue(table.rows[table.Current],out var strip))
+                return strip.SelectNextControl(null,true,true,true,false);
+            return base.ProcessDialogKey(keyData);
+        }
         internal SectionGrid() => DoubleBuffered=true;
         internal SectionTableView? Table { get; set; }
     }
@@ -101,6 +108,8 @@ internal sealed partial class SectionTableView : UserControl
     internal event Action? Edited;
     internal event Action<string>? Status;
     internal event Action<SectionAnalysis>? OpenDetail;
+    internal SectionAnalysis CurrentAnalysis { get { grid.EndEdit(); return analyses[Current]; } }
+    internal void LoadCurrentDetail() => OpenDetail?.Invoke(CurrentAnalysis);
     internal string SelectedRoute
     {
         get
@@ -138,12 +147,16 @@ internal sealed partial class SectionTableView : UserControl
         for (int i=0;i<schema.Fields.Count;i++)
             grid.Columns.Add(new DataGridViewTextBoxColumn { CellTemplate = new SectionCell(), HeaderText = Titles[(int)schema.Fields[i]], Name = schema.Fields[i].ToString(),
                 SortMode = DataGridViewColumnSortMode.NotSortable, Frozen = i < 3, ReadOnly = i == 0 || i >= schema.FirstResult });
+        grid.Columns.Add(new DataGridViewTextBoxColumn { Name="Details", HeaderText="상세", ReadOnly=true,
+            SortMode=DataGridViewColumnSortMode.NotSortable });
+        grid.Columns[DetailColumn].DisplayIndex=Array.IndexOf(schema.Fields.ToArray(),Design)+1;
         Controls.AddRange([grid,notices,legend,commands]);
         InitPanel();
         grid.CellPainting += PaintCell;
         grid.Paint += PaintGroups;
         grid.Scroll += (_,e) =>
         {
+            PinOptions();
             if(e.ScrollOrientation==ScrollOrientation.HorizontalScroll)
                 grid.Invalidate(new Rectangle(0,0,grid.Width,grid.ColumnHeadersHeight));
         };
@@ -159,7 +172,7 @@ internal sealed partial class SectionTableView : UserControl
             grid.InvalidateRow(Current);
             RefreshDetails();
         };
-        grid.CellBeginEdit += (_,e) => e.Cancel = analyses[e.RowIndex].Applied.Unused(schema.Fields[e.ColumnIndex]);
+        grid.CellBeginEdit += (_,e) => e.Cancel = e.ColumnIndex==DetailColumn || analyses[e.RowIndex].Applied.Unused(schema.Fields[e.ColumnIndex]);
         grid.CellEndEdit += (_,e) =>
         {
             if (syncing) return;
@@ -180,6 +193,7 @@ internal sealed partial class SectionTableView : UserControl
         grid.CellMouseClick += (_,e) =>
         {
             if (e.RowIndex<0 || e.ColumnIndex<1 || grid.IsCurrentCellInEditMode) return;
+            if(e.ColumnIndex==DetailColumn) { ToggleOptions(e.RowIndex); return; }
             var f=schema.Fields[e.ColumnIndex];
             var list=SectionRow.Choices(f);
             if (list.Length==0 || analyses[e.RowIndex].Applied.Unused(f)) return;
@@ -279,6 +293,7 @@ internal sealed partial class SectionTableView : UserControl
     {
         RefreshChecks();
         FitCommands();
+        PositionOptions();
         RefreshGrades();
         count.Text=$"구간 {rows.Count(row=>row.Count>0)}개";
         targets.Clear();
@@ -319,6 +334,11 @@ internal sealed partial class SectionTableView : UserControl
 
     protected override bool ProcessCmdKey(ref Message msg,Keys keyData)
     {
+        if(grid.Focused && grid.CurrentCell?.ColumnIndex==DetailColumn && keyData is Keys.Enter or Keys.Space)
+        {
+            ToggleOptions(Current);
+            return true;
+        }
         if(keyData==Keys.Escape && dragging!=null) { EndDrag(false); return true; }
         if(grid.ContainsFocus && keyData is (Keys.Alt|Keys.Up) or (Keys.Alt|Keys.Down))
         {
@@ -328,7 +348,7 @@ internal sealed partial class SectionTableView : UserControl
         }
         if(keyData is (Keys.Control|Keys.Z) or (Keys.Control|Keys.Y))
         {
-            if(grid.IsCurrentCellInEditMode || ActiveControl is TextBoxBase { Focused:true })
+            if(grid.IsCurrentCellInEditMode || strips.Values.Any(s=>s.Controls.OfType<TextBox>().Any(t=>t.Focused)))
                 return base.ProcessCmdKey(ref msg,keyData);
             if(history.Restore(rows,keyData==(Keys.Control|Keys.Y),out int focus))
             {
@@ -343,7 +363,20 @@ internal sealed partial class SectionTableView : UserControl
     private void GridKey(object? sender, KeyEventArgs e)
     {
         if (grid.CurrentCell==null || grid.IsCurrentCellInEditMode) return;
-        var cells=grid.SelectedCells.Cast<DataGridViewCell>().ToArray();
+        if(grid.CurrentCell.ColumnIndex==DetailColumn && e.KeyCode is Keys.Space or Keys.Enter)
+        {
+            e.SuppressKeyPress=true;
+            ToggleOptions(Current);
+            return;
+        }
+        if(grid.CurrentCell.ColumnIndex==0 && e.KeyCode==Keys.Space && rows[Current].Count>0)
+        {
+            e.SuppressKeyPress=true;
+            CheckRows(checkedRows.Contains(rows[Current]) ? CheckedIndices().Except([Current]).ToArray() : [..CheckedIndices(),Current]);
+            return;
+        }
+        var cells=grid.SelectedCells.Cast<DataGridViewCell>().Where(c=>schema.DataColumn(c.ColumnIndex)).ToArray();
+        if(cells.Length==0) return;
         if (e.Control && e.KeyCode==Keys.C)
         {
             e.SuppressKeyPress=true;

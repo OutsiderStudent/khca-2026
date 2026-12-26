@@ -8,14 +8,11 @@ internal sealed partial class SectionTableView
     private readonly Panel detailPanel = new() { Dock=DockStyle.Fill, AutoScroll=true, BackColor=DesktopTheme.Background };
     private readonly Panel drawer = new() { Dock=DockStyle.Bottom, Visible=false };
     private readonly RoundedButton expand = new() { Dock=DockStyle.Right, Text="선택 구간 결과 펼치기", Visible=false };
-    private readonly RoundedButton defaults=new(), open=new() { Text="상세 입력 열기" };
-    private readonly Panel heading=new(), summary=new(), numbers=new(), options=new(), totals=new();
-    private readonly Dictionary<SectionField,ReferenceField> frames=[];
-    private readonly Dictionary<SectionField,Control> editors=[];
-    private bool expanded, showDefaults, arranging;
+    private readonly Panel heading=new(), summary=new(), numbers=new(), totals=new();
+    private bool expanded, arranging;
     private int previousRow=-1;
     private SectionAnalysis? selected;
-    private SectionRow? direct;
+
 
     private void InitPanel()
     {
@@ -23,58 +20,14 @@ internal sealed partial class SectionTableView
         Controls.Add(drawer);
         legend.Controls.Add(expand);
         expand.Click+=(_,_)=> { expanded=!expanded; ShowPanel(null); };
-        detailPanel.Controls.AddRange([heading,summary,numbers,options,totals]);
+        detailPanel.Controls.AddRange([heading,summary,numbers,totals]);
         foreach(Panel card in detailPanel.Controls)
         {
             card.Paint+=PaintCard;
             card.SizeChanged+=(_,_)=>card.Invalidate();
         }
-        // RoundedButton clears its corners with the parent colour.
-        options.BackColor=DesktopTheme.Surface;
-        options.Controls.AddRange([defaults,open]);
-        defaults.Click+=(_,_)=> { showDefaults=!showDefaults; RefreshDetails(); };
-        open.Click+=(_,_)=> { if(selected!=null) OpenDetail?.Invoke(selected); };
-        for(var field=Light;field<=(schema.IsFreeway ? Other : Maximum);field++)
-        {
-            var f=field;
-            Control input;
-            if(f==Obstacle)
-            {
-                var list=new ComboBox { DropDownStyle=ComboBoxStyle.DropDownList };
-                list.Items.AddRange(["기본값","한쪽","양쪽"]);
-                list.SelectionChangeCommitted+=(_,_)=>CommitOption(f,list.SelectedIndex==0 ? "" : list.Text);
-                input=list;
-            }
-            else
-            {
-                var text=new TextBox { TextAlign=HorizontalAlignment.Right };
-                text.Leave+=(_,_)=>CommitOption(f,text.Text);
-                text.KeyDown+=(_,e)=> { if(e.KeyCode==Keys.Enter) { e.SuppressKeyPress=true; grid.Focus(); } };
-                input=text;
-            }
-            editors[f]=input;
-            frames[f]=new ReferenceField(SectionRow.Labels[(int)f],input,(int)f)
-                { AutoSize=false, Dock=DockStyle.None, Visible=false, BackColor=DesktopTheme.Surface };
-            options.Controls.Add(frames[f]);
-        }
         detailPanel.ClientSizeChanged+=(_,_)=>ResizeCards();
         detailPanel.DpiChangedAfterParent+=(_,_)=>ResizeCards();
-    }
-
-    private void CommitOption(SectionField field,string text)
-    {
-        if(syncing || arranging || direct==null || IsDisposed || Disposing) return;
-        int index=rows.IndexOf(direct);
-        if(index<0) return;
-        if(!SectionRow.Normalize(field,text,out var value))
-        {
-            editors[field].Text=direct.Text(field);
-            Status?.Invoke($"{index+1}행 · {SectionRow.Labels[(int)field]} 입력 범위를 확인하세요.");
-            return;
-        }
-        if(value==direct.Text(field)) return;
-        direct.Put(field,value);
-        UpdateRows([index]);
     }
 
     internal void ShowPanel(Panel? host)
@@ -106,7 +59,7 @@ internal sealed partial class SectionTableView
         if(syncing || Disposing || IsDisposed || detailPanel.IsDisposed || rows.Count==0 || analyses.Count!=rows.Count) return;
         if(Current!=previousRow)
         {
-            showDefaults=false;
+
             detailPanel.AutoScrollPosition=Point.Empty;
         }
         if(previousRow!=Current || selected?.Applied.Text(Segment)!=analyses[Current].Applied.Text(Segment))
@@ -118,14 +71,14 @@ internal sealed partial class SectionTableView
             numbers.Invalidate();
         }
         previousRow=Current;
-        direct=rows[Current];
+
         selected=analyses[Current];
         ResizeCards();
     }
 
     private void ResizeCards()
     {
-        if(arranging || selected==null || direct==null || detailPanel.IsDisposed || detailPanel.Disposing) return;
+        if(arranging || selected==null || detailPanel.IsDisposed || detailPanel.Disposing) return;
         arranging=true;
         detailPanel.SuspendLayout();
         try
@@ -147,27 +100,6 @@ internal sealed partial class SectionTableView
             Place(summary,Px(selected.Result?.Reference==null ? 96 : 136));
             numbers.Visible=selected.Result!=null;
             if(selected.Result!=null) Place(numbers,Px(row.Interrupted ? 192 : 160));
-            int top=Px(48), remaining=0;
-            foreach(var (f,frame) in frames)
-            {
-                bool used=!row.Unused(f) && (row.Interrupted || f<=Other);
-                bool blank=!direct.ContainsKey(f);
-                if(used && blank) remaining++;
-                frame.Visible=used && (!blank || showDefaults);
-                if(!used || blank && !showDefaults) continue;
-                frame.SetBounds(inset,top,w-2*inset,Px(64));
-                var editor=editors[f];
-                if(editor is ComboBox list) list.SelectedIndex=blank ? 0 : list.FindStringExact(direct.Text(f));
-                else if(!editor.Focused) editor.Text=direct.Text(f);
-                top+=Px(72);
-            }
-            defaults.Visible=remaining>0 || showDefaults;
-            defaults.Text=showDefaults ? "기본값 접기" : $"나머지 {remaining}개 · 기본값";
-            defaults.SetBounds(inset,top,w-2*inset,Px(32));
-            if(remaining>0 || showDefaults) top+=Px(40);
-
-            open.SetBounds(inset,top,w-2*inset,Px(32));
-            Place(options,top+Px(48));
             Place(totals,LayoutGrades(w));
         }
         finally
@@ -196,7 +128,6 @@ internal sealed partial class SectionTableView
             Label($"{previousRow+1}행 · {row.Text(Segment)}",0,22,w,18,Font,DesktopTheme.Muted);
             return;
         }
-        if(card==options) g.Clear(detailPanel.BackColor);
         DesktopTheme.Round(g,new Rectangle(0,0,w-1,card.Height-1),Px(10),DesktopTheme.Surface,DesktopTheme.Border);
         if(card==summary)
         {
@@ -231,7 +162,6 @@ internal sealed partial class SectionTableView
             Pair(3,"차로당 용량",ResultNumber.Format(r.Capacity*2/(double)row.Value(Lanes),0,ResultMeasure.Supply)+" 대/시");
             if(row.Interrupted) Pair(4,"g/C",r.GreenRatio?.ToString("0.000") ?? "–");
         }
-        else if(card==options) Label("필요할 때만 넣는 값",p,16,w-2*p,24,bold,DesktopTheme.AccentText);
         else if(card==totals)
         {
             Label("전체 구간",p,16,w-2*p,24,bold,DesktopTheme.AccentText);
