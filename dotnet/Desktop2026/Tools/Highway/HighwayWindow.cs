@@ -106,8 +106,6 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         }
         var toolbar = new ToolStrip { Dock = DockStyle.Fill, GripStyle = ToolStripGripStyle.Hidden };
         if (!SystemInformation.HighContrast) toolbar.Renderer = new AnalysisToolbarRenderer(calculate);
-        var batch = new ToolStripButton("일괄 분석");
-        batch.Click += async (_, _) => await RunBatch(batch);
         toolbar.Items.AddRange([Button("새 분석", () => { if (ConfirmLeave()) NewTable(); }),
             Button("파일 열기", () => Open()), Button("저장", () => Save()), Button("다른 이름으로 저장", () => Save(true)),
             Button(Program.ConvertKhcsCommand, () => Guard(() =>
@@ -116,12 +114,13 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
                 if (Program.ExportKhcs(this, path, file => HighwayFiles.WriteOfficial(file, ReadInput())))
                     UpdateTitle("KHCS 파일 변환 완료");
             })),
-            new ToolStripSeparator(), examples, calculate, export, batch]);
+            new ToolStripSeparator(), examples, calculate, export]);
         export.Click += (_, _) => Export();
 
         plan = new HighwayPlan(ReadInput) { Dock = DockStyle.Fill, Height = 185, TabStop = false };
         tablePage.Controls.Add(sections);
         inputPage.Controls.Add(BuildInput());
+        SectionTableView.PrepareDetailPage(inputPage);
         sections.Edited += () => { dirty = true; UpdateTitle("분석표 변경"); };
         sections.Status += message => status.Text = message;
         sections.OpenDetail += item => Guard(() => CopySection(item));
@@ -208,34 +207,6 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         Changed();
         if (notes.Count > 0) AppMessage.Show(this, string.Join("\n",notes), "상세 입력 적용",
             MessageBoxButtons.OK, MessageBoxIcon.Information);
-    }
-
-    private Task RunBatch(ToolStripItem command) => AnalysisBatchCommand.Run<HighwayInput, HighwayResult>(
-        this, command, "고속도로 기본구간", folder => AnalysisBatch.Files(folder, HighwayFiles.IsHighway),
-        (folder, files, progress, cancellation) => AnalysisBatch.Run<HighwayInput, HighwayResult>(
-            folder, files, HighwayFiles.Read, HighwayAnalysis.Calculate,
-            (_, value) => HighwayReports.Basic(value).Sheet(), BatchSummary, progress: progress, cancellation: cancellation),
-        text => status.Text = text,
-        items => (Parent?.FindForm() as WorkspaceWindow)?.SetBatchResults(this,
-            items.Where(item => item.Result != null).Select(item =>
-            {
-                var value = item.Result!;
-                return (item.File, value.Input.Name, value.Design == null ? value.Grade : null,
-                    Summary(value).Select(m => (m.Label, $"{m.Value} {m.Unit}".TrimEnd())).ToArray());
-            })));
-
-    private static AnalysisSheet BatchSummary(string folder, IReadOnlyList<AnalysisBatch.Item<HighwayInput, HighwayResult>> items)
-    {
-        List<IReadOnlyList<SheetCell>> rows = [["파일", "구간", "분석 방식", "분석 결과"]];
-        foreach (var item in items)
-        {
-            if (item.Result is { } value)
-                rows.Add([Path.GetFileName(item.File), value.Input.Name, ModeLabels[(int)value.Input.Mode],
-                    new(string.Join("\n", Summary(value).Select(m => $"{m.Label} {m.Value} {m.Unit}"))) { FitText = true }]);
-            else rows.Add([Path.GetFileName(item.File), "", "", new(item.Error ?? "분석 실패") { FitText = true }]);
-        }
-        return new("고속도로 기본구간 일괄 분석 요약", folder, [new SheetTable(rows, 1)])
-            { FitNotes = true, ColumnWidths = [28, 24, 16, 54] };
     }
 
     private Control BuildInput()

@@ -50,19 +50,34 @@ internal sealed partial class SectionTableView
         try
         {
             grid.ColumnHeadersHeight=Px(64);
-            grid.RowTemplate.Height=Px(40);
-            foreach (DataGridViewRow row in grid.Rows) row.Height=Px(40);
+            int rowHeight=Px(40);
+            grid.RowTemplate.MinimumHeight=rowHeight;
+            grid.RowTemplate.Height=rowHeight;
+            foreach (DataGridViewRow row in grid.Rows)
+            {
+                if(row.MinimumHeight!=rowHeight) row.MinimumHeight=rowHeight;
+                if(row.Height!=rowHeight) row.Height=rowHeight;
+            }
             int available=grid.ClientSize.Width-SystemInformation.VerticalScrollBarWidth-2;
             int original=schema.Fields.Sum(field=>Widths[(int)field]);
             int minimum=Px(schema.IsFreeway ? original : 1256);
             int width=available<minimum ? Px(original) : available;
             int basis=schema.IsFreeway ? Px(original) : Math.Max(Px(original),width);
+            // Allow the density unit to use spare space before widening the name columns.
+            int densityExtra=0;
+            if(schema.IsFreeway && width>basis)
+            {
+                int title=TextRenderer.MeasureText(Titles[(int)Density].Split('\n')[1],grid.Font,
+                    Size.Empty,TextFormatFlags.NoPadding|TextFormatFlags.NoPrefix).Width;
+                densityExtra=Math.Clamp(title+Px(4)-Px(Widths[(int)Density]),0,width-basis);
+            }
             int sum=0;
             for(int i=0;i<schema.Fields.Count;i++)
             {
                 int logical=Widths[(int)schema.Fields[i]];
                 int size=(sum+logical)*basis/original-sum*basis/original;
-                int extra=width-basis;
+                int extra=width-basis-densityExtra;
+                if(schema.Fields[i]==Density) size+=densityExtra;
                 if(i==1) size+=extra*2/5;
                 if(i==2) size+=extra-extra*2/5;
                 if(grid.Columns[i].Width!=size) grid.Columns[i].Width=size;

@@ -10,18 +10,19 @@ internal interface ISectionDocument
 
 internal sealed partial class SectionTableView : UserControl
 {
-    private sealed class SectionGrid : DataGridView
+    // AutoHideScroll reparents the grid. Its type remains stable when its parent changes.
+    internal sealed class SectionGrid : DataGridView { }
+
+    internal static void PrepareDetailPage(TabPage page)
     {
-        // Reapply after DesktopTheme has fitted standard data rows.
-        protected override void OnVisibleChanged(EventArgs e)
+        if (!DesktopTheme.CustomColors) return;
+        // Scroll hosts copy their target's colour before the inactive page is styled.
+        page.UseVisualStyleBackColor = false;
+        page.BackColor = DesktopTheme.Background;
+        foreach (var child in DesktopTheme.Descendants(page))
         {
-            base.OnVisibleChanged(e);
-            if (Visible && Parent is SectionTableView view) view.Fit();
-        }
-        protected override void OnHandleCreated(EventArgs e)
-        {
-            base.OnHandleCreated(e);
-            if (Parent is SectionTableView view) view.Fit();
+            if (child is TabPage nested) nested.UseVisualStyleBackColor = false;
+            if (child is TabPage or Panel { AutoScroll: true }) child.BackColor = DesktopTheme.Background;
         }
     }
 
@@ -82,6 +83,8 @@ internal sealed partial class SectionTableView : UserControl
         grid.CellPainting += PaintCell;
         grid.Paint += PaintGroups;
         grid.Scroll += (_,_) => grid.Invalidate();
+        grid.HandleCreated += (_,_) => Fit();
+        grid.VisibleChanged += (_,_) => { if(grid.Visible) Fit(); };
         grid.SizeChanged += (_,_) => Fit();
         DpiChangedAfterParent += (_,_) => Fit();
         VisibleChanged += (_,_) => { if (Visible) Fit(); };
@@ -148,7 +151,6 @@ internal sealed partial class SectionTableView : UserControl
         syncing=false;
         Go(Math.Clamp(focus,0,rows.Count-1));
         RefreshSummary();
-        FillViewport();
     }
 
     private void RefreshRow(int i)
@@ -208,6 +210,7 @@ internal sealed partial class SectionTableView : UserControl
         notices.Items.Clear();
         noticeExpanded=false;
         FitNotices();
+        FillViewport();
         RefreshDetails();
     }
 

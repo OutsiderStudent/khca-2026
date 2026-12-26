@@ -107,6 +107,7 @@ internal sealed class MultilaneWindow : Form, IAnalysisDocument, IAnalysisSheetS
 
         sketch = new MultilaneSketch(ReadInput) { Dock = DockStyle.Top, Height = 125 };
         inputPage.Controls.Add(BuildInput());
+        SectionTableView.PrepareDetailPage(inputPage);
         resultView = new FacilityResultView(BuildOutput, notes, output);
         outputPage.Controls.Add(resultView);
         tablePage.Controls.Add(sections);
