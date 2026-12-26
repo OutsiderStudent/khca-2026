@@ -32,6 +32,7 @@ internal sealed partial class SectionTableView
 
     internal void ShowPanel(Panel? host)
     {
+        LocateNotices(host==null);
         expand.Visible=host==null;
         drawer.Visible=host==null && expanded;
         FitDrawer();
@@ -49,7 +50,7 @@ internal sealed partial class SectionTableView
         if(!expanded || !drawer.Visible) return;
         // Keep two complete rows above the drawer even when there are notices.
         int reserved=Padding.Vertical+commands.Height+legend.Height+grid.ColumnHeadersHeight+
-            (notices.Visible ? notices.Height : 0)+(narrow ? SystemInformation.HorizontalScrollBarHeight : 0)+2*Px(40);
+            (narrow ? SystemInformation.HorizontalScrollBarHeight : 0)+2*Px(40);
         int height=Math.Clamp(Height-reserved,Px(96),Math.Max(Px(96),Math.Min(Height/2,Px(320))));
         if(drawer.Height!=height) drawer.Height=height;
     }
@@ -101,6 +102,11 @@ internal sealed partial class SectionTableView
             numbers.Visible=selected.Result!=null;
             if(selected.Result!=null) Place(numbers,Px(row.Interrupted ? 192 : 160));
             Place(totals,LayoutGrades(w));
+            if(!below && targets.Count>0)
+            {
+                Place(noticeCard,NoticeHeight);
+                PositionNotices();
+            }
         }
         finally
         {

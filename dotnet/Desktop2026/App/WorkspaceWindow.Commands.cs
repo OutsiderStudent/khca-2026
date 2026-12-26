@@ -173,8 +173,11 @@ internal sealed partial class WorkspaceWindow
 
     internal AnalysisSheet? AnalyzeForExport(Form analysis, bool quiet = false)
     {
-        if (analysis is ISectionDocument { ActiveTable: not null })
-            throw new InvalidDataException(SectionTableView.DetailRequired);
+        if (analysis is ISectionDocument { ActiveTable: not null } document)
+        {
+            try { return document.SectionSheet(); }
+            catch (ArgumentException error) { throw new InvalidDataException(error.Message,error); }
+        }
         if (analysis is SignalWindow signal) return signal.AnalyzeForExport(quiet);
         if (!SupportsCommand(analysis, "분석지 내보내기") || chrome[analysis].Toolbar is not { } toolbar || FindAnalysisCommand(toolbar) is not { Enabled: true } run)
             return null;

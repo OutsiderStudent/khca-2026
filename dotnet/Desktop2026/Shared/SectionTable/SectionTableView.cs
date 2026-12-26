@@ -7,6 +7,8 @@ internal interface ISectionDocument
 {
     SectionTableView? ActiveTable { get; }
     void MarkImported(string title);
+    void ShowDesign();
+    AnalysisSheet? SectionSheet();
 }
 
 internal sealed partial class SectionTableView : UserControl
@@ -110,6 +112,12 @@ internal sealed partial class SectionTableView : UserControl
     internal event Action<SectionAnalysis>? OpenDetail;
     internal SectionAnalysis CurrentAnalysis { get { grid.EndEdit(); return analyses[Current]; } }
     internal void LoadCurrentDetail() => OpenDetail?.Invoke(CurrentAnalysis);
+    internal static bool ConfirmConversion(Form owner,List<string> warnings) =>
+        warnings.Count==0 || AppMessage.Show(owner,string.Join("\n",warnings)+"\n\n이 조건으로 계속할까요?",
+            "선택한 구간 변환",MessageBoxButtons.YesNo,MessageBoxIcon.Question)==DialogResult.Yes;
+
+    internal static InvalidDataException MissingInput(SectionAnalysis item) =>
+        new(item.Message.Length>0 ? item.Message : "교통량과 도로 조건을 입력한 구간을 선택하세요.");
     internal string SelectedRoute
     {
         get
@@ -150,7 +158,7 @@ internal sealed partial class SectionTableView : UserControl
         grid.Columns.Add(new DataGridViewTextBoxColumn { Name="Details", HeaderText="상세", ReadOnly=true,
             SortMode=DataGridViewColumnSortMode.NotSortable });
         grid.Columns[DetailColumn].DisplayIndex=Array.IndexOf(schema.Fields.ToArray(),Design)+1;
-        Controls.AddRange([grid,notices,legend,commands]);
+        Controls.AddRange([grid,legend,commands]);
         InitPanel();
         grid.CellPainting += PaintCell;
         grid.Paint += PaintGroups;
@@ -300,7 +308,7 @@ internal sealed partial class SectionTableView : UserControl
         for(int i=0;i<rows.Count;i++)
             if(analyses[i].Message.Length>0) targets.Add(i);
         notices.Items.Clear();
-        noticeExpanded=false;
+
         FitNotices();
         FillViewport();
         RefreshDetails();

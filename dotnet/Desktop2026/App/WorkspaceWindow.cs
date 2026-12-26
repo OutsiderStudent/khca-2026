@@ -242,6 +242,11 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         analysisMenu.DropDownOpening += (_, _) => FillMenu(analysisMenu, item => (item.Text ?? "").Contains("실행") ||
             (item.Text ?? "").Contains("최적화") || (item.Text ?? "").Contains("예제") || (item.Text ?? "").Contains("비교") ||
             item.Text is "일괄 분석" or Program.ConvertKhcsCommand);
+        analysisMenu.DropDownOpening += (_,_) =>
+        {
+            if(ActiveAnalysis is ISectionDocument document)
+                analysisMenu.DropDownItems.Add("설계·특수 분석",null,(_,_)=>document.ShowDesign());
+        };
         resultMenu.DropDownOpening += (_, _) =>
         {
             FillMenu(resultMenu, item => (item.Text ?? "").Contains("분석지") || (item.Text ?? "").Contains("CSV"));
