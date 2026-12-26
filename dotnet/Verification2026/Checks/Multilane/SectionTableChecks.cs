@@ -72,6 +72,56 @@ internal static class SectionTableChecks
         Assert(paste.PasteSheet("| 다음 |일반국도|도시|4|단속류|70|140|91|무시|6.4|2|28,000|8%|.65||무시|95%|8%".Split('|'),country)==0 &&
             !paste.ContainsKey(Road) && !paste.ContainsKey(Hour) && paste.Value(K)==.08m && paste.Value(Middle)==8 &&
             new SectionAnalysis(paste,country).Volume==1456m,"19열 붙여넣기");
+        var source=new SectionRow { [Segment]="구간",[Middle]="9",[Daily]="15000",[Length]="5",[Signals]="0",[Bend]="25" };
+        var parent=new SectionRow(country) { [Area]="지방" };
+        var inputs=new List<SectionRow> { parent, source, new() { [K]="0.1",[Hour]="100",[Road]="지방도",[Other]="0.8" } };
+        var selection=Enumerable.Range(1,22).Select(c=>(1,c)).ToArray();
+        var copy=SectionClipboard.Copy(inputs,selection);
+        var moved=selection.OrderBy(p=>p.Item2==(int)Grade ? 2.5 : p.Item2);
+        Assert(SectionClipboard.Copy(inputs,moved).SequenceEqual(copy),"서비스수준 이동 전후 논리 열 순서");
+        const string sheet="| 다음 |일반국도|도시|4|단속류|70|140|91|무시|6.4|2|28,000|8%|.65||무시|95%|8%";
+        Assert(SectionClipboard.Paste(inputs,[(2,1)],sheet.Replace('|','\t')+"\t\t\t",copy,[])==0 &&
+            inputs[2].Count==source.Count && source.All(pair=>inputs[2].Text(pair.Key)==pair.Value),
+            "22열 전용 형식 우선 · 추가 입력 복사 · 상속과 기본값과 계산값은 빈칸");
+        var restored=new SectionAnalysis(inputs[2],new SectionAnalysis(source,parent).Applied);
+        inputs[2][Daily]="20000";
+        Assert(restored.Volume==1170 && new SectionAnalysis(inputs[2],restored.Applied).Volume==1560,"복사 뒤 일교통량 재계산");
+        var partial=SectionClipboard.Copy(inputs,[(1,(int)Daily),(1,(int)K)]);
+        inputs[2][K]="0.1";
+        inputs[2][Bend]="10";
+        Assert(SectionClipboard.Paste(inputs,[(2,(int)Daily)],"15000\t0.12",partial,[])==0 &&
+            inputs[2].Value(Daily)==15000 && !inputs[2].ContainsKey(K) && inputs[2].Value(Bend)==10,"부분 붙여넣기와 빈칸");
+        var single=SectionClipboard.Copy(inputs,[(1,(int)K)]);
+        Assert(SectionClipboard.Paste(inputs,[(1,(int)K),(2,(int)K)],"0.12",single,[])==0 &&
+            inputs[1].Value(K)==.12m && inputs[2].Value(K)==.12m,"한 기본값을 여러 칸에 직접 입력");
+        Assert(SectionClipboard.Paste(inputs,[(3,1)],sheet.Replace('|','\t'),null,[])==0 &&
+            inputs[3].Value(Length)==6.4m && inputs[3].Value(K)==.08m && !inputs[3].ContainsKey(Hour),"외부 글자 19열");
+
+        var zero=new SectionRow(parent) { [Daily]="15000",[Middle]="9",[Signals]="0",[Length]="5" };
+        var formal=new SectionAnalysis(zero).Result?.Display;
+        Assert(formal!=null && formal[3]=="0.33" && formal[5]=="69.8" && formal[6]=="B","v26 무신호 70 · 5km");
+        void Guidance(string design,string length,string expected)
+        {
+            zero.Put(Design,design);
+            zero.Put(Length,length);
+            var check=new SectionAnalysis(zero);
+            Assert(check.Invalid && check.Message==expected,"v26 "+expected);
+        }
+        Guidance("80","5","신호가 없으면 종류를 연속류로 바꾸세요");
+        Guidance("70","","구간 길이를 넣으세요");
+        Guidance("60","5","신호가 없는 단속류는 설계속도 70 이상만 분석합니다");
+        zero[Cycle]="100";
+        zero[Green]="120";
+        Guidance("80","5","신호가 없으면 종류를 연속류로 바꾸세요");
+        Guidance("70","5","직진 녹색이 주기보다 깁니다.");
+        zero.Remove(Signals);
+        zero.Remove(Cycle);
+        zero.Remove(Green);
+        Guidance("70","","단속류에 필요한 주기, 녹색, 길이, 신호 수를 넣으세요.");
+        zero[Cycle]="100";
+        zero[Green]="70";
+        var estimate=new SectionAnalysis(zero);
+        Assert(estimate.Result?.Reference!=null && estimate.Missing.SequenceEqual([Length,Signals]),"누락 표시와 참고 계산");
         var detail=MultilaneExamples.Load(1);
         string file=Path.Combine(folder,"sections.khca26"), baseline=Path.Combine(folder,"single.khca26");
         MultilaneFiles.Write(baseline,detail);
