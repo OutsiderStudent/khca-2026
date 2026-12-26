@@ -613,6 +613,7 @@ internal static partial class UiSnapshot
 
             workspace.SnapshotTargets().Single(target => target.Name == nameof(HighwayWindow)).Open();
             var highway = workspace.ActiveAnalysis ?? throw new InvalidOperationException("고속도로 기본구간을 열 수 없습니다.");
+            Member<TabControl>(highway, "tabs").SelectedIndex = 1;
             var laneEditor = Member<NumericUpDown>(highway, "lanes");
             var laneRows = (TableLayoutPanel)laneEditor.Parent!;
             var resetButton = laneRows.Controls.OfType<RoundedButton>().Single(button =>

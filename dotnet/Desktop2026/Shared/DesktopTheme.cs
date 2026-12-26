@@ -231,9 +231,11 @@ internal static class DesktopTheme
             {
                 if (!page.Visible && tabs.SelectedTab != page) return;
                 page.VisibleChanged -= OnSelected;
+                tabs.SelectedIndexChanged -= OnSelected;
                 ApplyNow(page);
             }
             page.VisibleChanged += OnSelected;
+            if (tabs.FindForm() is ISectionDocument) tabs.SelectedIndexChanged += OnSelected;
             return;
         }
         ApplyNow(root);
@@ -317,7 +319,7 @@ internal static class DesktopTheme
                 // Fill columns resize inside layout, where the header height cannot change: do it afterwards.
                 grid.ColumnWidthChanged += (_, _) => { if (grid.IsHandleCreated) grid.BeginInvoke(() => FitHeaderHeight(grid)); };
                 grid.SizeChanged += (_, _) => { if (grid.IsHandleCreated) grid.BeginInvoke(() => FitHeaderHeight(grid)); };
-                if (grid.Parent is not SectionTableView) grid.CellPainting += PaintGridCell;
+                if (grid is not SectionTableView.SectionGrid) grid.CellPainting += PaintGridCell;
                 grid.CurrentCellChanged += (_, _) =>
                 {
                     // Repaint the row numbers so the current-row mark follows the selection.
@@ -542,7 +544,7 @@ internal static class DesktopTheme
 
     private static void QueueNumberFit(DataGridView grid)
     {
-        if (grid.Parent is SectionTableView) return;
+        if (grid is SectionTableView.SectionGrid) return;
         if (!grid.Visible || !grid.IsHandleCreated || !PendingFits.Add(grid)) return;
         grid.BeginInvoke(() =>
         {
@@ -574,7 +576,7 @@ internal static class DesktopTheme
 
     private static void FitDataRows(DataGridView grid)
     {
-        if (grid.Parent is SectionTableView) return;
+        if (grid is SectionTableView.SectionGrid) return;
         var height = Math.Max(Px(grid, 32), grid.Font.Height + Px(grid, 8));
         if (grid.ReadOnly)
         {
@@ -603,7 +605,7 @@ internal static class DesktopTheme
         // Every cell, names in the first column included, is centred unless a column asks otherwise.
         if (column.DefaultCellStyle.Alignment == DataGridViewContentAlignment.NotSet)
             column.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleCenter;
-        if (grid is not PresentationGrid { KeepCompactColumns: true } &&
+        if (grid is not SectionTableView.SectionGrid && grid is not PresentationGrid { KeepCompactColumns: true } &&
             grid.ScrollBars is ScrollBars.Both or ScrollBars.Horizontal && column.HeaderText.Length > 0)
         {
             var font = grid.ColumnHeadersDefaultCellStyle.Font ?? grid.Font;
@@ -627,7 +629,7 @@ internal static class DesktopTheme
 
     private static void FitHeaderHeight(DataGridView grid)
     {
-        if (grid.Parent is SectionTableView) return;
+        if (grid is SectionTableView.SectionGrid) return;
         if (grid.ColumnHeadersHeightSizeMode == DataGridViewColumnHeadersHeightSizeMode.AutoSize) return;
         // Tall enough for the longest wrapped header, so narrow columns are not cut off at the bottom.
         var font = grid.ColumnHeadersDefaultCellStyle.Font ?? grid.Font;

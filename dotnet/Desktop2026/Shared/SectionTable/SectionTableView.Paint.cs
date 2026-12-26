@@ -11,6 +11,8 @@ internal sealed partial class SectionTableView
         "중차량\n(%)","첨두교통류율\n(대/시)","V/c","밀도\n(pc/km/차로)","통행속도\n(km/h)","서비스\n수준"];
     private static readonly (int First,int Last,string Label)[] Groups =
         [(0,4,"구간"),(5,7,"① 도로 조건"),(8,11,"② 단속류만 넣는 값"),(12,18,"③ 교통량"),(19,22,"④ 분석 결과")];
+    private static readonly (int First,int Last,string Label)[] FreewayGroups =
+        [(0,3,"구간"),(4,5,"① 도로 조건"),(6,11,"② 교통량"),(12,15,"③ 분석 결과")];
     private Font? italic;
     private bool fitting, narrow, deferredFit, fillQueued;
 
@@ -43,33 +45,51 @@ internal sealed partial class SectionTableView
 
     private void Fit()
     {
-        if (fitting || grid.Columns.Count!=Widths.Length) return;
+        if (fitting || grid.Columns.Count!=schema.Fields.Count) return;
         fitting=true;
         try
         {
             grid.ColumnHeadersHeight=Px(64);
-            grid.RowTemplate.Height=Px(40);
-            foreach (DataGridViewRow row in grid.Rows) row.Height=Px(40);
-            int available=grid.ClientSize.Width-SystemInformation.VerticalScrollBarWidth-2;
-            int width=Math.Max(Px(1256),available);
-            int basis=Math.Max(Px(1326),width);
-            int sum=0;
-            for(int i=0;i<Widths.Length;i++)
+            int rowHeight=Px(40);
+            grid.RowTemplate.MinimumHeight=rowHeight;
+            grid.RowTemplate.Height=rowHeight;
+            foreach (DataGridViewRow row in grid.Rows)
             {
-                int size=(sum+Widths[i])*basis/1326-sum*basis/1326;
-                int cut=basis-width;
-                if(i==1) size-=cut*2/5;
-                if(i==2) size-=cut-cut*2/5;
+                if(row.MinimumHeight!=rowHeight) row.MinimumHeight=rowHeight;
+                if(row.Height!=rowHeight) row.Height=rowHeight;
+            }
+            int available=grid.ClientSize.Width-SystemInformation.VerticalScrollBarWidth-2;
+            int original=schema.Fields.Sum(field=>Widths[(int)field]);
+            int minimum=Px(schema.IsFreeway ? original : 1256);
+            int width=available<minimum ? Px(original) : available;
+            int basis=schema.IsFreeway ? Px(original) : Math.Max(Px(original),width);
+            // Allow the density unit to use spare space before widening the name columns.
+            int densityExtra=0;
+            if(schema.IsFreeway && width>basis)
+            {
+                int title=TextRenderer.MeasureText(Titles[(int)Density].Split('\n')[1],grid.Font,
+                    Size.Empty,TextFormatFlags.NoPadding|TextFormatFlags.NoPrefix).Width;
+                densityExtra=Math.Clamp(title+Px(4)-Px(Widths[(int)Density]),0,width-basis);
+            }
+            int sum=0;
+            for(int i=0;i<schema.Fields.Count;i++)
+            {
+                int logical=Widths[(int)schema.Fields[i]];
+                int size=(sum+logical)*basis/original-sum*basis/original;
+                int extra=width-basis-densityExtra;
+                if(schema.Fields[i]==Density) size+=densityExtra;
+                if(i==1) size+=extra*2/5;
+                if(i==2) size+=extra-extra*2/5;
                 if(grid.Columns[i].Width!=size) grid.Columns[i].Width=size;
-                sum+=Widths[i];
+                sum+=logical;
             }
             deferredFit=grid.IsCurrentCellInEditMode && narrow!=(available<width);
             if(!deferredFit && narrow!=(available<width))
             {
                 narrow=available<width;
-                var grade=grid.Columns[(int)Grade];
+                var grade=grid.Columns[schema.Fields.Count-1];
                 if(!narrow) grade.Frozen=false;
-                grade.DisplayIndex=narrow ? 3 : (int)Grade;
+                grade.DisplayIndex=narrow ? 3 : schema.Fields.Count-1;
                 if(narrow) grade.Frozen=true;
                 grid.HorizontalScrollingOffset=0;
                 grid.Invalidate();
@@ -127,10 +147,10 @@ internal sealed partial class SectionTableView
 
     private void PaintGroups(object? sender, PaintEventArgs e)
     {
-        foreach(var (first,last,label) in Groups)
+        foreach(var (first,last,label) in schema.IsFreeway ? FreewayGroups : Groups)
         {
             var visible=grid.Columns.Cast<DataGridViewColumn>()
-                .Where(c=>narrow && c.Index==(int)Grade ? first==0 : c.Index>=first && c.Index<=last)
+                .Where(c=>narrow && schema.Fields[c.Index]==Grade ? first==0 : c.Index>=first && c.Index<=last)
                 .OrderBy(c=>c.DisplayIndex).Select(c=>grid.GetCellDisplayRectangle(c.Index,-1,true))
                 .Where(r=>r.Width>0).ToArray();
             if (visible.Length==0) continue;
@@ -149,7 +169,7 @@ internal sealed partial class SectionTableView
         e.Handled=true;
         var g=e.Graphics!;
         var rect=e.CellBounds;
-        var field=(SectionField)c;
+        var field=schema.Fields[c];
         var a=i<0 ? null : analyses[i];
         bool missing=a?.Missing.Contains(field)==true;
         bool inherited=i>=0 && SectionRow.Inherited.Contains(field) && !rows[i].ContainsKey(field);
@@ -166,13 +186,13 @@ internal sealed partial class SectionTableView
         g.DrawRectangle(pen,rect.X,rect.Y,rect.Width-1,rect.Height-1);
         if(i<0) { rect.Y+=Px(24);rect.Height-=Px(24); }
         rect.Inflate(-Px(i<0 ? 2 : 6),0);
-        var text=i<0 ? Titles[c] : Display(i,field);
+        var text=i<0 ? Titles[(int)field] : Display(i,field);
         if(i>=0 && field==Grade && DesktopTheme.GradeColor(text) is { } color)
         {
             var chip=Rectangle.Inflate(rect,-Px(4),-Px(8));
             DesktopTheme.Round(g,chip,Px(6),color,color);
         }
-        if(inherited) rect.Width-=Px(2);
+
         if(i>=0 && field==Flow && text=="단속류")
         {
             var pill=Rectangle.Inflate(rect,0,-Px(8));
@@ -182,6 +202,14 @@ internal sealed partial class SectionTableView
         var ink=field==Flow && text=="단속류" ? DesktopTheme.AccentText : fallback ? Color.FromArgb(102,112,128) : inherited || i<0 ? DesktopTheme.Muted : DesktopTheme.Text;
         var align=i<0 || field is Number or Flow or Area or Grade ? TextFormatFlags.HorizontalCenter :
             field is Route or Segment or Road ? TextFormatFlags.Left : TextFormatFlags.Right;
-        DrawText(g,text,rect,ink,inherited && italic!=null ? italic : grid.Font,align);
+        if(inherited && italic!=null)
+        {
+            var state=g.Save();
+            g.SetClip(Rectangle.Inflate(e.CellBounds,-1,-1),System.Drawing.Drawing2D.CombineMode.Intersect);
+            if(align==TextFormatFlags.Right) rect.Offset(-Px(3),0);
+            DrawText(g,text,rect,ink,italic,align|TextFormatFlags.NoClipping);
+            g.Restore(state);
+        }
+        else DrawText(g,text,rect,ink,grid.Font,align);
     }
 }

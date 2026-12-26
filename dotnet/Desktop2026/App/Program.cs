@@ -296,6 +296,7 @@ internal sealed partial class AnalysisWindows : ApplicationContext
                 // Every native file declares its tool in the same envelope. Parse it once.
                 var facility = FacilityProject.ReadFacility(path);
                 if (facility == SectionProject.Facility) facility = MultilaneFiles.Facility;
+                if (facility == FreewaySectionProject.Facility) facility = HighwayFiles.Facility;
                 return facility == RetiredFacility ? RetiredProject : FileTools.FirstOrDefault(tool => tool.Facility == facility);
             }
             var tool = FileTools.FirstOrDefault(candidate => candidate.Matches(path));

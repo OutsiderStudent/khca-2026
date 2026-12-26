@@ -4,7 +4,7 @@ using Khcm.Edition2026;
 
 namespace Khcm.Desktop;
 
-internal sealed class MultilaneWindow : Form, IAnalysisDocument, IAnalysisSheetSource
+internal sealed class MultilaneWindow : Form, IAnalysisDocument, IAnalysisSheetSource, ISectionDocument
 {
     string? IAnalysisDocument.DocumentPath => path;
     string? IAnalysisDocument.DocumentName => name.Text;
@@ -28,11 +28,11 @@ internal sealed class MultilaneWindow : Form, IAnalysisDocument, IAnalysisSheetS
     private readonly NumericUpDown signalLanes = Num(10, 0);
     private readonly DataGridView segmentGrid = Grid(), output = AnalysisResultTable.Grid([], [], hoverOnly: true);
     private readonly TabControl tabs = new() { Dock = DockStyle.Fill };
-    private readonly SectionTableView sections = new();
+    private readonly SectionTableView sections = new(SectionLayout.Multilane);
     private readonly TabPage tablePage = new("분석표");
     private bool detailChanged;
-    internal SectionTableView? ActiveTable => tabs.SelectedTab == tablePage ? sections : null;
-    internal const string DetailRequired = "구간을 상세 입력으로 연 뒤 만들 수 있습니다.";
+    public SectionTableView? ActiveTable => tabs.SelectedTab == tablePage ? sections : null;
+    private const string DetailRequired = SectionTableView.DetailRequired;
     private readonly TabPage inputPage = new("상세 입력"), outputPage = new("분석 결과");
     private readonly ToolStripStatusLabel status = new();
     private readonly ToolStripButton export = new("결과 CSV") { Enabled = false, Name = WorkspaceWindow.KeepResultCsv };
@@ -107,6 +107,7 @@ internal sealed class MultilaneWindow : Form, IAnalysisDocument, IAnalysisSheetS
 
         sketch = new MultilaneSketch(ReadInput) { Dock = DockStyle.Top, Height = 125 };
         inputPage.Controls.Add(BuildInput());
+        SectionTableView.PrepareDetailPage(inputPage);
         resultView = new FacilityResultView(BuildOutput, notes, output);
         outputPage.Controls.Add(resultView);
         tablePage.Controls.Add(sections);

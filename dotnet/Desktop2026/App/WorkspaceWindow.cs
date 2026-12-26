@@ -756,7 +756,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         resultMenu.Available = SupportsCommand(ActiveAnalysis, "분석지 내보내기") ||
             SupportsCommand(ActiveAnalysis, "결과 CSV");
         resultMenu.Enabled = resultMenu.Available && FindExport()?.Enabled == true;
-        var table = (ActiveAnalysis as MultilaneWindow)?.ActiveTable;
+        var table = (ActiveAnalysis as ISectionDocument)?.ActiveTable;
         if (mountedTable != table && mountedTable is { IsDisposed: false }) mountedTable.ShowPanel(null);
         mountedTable = table;
         sidebar.Visible = table == null;

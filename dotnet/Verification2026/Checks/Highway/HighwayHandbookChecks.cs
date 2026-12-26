@@ -78,6 +78,7 @@ internal static partial class VerificationRunner
         var highwayFolder = Directory.CreateTempSubdirectory("khcm26-highway-");
         try
         {
+            FreewaySectionChecks.Run(highwayFolder.FullName);
             var official = Path.Combine(highwayFolder.FullName, "고속도로.khcs");
             var saved = Path.Combine(highwayFolder.FullName, "고속도로.khcm26");
             string[] lines =

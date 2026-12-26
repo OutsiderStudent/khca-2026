@@ -5,15 +5,35 @@ namespace Khcm.Desktop;
 
 internal static partial class UiSnapshot
 {
-    private static async Task CaptureSections(MultilaneWindow window, Action<string,string> capture)
+    private static async Task CaptureSections(ISectionDocument window, Action<string,string> capture)
     {
-        var tabs=Member<TabControl>(window,"tabs");
+        var tabs=Member<TabControl>((Form)window,"tabs");
         var original=tabs.SelectedTab;
         tabs.SelectedIndex=0;
         var table=window.ActiveTable!;
         var saved=table.Snapshot();
         try
         {
+            if(window is HighwayWindow)
+            {
+                table.LoadRows([]);
+                await Task.Delay(250);
+                capture("sections-empty","고속도로 기본구간 · 빈 분석표");
+                table.LoadRows([
+                    new() { [Route]="가고속도로",[Segment]="가IC~나IC",[Area]="지방",[Lanes]="4",[Design]="100",[Daily]="38000",[Middle]="12" },
+                    new() { [Segment]="나IC~다JC",[Daily]="46000",[Middle]="12" },
+                    new() { [Segment]="다JC~라IC",[Lanes]="6",[Daily]="61000",[K]="0.12",[Middle]="14",[Slope]="3",[SlopeLength]="1200" },
+                    new() { [Segment]="라IC~마IC",[Design]="120",[Daily]="52000",[Phf]="0.92",[Middle]="13" },
+                    new() { [Route]="나고속도로",[Segment]="바IC~사IC",[Area]="도시",[Lanes]="8",[Design]="110",[Daily]="98000",[Middle]="9" },
+                    new() { [Segment]="사IC~아JC",[Design]="90",[Hour]="3900",[Middle]="10",[Tunnel]="1500" },
+                    new() { [Segment]="아JC~자IC",[Design]="70",[Daily]="60000",[Middle]="9" }
+                ]);
+                var highwayGrid=Member<DataGridView>(table,"grid");
+                highwayGrid.CurrentCell=highwayGrid[nameof(Daily),2];
+                await Task.Delay(250);
+                capture("sections","고속도로 기본구간 · 분석표 7개 구간");
+                return;
+            }
             table.LoadRows([
                 new() { [Route]="국도 가호선",[Segment]="가교차로~나교차로",[Road]="일반국도",[Area]="지방",[Lanes]="4",[Flow]="연속류",[Design]="80",[Daily]="28000",[Middle]="8" },
                 new() { [Segment]="나교차로~다IC",[Daily]="34500",[Phf]="0.92",[Middle]="9" },

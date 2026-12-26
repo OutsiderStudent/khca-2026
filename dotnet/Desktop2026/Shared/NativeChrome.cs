@@ -29,6 +29,7 @@ internal static partial class NativeChrome
         {
             case TabControl tabs:
                 _ = new TabStripPainter(tabs);
+                if (tabs is DetailTabs detail) detail.UseAdjustedPageBounds();
                 break;
             case RoundedGroupBox rounded:
                 rounded.BackColor = rounded.Dimmed ? DesktopTheme.DisabledFill : DesktopTheme.Surface;
@@ -617,9 +618,40 @@ internal static partial class NativeChrome
         protected abstract void PaintOver();
     }
 
+    // A nested tab can already have a cached native page rectangle when its
+    // outer page first becomes visible. Query the installed painter directly.
+    internal sealed class DetailTabs : TabControl
+    {
+        private bool adjusted;
+
+        internal void UseAdjustedPageBounds()
+        {
+            adjusted = true;
+            if (!IsHandleCreated) return;
+            var bounds = DisplayRectangle;
+            foreach (TabPage page in TabPages) page.Bounds = bounds;
+            PerformLayout();
+        }
+
+        public override Rectangle DisplayRectangle
+        {
+            get
+            {
+                if (!adjusted || !IsHandleCreated || Alignment != TabAlignment.Top)
+                    return base.DisplayRectangle;
+                var rect = new RECT { Right = ClientSize.Width, Bottom = ClientSize.Height };
+                SendMessage(Handle, TabStripPainter.AdjustRect, IntPtr.Zero, ref rect);
+                return Rectangle.FromLTRB(rect.Left, rect.Top, rect.Right, rect.Bottom);
+            }
+        }
+    }
+
+    [DllImport("user32.dll", EntryPoint = "SendMessageW")]
+    private static extern IntPtr SendMessage(IntPtr window, int message, IntPtr wParam, ref RECT rect);
+
     private sealed class TabStripPainter : Painter
     {
-        private const int adjustRect = 0x1328;
+        internal const int AdjustRect = 0x1328;
         private readonly TabControl tabs;
         private readonly SlidingTabPill pill;
 
@@ -645,7 +677,7 @@ internal static partial class NativeChrome
         protected override void WndProc(ref Message m)
         {
             base.WndProc(ref m);
-            if (m.Msg != adjustRect || m.WParam != IntPtr.Zero || tabs.Alignment != TabAlignment.Top) return;
+            if (m.Msg != AdjustRect || m.WParam != IntPtr.Zero || tabs.Alignment != TabAlignment.Top) return;
             var rect = Marshal.PtrToStructure<RECT>(m.LParam);
             var edge = DesktopTheme.Px(tabs, 4);
             rect.Left -= edge;

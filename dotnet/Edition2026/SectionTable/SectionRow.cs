@@ -90,13 +90,14 @@ public sealed class SectionRow : Dictionary<SectionField, string>
     }
 
     // Spreadsheet columns J and Q contain formula results. A blank P means use AADT.
-    public int PasteSheet(string[] cells, SectionRow? above)
+    public int PasteSheet(string[] cells, SectionRow? above, SectionLayout? layout=null)
     {
+        layout ??= SectionLayout.Multilane;
         SectionField?[] map = [Route,Segment,Road,Area,Lanes,Flow,Design,Cycle,Green,null,Length,Signals,Daily,K,D,Hour,null,Phf,Middle];
         int rejected = 0;
         for (int i = 0; i < map.Length; i++)
         {
-            if (map[i] is not { } f) continue;
+            if (map[i] is not { } f || !layout.Accepts(f)) continue;
             var value = cells[i].Trim();
             if (f == Road && value == "고속국도" || !Put(f, value)) { rejected++; continue; }
             if (!ContainsKey(Route) && Inherited.Contains(f) && Text(f) == above?.Text(f)) Remove(f);
