@@ -10,7 +10,7 @@ internal sealed partial class SectionTableView
     private int DetailColumn=>schema.Fields.Count;
     private int StripWidth=>Math.Max(1,grid.ClientSize.Width-SystemInformation.VerticalScrollBarWidth);
 
-    private void ToggleOptions(int i)
+    internal void ToggleOptions(int i)
     {
         if(i<0 || i>=rows.Count || rows[i].Count==0) return;
         grid.EndEdit();
@@ -150,6 +150,14 @@ internal sealed partial class SectionTableView
                 table.UpdateRows([i]);
             };
             Controls.AddRange([apply,reset]);
+        }
+
+        internal bool Pending => inputs.Any(pair=>pair.Value is TextBox { Focused:true } box && box.Text!=source.Text(pair.Key));
+
+        internal void Commit()
+        {
+            foreach(var (field,editor) in inputs)
+                if(editor is TextBox { Focused:true } box) table.CommitOption(source,field,box,box.Text);
         }
 
         protected override bool ProcessDialogKey(Keys keyData)

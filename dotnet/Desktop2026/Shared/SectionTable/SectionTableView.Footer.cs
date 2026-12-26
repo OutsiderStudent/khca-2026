@@ -98,14 +98,14 @@ internal sealed partial class SectionTableView
         }
         else noticeCard.Anchor=AnchorStyles.Top|AnchorStyles.Left;
         PositionNotices();
+        notices.Invalidate();
+        noticeCard.Invalidate();
         FitDrawer();
     }
 
     private void PositionNotices()
     {
         notices.SetBounds(Px(8),Px(36),Math.Max(1,noticeCard.Width-Px(16)),Math.Max(1,NoticeHeight-Px(44)));
-        notices.Invalidate();
-        noticeCard.Invalidate();
     }
 
     private void DrawNotice(object? sender,DrawItemEventArgs e)

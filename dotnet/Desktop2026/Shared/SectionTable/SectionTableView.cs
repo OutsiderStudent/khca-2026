@@ -111,7 +111,7 @@ internal sealed partial class SectionTableView : UserControl
     internal event Action? Edited;
     internal event Action<string>? Status;
     internal event Action<SectionAnalysis>? OpenDetail;
-    internal SectionAnalysis CurrentAnalysis { get { grid.EndEdit(); return analyses[Current]; } }
+    internal SectionAnalysis CurrentAnalysis { get { FinishInput(); return analyses[Current]; } }
     internal void LoadCurrentDetail() => OpenDetail?.Invoke(CurrentAnalysis);
     internal static bool ConfirmConversion(Form owner,List<string> warnings) =>
         warnings.Count==0 || AppMessage.Show(owner,string.Join("\n",warnings)+"\n\n이 조건으로 계속할까요?",
@@ -128,8 +128,15 @@ internal sealed partial class SectionTableView : UserControl
             return "";
         }
     }
-    internal bool Pending => grid.IsCurrentCellDirty;
-    internal SectionRow[] Snapshot() { grid.EndEdit(); return rows.Take(rows.FindLastIndex(r=>r.Count>0)+1).ToArray(); }
+    internal bool Pending => grid.IsCurrentCellDirty || strips.Values.Any(strip=>strip.Pending);
+
+    private void FinishInput()
+    {
+        grid.EndEdit();
+        strips.Values.FirstOrDefault(strip=>strip.ContainsFocus)?.Commit();
+    }
+
+    internal SectionRow[] Snapshot() { FinishInput(); return rows.Take(rows.FindLastIndex(r=>r.Count>0)+1).ToArray(); }
 
     internal SectionTableView(SectionLayout schema)
     {
@@ -240,13 +247,13 @@ internal sealed partial class SectionTableView : UserControl
         if (rows.Count < SectionRow.Limit && (rows.Count==0 || rows[^1].Count!=0)) rows.Add(new());
     }
 
-    private void Rebuild(int focus)
+    private void Rebuild(int focus,int first=0)
     {
         syncing=true;
         EnsureBlank();
-        analyses.Clear();
+        analyses.RemoveRange(first,analyses.Count-first);
         if (grid.RowCount!=rows.Count) grid.RowCount=rows.Count;
-        for(int i=0;i<rows.Count;i++) RefreshRow(i);
+        for(int i=first;i<rows.Count;i++) RefreshRow(i);
         syncing=false;
         Go(Math.Clamp(focus,0,rows.Count-1));
         RefreshSummary();
@@ -259,7 +266,8 @@ internal sealed partial class SectionTableView : UserControl
         for(int c=1;c<schema.FirstResult;c++)
         {
             var cell=grid[c,i];
-            cell.Value=rows[i].Text(schema.Fields[c]);
+            string value=rows[i].Text(schema.Fields[c]);
+            if(cell.Value as string!=value) cell.Value=value;
             if(schema.Fields[c] is Route or Segment) cell.ToolTipText=rows[i].Text(schema.Fields[c]);
             cell.ReadOnly=analysis.Applied.Unused(schema.Fields[c]);
         }
@@ -287,7 +295,7 @@ internal sealed partial class SectionTableView : UserControl
 
     internal void Run()
     {
-        grid.EndEdit();
+        FinishInput();
         int i=Current;
         Rebuild(i);
         int first=analyses.FindIndex(a=>a.Invalid);
@@ -332,7 +340,7 @@ internal sealed partial class SectionTableView : UserControl
     {
         var error=SectionRows.Change(rows,schema,operation,selected,destination,out int index);
         if(error!=null) { Status?.Invoke(error); return; }
-        Rebuild(index);
+        Rebuild(index,Math.Min(selected[0],index));
         history.Record(rows,Current);
         Edited?.Invoke();
         if(operation==RowOperation.Delete) Status?.Invoke($"{selected.Length}개 구간을 삭제했습니다. Ctrl+Z로 되돌릴 수 있습니다.");
@@ -370,7 +378,7 @@ internal sealed partial class SectionTableView : UserControl
             return true;
         }
         if(keyData==Keys.Escape && dragging!=null) { EndDrag(false); return true; }
-        if(grid.ContainsFocus && keyData==(Keys.Alt|Keys.Down) && grid.CurrentCell is { } current &&
+        if(grid.Focused && keyData==(Keys.Alt|Keys.Down) && grid.CurrentCell is { } current &&
             ShowChoices(current.ColumnIndex,current.RowIndex)) return true;
         if(grid.Focused && keyData is (Keys.Alt|Keys.Up) or (Keys.Alt|Keys.Down))
         {
@@ -394,7 +402,7 @@ internal sealed partial class SectionTableView : UserControl
 
     private void GridKey(object? sender, KeyEventArgs e)
     {
-        if (grid.CurrentCell==null || grid.IsCurrentCellInEditMode) return;
+        if (!grid.Focused || grid.CurrentCell==null || grid.IsCurrentCellInEditMode) return;
         if(grid.CurrentCell.ColumnIndex==DetailColumn && e.KeyCode is Keys.Space or Keys.Enter)
         {
             e.SuppressKeyPress=true;
