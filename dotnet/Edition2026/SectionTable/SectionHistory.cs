@@ -1,0 +1,49 @@
+namespace Khcm.Edition2026;
+
+// Retain identities across an undo so view-only state can follow the same row.
+internal sealed class SectionHistory
+{
+    private sealed record Entry(SectionRow Row,SectionRow Values);
+    private sealed record Step(Entry[] Rows,int Focus);
+    private readonly List<Step> steps=[];
+    private int position=-1;
+
+    internal void Reset(List<SectionRow> rows)
+    {
+        steps.Clear();
+        position=-1;
+        Record(rows,0);
+    }
+
+    internal void Record(List<SectionRow> rows,int focus)
+    {
+        if(position>=0)
+        {
+            var last=steps[position].Rows;
+            if(last.Length==rows.Count && rows.Select((row,i)=>
+                row==last[i].Row && row.Count==last[i].Values.Count &&
+                row.All(pair=>last[i].Values.Text(pair.Key)==pair.Value)).All(same=>same)) return;
+        }
+        steps.RemoveRange(position+1,steps.Count-position-1);
+        steps.Add(new Step(rows.Select(row=>new Entry(row,new SectionRow(row))).ToArray(),focus));
+        if(steps.Count>51) steps.RemoveAt(0);
+        position=steps.Count-1;
+    }
+
+    internal bool Restore(List<SectionRow> rows,bool redo,out int focus)
+    {
+        focus=0;
+        int target=position+(redo ? 1 : -1);
+        if(target<0 || target>=steps.Count) return false;
+        var step=steps[position=target];
+        rows.Clear();
+        foreach(var entry in step.Rows)
+        {
+            entry.Row.Clear();
+            foreach(var pair in entry.Values) entry.Row.Add(pair.Key,pair.Value);
+            rows.Add(entry.Row);
+        }
+        focus=step.Focus;
+        return true;
+    }
+}

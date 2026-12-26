@@ -73,6 +73,7 @@ internal sealed partial class SectionTableView : UserControl
         EnableHeadersVisualStyles = false, ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.DisableResizing,
         AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.None, EditMode = DataGridViewEditMode.EditOnKeystrokeOrF2
     };
+    private readonly SectionHistory history=new();
     private readonly List<SectionRow> rows = [];
     private readonly List<SectionAnalysis> analyses = [];
     private readonly Label count = new() { TextAlign = ContentAlignment.MiddleLeft, ForeColor = DesktopTheme.Text };
@@ -189,6 +190,7 @@ internal sealed partial class SectionTableView : UserControl
         rows.Clear();
         rows.AddRange(source);
         Rebuild(0);
+        history.Reset(rows);
     }
 
     private void EnsureBlank()
@@ -236,6 +238,7 @@ internal sealed partial class SectionTableView : UserControl
             propagate=old==null || SectionRow.Inherited.Any(f=>old.Text(f)!=analyses[i].Applied.Text(f));
         }
         syncing=false;
+        history.Record(rows,Current);
         Edited?.Invoke();
         RefreshSummary();
     }
@@ -284,6 +287,7 @@ internal sealed partial class SectionTableView : UserControl
         var error=SectionRows.Change(rows,schema,operation,selected,destination,out int index);
         if(error!=null) { Status?.Invoke(error); return; }
         Rebuild(index);
+        history.Record(rows,Current);
         Edited?.Invoke();
     }
 
@@ -291,6 +295,22 @@ internal sealed partial class SectionTableView : UserControl
     {
         if (f==Road && text.Trim()=="고속국도") return false;
         return rows[i].Put(f,text);
+    }
+
+    protected override bool ProcessCmdKey(ref Message msg,Keys keyData)
+    {
+        if(keyData is (Keys.Control|Keys.Z) or (Keys.Control|Keys.Y))
+        {
+            if(grid.IsCurrentCellInEditMode || ActiveControl is TextBoxBase { Focused:true })
+                return base.ProcessCmdKey(ref msg,keyData);
+            if(history.Restore(rows,keyData==(Keys.Control|Keys.Y),out int focus))
+            {
+                Rebuild(focus);
+                Edited?.Invoke();
+            }
+            return true;
+        }
+        return base.ProcessCmdKey(ref msg,keyData);
     }
 
     private void GridKey(object? sender, KeyEventArgs e)
