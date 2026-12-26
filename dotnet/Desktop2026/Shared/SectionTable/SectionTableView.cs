@@ -14,6 +14,7 @@ internal sealed partial class SectionTableView : UserControl
     // AutoHideScroll reparents the grid. Its type remains stable when its parent changes.
     internal sealed class SectionGrid : DataGridView
     {
+        internal SectionGrid() => DoubleBuffered=true;
         internal SectionTableView? Table { get; set; }
     }
 
@@ -102,7 +103,10 @@ internal sealed partial class SectionTableView : UserControl
         this.schema=schema;
         grid.Table=this;
         Dock = DockStyle.Fill;
+        DoubleBuffered=true;
         BackColor = DesktopTheme.Surface;
+        SizeChanged+=(_,_)=>ClipCard();
+        DpiChangedAfterParent+=(_,_)=>ClipCard();
         Padding=new Padding(1,4,1,4);
         SetBold(count,16);
         commands.Controls.Add(count);
@@ -122,13 +126,23 @@ internal sealed partial class SectionTableView : UserControl
         InitPanel();
         grid.CellPainting += PaintCell;
         grid.Paint += PaintGroups;
-        grid.Scroll += (_,_) => grid.Invalidate();
+        grid.Scroll += (_,e) =>
+        {
+            if(e.ScrollOrientation==ScrollOrientation.HorizontalScroll)
+                grid.Invalidate(new Rectangle(0,0,grid.Width,grid.ColumnHeadersHeight));
+        };
         grid.HandleCreated += (_,_) => Fit();
         grid.VisibleChanged += (_,_) => { if(grid.Visible) Fit(); };
         grid.SizeChanged += (_,_) => Fit();
         DpiChangedAfterParent += (_,_) => Fit();
         VisibleChanged += (_,_) => { if (Visible) Fit(); };
-        grid.CurrentCellChanged += (_,_) => { if (!syncing && rows.Count>0) { grid.Invalidate(); if(Current!=previousRow) RefreshDetails(); } };
+        grid.CurrentCellChanged += (_,_) =>
+        {
+            if(syncing || rows.Count==0 || Current==previousRow) return;
+            if(previousRow>=0 && previousRow<grid.RowCount) grid.InvalidateRow(previousRow);
+            grid.InvalidateRow(Current);
+            RefreshDetails();
+        };
         grid.CellBeginEdit += (_,e) => e.Cancel = analyses[e.RowIndex].Applied.Unused(schema.Fields[e.ColumnIndex]);
         grid.CellEndEdit += (_,e) =>
         {
@@ -320,7 +334,12 @@ internal sealed partial class SectionTableView : UserControl
                 return;
             }
             syncing=true;
-            try { grid.CancelEdit(); }
+            try
+            {
+                grid.CancelEdit();
+                grid.EndEdit();
+                grid.Focus();
+            }
             finally { syncing=false; }
             if(deferredFit) BeginInvoke((Action)Fit);
         }
@@ -329,6 +348,17 @@ internal sealed partial class SectionTableView : UserControl
         int rejected=SectionClipboard.Paste(rows,cells.Select(c=>(c.RowIndex,c.ColumnIndex)).ToArray(),
             text ?? "",stream?.ToArray(),edits,schema,value=>message=value);
         if(edits.Count>0) UpdateRows(edits);
+        if(editor!=null)
+        {
+            // Finish after the native paste message and any queued edit activation.
+            var start=cells[0];
+            grid.BeginInvoke((Action)(()=>
+            {
+                if(grid.IsDisposed || grid.CurrentCell!=start) return;
+                if(grid.IsCurrentCellInEditMode && !grid.IsCurrentCellDirty) grid.EndEdit();
+                grid.InvalidateCell(start);
+            }));
+        }
         if(rejected>0) message+=$" {rejected}개 칸을 넣지 못했습니다. 입력 범위와 형식을 확인하세요.";
         if(message.Length>0) Status?.Invoke(message.Trim());
     }

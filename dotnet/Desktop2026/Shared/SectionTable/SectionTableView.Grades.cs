@@ -28,6 +28,7 @@ internal sealed partial class SectionTableView
         foreach(var button in gradeButtons)
         {
             int n=analyses.Count(a=>a.Result is { Reference:null } result && result.Los==button.Grade);
+            if(button.Count==n && button.Active==(highlighted==button.Grade)) continue;
             button.Count=n;
             button.Visible=n>0;
             button.AccessibleName=$"서비스수준 {button.Grade} {n}개 구간 표시";
@@ -35,12 +36,16 @@ internal sealed partial class SectionTableView
             button.Active=highlighted==button.Grade;
             button.Invalidate();
         }
-        grid.Invalidate();
+        totals.Invalidate();
     }
 
     private void ToggleGrade(string grade)
     {
+        string? before=highlighted;
         highlighted=highlighted==grade ? null : grade;
+        for(int i=0;i<analyses.Count;i++)
+            if(analyses[i].Result is { Reference:null } result && (result.Los==before || result.Los==highlighted))
+                grid.InvalidateRow(i);
         var color=DesktopTheme.GradeColor(grade) ?? DesktopTheme.HeaderFill;
         highlightFill=DesktopTheme.Blend(Color.White,color,.36);
         highlightBar=grade switch

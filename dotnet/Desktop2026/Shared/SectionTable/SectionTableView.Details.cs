@@ -109,6 +109,14 @@ internal sealed partial class SectionTableView
             showDefaults=false;
             detailPanel.AutoScrollPosition=Point.Empty;
         }
+        if(previousRow!=Current || selected?.Applied.Text(Segment)!=analyses[Current].Applied.Text(Segment))
+            heading.Invalidate();
+        if(selected?.Result!=analyses[Current].Result || selected?.Message!=analyses[Current].Message ||
+            selected?.Applied.Text(Lanes)!=analyses[Current].Applied.Text(Lanes))
+        {
+            summary.Invalidate();
+            numbers.Invalidate();
+        }
         previousRow=Current;
         direct=rows[Current];
         selected=analyses[Current];
@@ -132,7 +140,7 @@ internal sealed partial class SectionTableView
             void Place(Panel card,int height)
             {
                 card.SetBounds(inset,y,w,height);
-                card.Invalidate();
+
                 y+=height+inset;
             }
             Place(heading,Px(40));

@@ -35,6 +35,13 @@ internal sealed partial class SectionTableView
         }));
     }
 
+    private void ClipCard()
+    {
+        if(Width<2 || Height<2) return;
+        using var path=DesktopTheme.RoundedPath(ClientRectangle,Px(10));
+        Region=new Region(path);
+    }
+
     protected override void OnPaint(PaintEventArgs e)
     {
         base.OnPaint(e);
