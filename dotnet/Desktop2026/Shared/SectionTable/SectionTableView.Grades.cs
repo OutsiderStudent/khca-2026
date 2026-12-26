@@ -66,8 +66,11 @@ internal sealed partial class SectionTableView
     {
         int available=width-Px(32),gap=Px(8);
         int visible=gradeButtons.Count(b=>b.Count>0);
-        int columns=Math.Max(1,Math.Min(visible,(available+gap)/Px(68)));
-        int step=(available+gap)/columns;
+        int minimum=Px(56);
+        foreach(var button in gradeButtons.Where(b=>b.Count>0))
+            minimum=Math.Max(minimum,Px(40)+TextRenderer.MeasureText(button.Count.ToString(),button.Font).Width);
+        int columns=Math.Max(1,Math.Min(visible,(available+gap)/(minimum+gap)));
+        int step=Math.Min(Px(96),(available+gap)/columns);
         int index=0;
         foreach(var button in gradeButtons.Where(b=>b.Count>0))
         {
@@ -88,6 +91,7 @@ internal sealed partial class SectionTableView
         protected override void OnPaint(PaintEventArgs e)
         {
             int ScalePx(int value)=>DesktopTheme.Px(this,value);
+            e.Graphics.Clear(DesktopTheme.Surface);
             var box=ClientRectangle;
             var fill=Active ? DesktopTheme.AccentTint : Hovered ? DesktopTheme.Hover : DesktopTheme.Surface;
             DesktopTheme.Round(e.Graphics,box,ScalePx(10),fill,Active || Focused ? DesktopTheme.Accent : DesktopTheme.Border,

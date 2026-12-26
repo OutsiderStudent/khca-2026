@@ -64,6 +64,7 @@ internal sealed partial class SectionTableView
         notices.ItemHeight=Px(24);
         notices.Height=notices.ItemHeight*Math.Min(3,notices.Items.Count);
         notices.Visible=targets.Count>0;
+        FitDrawer();
         notices.Invalidate();
     }
 

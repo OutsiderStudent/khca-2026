@@ -40,9 +40,11 @@ internal static partial class UiSnapshot
                     var panel=Member<Panel>(table,"detailPanel");
                     var grade=totals.Controls.OfType<Button>().Single(b=>b.AccessibleName?.StartsWith("서비스수준 D ")==true);
                     grade.PerformClick();
-                    panel.ScrollControlIntoView(totals);
+                    if(drawer) expand.PerformClick();
+                    else panel.ScrollControlIntoView(totals);
                     await Task.Delay(250);
                     capture("sections-grade-d","분석표 · 서비스수준 D 구간 표시");
+                    if(drawer) expand.PerformClick();
                     grade.PerformClick();
                     panel.AutoScrollPosition=Point.Empty;
                     if(drawer) expand.PerformClick();

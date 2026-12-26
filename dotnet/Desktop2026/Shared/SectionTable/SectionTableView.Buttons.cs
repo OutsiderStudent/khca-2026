@@ -15,6 +15,7 @@ internal sealed partial class SectionTableView
         {
             if(SystemInformation.HighContrast) { base.OnPaint(e); return; }
             var g=e.Graphics;
+            g.Clear(DesktopTheme.Surface);
             var fill=!Enabled ? Color.FromArgb(139,161,150) : Pressed ? Color.FromArgb(15,80,44) :
                 Hovered ? Color.FromArgb(22,105,58) : Color.FromArgb(29,122,70);
             var box=new Rectangle(0,0,Width-1,Height-1);

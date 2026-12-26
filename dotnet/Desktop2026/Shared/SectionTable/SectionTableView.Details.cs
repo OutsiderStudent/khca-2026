@@ -81,7 +81,7 @@ internal sealed partial class SectionTableView
     {
         expand.Visible=host==null;
         drawer.Visible=host==null && expanded;
-        drawer.Height=Math.Min(Height/2,Px(320));
+        FitDrawer();
         expand.Width=Px(152);
         expand.Text=expanded ? "선택 구간 결과 접기" : "선택 구간 결과 펼치기";
         var destination=host ?? drawer;
@@ -89,6 +89,16 @@ internal sealed partial class SectionTableView
         destination.Controls.Add(detailPanel);
         detailPanel.BringToFront();
         ResizeCards();
+    }
+
+    private void FitDrawer()
+    {
+        if(!expanded || !drawer.Visible) return;
+        // Keep two complete rows above the drawer even when there are notices.
+        int reserved=Padding.Vertical+commands.Height+legend.Height+grid.ColumnHeadersHeight+
+            (notices.Visible ? notices.Height : 0)+(narrow ? SystemInformation.HorizontalScrollBarHeight : 0)+2*Px(40);
+        int height=Math.Clamp(Height-reserved,Px(96),Math.Max(Px(96),Math.Min(Height/2,Px(320))));
+        if(drawer.Height!=height) drawer.Height=height;
     }
 
     private void RefreshDetails()
