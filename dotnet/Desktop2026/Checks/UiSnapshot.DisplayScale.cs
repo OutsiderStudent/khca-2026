@@ -161,8 +161,9 @@ internal static partial class UiSnapshot
                         active = workspace.ActiveAnalysis ?? throw new InvalidOperationException("도구가 열리지 않았습니다.");
                         var mainTabs = active is SignalWindow ? Member<TabControl>(active, "tabs") :
                             DesktopTheme.Descendants(active).OfType<TabControl>()
-                                .FirstOrDefault(tabs => tabs.TabCount > 1 && tabs.TabPages[0].Text == "입력");
-                        if (mainTabs is not null) mainTabs.SelectedIndex = 0;
+                                .FirstOrDefault(tabs => tabs.TabCount > 1 && tabs.TabPages.Cast<TabPage>().Any(p => p.Text is "입력" or "상세 입력"));
+                        if (mainTabs is not null) mainTabs.SelectedIndex = active is MultilaneWindow
+                            ? mainTabs.TabPages.IndexOf(mainTabs.TabPages.Cast<TabPage>().Single(p => p.Text == "상세 입력")) : 0;
                         CheckDpiTool(errors, target.Name, () =>
                         {
                             if (mainTabs is not null &&

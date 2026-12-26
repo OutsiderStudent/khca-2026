@@ -1,3 +1,5 @@
+using Khcm.Edition2026;
+
 namespace Khcm.Desktop;
 
 internal static class BatchJob
@@ -30,13 +32,22 @@ internal static class BatchJob
         try
         {
             status("일괄 분석 · 파일을 찾는 중");
-            var files = await Task.Run(() => find(folder));
+            var (files, excluded) = await Task.Run(() =>
+            {
+                if (owner is not MultilaneWindow) return (find(folder), 0);
+                var tables = AnalysisBatch.Files(folder, path => HighwayFiles.IsProjectPath(path) &&
+                    FacilityProject.IsFacility(path, SectionProject.Facility));
+                return (find(folder), tables.Count);
+            });
             if (owner.IsDisposed) return null;
             if (cancellation.IsCancellationRequested)
             {
                 status("일괄 분석 중단");
                 return null;
             }
+            if (excluded > 0)
+                AppMessage.Show(owner, $"다차로도로 분석표 {excluded}개는 여러 구간을 담고 있어 일괄 분석에서 제외했습니다.",
+                    "일괄 분석", MessageBoxButtons.OK, MessageBoxIcon.Information);
             if (files.Count == 0)
             {
                 status("일괄 분석 · 분석할 파일 없음");

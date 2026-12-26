@@ -317,7 +317,7 @@ internal static class DesktopTheme
                 // Fill columns resize inside layout, where the header height cannot change: do it afterwards.
                 grid.ColumnWidthChanged += (_, _) => { if (grid.IsHandleCreated) grid.BeginInvoke(() => FitHeaderHeight(grid)); };
                 grid.SizeChanged += (_, _) => { if (grid.IsHandleCreated) grid.BeginInvoke(() => FitHeaderHeight(grid)); };
-                grid.CellPainting += PaintGridCell;
+                if (grid.Parent is not SectionTableView) grid.CellPainting += PaintGridCell;
                 grid.CurrentCellChanged += (_, _) =>
                 {
                     // Repaint the row numbers so the current-row mark follows the selection.
@@ -542,6 +542,7 @@ internal static class DesktopTheme
 
     private static void QueueNumberFit(DataGridView grid)
     {
+        if (grid.Parent is SectionTableView) return;
         if (!grid.Visible || !grid.IsHandleCreated || !PendingFits.Add(grid)) return;
         grid.BeginInvoke(() =>
         {
@@ -573,6 +574,7 @@ internal static class DesktopTheme
 
     private static void FitDataRows(DataGridView grid)
     {
+        if (grid.Parent is SectionTableView) return;
         var height = Math.Max(Px(grid, 32), grid.Font.Height + Px(grid, 8));
         if (grid.ReadOnly)
         {
@@ -625,6 +627,7 @@ internal static class DesktopTheme
 
     private static void FitHeaderHeight(DataGridView grid)
     {
+        if (grid.Parent is SectionTableView) return;
         if (grid.ColumnHeadersHeightSizeMode == DataGridViewColumnHeadersHeightSizeMode.AutoSize) return;
         // Tall enough for the longest wrapped header, so narrow columns are not cut off at the bottom.
         var font = grid.ColumnHeadersDefaultCellStyle.Font ?? grid.Font;

@@ -24,7 +24,7 @@ public static class MultilaneFiles
 
     public static bool IsMultilane(string path)
     {
-        if (HighwayFiles.IsProjectPath(path)) return FacilityProject.IsFacility(path, Facility);
+        if (HighwayFiles.IsProjectPath(path)) return FacilityProject.ReadFacility(path) is Facility or SectionProject.Facility;
         if (!Path.GetExtension(path).Equals(".khcs", StringComparison.OrdinalIgnoreCase)) return false;
         using var reader = OpenOfficial(path);
         return CheckHeader(reader);

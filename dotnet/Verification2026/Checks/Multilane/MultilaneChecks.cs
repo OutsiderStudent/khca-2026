@@ -11,6 +11,7 @@ internal static class MultilaneChecks
         var work = Directory.CreateTempSubdirectory("khcm26-multilane-beta-");
         try
         {
+            SectionTableChecks.Run(work.FullName);
             var exchange = Path.Combine(work.FullName, "exchange.khcs");
             for (var number = 1; number <= 4; number++)
             {
