@@ -20,9 +20,9 @@ public sealed class SectionAnalysis
     public string Message { get; } = "";
     public decimal? Volume { get; }
     public bool Invalid => Applied.HasTraffic && Result == null;
-    public SectionAnalysis(SectionRow source, SectionRow? above = null)
+    public SectionAnalysis(SectionRow source, SectionRow? above = null, SectionLayout? layout = null)
     {
-        var row = Applied = source.Resolve(above);
+        var row = Applied = (layout ?? SectionLayout.Multilane).Resolve(source,above);
         decimal N(SectionField f) => row.Value(f);
         var highway = row.Text(Road) == "고속국도";
         if (row.ContainsKey(Area))
@@ -65,7 +65,7 @@ public sealed class SectionAnalysis
         var tunnel = N(Tunnel)>0 ? HighwayAnalysis.TunnelLengthFactor(N(Tunnel)) : 1;
         if (!row.Interrupted)
         {
-            if (design < 80) { Message = "연속류는 설계속도 80 이상만 분석합니다."; return; }
+            if (design < 80) { Message = layout?.IsFreeway==true ? "고속도로는 설계속도 80 이상만 분석합니다." : "연속류는 설계속도 80 이상만 분석합니다."; return; }
             int speed = design >= 120 ? 120 : design >= 100 ? 100 : 80;
             var width = HighwayAnalysis.WidthFactor(new HighwayInput { LaneWidth=N(Width), MedianClearance=N(Clearance),
                 ShoulderClearance=N(Clearance), Obstacle=row.Text(Obstacle)=="양쪽" ? HighwayObstacle.Both : HighwayObstacle.Shoulder }, lanes);

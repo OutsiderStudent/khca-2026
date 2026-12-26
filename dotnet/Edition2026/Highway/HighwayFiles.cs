@@ -32,7 +32,7 @@ public static class HighwayFiles
 
     public static bool IsHighway(string path)
     {
-        if (IsProjectPath(path)) return FacilityProject.IsFacility(path, Facility);
+        if (IsProjectPath(path)) return FacilityProject.ReadFacility(path) is Facility or FreewaySectionProject.Facility;
         using var reader = OpenOfficial(path);
         return string.Equals(reader.ReadLine()?.Trim(), OfficialHeader, StringComparison.OrdinalIgnoreCase);
     }
