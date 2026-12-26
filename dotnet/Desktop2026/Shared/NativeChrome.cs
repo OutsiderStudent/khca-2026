@@ -689,7 +689,7 @@ internal static partial class NativeChrome
 
         protected override void PaintOver()
         {
-            if (tabs.TabCount == 0 || tabs is FacilityInputTabs { HideHeader: true } ||
+            if (tabs.TabCount == 0 || tabs is FacilityInputTabs { HideHeader: true } or SectionTabs { OnSheet: true } ||
                 tabs.Alignment != TabAlignment.Top || tabs.Width < 2) return;
             var strip = Math.Max(1, tabs.DisplayRectangle.Top);
             using var graphics = Graphics.FromHwnd(tabs.Handle);

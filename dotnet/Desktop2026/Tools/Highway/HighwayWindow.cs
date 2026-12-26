@@ -37,9 +37,9 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
     private readonly NumericUpDown light = Number(0, 100, 2), middle = Number(0, 100, 2), heavy = Number(0, 100, 2);
     private readonly ComboBox facility = Choose("일반구간", "터널", "교량");
     private readonly CheckBox work = new() { Text = "차로폐쇄 공사", AutoSize = true };
-    private readonly TabControl tabs = new() { Dock = DockStyle.Fill };
+    private readonly SectionTabs tabs = new() { Dock = DockStyle.Fill };
     private readonly SectionTableView sections = new(SectionLayout.Freeway);
-    private readonly TabPage tablePage = new("분석표"), inputPage = new("상세 입력"), resultPage = new("분석 결과");
+    private readonly TabPage tablePage = new("← 분석표"), inputPage = new("상세 입력"), resultPage = new("분석 결과");
     private bool detailChanged;
     public SectionTableView? ActiveTable => tabs.SelectedTab == tablePage ? sections : null;
     private readonly ToolStripStatusLabel status = new();
@@ -173,7 +173,10 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.Controls.Add(FacilityInputLayout.Heading("고속도로 기본구간", 2), 0, 0);
         layout.Controls.Add(toolbar, 0, 1);
-        layout.Controls.Add(resultView.WithTabCommand(tabs), 0, 2);
+        var tabHost = resultView.WithTabCommand(tabs);
+        // The stack already includes this host's margin in the outer 16px inset.
+        tablePage.Padding = new Padding(16) - tabHost.Margin;
+        layout.Controls.Add(tabHost, 0, 2);
         layout.Controls.Add(statusBar, 0, 3);
         Controls.Add(layout);
 
@@ -206,6 +209,7 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
 
     private void CopySection(SectionAnalysis item)
     {
+        if (item.Result == null) { tabs.SelectedTab = inputPage; return; }
         var input = FreewaySectionProject.ToDetail(item, sections.SelectedRoute);
         if (detailChanged && AppMessage.Show(this, "저장하지 않은 상세 입력을 덮어쓸까요?", "상세 입력 열기",
             MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;

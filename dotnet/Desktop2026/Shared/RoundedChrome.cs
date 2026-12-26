@@ -37,6 +37,8 @@ internal class RoundedButton : Button
     internal float ImageRotation { get; set; }
     private bool hovered;
     private bool pressed;
+    protected bool Hovered => hovered;
+    protected bool Pressed => pressed;
 
     internal RoundedButton()
     {

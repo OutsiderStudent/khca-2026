@@ -9,6 +9,13 @@ internal static class SectionTableChecks
         SectionWorkbookChecks.Run(folder);
         var errors = new List<string>();
         void Assert(bool pass,string label) { if (!pass) errors.Add(label); }
+        Assert(SectionClipboard.PasteAsTable("서울\t시점\r\n부산\t종점\r\n",false,out _) &&
+            SectionClipboard.PasteAsTable("10\n20",false,out _) && SectionClipboard.PasteAsTable("10\t20",false,out _) &&
+            SectionClipboard.PasteAsTable("10",true,out _),"편집 중 여러 칸과 내부 형식은 표에 붙여넣기");
+        Assert(!SectionClipboard.PasteAsTable("10\r\n",false,out var cell) && cell=="10" &&
+            !SectionClipboard.PasteAsTable("한 칸",false,out _),"편집 중 엑셀 한 칸과 일반 글자는 칸에 붙여넣기");
+        Assert(SectionWorkbook.DownloadName("가호선")=="가호선 엑셀 분석시트.xlsx" &&
+            SectionWorkbook.DownloadName("가호선 엑셀 분석시트")=="가호선 엑셀 분석시트.xlsx","내려받기 이름 중복 방지");
         var country = new SectionRow { [Road]="일반국도",[Area]="지방",[Lanes]="4",[Flow]="연속류",[Design]="80" };
         int index=0;
         void Case(string expected, string daily, string middle, params (SectionField Key,string Value)[] values)

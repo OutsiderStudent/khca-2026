@@ -27,9 +27,9 @@ internal sealed class MultilaneWindow : Form, IAnalysisDocument, IAnalysisSheetS
     private readonly NumericUpDown signal = Num(decimal.MaxValue, 4), access = Num(1000, 3), green = Num(1), saturation = Num(4000, compact: true);
     private readonly NumericUpDown signalLanes = Num(10, 0);
     private readonly DataGridView segmentGrid = Grid(), output = AnalysisResultTable.Grid([], [], hoverOnly: true);
-    private readonly TabControl tabs = new() { Dock = DockStyle.Fill };
+    private readonly SectionTabs tabs = new() { Dock = DockStyle.Fill };
     private readonly SectionTableView sections = new(SectionLayout.Multilane);
-    private readonly TabPage tablePage = new("분석표");
+    private readonly TabPage tablePage = new("← 분석표");
     private bool detailChanged;
     public SectionTableView? ActiveTable => tabs.SelectedTab == tablePage ? sections : null;
     private const string DetailRequired = SectionTableView.DetailRequired;
@@ -120,6 +120,7 @@ internal sealed class MultilaneWindow : Form, IAnalysisDocument, IAnalysisSheetS
         SectionTableView.PrepareDetailPage(inputPage);
         resultView = new FacilityResultView(BuildOutput, notes, output);
         outputPage.Controls.Add(resultView);
+        tablePage.Padding = new Padding(16);
         tablePage.Controls.Add(sections);
         sections.Edited += () => { dirty = true; SetStatus("분석표 변경"); };
         sections.Status += SetStatus;
@@ -160,7 +161,8 @@ internal sealed class MultilaneWindow : Form, IAnalysisDocument, IAnalysisSheetS
 
     private void CopySection(SectionAnalysis item)
     {
-        if (item.Result is not { } evaluated || item.Volume is not { } volume) return;
+        if (item.Result is not { } evaluated) { tabs.SelectedTab = inputPage; return; }
+        if (item.Volume is not { } volume) return;
         var row = item.Applied;
         decimal N(SectionField f) => row.Value(f);
         var warnings = new List<string>();

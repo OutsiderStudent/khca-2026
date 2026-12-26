@@ -31,6 +31,24 @@ internal static partial class UiSnapshot
             foreach(int i in new[] {2,3})
             {
                 grid.CurrentCell=grid[(int)Daily,i];
+                if(i==2)
+                {
+                    var expand=Member<Button>(table,"expand");
+                    bool drawer=expand.Visible;
+                    if(drawer) expand.PerformClick();
+                    var totals=Member<Panel>(table,"totals");
+                    var panel=Member<Panel>(table,"detailPanel");
+                    var grade=totals.Controls.OfType<Button>().Single(b=>b.AccessibleName?.StartsWith("서비스수준 D ")==true);
+                    grade.PerformClick();
+                    if(drawer) expand.PerformClick();
+                    else panel.ScrollControlIntoView(totals);
+                    await Task.Delay(250);
+                    capture("sections-grade-d","분석표 · 서비스수준 D 구간 표시");
+                    if(drawer) expand.PerformClick();
+                    grade.PerformClick();
+                    panel.AutoScrollPosition=Point.Empty;
+                    if(drawer) expand.PerformClick();
+                }
                 if(i==3)
                 {
                     var messages=Member<ListBox>(table,"notices");
@@ -40,6 +58,9 @@ internal static partial class UiSnapshot
                 await Task.Delay(250);
                 capture(i==2 ? "sections" : "sections-interrupted", $"분석표 11개 구간 · {i+1}행 선택");
             }
+            tabs.SelectedIndex=1;
+            await Task.Delay(250);
+            capture("sections-detail","다차로도로 · 상세 입력");
         }
         finally
         {

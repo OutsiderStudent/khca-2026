@@ -24,7 +24,7 @@ internal sealed partial class SectionTableView
         {
             fillQueued=false;
             if(grid.IsDisposed || syncing || grid.IsCurrentCellInEditMode) return;
-            int available=grid.ClientSize.Height-Px(64)-(narrow ? SystemInformation.HorizontalScrollBarHeight : 0);
+            int available=grid.ClientSize.Height-Px(68)-(narrow ? SystemInformation.HorizontalScrollBarHeight : 0);
             int target=Math.Clamp(available/Px(40),1,SectionRow.Limit);
             if(target<=rows.Count) return;
             syncing=true;
@@ -38,6 +38,7 @@ internal sealed partial class SectionTableView
     protected override void OnPaint(PaintEventArgs e)
     {
         base.OnPaint(e);
+        e.Graphics.Clear(DesktopTheme.Background);
         DesktopTheme.Round(e.Graphics,new Rectangle(0,0,Width-1,Height-1),Px(10),DesktopTheme.Surface,DesktopTheme.Divider);
     }
 
@@ -49,7 +50,7 @@ internal sealed partial class SectionTableView
         fitting=true;
         try
         {
-            grid.ColumnHeadersHeight=Px(64);
+            grid.ColumnHeadersHeight=Px(68);
             int rowHeight=Px(40);
             grid.RowTemplate.MinimumHeight=rowHeight;
             grid.RowTemplate.Height=rowHeight;
@@ -63,14 +64,10 @@ internal sealed partial class SectionTableView
             int minimum=Px(schema.IsFreeway ? original : 1256);
             int width=available<minimum ? Px(original) : available;
             int basis=schema.IsFreeway ? Px(original) : Math.Max(Px(original),width);
-            // Allow the density unit to use spare space before widening the name columns.
-            int densityExtra=0;
-            if(schema.IsFreeway && width>basis)
-            {
-                int title=TextRenderer.MeasureText(Titles[(int)Density].Split('\n')[1],grid.Font,
-                    Size.Empty,TextFormatFlags.NoPadding|TextFormatFlags.NoPrefix).Width;
-                densityExtra=Math.Clamp(title+Px(4)-Px(Widths[(int)Density]),0,width-basis);
-            }
+            // Reserve the whole unit first, even with the grade column pinned.
+            int title=TextRenderer.MeasureText(Titles[(int)Density].Split('\n')[1],grid.Font,
+                Size.Empty,TextFormatFlags.NoPadding|TextFormatFlags.NoPrefix).Width;
+            int densityExtra=Math.Max(0,title+Px(6)-Widths[(int)Density]*basis/original);
             int sum=0;
             for(int i=0;i<schema.Fields.Count;i++)
             {
@@ -100,7 +97,8 @@ internal sealed partial class SectionTableView
             commands.Height=Px(48);
             foreach (Button button in commands.Controls.OfType<Button>())
             {
-                button.Size=new Size(Px(button==download || button==upload ? 120 : 96),Px(32));
+                int buttonWidth=button is ExcelButton excel ? excel.RequiredWidth : Px(96);
+                button.Size=new Size(buttonWidth,Px(32));
                 button.Margin=new Padding(0,Px(8),Px(8),0);
             }
             int used=commands.Controls.Cast<Control>().Sum(c=>c.Width+c.Margin.Horizontal);
@@ -147,20 +145,34 @@ internal sealed partial class SectionTableView
                 flags|align|TextFormatFlags.SingleLine|TextFormatFlags.VerticalCenter);
     }
 
+    private int GroupIndex(int column)
+    {
+        if(narrow && schema.Fields[column]==Grade) return 0;
+        return Array.FindIndex(schema.IsFreeway ? FreewayGroups : Groups,
+            group=>column>=group.First && column<=group.Last);
+    }
+
     private void PaintGroups(object? sender, PaintEventArgs e)
     {
-        foreach(var (first,last,label) in schema.IsFreeway ? FreewayGroups : Groups)
+        var groups=schema.IsFreeway ? FreewayGroups : Groups;
+        var visible=grid.Columns.Cast<DataGridViewColumn>().Where(c=>c.Displayed)
+            .OrderBy(c=>c.DisplayIndex)
+            .Select(c=>(Index:GroupIndex(c.Index),Box:grid.GetCellDisplayRectangle(c.Index,-1,true)))
+            .Where(item=>item.Box.Width>0).ToArray();
+        int last=grid.Rows.GetLastRow(DataGridViewElementStates.Displayed);
+        int bottom=last<0 ? grid.ColumnHeadersHeight : grid.GetRowDisplayRectangle(last,true).Bottom;
+        using var divider=new SolidBrush(Color.FromArgb(140,116,224));
+        foreach(var group in visible.GroupBy(item=>item.Index))
         {
-            var visible=grid.Columns.Cast<DataGridViewColumn>()
-                .Where(c=>narrow && schema.Fields[c.Index]==Grade ? first==0 : c.Index>=first && c.Index<=last)
-                .OrderBy(c=>c.DisplayIndex).Select(c=>grid.GetCellDisplayRectangle(c.Index,-1,true))
-                .Where(r=>r.Width>0).ToArray();
-            if (visible.Length==0) continue;
-            var box=Rectangle.Union(visible[0],visible[^1]);
-            box.Height=Px(24)-1;
-            using var brush=new SolidBrush(DesktopTheme.AccentTint);
+            var box=Rectangle.Union(group.First().Box,group.Last().Box);
+            box.Height=Px(28);
+            bool dark=group.Key%2==1;
+            using var brush=new SolidBrush(dark ? Color.FromArgb(216,205,250) : Color.FromArgb(239,234,253));
             e.Graphics.FillRectangle(brush,box);
-            DrawText(e.Graphics,label,box,DesktopTheme.AccentText,grid.Font,TextFormatFlags.HorizontalCenter);
+            var ink=dark ? Color.FromArgb(56,33,143) : Color.FromArgb(75,47,184);
+            DrawText(e.Graphics,groups[group.Key].Label,box,ink,DesktopTheme.Bold(grid),TextFormatFlags.HorizontalCenter);
+            if(group.Key!=visible[0].Index)
+                e.Graphics.FillRectangle(divider,box.Left-1,box.Top,Px(2),bottom-box.Top);
         }
     }
 
@@ -177,16 +189,29 @@ internal sealed partial class SectionTableView
         bool inherited=i>=0 && SectionRow.Inherited.Contains(field) && !rows[i].ContainsKey(field);
         bool fallback=i>=0 && field is K or D or Phf && !rows[i].ContainsKey(field);
         bool focus=i>=0 && grid.CurrentCellAddress==new Point(c,i);
-        var fill=i<0 ? DesktopTheme.HeaderFill : a!.Applied.Unused(field) ? DesktopTheme.DisabledFill :
+        bool marked=a!=null && Marked(a);
+        var fill=i<0 ? (GroupIndex(c)%2==1 ? Color.FromArgb(243,239,253) : DesktopTheme.HeaderFill) :
+            a!.Applied.Unused(field) ? DesktopTheme.DisabledFill :
             missing ? Color.FromArgb(255,241,220) : focus ? Color.White :
             i==Current || grid[c,i].Selected ? DesktopTheme.AccentTint :
+            marked ? highlightFill :
             field>=Peak || field==Hour && !rows[i].ContainsKey(Hour) ? DesktopTheme.HeaderFill : DesktopTheme.Surface;
         using var brush=new SolidBrush(fill);
         g.FillRectangle(brush,rect);
-        using var pen=new Pen(focus ? DesktopTheme.Accent : missing ? Color.FromArgb(224,160,74) : DesktopTheme.Divider,
+        using var pen=new Pen(focus ? DesktopTheme.Accent : missing ? Color.FromArgb(224,160,74) : Color.FromArgb(225,229,235),
             focus ? Px(2) : 1) { Alignment=System.Drawing.Drawing2D.PenAlignment.Inset };
-        g.DrawRectangle(pen,rect.X,rect.Y,rect.Width-1,rect.Height-1);
-        if(i<0) { rect.Y+=Px(24);rect.Height-=Px(24); }
+        if(focus || missing) g.DrawRectangle(pen,rect.X,rect.Y,rect.Width-1,rect.Height-1);
+        else
+        {
+            g.DrawLine(pen,rect.Right-1,rect.Top,rect.Right-1,rect.Bottom-1);
+            g.DrawLine(pen,rect.Left,rect.Bottom-1,rect.Right-1,rect.Bottom-1);
+        }
+        if(marked && field==Number)
+        {
+            using var bar=new SolidBrush(highlightBar);
+            g.FillRectangle(bar,rect.Left,rect.Top,Px(4),rect.Height);
+        }
+        if(i<0) { rect.Y+=Px(28);rect.Height-=Px(28); }
         rect.Inflate(-Px(i<0 ? 2 : 6),0);
         var text=i<0 ? Titles[(int)field] : Display(i,field);
         if(i>=0 && field==Grade && DesktopTheme.GradeColor(text) is { } color)
