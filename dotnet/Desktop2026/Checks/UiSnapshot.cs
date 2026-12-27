@@ -485,6 +485,18 @@ internal static partial class UiSnapshot
                     if (workspace.SnapshotCommand("분석 실행") is { } run) await ClickAnalysisCommand(run);
                     await Task.Delay(300);
                     var active = workspace.ActiveAnalysis ?? throw new InvalidOperationException(title);
+                    if (active is ISectionDocument sections)
+                    {
+                        // The first example opens as one table row. Its result must be there before the
+                        // retained input page is selected to check the shared result view.
+                        if (sections.ActiveTable?.CurrentAnalysis is not { Result: not null } row)
+                            throw new InvalidOperationException($"{title}: 편람 예제 1이 계산된 분석표로 열리지 않았습니다.");
+                        log.AppendLine($"{title}: 편람 예제 1을 분석표로 열기 · 등급 {row.Result!.Los}");
+                        var pages = Member<TabControl>(active, "tabs");
+                        pages.SelectedTab = pages.TabPages.Cast<TabPage>().Single(page => page.Text == "상세 입력");
+                        await ClickAnalysisCommand(workspace.SnapshotCommand("분석 실행")!);
+                        await Task.Delay(300);
+                    }
                     var view = DesktopTheme.Descendants(active).OfType<FacilityResultView>().Single();
                     var figures = DesktopTheme.Descendants(view).OfType<KeyFigures>().Single();
                     if (!view.Visible || !figures.Visible || figures.Width <= 0 || figures.Height <= 0)
