@@ -3,7 +3,7 @@ using System.Text.Json;
 using Khcm.Edition2026;
 
 // Analysis tables of the remaining facilities. The fixture holds made-up rows and the values
-// that the v28 Excel forms gave for them in LibreOffice. A difference stops the run; success adds no output.
+// that the Excel forms (v28, and v29 for two-lane and interchange) gave for them in LibreOffice. A difference stops the run; success adds no output.
 internal static class FacilityTableChecks
 {
     private sealed record Case(string Facility, Dictionary<string, string>[] Rows, Dictionary<string, string>?[] Excel);
@@ -11,7 +11,7 @@ internal static class FacilityTableChecks
     internal static void Run(params FacilityTable[] tables)
     {
         var cases = JsonSerializer.Deserialize<Case[]>(File.ReadAllText(
-            Path.Combine(AppContext.BaseDirectory, "Fixtures", "FacilityTable", "excel-v28.json")))!;
+            Path.Combine(AppContext.BaseDirectory, "Fixtures", "FacilityTable", "excel-forms.json")))!;
         var folder = Directory.CreateTempSubdirectory("khca-facility-table-");
         var culture = CultureInfo.CurrentCulture;
         try
@@ -30,6 +30,7 @@ internal static class FacilityTableChecks
                 Require(table.Groups.Sum(group => group.Count) == table.Columns.Count(column => !column.Detail), table, "묶음 열 수");
                 Require(table.Columns.Select(column => column.Key).Distinct().Count() == table.Columns.Count, table, "열 이름 중복");
                 CheckLimits(table);
+                CheckRegion(table);
             }
         }
         finally
@@ -94,6 +95,49 @@ internal static class FacilityTableChecks
         else if (rows.All(row => row.Count == 0 || row.Has(typed)))
             Require(table.Analyze(read.Rows).Where(line => line.Has(typed)).Select(Signature).Order(StringComparer.Ordinal).SequenceEqual(
                 table.Analyze(rows).Where(line => line.Has(typed)).Select(Signature).Order(StringComparer.Ordinal)), table, "엑셀 저장 후 열기");
+    }
+
+    // Documented values of the v29 forms: the region is needed only where a handbook value depends on it.
+    private static void CheckRegion(FacilityTable table)
+    {
+        void Case(string expected, string result, params (string Key, string Value)[] cells)
+        {
+            var row = new TableRow(cells.ToDictionary(cell => cell.Key, cell => cell.Value));
+            var rows = table.Lines == 2 ? new[] { row, new TableRow() } : [row];
+            var line = table.Analyze(rows)[0];
+            var actual = line.Error.Length > 0 ? line.Error
+                : string.Join("|", result.Split(' ').Select(key => Plain(line.Results.GetValueOrDefault(key) ?? "")));
+            Require(actual == expected, table, $"지역 조건 기대 {expected} / 실제 {actual}");
+        }
+        const string Choose = "지역(도시·지방·관광)을 고르세요.";
+        if (table is TwoLaneTable)
+        {
+            (string, string)[] road = [("passing", "40"), ("middle", "6")];
+            const string shown = "peak capacity ratio delayed los";
+            Case("373|1603|0.24|48.9|B", shown, [.. road, ("hour", "320")]);
+            Case("373|1603|0.24|48.9|B", shown, [.. road, ("hour", "320"), ("daily", "6000")]);
+            Case("679|1603|0.43|70.6|C", shown, [.. road, ("daily", "6000"), ("k", "0.16"), ("d", "0.65")]);
+            Case("640|1603|0.4|68.5|C", shown, [.. road, ("daily", "6000"), ("region", "지방")]);
+            Case(Choose, shown, [.. road, ("daily", "6000"), ("k", "0.16")]);
+            Case(Choose, shown, [.. road, ("daily", "6000")]);
+        }
+        else if (table is ConnectorTable or WeavingTable)
+        {
+            (string, string)[] volumes = [("ic", "가IC"), ("speed", "100"), ("middle", "10"), ("main", "2000")];
+            void Both(string expected, string shown, (string, string)[] cells)
+            {
+                Case(expected, shown, [.. cells, ("phf", "0.95")]);
+                Case(expected, shown, [.. cells, ("region", "지방")]);
+                Case(Choose, shown, cells);
+            }
+            if (table is WeavingTable)
+                Both("0.55|94.7|10.7|B", "ratio meanSpeed density los", [.. volumes, ("up", "2"), ("down", "2"), ("rampIn", "1"), ("rampOut", "1"),
+                    ("length", "400"), ("exit", "400"), ("entry", "300"), ("through", "50")]);
+            else
+                foreach (var (type, expected) in new[] { (ConnectorTable.Merge, "0.61|14.7|C"), (ConnectorTable.Diverge, "0.51|12.7|C") })
+                    Both(expected, "mainRatio density los", [.. volumes, ("type", type), ("direction", "→"), ("lanes", "2"), ("rampLanes", "1"),
+                        ("rampSpeed", "50"), ("length", "200"), ("ramp", "400")]);
+        }
     }
 
     private static void CheckLimits(FacilityTable table)

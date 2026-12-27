@@ -114,7 +114,9 @@ public sealed class ConnectorTable : FacilityTable
                 if (!group[i].Has("direction") && group[i - 1].TryGetValue("direction", out var direction)) group[i]["direction"] = direction;
             var sorted = group.OrderBy(row => row.Text("type") == Diverge ? 0 : 1).ToList();
             static IEnumerable<TableRow> Pass(List<TableRow> rows) => rows.OrderBy(row => row.Text("direction") == "←" ? 1 : 0);
-            if (Pass(sorted).SequenceEqual(group))
+            // Do not let the first point take a region or speed that it did not have on the form.
+            var gives = sorted[0] != group[0] && new[] { "region", "speed" }.Any(key => sorted[0].Has(key) && !group[0].Has(key));
+            if (!gives && Pass(sorted).SequenceEqual(group))
             {
                 if (sorted[0] != group[0])
                     foreach (var key in new[] { "ic", "region", "speed" })
@@ -197,7 +199,8 @@ public sealed class ConnectorTable : FacilityTable
             line.Needed.UnionWith(start.Where(key => !line.Has(key)));
             return;
         }
-        if (!line.Has("region")) { line.Fail("지역(도시·지방·관광)을 고르세요.", "region"); return; }
+        // The region only chooses the handbook PHF. A surveyed PHF needs no region.
+        if (!line.Has("region") && !line.Has("phf")) { line.Fail("지역(도시·지방·관광)을 고르세요.", "region"); return; }
         if (!line.Has("speed")) { line.Fail("본선 속도를 넣으세요.", "speed"); return; }
         var missing = new[] { "lanes", "rampLanes", "rampSpeed", "length", "main", "ramp", "middle" }.Where(key => !line.Has(key)).ToArray();
         if (missing.Length > 0) { line.Fail("차로수·속도·길이·교통량·중차량을 넣으세요.", missing); return; }

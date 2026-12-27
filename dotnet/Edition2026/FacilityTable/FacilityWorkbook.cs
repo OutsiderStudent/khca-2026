@@ -10,7 +10,7 @@ internal sealed record FacilityImport(TableRow[] Rows, string Message);
 // which continues the value above by the same rule as the table.
 internal static class FacilityWorkbook
 {
-    internal const int Version = 28;
+    internal const int Version = 29;
 
     internal static Stream Template(FacilityTable table) => typeof(FacilityWorkbook).Assembly.GetManifestResourceStream(table.Form)!;
 

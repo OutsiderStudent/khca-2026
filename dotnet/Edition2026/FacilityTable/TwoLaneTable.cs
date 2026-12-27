@@ -72,7 +72,8 @@ public sealed class TwoLaneTable : FacilityTable
 
     private static void Analyze(TableLine line, bool grade)
     {
-        if (!line.Has("region")) { line.Fail("지역(도시·지방·관광)을 고르세요.", "region"); return; }
+        // The region only chooses K and D for a daily volume. A surveyed value needs no region.
+        if (!line.Has("region") && !line.Has("hour") && !(line.Has("k") && line.Has("d"))) { line.Fail("지역(도시·지방·관광)을 고르세요.", "region"); return; }
         if (grade && line.N("slopeLength") <= 0) { line.Fail("경사 길이를 넣으세요.", "slopeLength"); return; }
         if (!line.Has("middle")) { line.Fail("중형 중차량 비율을 넣으세요.", "middle"); return; }
         if (!grade && !line.Has("passing")) { line.Fail("앞지르기 가능구간 비율을 넣으세요(없으면 0).", "passing"); return; }
