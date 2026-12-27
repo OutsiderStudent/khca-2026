@@ -1452,7 +1452,18 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         SwitchCheckpoint?.Invoke("before-paint");
         PaintMountedAnalysis(firstDisplay: !reuseLayout);
         LeaveDivider();
+        FocusShownTable(analysis);
         SwitchCheckpoint?.Invoke("painted");
+    }
+
+    // A tool that was opened takes the keys in its table. Before this they stayed on the first button above it.
+    private void FocusShownTable(Form analysis)
+    {
+        if (!IsHandleCreated) return;
+        BeginInvoke(() =>
+        {
+            if (!IsDisposed && !analysis.IsDisposed && ActiveAnalysis == analysis && CanFocus) (analysis as ITableDocument)?.ResultTable?.FocusTable();
+        });
     }
 
     // Only redirect the divider's own focus, never its children or an active drag.

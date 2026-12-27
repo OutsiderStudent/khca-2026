@@ -5,6 +5,8 @@ internal interface IResultTable
 {
     bool IsDisposed { get; }
     void ShowPanel(Panel? host);
+    // The keys go to the current cell.
+    void FocusTable();
 }
 
 internal interface ITableDocument

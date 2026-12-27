@@ -34,7 +34,7 @@ public sealed class ArterialTable : FacilityTable
         Number("heavy", "중차량\n(%)", 48, "J", 0, 100) with { OneDecimal = true },
         Number("cycle", "주기\n(초)", 42, "K", 20, 400),
         Number("green", "직진 녹색\n(초)", 58, "L", 1, 400),
-        Number("delay", "직진 지체\n(초/대)", 58, "O", 0, 2000),
+        Number("delay", "직진 지체\n(초/대)", 66, "O", 0, 2000),
         Result("source", "지체 출처", 58),
         Result("signalLos", "신호\nLOS", 46),
         Result("time", "통행시간\n(초)", 56),

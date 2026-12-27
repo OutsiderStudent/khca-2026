@@ -18,6 +18,10 @@ internal sealed partial class SectionTableView
     }
 
     public void ShowPanel(Panel? host) => detailPanel.Mount(host);
+    public void FocusTable()
+    {
+        if (grid.CanFocus && !grid.ContainsFocus) grid.Focus();
+    }
 
     private static bool Has(SectionAnalysis a,string? grade) => grade!=null && a.Result is { Reference:null } result && result.Los==grade;
     private bool Marked(SectionAnalysis a) => Has(a,detailPanel.Highlighted);

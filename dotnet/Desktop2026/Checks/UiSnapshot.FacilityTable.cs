@@ -90,6 +90,8 @@ internal static partial class UiSnapshot
     // The result of the sheet and the table agree to the last digit that the table shows.
     internal static void RequireSheetFigures(IFacilityTableDocument document, FacilityTableView table)
     {
+        // The later sizes show the detail page of an example.
+        if (document.ResultTable is null) return;
         static double[] Numbers(string text) => System.Text.RegularExpressions.Regex.Matches(text, @"\d[\d,]*(\.\d+)?")
             .Select(match => double.Parse(match.Value.Replace(",", ""), System.Globalization.CultureInfo.InvariantCulture)).ToArray();
         static bool Agrees(string shown, double number) => Numbers(shown) is [var value, ..] &&

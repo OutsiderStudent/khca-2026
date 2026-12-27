@@ -16,6 +16,7 @@ internal static class BicycleUrbanSheet
         var distance = traversed.Sum(segment => segment.Item1);
         var delay = signals.Sum(signal => signal.Delay);
         var speed = Measure(result.Speed, 1, higher);
+        var delayText = table ? Measure(delay, 1, lower) : Value(delay, "0.0");
 
         form.Heading("분석 조건");
         form.Fields("자전거도로 폭", $"{Value(input.Width)} m", "자전거등의 교통량", $"{Value(input.Bikes + input.Pmd, "0")} 대/h");
@@ -54,14 +55,14 @@ internal static class BicycleUrbanSheet
                 signal.Capacity > 0 ? Number(signal.Demand / signal.Capacity, "0.000") : "—",
                 new SheetCell(signal.Delay, ColumnSpan: 2, Format: "0.00").AsResult(lower)]);
         form.Table([Span("신호교차로"), "용량 (대/h)", "Q/c_{bike}", Span("제어지체 d (초)")],
-            [.. delays, [Span("합계"), "", "", Number(delay, "0.00", 2)]]);
+            [.. delays, [Span("합계"), "", "", table ? new SheetCell(delay, ColumnSpan: 2, Format: "0.00").AsResult(lower) : Number(delay, "0.00", 2)]]);
         form.Equation("· d = 0.5 × C × (1 − g/C)^{2} ÷ (1 − [g/C × Min(Q/c_{bike,} 1)])", FieldSheetStyle.Note);
 
         form.Heading("평균 통행속도 산정");
         form.Equation("Ū = ΣL_{i} ÷ ( Σ(L_{i} / S_{i}) + Σ(d_{j} / 3600) )");
-        form.Equation($"  = {Value(distance, "0.###")} ÷ ( {Value(running, "0.0")}/3600 + {Value(delay, "0.0")}/3600 ) = {speed} (km/h)");
+        form.Equation($"  = {Value(distance, "0.###")} ÷ ( {Value(running, "0.0")}/3600 + {delayText}/3600 ) = {speed} (km/h)");
         form.Fields("총 연장  ΣL", $"{Value(distance, "0.###")} km", "구간 주행시간 합", $"{Value(running, "0.0")} 초");
-        form.Fields("교차로 지체 합", $"{Value(delay, "0.0")} 초", "총 통행시간", $"{Value(result.TravelTime, "0.0")} 초");
+        form.Fields("교차로 지체 합", $"{delayText} 초", "총 통행시간", $"{Value(result.TravelTime, "0.0")} 초");
 
         form.Heading("서비스수준 판정");
         form.GradeNote(BicycleMode.Urban, result.Los);

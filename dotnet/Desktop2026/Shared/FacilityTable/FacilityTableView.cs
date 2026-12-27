@@ -282,8 +282,9 @@ internal sealed partial class FacilityTableView : UserControl, IResultTable
         return true;
     }
 
-    internal void FocusTable()
+    public void FocusTable()
     {
+        if (!grid.CanFocus || grid.ContainsFocus) return;
         if (grid.CurrentCell is null) Go(0);
         else grid.Focus();
     }
