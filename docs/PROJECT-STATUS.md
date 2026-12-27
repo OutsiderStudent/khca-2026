@@ -1,6 +1,6 @@
 # KHCA 2026 현재 상태
 
-최신 배포는 **베타 1.1.1** Windows x64 공개 베타입니다. [다운로드와 Windows 배율 캡처](https://github.com/OutsiderStudent/khca-2026/releases/tag/v1.1.1-beta)
+최신 배포는 **베타 2.0.0** Windows x64 공개 베타입니다. [다운로드와 Windows 배율 캡처](https://github.com/OutsiderStudent/khca-2026/releases/tag/v2.0.0-beta)
 
 | 도구 | 상태 | 검증 근거 |
 | --- | --- | --- |
@@ -9,7 +9,8 @@
 | 회전교차로 | 실무 배포 | [분석 정책](ROUNDABOUT-ANALYSIS-POLICY.md), 운영자 승인 2026-12-06 |
 | 다차로도로 | 검증 완료 · CI 필수 | [분석표와 상세 입력](decisions/multilane.md), 사용자 승인 2026-12-26 |
 | 고속도로 기본구간 | 검증 완료 · CI 필수 | [분석표와 상세 입력](decisions/highway.md), 사용자 결정 2026-12-27 |
-| 나머지 9개 도구 | KHCS 1.1 대조 완료 · 실무 사용성 확인 전 | [도구별 비교](OTHER-TOOLS-READINESS.md). KHCA 전용 고속도로 종합분석은 편람 예제로 검증 |
+| 연결로 접속부 · 엇갈림구간 · 2차로도로 · 도시부 간선도로 · 대중교통 · 보행자시설 · 자전거도로 | 검증 완료 · CI 필수 | [해제 근거](decisions/common.md#검증-전-해제-2026-12-27), 2026-12-27 |
+| 연결로–일반도로 결합부 · 고속도로 종합분석 | KHCS 1.1 대조 완료 · 실무 사용성 확인 전 | [도구별 비교](OTHER-TOOLS-READINESS.md). KHCA 전용 고속도로 종합분석은 편람 예제로 검증 |
 
 사용자 결정으로 Windows x64만 배포합니다. ARM64 빌드·설치 검사는 중단하고 업데이트는 x64 ZIP만 선택합니다.
 
@@ -17,7 +18,7 @@
 
 ## 진행 중
 
-9개 도구의 실무 배포 판정과 [공통 기반 다음 단계](SHARED-FOUNDATION.md)가 남았습니다.
+결합부와 고속도로 종합분석의 분석표와 [공통 기반 다음 단계](SHARED-FOUNDATION.md)가 남았습니다.
 
 ## 남은 확인
 
@@ -29,13 +30,13 @@
 
 - 배율 변경 직후 실행 시 창 미표시는 실기기·CI에서 미재현. 로그 유지, 재발 시 확인.
 
-## 베타 1.1.1 확인
+## 베타 2.0.0 확인
 
-- 베타 1.1.0과 시험판 1.1.1-test.1을 PC 100%에서 확인해 찾은 문제를 #205와 #206에서 고쳤습니다. #206의 모서리, 숫자 위치와 열 폭은 실기기 확인이 미실행입니다.
-- 서피스 150%의 새 분석표, 엑셀 내려받기·불러오기, 분석지 저장, 일괄 분석과 Microsoft Excel 인쇄 PDF의 실기기 확인은 미실행입니다.
+- 시험판 2.0.0-test.2에서 7개 도구를 Surface 150%로 하나씩 점검하고, 찾은 문제를 고친 test.3으로 다시 확인했습니다. 계산은 실제 Excel과 모두 같았습니다.
+- 100% 배율 PC, 인쇄물, 터치패드의 좌우 밀기는 실기기 확인이 미실행입니다. 좌우 이동은 Surface에서 가로 휠 입력으로 확인했습니다.
 - 비신호교차로 도면의 빨간 X는 beta.74·75 실기기 확인에서 재현되지 않았으며 원인은 미확인입니다.
 
 ## 참조
 
 - [문서 목록](README.md) · [사용자 결정](DECISIONS.md) · [배포 절차](RELEASING.md) · [저작권 점검](COPYRIGHT-REVIEW.md)
-- 최근 릴리스 노트 [베타 1.1.1](release-notes/1.1.1-beta.md) · [베타 1.1.0](release-notes/1.1.0-beta.md) · [베타 1.0.0](release-notes/1.0.0-beta.md)
+- 최근 릴리스 노트 [베타 2.0.0](release-notes/2.0.0-beta.md) · [베타 1.1.1](release-notes/1.1.1-beta.md) · [베타 1.1.0](release-notes/1.1.0-beta.md)
