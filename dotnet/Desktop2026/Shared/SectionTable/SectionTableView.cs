@@ -411,7 +411,7 @@ internal sealed partial class SectionTableView : UserControl
             ToggleOptions(Current);
             return;
         }
-        if(grid.CurrentCell.ColumnIndex==0 && e.KeyCode==Keys.Space && rows[Current].Count>0)
+        if(grid.CurrentCell.ColumnIndex==0 && e.KeyCode==Keys.Space)
         {
             e.SuppressKeyPress=true;
             CheckRows(checkedRows.Contains(rows[Current]) ? CheckedIndices().Except([Current]).ToArray() : [..CheckedIndices(),Current]);

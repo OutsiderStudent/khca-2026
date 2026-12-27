@@ -29,6 +29,7 @@ internal sealed partial class SectionTableView
             if(target<=rows.Count) return;
             syncing=true;
             while(rows.Count<target) rows.Add(new());
+            history.IncludeBlankRows(rows);
             grid.RowCount=target;
             while(analyses.Count<target) RefreshRow(analyses.Count);
             syncing=false;
@@ -234,7 +235,7 @@ internal sealed partial class SectionTableView
         if(detail)
         {
             if(i<0) DrawText(g,"상세",rect,DesktopTheme.Muted,grid.Font,TextFormatFlags.HorizontalCenter);
-            else if(rows[i].Count>0)
+            else
             {
                 bool shown=strips.ContainsKey(rows[i]);
                 var box=new Rectangle(rect.X+(rect.Width-Px(20))/2,rect.Y+Px(10),Px(20),Px(20));

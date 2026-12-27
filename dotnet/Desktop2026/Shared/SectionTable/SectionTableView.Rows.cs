@@ -11,7 +11,7 @@ internal sealed partial class SectionTableView
     private int[]? dragging;
     private int gap=-1;
     private Point dragStart;
-    private int[] CheckedIndices()=>Enumerable.Range(0,rows.Count).Where(i=>rows[i].Count>0 && checkedRows.Contains(rows[i])).ToArray();
+    private int[] CheckedIndices()=>Enumerable.Range(0,rows.Count).Where(i=>checkedRows.Contains(rows[i])).ToArray();
 
     private void InitRows()
     {
@@ -35,7 +35,7 @@ internal sealed partial class SectionTableView
 
     private void RefreshChecks()
     {
-        checkedRows.RemoveWhere(r=>r.Count==0 || !rows.Contains(r));
+        checkedRows.RemoveWhere(r=>!rows.Contains(r));
         selectionCount.Visible=clearChecks.Visible=checkedRows.Count>0;
         selectionCount.Text=$"{checkedRows.Count}개 선택";
         if(grid.IsHandleCreated) grid.InvalidateCell(0,-1);
@@ -73,20 +73,19 @@ internal sealed partial class SectionTableView
     private void DrawNumber(Graphics g,Rectangle box,int i)
     {
         bool header=i<0;
-        bool used=!header && rows[i].Count>0;
-        if(used)
+        if(!header)
         {
             using var brush=new SolidBrush(DesktopTheme.Muted);
             for(int x=5;x<=9;x+=4)
                 for(int y=-5;y<=5;y+=5)
                     g.FillEllipse(brush,box.X+Px(x),box.Y+box.Height/2+Px(y),Px(2),Px(2));
         }
-        if(header || used)
         {
-            bool on=header ? checkedRows.Count>0 : checkedRows.Contains(rows[i]);
+            int selected=header ? checkedRows.Count(r=>r.Count>0) : 0;
+            bool on=header ? selected>0 : checkedRows.Contains(rows[i]);
             var check=new Rectangle(box.X+Px(16),box.Y+(box.Height-Px(16))/2,Px(16),Px(16));
             DesktopTheme.Round(g,check,Px(4),on ? DesktopTheme.Accent : Color.White,on ? DesktopTheme.Accent : DesktopTheme.Muted);
-            if(on) DrawText(g,header && checkedRows.Count!=rows.Count(r=>r.Count>0) ? "−" : "✓",check,Color.White,
+            if(on) DrawText(g,header && selected!=rows.Count(r=>r.Count>0) ? "−" : "✓",check,Color.White,
                 DesktopTheme.Bold(grid),TextFormatFlags.HorizontalCenter);
         }
         var label=Rectangle.FromLTRB(box.Left+Px(34),box.Top,box.Right-1,box.Bottom);
@@ -101,12 +100,15 @@ internal sealed partial class SectionTableView
         if(hit.ColumnIndex!=0) return false;
         int i=hit.RowIndex;
         if(i<0 && e.Y<Px(28)) return false;
-        if(i>=0 && (rows[i].Count==0 || e.X>Px(36))) return false;
+        if(i>=0 && e.X>Px(36)) return false;
         if(!grid.EndEdit()) return true;
         grid.Focus();
         if(i<0)
-            CheckRows(checkedRows.Count==rows.Count(r=>r.Count>0) ? [] :
-                Enumerable.Range(0,rows.Count).Where(j=>rows[j].Count>0).ToArray());
+        {
+            bool all=rows.Where(r=>r.Count>0).All(checkedRows.Contains);
+            CheckRows(Enumerable.Range(0,rows.Count)
+                .Where(j=>rows[j].Count==0 ? checkedRows.Contains(rows[j]) : !all).ToArray());
+        }
         else if(e.X>=Px(14))
             CheckRows(checkedRows.Contains(rows[i]) ? CheckedIndices().Except([i]).ToArray() : [..CheckedIndices(),i]);
         else
@@ -163,8 +165,7 @@ internal sealed partial class SectionTableView
     private void MoveRows(int step)
     {
         var indices=CheckedIndices();
-        if(indices.Length==0 && rows[Current].Count>0) indices=[Current];
-        if(indices.Length==0) return;
+        if(indices.Length==0) indices=[Current];
         int destination=step<0 ? indices[0]-1 : indices[^1]+2;
         if(destination>=0 && destination<=rows.Count) ChangeRows(RowOperation.Move,indices,destination);
     }

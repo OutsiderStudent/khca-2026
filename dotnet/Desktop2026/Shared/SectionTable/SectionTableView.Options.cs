@@ -29,7 +29,7 @@ internal sealed partial class SectionTableView
 
     internal void ToggleOptions(int i)
     {
-        if(i<0 || i>=rows.Count || rows[i].Count==0) return;
+        if(i<0 || i>=rows.Count) return;
         grid.EndEdit();
         var row=rows[i];
         if(strips.Remove(row,out var existing)) existing.Dispose();
@@ -62,7 +62,7 @@ internal sealed partial class SectionTableView
         try
         {
             foreach(var (row,strip) in strips.ToArray())
-                if(!rows.Contains(row) || row.Count==0)
+                if(!rows.Contains(row))
                 {
                     strips.Remove(row);
                     strip.Dispose();
@@ -71,7 +71,7 @@ internal sealed partial class SectionTableView
             {
                 int height=Px(40);
                 if(strips.TryGetValue(rows[i],out var strip))
-                    height+=strip.Arrange(StripWidth,analyses[i].Applied,checkedRows.Count>0);
+                    height+=strip.Arrange(StripWidth,analyses[i].Applied,checkedRows.Any(r=>r.Count>0 && r!=rows[i]));
                 var line=grid.Rows[i];
                 if(line.Height!=height) line.Height=height;
                 var padding=new Padding(0,0,0,height-Px(40));
@@ -100,7 +100,7 @@ internal sealed partial class SectionTableView
     {
         var edits=new HashSet<int>();
         foreach(int i in CheckedIndices())
-            if(rows[i]!=source && SectionRows.ApplyOptions(source,rows[i],analyses[i].Applied)) edits.Add(i);
+            if(rows[i]!=source && rows[i].Count>0 && SectionRows.ApplyOptions(source,rows[i],analyses[i].Applied)) edits.Add(i);
         if(edits.Count>0) UpdateRows(edits);
     }
 
