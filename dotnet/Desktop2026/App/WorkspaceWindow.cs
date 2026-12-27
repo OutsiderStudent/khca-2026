@@ -1449,21 +1449,20 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         navigation.SelectedNode = navigation.Nodes.Find(tool.Name, searchAllChildren: true)[0];
         UpdateNavigationSelection(tool);
         navigation.Invalidate();
+        // Before the first paint, so that the focused cell is drawn once.
+        FocusShownTable(analysis);
         SwitchCheckpoint?.Invoke("before-paint");
         PaintMountedAnalysis(firstDisplay: !reuseLayout);
         LeaveDivider();
-        FocusShownTable(analysis);
+        // The click that opened the tool can still move the focus back to the list.
+        if (IsHandleCreated) BeginInvoke(() => FocusShownTable(analysis));
         SwitchCheckpoint?.Invoke("painted");
     }
 
     // A tool that was opened takes the keys in its table. Before this they stayed on the first button above it.
     private void FocusShownTable(Form analysis)
     {
-        if (!IsHandleCreated) return;
-        BeginInvoke(() =>
-        {
-            if (!IsDisposed && !analysis.IsDisposed && ActiveAnalysis == analysis && CanFocus) (analysis as ITableDocument)?.ResultTable?.FocusTable();
-        });
+        if (!IsDisposed && !analysis.IsDisposed && ActiveAnalysis == analysis && Visible && CanFocus) (analysis as ITableDocument)?.ResultTable?.FocusTable();
     }
 
     // Only redirect the divider's own focus, never its children or an active drag.
