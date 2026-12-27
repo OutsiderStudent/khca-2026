@@ -3614,10 +3614,12 @@ public static partial class SignalAnalysis
         double Room(int index) => direction > 0 ? 600 - input.Stages[index].Green : input.Stages[index].Green - minimumGreen[index];
     }
 
-    // Pedestrian green of a right-turn crossing after the phases change (user request 2026-11-30): it keeps its
-    // offset from the end of the approach's through green (green + yellow + all-red of the last through phase),
-    // shortened to that end when it would no longer fit in the red before the next through green. Null when the
-    // approach has no through green in one of the plans or green for the whole cycle (nothing to move).
+    // Pedestrian green of a right-turn crossing after the phases change. While only times change it keeps its
+    // offset from the start of the phase it began in (user decision 2026-12-27). When phases are added, removed or
+    // reordered, or it would no longer fit in the red, it keeps its offset from the end of the approach's through
+    // green (green + yellow + all-red of the last through phase; user request 2026-11-30), shortened to that end
+    // when it would not fit before the next through green. Null when the approach has no through green in one of
+    // the plans or green for the whole cycle (nothing to move).
     public static double? MovePedestrianGreen(IReadOnlyList<SignalStage> before, IReadOnlyList<SignalStage> after,
         SignalDirection direction, double start, double duration)
     {
@@ -3639,6 +3641,27 @@ public static partial class SignalAnalysis
         }
         if (!double.IsFinite(start) || !double.IsFinite(duration) || duration <= 0 ||
             ThroughRed(before, direction) is not { } old || ThroughRed(after, direction) is not { } now) return null;
+        if (before.Count == after.Count && Enumerable.Range(0, before.Count).All(i =>
+                before[i].For(direction).HasFlag(SignalTurn.Through) == after[i].For(direction).HasFlag(SignalTurn.Through)))
+        {
+            double from = 0, to = 0;
+            for (var i = 0; i < before.Count; i++)
+            {
+                var length = before[i].Green + before[i].Yellow + before[i].AllRed;
+                var changed = after[i].Green + after[i].Yellow + after[i].AllRed;
+                var inside = Math.Max(0, start - from);
+                if (start < from + length - 1e-6)
+                {
+                    var next = (to + Math.Min(inside, changed)) % now.Cycle;
+                    var wait = ((next - now.End) % now.Cycle + now.Cycle) % now.Cycle;
+                    if (now.Cycle - wait < 1e-6) wait = 0;
+                    if (wait + duration <= now.NextStart - now.End + 1e-6) return next;
+                    break;
+                }
+                from += length;
+                to += changed;
+            }
+        }
         var offset = ((start - old.End) % old.Cycle + old.Cycle) % old.Cycle;
         if (offset + duration > now.NextStart - now.End) offset = 0;
         return (now.End + offset) % now.Cycle;

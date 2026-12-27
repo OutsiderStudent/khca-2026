@@ -1,3 +1,4 @@
+using System.Reflection;
 using Khcm.Edition2026;
 using static Khcm.Edition2026.SectionField;
 
@@ -51,16 +52,20 @@ internal static partial class UiSnapshot
             }
             bounds.Resize(new Size(1024, 900));
             await Task.Delay(180);
-            var expand = Member<Button>(table, "expand");
-            if (expand.Visible)
+            // An arrow that could take the focus would hand it to the first box when it hides, and scroll the strip back.
+            table.ToggleOptions(0);
+            await Task.Delay(180);
+            var arrows = grid.Controls.OfType<Panel>().SelectMany(panel => panel.Controls.OfType<Button>())
+                .Where(button => button.AccessibleName is "뒤쪽 상세값" or "앞쪽 상세값").ToArray();
+            var next = arrows.Single(button => button.AccessibleName == "뒤쪽 상세값");
+            if (next.Visible)
             {
-                expand.PerformClick();
-                await Task.Delay(180);
-                var details = Member<Panel>(table, "detailPanel");
-                if (details.Height < DesktopTheme.Px(table, 160) || details.HorizontalScroll.Visible)
-                    throw new InvalidOperationException($"{form.Text} · 펼친 선택 구간 결과 {details.Size} · 가로 막대 {details.HorizontalScroll.Visible}");
-                expand.PerformClick();
+                typeof(Button).GetMethod("OnClick", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(next, [EventArgs.Empty]);
+                await Task.Delay(120);
+                if (next.CanSelect || !arrows.Single(button => button != next).Visible)
+                    throw new InvalidOperationException($"{form.Text} · 상세값 화살표를 누르면 뒤쪽 칸 표시");
             }
+            table.ToggleOptions(0);
             bounds.Resize(new Size(1600, 900));
             await Task.Delay(180);
             for (int i = 0; i < 3; i++) table.ToggleOptions(i);
@@ -138,21 +143,15 @@ internal static partial class UiSnapshot
                 grid.CurrentCell=grid[(int)Daily,i];
                 if(i==2)
                 {
-                    var expand=Member<Button>(table,"expand");
-                    bool drawer=expand.Visible;
-                    if(drawer) expand.PerformClick();
                     var totals=Member<Panel>(table,"totals");
                     var panel=Member<Panel>(table,"detailPanel");
                     var grade=totals.Controls.OfType<Button>().Single(b=>b.AccessibleName?.StartsWith("서비스수준 D ")==true);
                     grade.PerformClick();
-                    if(drawer) expand.PerformClick();
-                    else panel.ScrollControlIntoView(totals);
+                    panel.ScrollControlIntoView(totals);
                     await Task.Delay(250);
                     capture("sections-grade-d","분석표 · 서비스수준 D 구간 표시");
-                    if(drawer) expand.PerformClick();
                     grade.PerformClick();
                     panel.AutoScrollPosition=Point.Empty;
-                    if(drawer) expand.PerformClick();
                 }
                 if(i==3)
                 {

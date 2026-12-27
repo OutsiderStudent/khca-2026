@@ -246,7 +246,7 @@ internal sealed partial class RoundaboutWindow
         })));
         notes.AddRange(TrafficNotices(input, result));
         if (betaNotice is not null) notes.Add(betaNotice);
-        var note = new Label { Text = string.Join(Environment.NewLine, notes.Distinct()), AccessibleName = "계산 조건 상세 주석",
+        var note = new SpacedLabel { Text = string.Join(Environment.NewLine, notes.Distinct()), AccessibleName = "계산 조건 상세 주석",
             AutoSize = true, Padding = new Padding(16, 8, 16, 16) };
         resultContent.Controls.Add(note);
         if (details is not null) details.Click += (_, _) => resultScroll.ScrollControlIntoView(note);

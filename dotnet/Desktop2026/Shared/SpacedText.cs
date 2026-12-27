@@ -10,6 +10,33 @@ internal static class SpacedText
     internal static int LineHeight(Control control, Font font) =>
         Math.Max(font.Height, (int)Math.Round(font.SizeInPoints / 72 * control.DeviceDpi * 1.55));
 
+    // The digits of the program font sit above the middle of their line. How far to lower a line of this font so
+    // that its digits are centred, measured on the glyph as Windows draws it at the current scale.
+    private static readonly Dictionary<(string Family, float Size, FontStyle Style, int Dpi), int> digitShifts = [];
+
+    internal static int DigitShift(Control control, Font font)
+    {
+        var key = (font.FontFamily.Name, font.SizeInPoints, font.Style, control.DeviceDpi);
+        if (digitShifts.TryGetValue(key, out var shift)) return shift;
+        var height = font.Height * 3;
+        using var bitmap = new Bitmap(font.Height * 2, height);
+        using (var graphics = Graphics.FromImage(bitmap))
+        {
+            graphics.Clear(Color.White);
+            TextRenderer.DrawText(graphics, "0", font, new Rectangle(0, 0, bitmap.Width, height), Color.Black, Flags);
+        }
+        double ink = 0, sum = 0;
+        for (var y = 0; y < height; y++)
+            for (var x = 0; x < bitmap.Width; x++)
+            {
+                var dark = 255 - bitmap.GetPixel(x, y).G;
+                ink += dark;
+                sum += dark * (y + .5);
+            }
+        shift = ink > 0 ? Math.Clamp((int)Math.Round(height / 2d - sum / ink), 0, font.Height / 3) : 0;
+        return digitShifts[key] = shift;
+    }
+
     internal static int Width(string text, Font font) => TextRenderer.MeasureText(text, font, Size.Empty, Flags).Width;
 
     // Break at spaces; a single word wider than the line breaks where it must.
@@ -51,22 +78,43 @@ internal static class SpacedText
     }
 }
 
-// Message text whose lines were already broken by the dialog.
+// Text that wraps to its own width, or to MaximumSize when it sizes itself.
 internal sealed class SpacedLabel : Label
 {
+    // Layout asks for the same wrapping many times.
+    private (string Text, Font Font, int Width, int Dpi) wrappedFor;
+    private List<string> wrapped = [];
+
+    private List<string> Lines(int width)
+    {
+        var key = (Text, Font, width, DeviceDpi);
+        if (wrapped.Count == 0 || wrappedFor != key)
+        {
+            wrapped = SpacedText.Wrap(Text, Font, width);
+            wrappedFor = key;
+        }
+        return wrapped;
+    }
+
     public override Size GetPreferredSize(Size proposedSize)
     {
-        var lines = Text.ReplaceLineEndings("\n").Split('\n');
-        return new Size(lines.Max(line => SpacedText.Width(line, Font)) + 2, lines.Length * SpacedText.LineHeight(this, Font));
+        var room = MaximumSize.Width > 0 ? Math.Max(1, MaximumSize.Width - Padding.Horizontal - 2) : int.MaxValue;
+        var lines = Lines(room);
+        return new Size(lines.Max(line => SpacedText.Width(line, Font)) + 2 + Padding.Horizontal,
+            lines.Count * SpacedText.LineHeight(this, Font) + Padding.Vertical);
     }
+
+    internal int HeightFor(int width) => Padding.Vertical + SpacedText.LineHeight(this, Font) *
+        Lines(Math.Max(1, width - Padding.Horizontal)).Count;
 
     protected override void OnPaint(PaintEventArgs e)
     {
-        var y = 0;
+        var y = Padding.Top;
         var height = SpacedText.LineHeight(this, Font);
-        foreach (var line in Text.ReplaceLineEndings("\n").Split('\n'))
+        var width = Math.Max(1, Width - Padding.Horizontal);
+        foreach (var line in Lines(width))
         {
-            TextRenderer.DrawText(e.Graphics, line, Font, new Rectangle(0, y, Width, height), Enabled ? ForeColor : SystemColors.GrayText,
+            TextRenderer.DrawText(e.Graphics, line, Font, new Rectangle(Padding.Left, y, width, height), Enabled ? ForeColor : SystemColors.GrayText,
                 TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter);
             y += height;
         }

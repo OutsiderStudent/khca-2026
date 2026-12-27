@@ -23,6 +23,9 @@ internal sealed partial class SectionTableView
                 name=rows[e.RowIndex].Text(schema.Fields[e.ColumnIndex]);
                 if(SpacedText.Wrap(name,grid.Font,Math.Max(1,grid.Columns[e.ColumnIndex].Width-Px(12))).Count<=2) name=null;
             }
+            else if(e.RowIndex>=0 && e.RowIndex<analyses.Count && e.ColumnIndex>0 && e.ColumnIndex<schema.Fields.Count &&
+                schema.Fields[e.ColumnIndex]==SectionField.Grade && analyses[e.RowIndex].Result is { Reference:{ } reason } result)
+                name=$"V/c 기준 참고 등급 {result.Los}\n{reason}";
             nameTip.SetToolTip(grid,name);
         };
         grid.CellMouseLeave+=(_,_)=>nameTip.SetToolTip(grid,null);

@@ -93,7 +93,7 @@ internal sealed class SignalGuidePathDialog : ThemedDialog
             ResetPath();
             RefreshConnections();
         });
-        var help = new Label
+        var help = new SpacedLabel
         {
             Dock = DockStyle.Top, Height = 56, Padding = new Padding(16, 4, 16, 0),
             Text = "진입 차로를 누르고 허용 이동류를 고르세요. 회색 점선은 차로 입력으로 그린 안내선, 실선은 확정한 유도선입니다.\n유도선을 선택하고 교차로 안쪽에 경로점을 찍거나 진출 차로를 바꾼 뒤 ‘유도선 확정’을 누르세요.",

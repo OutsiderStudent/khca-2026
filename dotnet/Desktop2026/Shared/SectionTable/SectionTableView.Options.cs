@@ -138,8 +138,17 @@ internal sealed partial class SectionTableView
         private readonly ArrowButton forward=new(ArrowDirection.Right) { AccessibleName="뒤쪽 상세값", TabStop=false };
         private int first, limit;
 
-        private sealed class ArrowButton(ArrowDirection direction) : RoundedButton
+        // An arrow hides at the last page. If it held the focus, the first box would take it and scroll the strip back.
+        private sealed class ArrowButton : RoundedButton
         {
+            private readonly ArrowDirection direction;
+
+            internal ArrowButton(ArrowDirection direction)
+            {
+                this.direction=direction;
+                SetStyle(ControlStyles.Selectable,false);
+            }
+
             protected override void OnPaint(PaintEventArgs e)
             {
                 base.OnPaint(e);
@@ -314,6 +323,7 @@ internal sealed partial class SectionTableView
             int resetWidth=Math.Max(P(88),Measure(reset.Text)+P(28));
             limit=width-applyWidth-resetWidth-P(20);
             int height=P(44);
+            int shift=SpacedText.DigitShift(this,Font);
             int FieldWidth(SectionField f,string unit)
             {
                 if(f==Obstacle) return Measure("양쪽 ▾")+P(24);
@@ -337,7 +347,7 @@ internal sealed partial class SectionTableView
                 {
                     text.PlaceholderText=applied.Text(field)=="" ? "0" : applied.Text(field);
                     if(!text.Focused && text.Text!=source.Text(field)) text.Text=source.Text(field);
-                    text.SetBounds(frame.Left+P(4),(height-text.PreferredHeight)/2,
+                    text.SetBounds(frame.Left+P(4),(height-text.PreferredHeight)/2+shift,
                         frame.Width-P(10)-Measure(unit),text.PreferredHeight);
                 }
                 else
@@ -369,13 +379,15 @@ internal sealed partial class SectionTableView
         {
             var g=e.Graphics;
             using var line=new Pen(DesktopTheme.Divider);
+            int shift=SpacedText.DigitShift(this,Font);
+            Rectangle Lower(Rectangle box)=>new(box.X,box.Y+shift,box.Width,box.Height);
             foreach(var item in labels)
             {
                 if(item.Rule) g.DrawLine(line,item.Label.Left-P(3),item.Frame.Top,item.Label.Left-P(3),item.Frame.Bottom);
-                table.DrawText(g,item.Caption,item.Label,DesktopTheme.Muted,Font,TextFormatFlags.Left);
+                table.DrawText(g,item.Caption,Lower(item.Label),DesktopTheme.Muted,Font,TextFormatFlags.Left);
                 // The obstacle button draws its own outline.
                 if(item.Boxed) DesktopTheme.Round(g,item.Frame,P(6),Color.White,item.Direct ? DesktopTheme.Accent : DesktopTheme.InputBorder);
-                table.DrawText(g,item.Unit,Rectangle.Inflate(item.Frame,-P(4),0),DesktopTheme.Muted,Font,TextFormatFlags.Right);
+                table.DrawText(g,item.Unit,Lower(Rectangle.Inflate(item.Frame,-P(4),0)),DesktopTheme.Muted,Font,TextFormatFlags.Right);
             }
         }
     }

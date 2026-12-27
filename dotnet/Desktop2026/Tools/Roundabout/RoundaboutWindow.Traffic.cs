@@ -59,8 +59,10 @@ internal sealed partial class RoundaboutWindow
         if (invalidVolumes.Count == 0) return;
         var (origin, destination, bypass, row) = invalidVolumes.Keys.OrderBy(key => key.Origin).ThenBy(key => key.Row).First();
         var movement = bypass ? "우회전(우회로)" : MovementColumn(origin, destination).Title;
+        var approach = ApproachLabel(origin);
+        if (!approach.Contains("접근로", StringComparison.Ordinal)) approach += " 접근로";
         throw new InvalidDataException(
-            $"{ApproachLabel(origin)} 접근로 {movement} {(row == 0 ? "승용차" : "중차량")} 교통량에 0 이상의 숫자를 입력하세요.");
+            $"{approach} {movement} {(row == 0 ? "승용차" : "중차량")} 교통량에 0 이상의 숫자를 입력하세요.");
     }
 
     private static double? ParseVolume(object? value) =>

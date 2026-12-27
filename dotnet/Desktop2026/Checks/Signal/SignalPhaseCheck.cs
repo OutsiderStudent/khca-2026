@@ -583,13 +583,13 @@ internal static class SignalPhaseCheck
             tabs.SelectedTab = Field<TabPage>("inputPage");
             Pump();
             Save(window, folder, "phase-0-basic-1280");
-            // Verify the analysis flow card and its labels through the end of the basic page.
+            // Verify the last card and its labels through the end of the basic page.
             var basicPage = Descendants(Field<TabPage>("inputPage")).OfType<Panel>().First(panel => panel.AutoScroll);
             basicPage.AutoScrollPosition = new Point(0, basicPage.DisplayRectangle.Height);
             Pump();
-            var lastCard = Descendants(basicPage).OfType<RoundedGroupBox>().Single(group => group.Text == "분석 순서");
+            var lastCard = Descendants(basicPage).OfType<RoundedGroupBox>().Single(group => group.Text == "교차로 기본 정보");
             Check(lastCard.RectangleToScreen(lastCard.ClientRectangle).Bottom <= basicPage.RectangleToScreen(basicPage.ClientRectangle).Bottom + 2,
-                "기본 정보 끝까지 스크롤하여 분석 순서 카드 아래쪽 표시");
+                "기본 정보 끝까지 스크롤하여 마지막 카드 아래쪽 표시");
             var clipped = basicPage.Controls.Cast<Control>().SelectMany(Descendants).OfType<Label>()
                 .Where(label => label.Visible && label.AutoSize && label.MaximumSize.Width > 0 &&
                     label.GetPreferredSize(new Size(label.MaximumSize.Width, 0)).Height > label.Height + 1).Select(label => label.Text[..Math.Min(12, label.Text.Length)]).ToArray();
@@ -671,6 +671,11 @@ internal static class SignalPhaseCheck
             var retypedStarts = Enumerable.Range(0, 4).Select(row => Cell(rightGrid.Rows[row], 3)).ToArray();
             Check(enteredStarts.SequenceEqual(retypedStarts),
                 $"현시 녹색을 같은 값으로 다시 입력해도 보행녹색 시작 유지 {string.Join("/", enteredStarts)} → {string.Join("/", retypedStarts)}");
+            phases[1, 0].Value = "20";
+            Pump();
+            var followedStarts = Enumerable.Range(0, 4).Select(row => Cell(rightGrid.Rows[row], 3)).ToArray();
+            Check(followedStarts.SequenceEqual(retypedStarts.Select(value => (double.Parse(value) + 3).ToString("0.###"))),
+                $"1현시 녹색 17→20초 → 뒤 현시에서 시작하는 보행녹색도 3초 이동 {string.Join("/", followedStarts)}");
             typeof(SignalWindow).GetField("dirty", Private)!.SetValue(window, false);
             typeof(SignalWindow).GetMethod("LoadInput", Private, [typeof(SignalInput), typeof(string)])!.Invoke(window, [SignalExamples.FourLegBlank(), null]);
             Pump();
