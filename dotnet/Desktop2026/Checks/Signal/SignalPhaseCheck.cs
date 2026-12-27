@@ -651,6 +651,26 @@ internal static class SignalPhaseCheck
             Check(!startsBefore.SequenceEqual(startsAfter) && messages.Count == 0 && AnalysisPresentation.Get(window)?.Grade is not null,
                 $"1현시 녹색 30→45초 → 보행녹색 시작 {string.Join("/", startsBefore)} → {string.Join("/", startsAfter)} · 분석 " +
                 (messages.Count == 0 ? $"완료 LOS {AnalysisPresentation.Get(window)?.Grade}" : "오류 " + string.Join(" / ", messages)));
+            // Retyping a green passes through its first digit. The same final time must keep the same pedestrian starts.
+            typeof(SignalWindow).GetField("dirty", Private)!.SetValue(window, false);
+            typeof(SignalWindow).GetMethod("LoadInput", Private, [typeof(SignalInput), typeof(string)])!.Invoke(window, [SignalExamples.ManualIntersection(), null]);
+            tabs.SelectedTab = phasePage;
+            Pump();
+            var enteredStarts = Enumerable.Range(0, 4).Select(row => Cell(rightGrid.Rows[row], 3)).ToArray();
+            for (var phase = 0; phase < phases.Rows.Count; phase++)
+            {
+                var name = $"{phase + 1}현시 녹색 (초)";
+                var box = Descendants(Field<PhaseCardStrip>("phaseCards")).OfType<TextBox>().Single(editor => editor.AccessibleName == name);
+                var green = box.Text;
+                typeof(SignalWindow).GetMethod("BeginTimingEntry", Private)!.Invoke(window, null);
+                box.Text = green[..1];
+                box.Text = green;
+                typeof(SignalWindow).GetField("timingEntry", Private)!.SetValue(window, null);
+            }
+            Pump();
+            var retypedStarts = Enumerable.Range(0, 4).Select(row => Cell(rightGrid.Rows[row], 3)).ToArray();
+            Check(enteredStarts.SequenceEqual(retypedStarts),
+                $"현시 녹색을 같은 값으로 다시 입력해도 보행녹색 시작 유지 {string.Join("/", enteredStarts)} → {string.Join("/", retypedStarts)}");
             typeof(SignalWindow).GetField("dirty", Private)!.SetValue(window, false);
             typeof(SignalWindow).GetMethod("LoadInput", Private, [typeof(SignalInput), typeof(string)])!.Invoke(window, [SignalExamples.FourLegBlank(), null]);
             Pump();

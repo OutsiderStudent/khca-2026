@@ -155,6 +155,17 @@ internal sealed class DocumentTabStrip : Control
             .FirstOrDefault();
         if (nearest.Prefix > 0)
         {
+            // Keep the beginning of the name when only its ending differs, such as a copy number.
+            var ending = nearest.Prefix;
+            for (var i = Math.Min(ending, tab.Title.Length - 1); i > 0 && tab.Title.Length - i <= 9; i--)
+                if (tab.Title[i] == ' ') ending = i;
+            var mark = tab.Dirty ? " *" : "";
+            if (tab.Title.Length - ending <= 12)
+                for (var head = Array.FindLastIndex(parts, index => index < ending); head >= 4; head--)
+                {
+                    var candidate = tab.Title[..parts[head]].TrimEnd(' ', '·') + "…" + tab.Title[ending..] + mark;
+                    if (Fits(candidate)) return candidate;
+                }
             var start = Array.FindLastIndex(parts, index => index <= nearest.Prefix);
             var end = Array.FindIndex(parts, index => index >= Math.Max(nearest.Prefix, tab.Title.Length - nearest.Suffix));
             if (end == -1) end = parts.Length;
@@ -307,9 +318,9 @@ internal sealed class DocumentTabStrip : Control
             g.DrawLine(cross, close.Right - inset, close.Y + inset, close.X + inset, close.Bottom - inset);
         }
         g.Restore(clip);
-        foreach (var (button, label) in new[] { (previousButton, "‹"), (nextButton, "›"), (listButton, "▾") })
-            if (!button.IsEmpty) TextRenderer.DrawText(g, label, Font, button, DesktopTheme.Muted,
-                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+        foreach (var (button, direction, usable) in new[] { (previousButton, ArrowDirection.Left, scrollTo > 0),
+            (nextButton, ArrowDirection.Right, scrollTo < maximumScroll), (listButton, ArrowDirection.Down, true) })
+            if (!button.IsEmpty) DesktopTheme.Chevron(g, this, button, direction, usable ? DesktopTheme.Muted : DesktopTheme.DisabledBorder);
         if (hoverPlus)
             DesktopTheme.Round(g, plus, DesktopTheme.Px(this, 5), DesktopTheme.CustomColors ? DesktopTheme.Hover : SystemColors.ControlLight, // grid-exempt: 선·글리프 내부 및 그림자
                 DesktopTheme.CustomColors ? DesktopTheme.Hover : SystemColors.ControlLight);

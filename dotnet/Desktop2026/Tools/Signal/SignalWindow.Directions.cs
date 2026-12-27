@@ -16,8 +16,8 @@ internal sealed partial class SignalWindow
 
     private readonly TabControl laneDirections = new() { Dock = DockStyle.Fill };
     private readonly TabControl trafficDirections = new() { Dock = DockStyle.Fill };
-    private readonly TableLayoutPanel laneEditor = new() { Dock = DockStyle.Fill, ColumnCount = 1, AutoScroll = true };
-    private readonly TableLayoutPanel trafficEditor = new() { Dock = DockStyle.Fill, ColumnCount = 1, AutoScroll = true };
+    private readonly TableLayoutPanel laneEditor = new ScrollTable { Dock = DockStyle.Fill, ColumnCount = 1, AutoScroll = true };
+    private readonly TableLayoutPanel trafficEditor = new ScrollTable { Dock = DockStyle.Fill, ColumnCount = 1, AutoScroll = true };
     private readonly TrafficVolumeGrid volumeMatrix = new();
     private LaneCountEditor? laneCountEditor;
     private readonly List<BoundField> boundFields = [];

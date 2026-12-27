@@ -62,6 +62,14 @@ internal static class AutoHideScroll
         host.Resize += (_, _) => entry.Fit();
         host.Disposed += (_, _) => Entries.Remove(entry);
         Entries.Add(entry);
+        // Follow the bar of a grid at once. Until the host hides it, it takes width from the columns.
+        if (target is DataGridView grid)
+            foreach (var bar in grid.Controls.OfType<VScrollBar>())
+                bar.VisibleChanged += (_, _) =>
+                {
+                    if (host.IsHandleCreated && !host.IsDisposed && !grid.IsDisposed)
+                        host.BeginInvoke(() => { if (!host.IsDisposed && !grid.IsDisposed) entry.Fit(); });
+                };
         entry.Fit();
         parent.ResumeLayout();
         if (timer is null)

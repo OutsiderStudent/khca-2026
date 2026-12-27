@@ -41,7 +41,8 @@ public sealed record SectionClipboard(int First, string?[][] Cells, SectionRow?[
     }
 
     public static int Paste(List<SectionRow> rows, (int Row,int Column)[] targets, string text,
-        byte[]? data, HashSet<int> edits, SectionLayout? layout=null, Action<string>? notice=null)
+        byte[]? data, HashSet<int> edits, SectionLayout? layout=null, Action<string>? notice=null,
+        ICollection<(int Row,SectionField Field)>? refused=null)
     {
         layout ??= SectionLayout.Multilane;
         if(targets.Length==0) return 0;
@@ -58,7 +59,7 @@ public sealed record SectionClipboard(int First, string?[][] Cells, SectionRow?[
         void Write(int i,SectionField f,string value)
         {
             if(!layout.Accepts(f)) return;
-            if(f==Road && value.Trim()=="고속국도" || !rows[i].Put(f,value)) rejected++;
+            if(f==Road && value.Trim()=="고속국도" || !rows[i].Put(f,value)) { rejected++; refused?.Add((i,f)); }
             else edits.Add(i);
         }
         var origin=clip?.Freeway==true ? SectionLayout.Freeway : SectionLayout.Multilane;
@@ -109,7 +110,7 @@ public sealed record SectionClipboard(int First, string?[][] Cells, SectionRow?[
                 {
                     var fields=line.Select(s=>s!).ToArray();
                     if(fields[2].Trim()=="" && filter.RoadName!="") fields[2]=filter.RoadName;
-                    rejected+=row.PasteSheet(fields,above,layout);
+                    rejected+=row.PasteSheet(fields,above,layout,f=>refused?.Add((i,f)));
                     filter.Restore(row,above);
                 }
                 edits.Add(i);

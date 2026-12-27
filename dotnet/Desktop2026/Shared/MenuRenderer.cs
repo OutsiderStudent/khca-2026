@@ -164,6 +164,12 @@ internal sealed class MenuRenderer(bool overflow = false) : ToolStripProfessiona
                 (e.TextFormat & ~(TextFormatFlags.HorizontalCenter | TextFormatFlags.Right)) | TextFormatFlags.Left);
             return;
         }
+        if (e.Item.Owner is ToolStripDropDownMenu)
+        {
+            // The native text rectangle keeps its own height at the top of a padded item.
+            e.TextRectangle = new Rectangle(e.TextRectangle.X, 0, e.TextRectangle.Width, e.Item.Height);
+            e.TextFormat = e.TextFormat & ~TextFormatFlags.Bottom | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine;
+        }
         if (e.Item.Enabled) e.TextColor = e.Item.Selected || e.Item.Pressed ? DesktopTheme.AccentText : DesktopTheme.Text;
         base.OnRenderItemText(e);
     }

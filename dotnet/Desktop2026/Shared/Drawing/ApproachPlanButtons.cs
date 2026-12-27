@@ -29,6 +29,12 @@ internal static class ApproachPlanButtons
         var minus = new RectangleF(centre - gap / 2f - size, y, size, size);
         // Keep the row inside the plan sideways.
         var shift = Math.Max(0, -(pair ? minus.Left : plus.Left)) - Math.Max(0, plus.Right - owner.ClientSize.Width);
+        if (pair && shift != 0 && !northSouth)
+        {
+            // At the side of a narrow plan the row would move onto the road: stand above and below the name instead.
+            var middle = Math.Clamp(centre - size / 2f, 0, Math.Max(0, owner.ClientSize.Width - size));
+            return (new RectangleF(middle, badge.Top - gap - size, size, size), new RectangleF(middle, badge.Bottom + gap, size, size));
+        }
         plus.Offset(shift, 0);
         minus.Offset(shift, 0);
         return (minus, plus);
@@ -78,8 +84,7 @@ internal static class ApproachPlanButtons
         var box = Rectangle.Round(bounds);
         var fill = enabled ? DesktopTheme.Accent : DesktopTheme.AccentTint;
         RoundedChrome.Draw(graphics, box, owner.DeviceDpi, fill, fill);
-        TextRenderer.DrawText(graphics, text, owner.Font, box, enabled ? Color.White : DesktopTheme.Muted,
-            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+        DesktopTheme.Sign(graphics, owner, box, text == "+", enabled ? Color.White : DesktopTheme.Muted);
     }
 
     internal static void DrawAddPill(Control owner, Graphics graphics, RectangleF bounds, string text, bool ghost)

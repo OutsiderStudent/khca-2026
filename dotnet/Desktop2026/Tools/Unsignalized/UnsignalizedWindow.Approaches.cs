@@ -25,7 +25,7 @@ internal sealed partial class UnsignalizedWindow
         };
         approachLaneCount = new(approachStrip, () => Step(-1), () => Step(1));
         var laneCard = approachLaneCount.InCard();
-        laneCard.Margin = new Padding(0, 0, 8, 0);
+        laneCard.Margin = new Padding(3, 0, 8, 0);
 
         approachVolumes.HideIdleSelection = true;
         approachVolumes.Dock = DockStyle.Top;

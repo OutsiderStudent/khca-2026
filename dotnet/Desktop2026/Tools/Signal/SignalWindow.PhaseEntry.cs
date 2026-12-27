@@ -162,20 +162,35 @@ internal sealed partial class SignalWindow
         if (!Equals(cell.Value, value)) cell.Value = value;
     }
 
+    // The phases and pedestrian starts as they stood when a phase time box took the focus. Each keystroke is
+    // measured from here, so a half-typed number (the 1 of 17) cannot leave a crossing in another phase.
+    private (List<SignalStage> Stages, string[] Starts)? timingEntry;
+
+    private void BeginTimingEntry() => timingEntry = crossingBaseline is { } stages
+        ? (stages, rightTraffic.Rows.Cast<DataGridViewRow>().Select(row => Cell(row, 3)).ToArray()) : null;
+
     private void MoveCrossingGreens(List<SignalStage> stages)
     {
-        var before = crossingBaseline;
+        var entry = timingEntry;
+        var before = entry?.Stages ?? crossingBaseline;
         crossingBaseline = stages;
         if (before is null || fiveLegTemplate is not null) return;
         bool Same(SignalStage a, SignalStage b) => a.Green == b.Green && a.Yellow == b.Yellow && a.AllRed == b.AllRed &&
             Directions.All(d => a.For(d).HasFlag(SignalTurn.Through) == b.For(d).HasFlag(SignalTurn.Through));
-        if (before.Count == stages.Count && before.Zip(stages).All(pair => Same(pair.First, pair.Second))) return;
+        var unchanged = before.Count == stages.Count && before.Zip(stages).All(pair => Same(pair.First, pair.Second));
+        if (unchanged && entry is null) return;
         var moved = new List<string>();
         foreach (var direction in Directions)
         {
             var row = (int)direction;
-            if (HasSurveyedCrosswalk(rightTraffic.Rows[row]) || !TryTime(rightTraffic.Rows[row], 3, out var start) || !TryTime(rightTraffic.Rows[row], 4, out var duration) ||
-                SignalAnalysis.MovePedestrianGreen(before, stages, direction, start, duration) is not double next ||
+            if (HasSurveyedCrosswalk(rightTraffic.Rows[row]) || !TryTime(rightTraffic.Rows[row], 3, out var start) ||
+                !TryTime(rightTraffic.Rows[row], 4, out var duration)) continue;
+            if (entry is { } typed)
+            {
+                rightTraffic[3, row].Value = typed.Starts[row];
+                if (unchanged || !TryTime(rightTraffic.Rows[row], 3, out start)) continue;
+            }
+            if (SignalAnalysis.MovePedestrianGreen(before, stages, direction, start, duration) is not double next ||
                 Math.Abs(next - start) < 1e-9) continue;
             rightTraffic[3, row].Value = F(next);
             moved.Add($"{SignalDrawingMap.DirectionLabel(direction)} {F(start)}→{F(next)}초");

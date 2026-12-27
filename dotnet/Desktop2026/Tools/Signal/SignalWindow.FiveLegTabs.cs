@@ -47,7 +47,7 @@ internal sealed partial class SignalWindow
 
         // 접근로·차로: plan | leg tabs (leg fields and lanes).
         var legTabs = fiveLegTabs = new TabControl { Dock = DockStyle.Fill };
-        var laneEditor = fiveLaneEditor = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, AutoScroll = true };
+        var laneEditor = fiveLaneEditor = new ScrollTable { Dock = DockStyle.Fill, ColumnCount = 1, AutoScroll = true };
         laneEditor.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         var roadFields = TrafficConditionRow(rows: 6);
         BindFive(roadFields, "접근로 도로명", () => fiveRoads, 1, true);
@@ -141,7 +141,7 @@ internal sealed partial class SignalWindow
 
         // 교통량·기타: leg tabs with the volumes by vehicle and movement and the traffic and signal fields, + 기종점 기록.
         var trafficTabs = fiveTrafficTabs = new TabControl { Dock = DockStyle.Fill };
-        var trafficEditor = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, AutoScroll = true };
+        var trafficEditor = new ScrollTable { Dock = DockStyle.Fill, ColumnCount = 1, AutoScroll = true };
         trafficEditor.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         foreach (var row in new[] { RowStyle(), RowStyle(), RowStyle(), RowStyle(), RowStyle() }) trafficEditor.RowStyles.Add(row);
         var matrix = new TrafficVolumeGrid();

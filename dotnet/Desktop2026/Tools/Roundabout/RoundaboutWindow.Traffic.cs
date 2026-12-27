@@ -13,17 +13,24 @@ internal sealed partial class RoundaboutWindow
     {
         FacilityInputLayout.InputGrid(traffic);
         traffic.SelectionMode = DataGridViewSelectionMode.CellSelect;
-        traffic.CellValidating += (_, e) =>
-        {
-            if (e.ColumnIndex < 0 || e.RowIndex < 0) return;
-            var text = Convert.ToString(e.FormattedValue);
-            e.Cancel = !string.IsNullOrWhiteSpace(text) && ParseVolume(text) is null;
-            traffic[e.ColumnIndex, e.RowIndex].ErrorText = e.Cancel ? "교통량은 0 이상의 숫자를 입력하세요." : "";
-        };
+        // The movement meaning belongs to the column title. Over a cell it would cover the value being entered.
+        traffic.ShowCellToolTips = false;
+        var tips = new MotionToolTip();
+        traffic.Disposed += (_, _) => tips.Dispose();
+        traffic.CellMouseEnter += (_, e) => tips.SetToolTip(traffic, e.ColumnIndex < 0 ? null
+            : e.RowIndex < 0 || traffic.Columns[e.ColumnIndex].ReadOnly ? traffic.Columns[e.ColumnIndex].ToolTipText
+            : traffic[e.ColumnIndex, e.RowIndex].ErrorText);
+        traffic.CellMouseLeave += (_, _) => tips.SetToolTip(traffic, null);
         traffic.CellValueChanged += (_, e) =>
         {
             if (refreshingApproach || trafficOrigin is not int origin || e.RowIndex < 0 || e.ColumnIndex < 0 ||
                 traffic.Rows.Count != 2 || traffic.Columns[e.ColumnIndex].Tag is not ValueTuple<int, bool> key) return;
+            for (var row = 0; row < 2; row++)
+            {
+                var text = Convert.ToString(traffic[e.ColumnIndex, row].Value);
+                if (VolumeEntryGrid.Problem(text) is null) invalidVolumes.Remove((origin, key.Item1, key.Item2, row));
+                else invalidVolumes[(origin, key.Item1, key.Item2, row)] = text!;
+            }
             var passenger = ParseVolume(traffic[e.ColumnIndex, 0].Value);
             var heavy = ParseVolume(traffic[e.ColumnIndex, 1].Value);
             var entries = movements[origin];
@@ -41,6 +48,19 @@ internal sealed partial class RoundaboutWindow
             edits.MarkChanged();
             UpdateLaneCard();
         };
+    }
+
+    // Text that is not a volume stays in its cell and blocks the analysis. It must never hold the focus: a grid that
+    // cancels its own validation keeps the focus from every other document and the program stops responding.
+    private readonly Dictionary<(int Origin, int Destination, bool Bypass, int Row), string> invalidVolumes = [];
+
+    private void CheckVolumes()
+    {
+        if (invalidVolumes.Count == 0) return;
+        var (origin, destination, bypass, row) = invalidVolumes.Keys.OrderBy(key => key.Origin).ThenBy(key => key.Row).First();
+        var movement = bypass ? "우회전(우회로)" : MovementColumn(origin, destination).Title;
+        throw new InvalidDataException(
+            $"{ApproachLabel(origin)} 접근로 {movement} {(row == 0 ? "승용차" : "중차량")} 교통량에 0 이상의 숫자를 입력하세요.");
     }
 
     private static double? ParseVolume(object? value) =>
@@ -123,12 +143,11 @@ internal sealed partial class RoundaboutWindow
             {
                 var (destination, bypass) = ((int, bool))column.Tag!;
                 var entry = entries.FirstOrDefault(move => move.Destination == destination && move.Bypass == bypass);
-                traffic[column.Index, 0].Value = entry?.Passenger;
-                traffic[column.Index, 1].Value = entry?.Heavy;
                 for (var row = 0; row < 2; row++)
                 {
                     var cell = traffic[column.Index, row];
-                    cell.ToolTipText = column.ToolTipText;
+                    cell.Value = invalidVolumes.TryGetValue((origin, destination, bypass, row), out var text) ? text
+                        : row == 0 ? entry?.Passenger : entry?.Heavy;
                     if (!column.ReadOnly) cell.Style.NullValue = "0";
                 }
                 if (Equals(column.Tag, selected)) traffic.CurrentCell = traffic[column.Index, vehicle];

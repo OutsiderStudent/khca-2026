@@ -449,12 +449,35 @@ internal static partial class RoundaboutScreenCheck
             System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
         require(shortcut.Invoke(junction, [default(Message), Keys.F5]) is true, "F5로 회전교차로 분석 실행");
         UiSnapshot.WaitForAnalysisCommand(junction.AnalysisCommand);
+        CheckInvalidVolume(junction, require);
         var noticeLabel = DesktopTheme.Descendants(junction).OfType<Label>()
             .SingleOrDefault(label => label.Text.Contains(RoundaboutAnalysisSheet.KhcsOperationNotice, StringComparison.Ordinal));
         var sheet = ((IAnalysisSheetSource)junction).BuildAnalysisSheet();
         require(noticeLabel is { Visible: true } &&
             !sheet.Blocks.OfType<SheetNote>().Any(note => note.Text == RoundaboutAnalysisSheet.KhcsOperationNotice),
             "진입·진출 전용의 KHCS 적용 범위 안내는 결과 화면에 표시");
+    }
+
+    // Text in a volume cell must stop the analysis, and must not hold the focus: a grid that refuses to lose the focus
+    // froze the program as soon as another document was used.
+    private static void CheckInvalidVolume(RoundaboutWindow junction, Action<bool, string> require)
+    {
+        var volumes = DesktopTheme.Descendants(junction).OfType<DataGridView>().Single(grid => grid.AccessibleName == "접근로별 첨두 교통량 입력표");
+        var read = typeof(RoundaboutWindow).GetMethod("ReadInput", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+        var column = volumes.Columns.Cast<DataGridViewColumn>().First(item => !item.ReadOnly).Index;
+        var cell = volumes[column, 0];
+        var kept = cell.Value;
+        cell.Value = "abc";
+        volumes.CurrentCell = cell;
+        var refusal = "";
+        try { read.Invoke(junction, null); }
+        catch (System.Reflection.TargetInvocationException error) when (error.InnerException is InvalidDataException reason) { refusal = reason.Message; }
+        require(refusal.Contains("0 이상의 숫자", StringComparison.Ordinal) && volumes[column, 0].ErrorText.Length > 0,
+            $"회전교차로 교통량의 글자는 분석하지 않고 위치를 안내 · {refusal}");
+        require(junction.ValidateChildren(), "잘못된 교통량이 있어도 다른 입력과 탭으로 이동");
+        volumes[column, 0].Value = kept;
+        read.Invoke(junction, null);
+        require(volumes[column, 0].ErrorText.Length == 0, "교통량을 고치면 오류 표시 해제");
     }
 
     private static void CheckGradeColors(Control page, bool stale, Action<bool, string> require)

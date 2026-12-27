@@ -92,7 +92,7 @@ internal sealed partial class RoundaboutWindow
         }
         // The shared row matches the bottom margins. Match the top margins as well
         // so the two card titles start together when the bypass options wrap.
-        laneCard.Margin = new Padding(0, trafficCard.Margin.Top, 8, 0);
+        laneCard.Margin = new Padding(6, trafficCard.Margin.Top, 8, 0);
         ConfigureInputGrid(lanes, "차로별 허용 이동");
         lanes.Columns[0].Visible = false;
 
@@ -104,7 +104,7 @@ internal sealed partial class RoundaboutWindow
         var body = InputStack();
         body.Padding = new Padding(8, 0, 8, 16);
         body.Controls.Add(JunctionInputLayout.Columns(fields, plan, 42));
-        body.Controls.Add(new Label { Text = "접근로별 첨두 교통량 (대/시)", AutoSize = true, Padding = new Padding(0, 4, 4, 4) });
+        body.Controls.Add(new Label { Text = "접근로별 첨두 교통량 (대/시)", AutoSize = true, Padding = new Padding(4, 4, 4, 4) });
         body.Controls.Add(approachTabs);
         body.Controls.Add(JunctionInputLayout.Columns(laneCard, trafficCard, 60, alignBottom: true));
         body.Controls.Add(BuildRoadCard());
@@ -214,7 +214,7 @@ internal sealed partial class RoundaboutWindow
             ("횡단보행자 (인/시)", pedestrian), ("상충 차로", conflict),
             ("분리섬", island)));
         contents.Controls.Add(new Label { Text = "선택한 접근로의 운영 방식과 도로 제원을 입력하세요.", AutoSize = true });
-        return new RoundedGroupBox { Text = "도로 조건", Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(DesktopTheme.CardPadding), Controls = { contents } };
+        return new RoundedGroupBox { Text = "도로 조건", Dock = DockStyle.Top, AutoSize = true, Margin = new Padding(6, 3, 3, 3), Padding = new Padding(DesktopTheme.CardPadding), Controls = { contents } };
     }
 
     private Control ChoiceCards(string label, ComboBox options, int logicalHeight = DesktopTheme.ControlHeight)

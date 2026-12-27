@@ -4,7 +4,7 @@ namespace Khcm.Edition2026;
 internal sealed class SectionHistory
 {
     private sealed record Entry(SectionRow Row,SectionRow Values);
-    private sealed record Step(Entry[] Rows,int Focus);
+    private sealed record Step(Entry[] Rows,int Focus,int Column);
     private readonly List<Step> steps=[];
     private int position=-1;
 
@@ -24,7 +24,7 @@ internal sealed class SectionHistory
         steps[position]=current with { Rows=[..current.Rows,..extra] };
     }
 
-    internal void Record(List<SectionRow> rows,int focus)
+    internal void Record(List<SectionRow> rows,int focus,int column=1)
     {
         if(position>=0)
         {
@@ -34,16 +34,21 @@ internal sealed class SectionHistory
                 row.All(pair=>last[i].Values.Text(pair.Key)==pair.Value)).All(same=>same)) return;
         }
         steps.RemoveRange(position+1,steps.Count-position-1);
-        steps.Add(new Step(rows.Select(row=>new Entry(row,new SectionRow(row))).ToArray(),focus));
+        steps.Add(new Step(rows.Select(row=>new Entry(row,new SectionRow(row))).ToArray(),focus,column));
         if(steps.Count>51) steps.RemoveAt(0);
         position=steps.Count-1;
     }
 
-    internal bool Restore(List<SectionRow> rows,bool redo,out int focus)
+    internal bool Restore(List<SectionRow> rows,bool redo,out int focus)=>Restore(rows,redo,out focus,out _);
+
+    // The cursor returns to the edit that was undone or repeated, not to the one before it.
+    internal bool Restore(List<SectionRow> rows,bool redo,out int focus,out int column)
     {
         focus=0;
+        column=1;
         int target=position+(redo ? 1 : -1);
         if(target<0 || target>=steps.Count) return false;
+        var edit=steps[redo ? target : position];
         var step=steps[position=target];
         rows.Clear();
         foreach(var entry in step.Rows)
@@ -52,7 +57,8 @@ internal sealed class SectionHistory
             foreach(var pair in entry.Values) entry.Row.Add(pair.Key,pair.Value);
             rows.Add(entry.Row);
         }
-        focus=step.Focus;
+        focus=edit.Focus;
+        column=edit.Column;
         return true;
     }
 }

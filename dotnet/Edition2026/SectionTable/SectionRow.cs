@@ -60,7 +60,20 @@ public sealed class SectionRow : Dictionary<SectionField, string>
         if (numeric.Contains(',') && !System.Text.RegularExpressions.Regex.IsMatch(numeric, @"^\d{1,3}(,\d{3})+(\.\d+)?$")) return false;
         if (!TryNumber(numeric.Replace(",", ""), out var value)) return false;
         if (percent && f is K or D or Phf) value /= 100;
-        (decimal min, decimal max) = f switch
+        var (min, max) = Range(f);
+        text = value.ToString("0.############################", CultureInfo.InvariantCulture);
+        return value >= min && value <= max && (f is not (Access or Signals) || decimal.Truncate(value) == value);
+    }
+
+    // Shown with a refused entry.
+    public static string Accepted(SectionField f)
+    {
+        if (Choices(f) is { Length: > 0 } list) return string.Join(", ", list.Where(item => item != "고속국도"));
+        var (min, max) = Range(f);
+        return $"{min:#,0.####}~{max:#,0.####}{(f is Access or Signals ? " 정수" : "")}";
+    }
+
+    private static (decimal Min, decimal Max) Range(SectionField f) => f switch
         {
             Design => (40,140), Cycle => (20,400), Green => (1,400), Length => (.01m,300), Signals => (0,200),
             Daily => (0,500000), Hour => (0,30000), K => (.01m,1), D => (.5m,1), Phf => (.25m,1),
@@ -68,9 +81,6 @@ public sealed class SectionRow : Dictionary<SectionField, string>
             SlopeLength => (0,20000), Tunnel => (0,30000), Other => (.1m,1), Maximum => (1,150),
             _ => (0,1000)
         };
-        text = value.ToString("0.############################", CultureInfo.InvariantCulture);
-        return value >= min && value <= max && (f is not (Access or Signals) || decimal.Truncate(value) == value);
-    }
 
     public bool Put(SectionField field, string input)
     {
@@ -90,7 +100,7 @@ public sealed class SectionRow : Dictionary<SectionField, string>
     }
 
     // Spreadsheet columns J and Q contain formula results. A blank P means use AADT.
-    public int PasteSheet(string[] cells, SectionRow? above, SectionLayout? layout=null)
+    public int PasteSheet(string[] cells, SectionRow? above, SectionLayout? layout=null, Action<SectionField>? refused=null)
     {
         layout ??= SectionLayout.Multilane;
         SectionField?[] map = [Route,Segment,Road,Area,Lanes,Flow,Design,Cycle,Green,null,Length,Signals,Daily,K,D,Hour,null,Phf,Middle];
@@ -99,7 +109,7 @@ public sealed class SectionRow : Dictionary<SectionField, string>
         {
             if (map[i] is not { } f || !layout.Accepts(f)) continue;
             var value = cells[i].Trim();
-            if (f == Road && value == "고속국도" || !Put(f, value)) { rejected++; continue; }
+            if (f == Road && value == "고속국도" || !Put(f, value)) { rejected++; refused?.Invoke(f); continue; }
             if (!ContainsKey(Route) && Inherited.Contains(f) && Text(f) == above?.Text(f)) Remove(f);
         }
         return rejected;

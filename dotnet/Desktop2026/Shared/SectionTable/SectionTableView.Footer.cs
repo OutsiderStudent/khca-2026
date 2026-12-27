@@ -126,8 +126,8 @@ internal sealed partial class SectionTableView
         var color=a.Invalid ? Color.FromArgb(255,224,174) : DesktopTheme.GradeColor(a.Result?.Reference==null ? a.Result?.Los : null) ?? DesktopTheme.DisabledFill;
         DesktopTheme.Round(e.Graphics,chip,Px(6),color,color);
         DrawText(e.Graphics,$"{i+1}행",chip,DesktopTheme.Text,boldNotice,TextFormatFlags.HorizontalCenter);
-        TextRenderer.DrawText(e.Graphics,a.Message.Trim(),Font,new Rectangle(Px(56),box.Y,Math.Max(1,box.Width-Px(60)),box.Height),
-            DesktopTheme.Text,TextFormatFlags.WordBreak|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis);
+        SpacedText.Draw(e.Graphics,this,a.Message.Trim(),Font,new Rectangle(Px(56),box.Y,Math.Max(1,box.Width-Px(60)),box.Height),
+            DesktopTheme.Text,center:true);
     }
 
     private void PaintLegend(object? sender,PaintEventArgs e)

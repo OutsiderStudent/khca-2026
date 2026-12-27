@@ -71,6 +71,37 @@ internal static class DesktopTheme
         graphics.SmoothingMode = smoothing;
     }
 
+    // Arrows and signs are drawn: the glyphs of the program font are small and sit off the centre of a button.
+    internal static void Chevron(Graphics graphics, Control control, Rectangle box, ArrowDirection direction, Color color)
+    {
+        var smoothing = graphics.SmoothingMode;
+        graphics.SmoothingMode = SmoothingMode.AntiAlias;
+        float x = box.X + box.Width / 2f, y = box.Y + box.Height / 2f, scale = control.DeviceDpi / 96f, arm = 4.5f * scale, half = arm / 2;
+        using var pen = new Pen(color, 1.7f * scale) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
+        graphics.DrawLines(pen, direction switch
+        {
+            ArrowDirection.Left => [new(x + half, y - arm), new(x - half, y), new(x + half, y + arm)],
+            ArrowDirection.Right => [new(x - half, y - arm), new(x + half, y), new(x - half, y + arm)],
+            _ => new PointF[] { new(x - arm, y - half), new(x, y + half), new(x + arm, y - half) },
+        });
+        graphics.SmoothingMode = smoothing;
+    }
+
+    internal static void Sign(Graphics graphics, Control control, Rectangle box, bool plus, Color color)
+    {
+        // Whole pixels with the parity of the box leave the same room on every side.
+        int thickness = Math.Max(1, (int)Math.Round(1.6 * control.DeviceDpi / 96));
+        int Fit(int length, int room) => length + (room - length) % 2;
+        int length = Px(control, 10);
+        using var brush = new SolidBrush(color);
+        int width = Fit(length, box.Width), height = Fit(thickness, box.Height);
+        graphics.FillRectangle(brush, box.X + (box.Width - width) / 2, box.Y + (box.Height - height) / 2, width, height);
+        if (!plus) return;
+        width = Fit(thickness, box.Width);
+        height = Fit(length, box.Height);
+        graphics.FillRectangle(brush, box.X + (box.Width - width) / 2, box.Y + (box.Height - height) / 2, width, height);
+    }
+
     internal static void DrawShadow(Graphics graphics, Rectangle bounds, int radius, int blur,
         int offsetY, Color color, int opacity)
     {
@@ -134,6 +165,11 @@ internal static class DesktopTheme
             }
         }
         if (button.Text.Length == 0) return;
+        if (button.Text is "+" or "-" or "−")
+        {
+            Sign(e.Graphics, button, bounds, button.Text == "+", !enabled ? DisabledText : main ? Color.White : Text);
+            return;
+        }
         var text = Rectangle.FromLTRB(button.Padding.Left + bounds.Height / 4, button.Padding.Top,
             button.Width - button.Padding.Right - bounds.Height / 4, button.Height - button.Padding.Bottom);
         var horizontal = button.TextAlign == ContentAlignment.MiddleLeft ? TextFormatFlags.Left : TextFormatFlags.HorizontalCenter;

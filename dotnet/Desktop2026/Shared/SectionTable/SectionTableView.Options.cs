@@ -25,7 +25,9 @@ internal sealed partial class SectionTableView
     }
 
     private int DetailColumn=>schema.Fields.Count;
-    private int StripWidth=>Math.Max(1,grid.ClientSize.Width-SystemInformation.VerticalScrollBarWidth);
+    // The host clips the native bar, so its width is the visible width with and without the bar.
+    private int StripWidth=>Math.Max(1,AutoHideScroll.LayoutHost(grid) is var host && host!=grid ? host.ClientSize.Width :
+        grid.ClientSize.Width-SystemInformation.VerticalScrollBarWidth);
 
     internal void ToggleOptions(int i)
     {
@@ -91,8 +93,10 @@ internal sealed partial class SectionTableView
             int i=rows.IndexOf(row);
             if(i<0 || i>=grid.RowCount || !grid.Rows[i].Displayed) { strip.Visible=false; continue; }
             int y=grid.GetRowDisplayRectangle(i,false).Y+Px(40);
-            strip.SetBounds(0,y,StripWidth,grid.Rows[i].Height-Px(40));
-            strip.Visible=y>=grid.ColumnHeadersHeight && y<grid.ClientSize.Height;
+            int bottom=grid.ClientSize.Height-(grid.Controls.OfType<HScrollBar>().FirstOrDefault(bar=>bar.Visible)?.Height ?? 0);
+            int height=Math.Min(grid.Rows[i].Height-Px(40),bottom-y);
+            if(height>0) strip.SetBounds(0,y,StripWidth,height);
+            strip.Visible=y>=grid.ColumnHeadersHeight && height>0;
         }
     }
 
@@ -111,7 +115,7 @@ internal sealed partial class SectionTableView
         if(!SectionRow.Normalize(field,text,out var value))
         {
             editor.Text=row.Text(field);
-            Status?.Invoke($"{i+1}행 · {SectionRow.Labels[(int)field]} 입력 범위를 확인하세요.");
+            Refuse(i,field,text,editor);
             return;
         }
         if(row.Text(field)==value) return;
@@ -130,14 +134,43 @@ internal sealed partial class SectionTableView
             internal BufferedPanel() { DoubleBuffered=true; BackColor=OptionFill; }
         }
         private readonly BufferedPanel viewport=new(), content=new();
-        private readonly RoundedButton back=new() { Text="‹", AccessibleName="앞쪽 상세값", TabStop=false };
-        private readonly RoundedButton forward=new() { Text="›", AccessibleName="뒤쪽 상세값", TabStop=false };
+        private readonly ArrowButton back=new(ArrowDirection.Left) { AccessibleName="앞쪽 상세값", TabStop=false };
+        private readonly ArrowButton forward=new(ArrowDirection.Right) { AccessibleName="뒤쪽 상세값", TabStop=false };
+        private int first, limit;
+
+        private sealed class ArrowButton(ArrowDirection direction) : RoundedButton
+        {
+            protected override void OnPaint(PaintEventArgs e)
+            {
+                base.OnPaint(e);
+                DesktopTheme.Chevron(e.Graphics,this,new Rectangle(0,0,Width-1,Height-1),direction,DesktopTheme.Text);
+            }
+        }
+
+        // The native placeholder disappears with the focus, exactly when the value in use matters most.
+        private sealed class ValueBox : TextBox
+        {
+            protected override void OnTextChanged(EventArgs e)
+            {
+                base.OnTextChanged(e);
+                Invalidate();
+            }
+
+            protected override void WndProc(ref Message m)
+            {
+                base.WndProc(ref m);
+                if(m.Msg!=0x000F || !Focused || TextLength>0 || PlaceholderText.Length==0) return;
+                using var g=Graphics.FromHwnd(Handle);
+                TextRenderer.DrawText(g,PlaceholderText,Font,ClientRectangle,DesktopTheme.Muted,BackColor,
+                    TextFormatFlags.Right|TextFormatFlags.NoPadding|TextFormatFlags.SingleLine);
+            }
+        }
         private readonly SectionTableView table;
         private readonly SectionRow source;
         private readonly Dictionary<SectionField,Control> inputs=[];
         private readonly RoundedButton apply=new() { Text="체크한 구간에도 적용" };
         private readonly RoundedButton reset=new() { Text="기본값으로" };
-        private readonly List<(string Caption,Rectangle Label,Rectangle Frame,string Unit,bool Direct,bool Rule)> labels=[];
+        private readonly List<(string Caption,Rectangle Label,Rectangle Frame,string Unit,bool Direct,bool Rule,bool Boxed)> labels=[];
         private int P(int n)=>table.Px(n);
 
         internal OptionStrip(SectionTableView owner,SectionRow row)
@@ -149,8 +182,14 @@ internal sealed partial class SectionTableView
             viewport.Controls.Add(content);
             Controls.AddRange([viewport,back,forward]);
             content.Paint+=PaintFields;
-            back.Click+=(_,_)=>ScrollTo(-content.Left-viewport.Width/2);
-            forward.Click+=(_,_)=>ScrollTo(-content.Left+viewport.Width/2);
+            back.Click+=(_,_)=>
+            {
+                int last=first;
+                while(first>0 && Fits(first-1,last-1,true)) first--;
+                if(first==last && first>0) first--;
+                ShowFields();
+            };
+            forward.Click+=(_,_)=> { first=LastShown()+1; ShowFields(); };
             foreach(var (field,name,_) in Fields)
             {
                 if(!table.schema.Accepts(field)) continue;
@@ -164,7 +203,7 @@ internal sealed partial class SectionTableView
                 }
                 else
                 {
-                    var text=new TextBox { BorderStyle=BorderStyle.None,TextAlign=HorizontalAlignment.Right };
+                    var text=new ValueBox { BorderStyle=BorderStyle.None,TextAlign=HorizontalAlignment.Right };
                     text.Enter+=(_,_)=>text.SelectAll();
                     text.Leave+=(_,_)=>table.CommitOption(row,field,text,text.Text);
                     text.KeyDown+=(_,e)=>
@@ -223,22 +262,43 @@ internal sealed partial class SectionTableView
             menu.Show(button,0,button.Height);
         }
 
-        private void ScrollTo(int offset)
+        // Whole fields only: a page starts at a field name and ends after a value box.
+        private bool Fits(int from,int to,bool more)
         {
-            int limit=Math.Max(0,content.Width-viewport.Width);
-            offset=Math.Clamp(offset,0,limit);
-            content.Left=-offset;
-            back.Enabled=offset>0;
-            forward.Enabled=offset<limit;
+            int room=limit-P(4)-(from>0 ? P(36) : 0)-(more || to<labels.Count-1 ? P(36) : 0);
+            return labels[to].Frame.Right-labels[from].Label.Left+P(5)<=room;
+        }
+
+        private int LastShown()
+        {
+            if(Fits(first,labels.Count-1,false)) return labels.Count-1;
+            int last=first;
+            while(last<labels.Count-1 && Fits(first,last+1,false)) last++;
+            return last;
+        }
+
+        private void ShowFields()
+        {
+            if(labels.Count==0) return;
+            first=Math.Clamp(first,0,labels.Count-1);
+            while(first>0 && Fits(first-1,labels.Count-1,false)) first--; // no empty room after the last field
+            int last=LastShown(),left=first>0 ? P(36) : 0;
+            int start=labels[first].Label.Left-P(4),width=labels[last].Frame.Right-start+P(1);
+            back.Visible=first>0;
+            forward.Visible=last<labels.Count-1;
+            back.SetBounds(P(6),P(6),P(32),P(32));
+            forward.SetBounds(limit-P(32),P(6),P(32),P(32));
+            viewport.SetBounds(P(4)+left,0,Math.Max(1,width),P(44)-1);
+            content.Left=-start;
         }
 
         private void Reveal(Control editor)
         {
-            var span=labels.FirstOrDefault(item=>item.Frame.Contains(editor.Bounds.Location));
-            if(span.Frame.IsEmpty) return;
-            int left=-content.Left;
-            if(span.Label.Left<left) ScrollTo(span.Label.Left-P(4));
-            else if(span.Frame.Right>left+viewport.Width) ScrollTo(span.Frame.Right-viewport.Width+P(4));
+            int index=labels.FindIndex(item=>item.Frame.Contains(editor.Bounds.Location));
+            if(index<0) return;
+            if(index<first) first=index;
+            else while(index>LastShown()) first++;
+            ShowFields();
         }
 
         internal bool Editing=>inputs.Values.Any(c=>c is TextBox && c.Focused);
@@ -252,7 +312,7 @@ internal sealed partial class SectionTableView
             int Measure(string text)=>TextRenderer.MeasureText(text,Font,Size.Empty,TextFormatFlags.NoPadding).Width;
             int applyWidth=Math.Max(P(136),Measure(apply.Text)+P(28));
             int resetWidth=Math.Max(P(88),Measure(reset.Text)+P(28));
-            int limit=width-applyWidth-resetWidth-P(20);
+            limit=width-applyWidth-resetWidth-P(20);
             int height=P(44);
             int FieldWidth(SectionField f,string unit)
             {
@@ -270,7 +330,7 @@ internal sealed partial class SectionTableView
                 var label=new Rectangle(x,0,caption,height);
                 var frame=new Rectangle(x+caption,P(8),FieldWidth(field,unit)+extra-extra/3-extra/4,P(28));
                 bool direct=source.ContainsKey(field);
-                labels.Add((name,label,frame,unit,direct,field is SectionField.Width or Slope or Other or Bend));
+                labels.Add((name,label,frame,unit,direct,field is SectionField.Width or Slope or Other or Bend,field!=Obstacle));
                 var input=inputs[field];
                 input.ForeColor=direct ? DesktopTheme.Text : DesktopTheme.Muted;
                 if(input is TextBox text)
@@ -287,13 +347,8 @@ internal sealed partial class SectionTableView
                 }
                 x=frame.Right+gap;
             }
-            int arrow=x>limit-P(4) ? P(32) : 0;
-            back.Visible=forward.Visible=arrow>0;
-            back.SetBounds(P(4),P(6),arrow,P(32));
-            forward.SetBounds(limit-arrow,P(6),arrow,P(32));
-            viewport.SetBounds(P(4)+arrow,0,Math.Max(1,limit-P(4)-2*arrow),height-1);
             content.Size=new Size(x,height-1);
-            ScrollTo(-content.Left);
+            ShowFields();
             if(inputs.Values.FirstOrDefault(c=>c.Focused) is { } focused) Reveal(focused);
             apply.Enabled=hasChecks;
             apply.SetBounds(limit+P(4),P(8),applyWidth,P(28));
@@ -318,7 +373,8 @@ internal sealed partial class SectionTableView
             {
                 if(item.Rule) g.DrawLine(line,item.Label.Left-P(3),item.Frame.Top,item.Label.Left-P(3),item.Frame.Bottom);
                 table.DrawText(g,item.Caption,item.Label,DesktopTheme.Muted,Font,TextFormatFlags.Left);
-                DesktopTheme.Round(g,item.Frame,P(6),Color.White,item.Direct ? DesktopTheme.Accent : DesktopTheme.InputBorder);
+                // The obstacle button draws its own outline.
+                if(item.Boxed) DesktopTheme.Round(g,item.Frame,P(6),Color.White,item.Direct ? DesktopTheme.Accent : DesktopTheme.InputBorder);
                 table.DrawText(g,item.Unit,Rectangle.Inflate(item.Frame,-P(4),0),DesktopTheme.Muted,Font,TextFormatFlags.Right);
             }
         }

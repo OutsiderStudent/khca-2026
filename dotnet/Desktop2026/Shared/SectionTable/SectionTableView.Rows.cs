@@ -16,7 +16,6 @@ internal sealed partial class SectionTableView
     private void InitRows()
     {
         commands.Controls.AddRange([selectionCount,clearChecks]);
-        commands.Controls.SetChildIndex(selectionCount,2);
         clearChecks.Click+=(_,_)=>CheckRows([]);
         edgeScroll.Tick+=(_,_)=>DragAt(grid.PointToClient(Cursor.Position),true);
         grid.MouseCaptureChanged+=(_,_)=> { if(!grid.Capture) EndDrag(false); };
@@ -104,8 +103,16 @@ internal sealed partial class SectionTableView
             bool on=header ? selected>0 : checkedRows.Contains(rows[i]);
             var check=new Rectangle(box.X+Px(16),box.Y+(box.Height-Px(16))/2,Px(16),Px(16));
             DesktopTheme.Round(g,check,Px(4),on ? DesktopTheme.Accent : Color.White,on ? DesktopTheme.Accent : DesktopTheme.Muted);
-            if(on) DrawText(g,header && selected!=rows.Count(r=>r.Count>0) ? "−" : "✓",check,Color.White,
-                DesktopTheme.Bold(grid),TextFormatFlags.HorizontalCenter);
+            if(on && header && selected!=rows.Count(r=>r.Count>0)) DesktopTheme.Sign(g,this,check,false,Color.White);
+            else if(on)
+            {
+                var smoothing=g.SmoothingMode;
+                g.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                using var tick=new Pen(Color.White,Math.Max(1.6f,check.Width*.12f));
+                g.DrawLines(tick,new PointF[] { new(check.X+check.Width*.25f,check.Y+check.Height*.52f),
+                    new(check.X+check.Width*.43f,check.Y+check.Height*.70f),new(check.X+check.Width*.75f,check.Y+check.Height*.32f) });
+                g.SmoothingMode=smoothing;
+            }
         }
         var label=Rectangle.FromLTRB(box.Left+Px(34),box.Top,box.Right-1,box.Bottom);
         DrawText(g,header ? "선택" : (i+1).ToString(),label,i==Current ? DesktopTheme.AccentText : DesktopTheme.Muted,

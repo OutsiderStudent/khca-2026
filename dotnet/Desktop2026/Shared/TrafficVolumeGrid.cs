@@ -32,12 +32,14 @@ internal sealed class TrafficVolumeGrid : VolumeEntryGrid
         var invalid = missing is not null && HasStoredVolume(stored);
         cell.Tag = missing;
         cell.ReadOnly = missing is not null && !invalid;
-        cell.ErrorText = invalid ? missing + " 기존 값을 0으로 수정하세요." : "";
+        cell.ErrorText = invalid ? missing + " 기존 값을 0으로 수정하세요." : missing is null ? Problem(stored) ?? "" : "";
         cell.Style.BackColor = missing is null ? SystemColors.Window : DesktopTheme.CustomColors ? DesktopTheme.DisabledFill : SystemColors.Control;
         cell.Style.ForeColor = cell.ReadOnly ? DesktopTheme.DisabledText : SystemColors.WindowText;
         var value = cell.ReadOnly ? EmptyMovement : stored ?? "";
         if (!Equals(cell.Value, value)) cell.Value = value;
     }
+
+    protected override bool ChecksVolume(DataGridViewCell cell) => cell.Tag is null && base.ChecksVolume(cell);
 
     internal void ResetBlockedSelection()
     {

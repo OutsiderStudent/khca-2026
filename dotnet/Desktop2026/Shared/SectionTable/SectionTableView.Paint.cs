@@ -171,8 +171,11 @@ internal sealed partial class SectionTableView
             var ink=dark ? Color.FromArgb(56,33,143) : Color.FromArgb(75,47,184);
             var saved=e.Graphics.Save();
             e.Graphics.SetClip(band,System.Drawing.Drawing2D.CombineMode.Intersect);
-            TextRenderer.DrawText(e.Graphics,groups[group.Key].Label,DesktopTheme.Bold(grid),
-                new Rectangle(left,0,width,band.Height),ink,TextFormatFlags.NoPadding|TextFormatFlags.SingleLine|
+            // A partly scrolled group keeps its title centred in the visible part while it fits there.
+            int visible=Math.Min(right,grid.ClientSize.Width)-start;
+            int needed=TextRenderer.MeasureText(groups[group.Key].Label,DesktopTheme.Bold(grid),Size.Empty,TextFormatFlags.NoPadding).Width+Px(8);
+            if(visible>=Math.Min(width,needed)) TextRenderer.DrawText(e.Graphics,groups[group.Key].Label,DesktopTheme.Bold(grid),
+                new Rectangle(start,0,visible,band.Height),ink,TextFormatFlags.NoPadding|TextFormatFlags.SingleLine|
                 TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.PreserveGraphicsClipping);
             e.Graphics.Restore(saved);
             if(group.Key!=0 && left>=pinned)
@@ -221,9 +224,10 @@ internal sealed partial class SectionTableView
             field>=Peak || field==Hour && !rows[i].ContainsKey(Hour) ? DesktopTheme.HeaderFill : DesktopTheme.Surface;
         using var brush=new SolidBrush(fill);
         g.FillRectangle(brush,rect);
-        using var pen=new Pen(focus ? DesktopTheme.Accent : missing ? Color.FromArgb(224,160,74) : Color.FromArgb(225,229,235),
-            focus ? Px(2) : 1) { Alignment=System.Drawing.Drawing2D.PenAlignment.Inset };
-        if(focus || missing) g.DrawRectangle(pen,rect.X,rect.Y,rect.Width-1,rect.Height-1);
+        bool wrong=refused.Count>0 && i>=0 && refused.Contains((rows[i],field)) && !detail;
+        using var pen=new Pen(wrong ? Color.Firebrick : focus ? DesktopTheme.Accent : missing ? Color.FromArgb(224,160,74) : Color.FromArgb(225,229,235),
+            focus || wrong ? Px(2) : 1) { Alignment=System.Drawing.Drawing2D.PenAlignment.Inset };
+        if(focus || missing || wrong) g.DrawRectangle(pen,rect.X,rect.Y,rect.Width-1,rect.Height-1);
         else
         {
             g.DrawLine(pen,rect.Right-1,rect.Top,rect.Right-1,rect.Bottom-1);
@@ -243,8 +247,7 @@ internal sealed partial class SectionTableView
                 bool shown=strips.ContainsKey(rows[i]);
                 var box=new Rectangle(rect.X+(rect.Width-Px(20))/2,rect.Y+Px(10),Px(20),Px(20));
                 DesktopTheme.Round(g,box,Px(6),shown ? DesktopTheme.Accent : Color.White,DesktopTheme.InputBorder);
-                DrawText(g,shown ? "−" : "+",box,shown ? Color.White : DesktopTheme.AccentText,
-                    DesktopTheme.Bold(grid),TextFormatFlags.HorizontalCenter);
+                DesktopTheme.Sign(g,this,box,!shown,shown ? Color.White : DesktopTheme.AccentText);
                 if(rows[i].Keys.Any(f=>f>=Light))
                 {
                     using var dot=new SolidBrush(DesktopTheme.Accent);
@@ -287,6 +290,20 @@ internal sealed partial class SectionTableView
             DrawText(g,text,rect,ink,italic,align|TextFormatFlags.NoClipping);
             g.Restore(state);
         }
+        else if(i>=0 && field is Route or Segment) DrawName(g,text,rect,ink);
         else DrawText(g,text,rect,ink,grid.Font,align);
+    }
+
+    // Long names take two lines at the normal size. The full name is in the tooltip when even that is short.
+    private void DrawName(Graphics g,string text,Rectangle box,Color ink)
+    {
+        if(SpacedText.Width(text,grid.Font)<=box.Width) { DrawText(g,text,box,ink,grid.Font,TextFormatFlags.Left); return; }
+        int line=Math.Min(SpacedText.LineHeight(this,grid.Font),box.Height/2);
+        var lines=SpacedText.Wrap(text,grid.Font,box.Width);
+        var flags=TextFormatFlags.NoPadding|TextFormatFlags.NoPrefix|TextFormatFlags.SingleLine|TextFormatFlags.VerticalCenter|
+            TextFormatFlags.EndEllipsis|TextFormatFlags.PreserveGraphicsClipping;
+        int y=box.Y+(box.Height-2*line)/2;
+        TextRenderer.DrawText(g,lines[0],grid.Font,new Rectangle(box.X,y,box.Width,line),ink,flags);
+        TextRenderer.DrawText(g,string.Join(" ",lines.Skip(1)),grid.Font,new Rectangle(box.X,y+line,box.Width,line),ink,flags);
     }
 }

@@ -57,7 +57,7 @@ internal sealed class LaneCountEditor : TableLayoutPanel
     internal RoundedGroupBox InCard() => new()
     {
         Text = "차로 구성", Dock = DockStyle.Top, AutoSize = true,
-        Padding = new Padding(8, 4, 8, 8), Margin = new Padding(0, 0, 0, 8), Controls = { this },
+        Padding = new Padding(8, 4, 8, 8), Margin = new Padding(3, 0, 3, 8), Controls = { this }, // grid-exempt: 아래 카드의 기본 여백과 같은 선
     };
 
     protected override void OnPaint(PaintEventArgs e)

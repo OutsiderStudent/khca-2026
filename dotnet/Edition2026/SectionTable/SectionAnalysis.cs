@@ -19,7 +19,7 @@ public sealed class SectionAnalysis
     public List<SectionField> Missing { get; } = [];
     public string Message { get; } = "";
     public decimal? Volume { get; }
-    public bool Invalid => Applied.HasTraffic && Result == null;
+    public bool Invalid => Result == null && (Applied.HasTraffic || Missing.Count != 0);
     public SectionAnalysis(SectionRow source, SectionRow? above = null, SectionLayout? layout = null)
     {
         var row = Applied = (layout ?? SectionLayout.Multilane).Resolve(source,above);
@@ -36,7 +36,16 @@ public sealed class SectionAnalysis
         row.TryAdd(Clearance,"1.5");
         row.TryAdd(Obstacle,highway ? "한쪽" : "양쪽");
         row.TryAdd(Other,"1");
-        if (!row.HasTraffic) return;
+        if (!row.HasTraffic)
+        {
+            // Values that only matter with a volume show that the row was started, so its empty volume is an open input.
+            if (source.Keys.Any(f => f is Middle or K or D or Phf or Cycle or Green or Length or Signals))
+            {
+                Missing.Add(Daily);
+                Message = "일교통량이나 시간교통량을 넣으세요.";
+            }
+            return;
+        }
         if (highway && row.Interrupted)
         {
             if (!row.ContainsKey(Lanes))

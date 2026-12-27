@@ -251,6 +251,9 @@ internal sealed partial class SignalPlanSketch : IntersectionDrawing
             legs.Any(leg => permissiveLeft?.Invoke(leg.Direction) == true) ? "선택 현시 · 녹색 허용 차로 / 주황색 비보호 좌회전" :
             legs.Any(leg => leg.Lanes.Any(turn => turn.HasFlag(SignalTurn.UTurn))) ? "선택 현시 · 녹색 허용 차로 (보행녹색 유턴은 허용 시간만)" :
             "선택 현시 · 녹색 허용 차로");
+        if (Caption is null && LaneSelected is not null && LaneAddRequested is not null &&
+            TextRenderer.MeasureText(caption, Font).Width > ClientSize.Width - DesktopTheme.Px(this, 16))
+            caption = "차로 클릭 노면표시 · + 추가 · 우클릭 삭제";
         TextRenderer.DrawText(graphics, caption, Font, new Point(DesktopTheme.Px(this, 8), DesktopTheme.Px(this, 5)), // grid-exempt: 도면 내부 및 렌더 기준 크기
             SystemInformation.HighContrast ? SystemColors.WindowText : Color.FromArgb(35, 56, 58));
         foreach (var (direction, bounds) in MissingApproaches()) DrawAddPill(graphics, bounds, $"+ {DirectionName(direction)} 접근로", ghost: true);
