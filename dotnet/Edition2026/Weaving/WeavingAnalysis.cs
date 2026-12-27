@@ -179,7 +179,7 @@ public static class WeavingAnalysis
     private static readonly double[] RampVolume = [1000, 1500, 2000, 2500, RampRampCapacity];
 
     // Table 4-5, ordered by A1, A2, B1, B2 and by 80, 100 km/h within each type.
-    private static readonly double[][] Strength =
+    internal static readonly double[][] Strength =
     [
         [.100417, 1.054168, 1.016235, .949440, 7.77e-7, 1.100172, 1.908808, .368664],
         [.100222, .238104, 1.119286, 1.000871, .000217, .010919, 1.347818, .500919],
@@ -463,7 +463,7 @@ public static class WeavingAnalysis
         return index < 0 ? "F" : "ABCDE"[index].ToString();
     }
 
-    private static double Capacity(WeavingInput input, double ratio, double length)
+    internal static double Capacity(WeavingInput input, double ratio, double length)
     {
         var type = input.TypeIndex;
         var subtypeCount = type == 1 ? 2 : 3;

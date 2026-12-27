@@ -5,6 +5,7 @@ internal static partial class VerificationRunner
 {
     private static void RunConnectorHandbookChecks(string[] args)
     {
+        FacilityTableChecks.Run(new ConnectorTable());
         var connectorOfficial = new[] { 16.346221964071503, 17.332500671651058, 22.22565, 21.68600541029435, 16.983774597476238 };
         var connectorGrades = new[] { "C", "D", "E", "D", "C" };
         for (var number = 1; number <= 5; number++)

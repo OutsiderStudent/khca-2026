@@ -5,6 +5,7 @@ internal static partial class VerificationRunner
 {
     private static void RunArterialHandbookChecks(string[] args)
     {
+        FacilityTableChecks.Run(new ArterialTable());
         ArterialChecks.Run(Path.Combine(AppContext.BaseDirectory, "Fixtures", "Arterial"));
         // Chapter 12, Examples 1–3. Verify the steps that feed the published travel time.
         double[] running = [172.8, 172.8, 163.8];

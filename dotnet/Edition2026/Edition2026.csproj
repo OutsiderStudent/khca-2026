@@ -6,6 +6,7 @@
   </PropertyGroup>
   <ItemGroup>
     <EmbeddedResource Include="SectionTable/Forms/capacity-sections.xlsx" LogicalName="capacity-sections.xlsx" />
+    <EmbeddedResource Include="FacilityTable/Forms/*.xlsx" LogicalName="%(Filename)%(Extension)" />
     <InternalsVisibleTo Include="Verification2026" />
     <InternalsVisibleTo Include="KHCA-2026" />
     <InternalsVisibleTo Include="ReportAudit2026" />

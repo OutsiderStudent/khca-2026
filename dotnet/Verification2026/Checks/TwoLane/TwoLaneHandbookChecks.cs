@@ -5,6 +5,7 @@ internal static partial class VerificationRunner
 {
     private static void RunTwoLaneHandbookChecks(string[] args)
     {
+        FacilityTableChecks.Run(new TwoLaneTable());
         double[][] twoLaneReference =
         [
             [304.716981, 545.283019, 737.735849, 1138.679245, 1603.773585],

@@ -5,6 +5,7 @@ internal static partial class VerificationRunner
 {
     private static void RunWeavingHandbookChecks(string[] args)
     {
+        FacilityTableChecks.Run(new WeavingTable());
         var weaveDesignInput = WeavingExamples.Load(1);
         var weaveDesign = WeavingAnalysis.Calculate(weaveDesignInput);
         var betaLength = weaveDesign.Trials.Single(trial => trial.Length == 200);

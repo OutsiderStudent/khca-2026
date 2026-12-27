@@ -28,21 +28,27 @@ internal static partial class SectionWorkbook
         ("AN",Bend,"굴곡도(°/km)"), ("AO",Hill,"경사도(m/km)"), ("AP",Access,"유출입 지점수(개)"),
         ("AQ",Maximum,"관측 최대 통행속도(km/h)")
     ];
-    private static readonly XNamespace X="http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+    internal static readonly XNamespace X="http://schemas.openxmlformats.org/spreadsheetml/2006/main";
     internal static Stream Template() => typeof(SectionWorkbook).Assembly.GetManifestResourceStream("capacity-sections.xlsx")!;
 
     internal static void Save(string path, SectionRow[] rows, SectionLayout layout)
     {
         int count=Array.FindLastIndex(rows,r=>r.Count!=0)+1;
         if(count>Last-First+1) throw new InvalidDataException("구간은 150개까지 저장할 수 있습니다.");
+        SaveForm(path,Template,file=> { if(count>0) Fill(file,rows,count,layout); });
+    }
+
+    // Fills a copy of a form next to the destination, then replaces the destination in one step.
+    internal static void SaveForm(string path,Func<Stream> form,Action<Stream> fill)
+    {
         var temp=Path.Combine(Path.GetDirectoryName(Path.GetFullPath(path))!,Path.GetRandomFileName());
         try
         {
             using(var file=new FileStream(temp,FileMode.CreateNew,FileAccess.ReadWrite,FileShare.None))
             {
-                using var template=Template();
+                using var template=form();
                 template.CopyTo(file);
-                if(count>0) Fill(file,rows,count,layout);
+                fill(file);
                 file.Flush(true);
             }
             if(File.Exists(path))
@@ -63,7 +69,7 @@ internal static partial class SectionWorkbook
         file.Position=0;
         using var zip=new ZipArchive(file,ZipArchiveMode.Update,true);
         var book=ReadXml(zip,"xl/workbook.xml");
-        string part=SheetPart(zip,book);
+        string part=SheetPart(zip,book,Sheet);
         var sheet=ReadXml(zip,part);
         var cells=Cells(sheet);
         SectionRow? above=null;
