@@ -6,7 +6,7 @@ using Khcm.Edition2026;
 // that the v28 Excel forms gave for them in LibreOffice. A difference stops the run; success adds no output.
 internal static class FacilityTableChecks
 {
-    private sealed record Case(string Facility, Dictionary<string, string>[] Rows, Dictionary<string, string>[] Excel);
+    private sealed record Case(string Facility, Dictionary<string, string>[] Rows, Dictionary<string, string>?[] Excel);
 
     internal static void Run(params FacilityTable[] tables)
     {
@@ -51,16 +51,18 @@ internal static class FacilityTableChecks
             ? value.ToString("0.######", CultureInfo.InvariantCulture) : text;
     }
 
-    private static void CompareExcel(FacilityTable table, TableRow[] rows, Dictionary<string, string>[] excel)
+    private static void CompareExcel(FacilityTable table, TableRow[] rows, Dictionary<string, string>?[] excel)
     {
         var lines = table.Analyze(rows);
         for (var i = 0; i < lines.Length; i++)
         {
             // The opposing direction of a basic bicycle section belongs to the line above.
             if (table is BicycleTable && i % 2 == 1) continue;
-            Require(excel[i].ContainsKey("!") == lines[i].Error.Length > 0, table, $"{i + 1}줄 안내 {lines[i].Error}");
+            // Empty rows of an interchange are left out of its form.
+            if (excel[i] is not { } expected) continue;
+            Require(expected.ContainsKey("!") == lines[i].Error.Length > 0, table, $"{i + 1}줄 안내 {lines[i].Error}");
             if (lines[i].Error.Length > 0) continue;
-            foreach (var (key, value) in excel[i])
+            foreach (var (key, value) in expected)
             {
                 var shown = lines[i].Results.GetValueOrDefault(key) ?? (lines[i].Calculated ? lines[i].Applied.Text(key) : "");
                 Require(Plain(value) == Plain(shown), table, $"{i + 1}줄 {key} 엑셀 {value} / 프로그램 {shown}");
