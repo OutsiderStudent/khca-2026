@@ -10,6 +10,27 @@ public sealed class ConnectorTable : FacilityTable
     internal const string Name = "connector-table";
     public override string Facility => Name;
     public override string Title => "연결로 접속부";
+    // The name, region and mainline speed of the one interchange that the table shows. Null when the rows carry their own.
+    private readonly TableRow? shared;
+    public override bool Letters => shared is not null;
+    public override string RowName(int section) => shared is null ? base.RowName(section) : section < 26 ? $"{(char)('A' + section)}" : $"{section + 1}";
+
+    public ConnectorTable() : this(null) { }
+
+    internal ConnectorTable(TableRow? shared)
+    {
+        this.shared = shared;
+        if (shared is null) return;
+        Groups = [("지점", 2), ..Groups.Skip(1)];
+        Columns = Columns.Select(column => column.Key switch
+        {
+            "ic" => column with { Hidden = true },
+            "region" or "speed" => column with { Detail = true },
+            "point" => column with { Detail = true, Title = "지점 이름" },
+            _ => column,
+        }).ToArray();
+    }
+
     public override string Unit => "지점";
     public override int Limit => 30;
     public override string Hint => "도면과 표는 같은 값입니다. 어느 쪽에서 고쳐도 됩니다.";
@@ -133,6 +154,8 @@ public sealed class ConnectorTable : FacilityTable
     protected override void Resolve(TableLine[] lines)
     {
         var order = Passing(lines);
+        if (shared is not null && lines.Length > 0)
+            foreach (var key in new[] { "ic", "region", "speed" }) lines[0].Inherit(key, shared.Text(key));
         var heads = new int[lines.Length];
         for (var i = 1; i < lines.Length; i++) heads[i] = StartsInterchange(lines[i]) ? i : heads[i - 1];
         for (var n = 0; n < order.Length; n++)
@@ -173,7 +196,8 @@ public sealed class ConnectorTable : FacilityTable
             var line = lines[i];
             var ic = line.T("ic");
             var letter = i - heads[i];
-            line.Name = $"{(char)('A' + letter % 26)} · {ic} {line.T("type")} {line.T("direction")}".Replace("  ", " ").Trim();
+            line.Name = shared is null ? $"{(char)('A' + letter % 26)} · {ic} {line.T("type")} {line.T("direction")}".Replace("  ", " ").Trim()
+                : $"{RowName(i)} · {line.T("type") switch { Diverge => "유출 (분류)", Merge => "유입 (합류)", _ => "지점" }} {line.T("direction")}".Trim();
             if (line.Has("type")) Analyze(line);
             else if (new[] { "lanes", "length", "main", "ramp" }.Any(line.Has)) line.Fail("유형을 고르세요.", "type");
         }
@@ -225,6 +249,7 @@ public sealed class ConnectorTable : FacilityTable
     }
 
     // The mainline volume that goes on past a point.
+    internal static string After(TableLine line) => Continuing(line);
     private static string Continuing(TableLine line)
     {
         if (!line.Has("main") || !line.Has("ramp")) return "";

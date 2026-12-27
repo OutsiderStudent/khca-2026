@@ -222,4 +222,32 @@ public sealed class WeavingTable : FacilityTable
         return kept && table.Analyze([row])[0] is { Calculated: true } line && line.Grade == expected.Selected.Los &&
             (line.Results["density"] == None || line.Results["density"] == Up(expected.Selected.Density ?? 0, 1)) ? [row] : null;
     }
+
+    // A section over 750 m is analysed as a merge and a diverge.
+    internal static bool Splits(TableLine line) => line.T("shape") == MainRamp && line.N("length") > 750;
+
+    // The two points of a long section for the connector table. The ramp speed and the auxiliary lanes are not known here.
+    internal static TableRow[] Split(TableLine line)
+    {
+        var table = new ConnectorTable();
+        TableRow merge = new(), diverge = new();
+        double main = line.N("main"), exit = line.N("exit"), entry = line.N("entry"), through = line.N("through");
+        table.Put(merge, "ic", line.Has("ic") ? line.T("ic") : "IC 1");
+        table.Put(merge, "type", ConnectorTable.Merge);
+        table.Put(diverge, "type", ConnectorTable.Diverge);
+        foreach (var key in new[] { "region", "speed" }) table.Put(merge, key, line.T(key));
+        table.Put(merge, "lanes", line.T("up"));
+        table.Put(merge, "main", main + exit);
+        foreach (var (row, lanes, ramp, name) in new[] { (merge, "rampIn", entry + through, "유입"), (diverge, "rampOut", exit + through, "유출") })
+        {
+            table.Put(row, "direction", line.Has("direction") ? line.T("direction") : "→");
+            table.Put(row, "point", $"{line.T("point")} {name}".Trim());
+            table.Put(row, "rampLanes", line.T(lanes));
+            table.Put(row, "ramp", ramp);
+            foreach (var key in new[] { "middle", "light", "heavy", "grade", "gradeLength" }) if (line.Has(key)) table.Put(row, key, line.T(key));
+            if (line.Has("phf") && !line.Defaults.Contains("phf")) table.Put(row, "phf", line.T("phf"));
+        }
+        table.Put(diverge, "distance", line.T("length"));
+        return [merge, diverge];
+    }
 }

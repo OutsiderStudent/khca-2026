@@ -44,6 +44,9 @@ internal class FacilityTableHost
         Page.Controls.Add(inner);
     }
 
+    protected void RaiseEdited() => Edited?.Invoke();
+    protected void Report(string message) => Status?.Invoke(message);
+
     internal void Attach(SectionTabs tabs) => pages = tabs;
 
     internal virtual (FacilityTable Table, TableRow[] Rows)[] Contents => views.Select(view => (view.Table, view.Snapshot())).ToArray();

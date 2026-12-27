@@ -79,7 +79,7 @@ internal static class FacilityRows
     internal static bool ApplyDetails(FacilityTable table, TableRow source, TableRow target, TableLine line)
     {
         var changed = false;
-        foreach (var column in table.Columns.Where(column => column.Detail))
+        foreach (var column in table.Columns.Where(column => column.Detail && column.Kind != TableCell.Text))
         {
             if (!source.TryGetValue(column.Key, out var value) || line.Unused.Contains(column.Key) || target.Text(column.Key) == value) continue;
             target[column.Key] = value;

@@ -38,7 +38,7 @@ internal sealed partial class FacilityTableView
         public void Reset()
         {
             if (!view.rows.Contains(row)) return;
-            foreach (var column in view.details) row.Remove(column.Key);
+            foreach (var column in view.details.Where(column => column.Kind != TableCell.Text)) row.Remove(column.Key);
             view.Accept();
         }
     }

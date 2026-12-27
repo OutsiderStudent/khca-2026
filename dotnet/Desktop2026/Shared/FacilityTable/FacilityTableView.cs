@@ -131,7 +131,7 @@ internal sealed partial class FacilityTableView : UserControl, IResultTable
         DoubleBuffered = true;
         BackColor = DesktopTheme.Surface;
         Padding = new Padding(1, 4, 1, 4);
-        SizeChanged += (_, _) => { ClipCard(); notices.Fit(); };
+        SizeChanged += (_, _) => { FitDrawing(); ClipCard(); notices.Fit(); };
         DpiChangedAfterParent += (_, _) => { ClipCard(); Fit(); };
         VisibleChanged += (_, _) => { if (Visible) Fit(); };
         BuildColumns();
@@ -352,12 +352,11 @@ internal sealed partial class FacilityTableView : UserControl, IResultTable
     internal Func<TableLine, string>? NoticeAction { get; set; }
     internal event Action<int>? NoticeActivated;
 
-    // A control between the commands and the rows that shows the same values, such as the drawing of an interchange.
-    internal void AddDrawing(Control drawing)
+    // Calculates again after a value that the rows share has changed.
+    internal void Recalculate()
     {
-        drawing.Dock = DockStyle.Top;
-        Controls.Add(drawing);
-        Controls.SetChildIndex(drawing, Controls.GetChildIndex(commands));
+        FinishInput();
+        Refresh();
     }
 
     internal TableCommandBar CommandBar => commands;

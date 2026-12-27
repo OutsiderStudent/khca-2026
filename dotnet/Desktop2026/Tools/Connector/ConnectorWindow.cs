@@ -4,11 +4,11 @@ using Khcm.Edition2026;
 
 namespace Khcm.Desktop;
 
-internal sealed class ConnectorWindow : Form, IAnalysisDocument, IAnalysisSheetSource
+internal sealed partial class ConnectorWindow : Form, IFacilityTableDocument, IAnalysisDocument, IAnalysisSheetSource
 {
     string? IAnalysisDocument.DocumentPath => path;
-    string? IAnalysisDocument.DocumentName => string.IsNullOrWhiteSpace(name.Text) ? route.Text : name.Text;
-    bool IAnalysisDocument.IsDirty => dirty;
+    string? IAnalysisDocument.DocumentName => TableTitle ?? (string.IsNullOrWhiteSpace(name.Text) ? route.Text : name.Text);
+    bool IAnalysisDocument.IsDirty => dirty || tables.Pending;
 
     private static readonly string[] Modes = ["운영분석", "계획분석", "가·감속차로 설계"];
     private readonly AnalysisWindows windows;
@@ -38,7 +38,7 @@ internal sealed class ConnectorWindow : Form, IAnalysisDocument, IAnalysisSheetS
     private readonly NumericUpDown[] gradePercent = [Num(0, 100), Num(0, 100), Num(0, 100)];
     private readonly NumericUpDown[] gradeLengths = [Num(0, 100000, compact: true), Num(0, 100000, compact: true), Num(0, 100000, compact: true)];
     private readonly Label trafficHeading = new() { AutoSize = true };
-    private readonly TabControl tabs = new() { Dock = DockStyle.Fill };
+    private readonly SectionTabs tabs = new() { Dock = DockStyle.Fill };
     private readonly DataGridView capacities = AnalysisResultTable.StackedGrid(hoverOnly: true), calculations = AnalysisResultTable.StackedGrid(hoverOnly: true);
     private readonly ToolStripStatusLabel status = new();
     private readonly ToolStripButton export = new("결과 CSV") { Enabled = false };
@@ -62,7 +62,7 @@ internal sealed class ConnectorWindow : Form, IAnalysisDocument, IAnalysisSheetS
         KeyPreview = true;
         var run = AnalysisRunButton.For(this, () => analysisGeneration, Guard,
             ReadAnalysisInput, input => (Input: input, Result: ConnectorAnalysis.Calculate(input)),
-            calculation => ShowResult(calculation.Input, calculation.Result), useF5: true);
+            calculation => ShowResult(calculation.Input, calculation.Result), useF5: true, table: () => tables.Active);
         KeyDown += (_, e) => { if (e.KeyCode == Keys.F5) { run.PerformClick(); e.SuppressKeyPress = true; } };
         FormClosing += (_, e) => e.Cancel = !ConfirmLeave();
         AllowDrop = true;
@@ -80,15 +80,15 @@ internal sealed class ConnectorWindow : Form, IAnalysisDocument, IAnalysisSheetS
         foreach (var n in Enumerable.Range(1, 5))
         {
             var sample = ConnectorExamples.Load(n);
-            samples.DropDownItems.Add(sample.Name, null, (_, _) => { if (ConfirmLeave()) { LoadInput(sample, null); } });
+            samples.DropDownItems.Add(sample.Name, null, (_, _) => { if (ConfirmLeave()) OpenDetail(sample, null); });
         }
         var toolbar = new ToolStrip { Dock = DockStyle.Fill, GripStyle = ToolStripGripStyle.Hidden };
         if (!SystemInformation.HighContrast) toolbar.Renderer = new AnalysisToolbarRenderer(run);
-        toolbar.Items.AddRange([Button("새 분석", () => { if (ConfirmLeave()) LoadInput(new(), null); }),
+        toolbar.Items.AddRange([Button("새 분석", () => { if (ConfirmLeave()) NewTable(); }),
             Button("파일 열기", () => Open()), Button("저장", () => Save()), Button("다른 이름으로 저장", () => Save(true)),
             Button(Program.ConvertKhcsCommand, () => Guard(() =>
             {
-                var input = ReadInput();
+                var input = tables.Active is null ? ReadInput() : tables.Exchange<ConnectorInput>();
                 if (Program.ExportKhcs(this, path, file => ConnectorFiles.WriteOfficial(file, input)))
                     SetStatus(input.HasAdjacentRamp && input.Distance > ConnectorInput.AdjacentDistanceLimit
                         ? "KHCS 파일 변환 완료 · 파일에 연속 분류–합류 지정을 유지했습니다."
@@ -103,9 +103,12 @@ internal sealed class ConnectorWindow : Form, IAnalysisDocument, IAnalysisSheetS
         };
 
         sketch = new ConnectorSketch(ReadInput) { Dock = DockStyle.Fill, Height = 160 };
-        tabs.TabPages.Add(new TabPage("입력") { Controls = { Scrolling(BuildInput()) } });
+        var input = new TabPage("상세 입력") { Controls = { Scrolling(BuildInput()) } };
         resultView = new FacilityResultView(() => Scrolling(BuildOutput()), openProcedure, capacities, calculations);
-        tabs.TabPages.Add(new TabPage("분석 결과") { Controls = { resultView } });
+        var output = new TabPage("분석 결과") { Controls = { resultView } };
+        SectionTableView.PrepareDetailPage(input);
+        tabs.AddPages(tables.Page, input, output);
+        InitTable();
         var bar = new StatusStrip();
         bar.Items.Add(status);
         Controls.Add(FacilityInputLayout.View("고속도로 연결로 접속부", 3, resultView.WithTabCommand(tabs)));
@@ -127,7 +130,7 @@ internal sealed class ConnectorWindow : Form, IAnalysisDocument, IAnalysisSheetS
 
         FacilityDetails.InCard("connector", "route", route);
         FacilityDetails.InCard("connector", "geometry", slope, slopeLength, betaTerrain);
-        LoadInput(new(), null);
+        NewTable();
         FacilityInputLayout.RegisterNumericDefaults(this);
         DefaultHints.RecordField(phf);
         if (startupPath is not null) Shown += (_, _) => Open(startupPath);
@@ -265,7 +268,7 @@ internal sealed class ConnectorWindow : Form, IAnalysisDocument, IAnalysisSheetS
         };
     }
 
-    private void LoadInput(ConnectorInput input, string? destination)
+    private void LoadInput(ConnectorInput input, string? destination, bool showTable = false)
     {
         loading = true;
         try
@@ -306,7 +309,7 @@ internal sealed class ConnectorWindow : Form, IAnalysisDocument, IAnalysisSheetS
         path = destination;
         dirty = false;
         ClearResults();
-        tabs.SelectedIndex = 0;
+        tabs.Present(showTable);
         RefreshInputs();
         FacilityDetails.AfterLoad(this, destination is not null);
         SetStatus(destination is null ? "분석 조건을 입력하세요." : "파일 열기 완료 · 입력값을 확인하세요.");
@@ -422,7 +425,7 @@ internal sealed class ConnectorWindow : Form, IAnalysisDocument, IAnalysisSheetS
         foreach (var row in CapacityRows(calculated)) capacities.Rows.Add(row);
         calculations.Rows.Clear();
         foreach (var row in DetailRows(calculated)) calculations.Rows.Add(row);
-        tabs.SelectedIndex = 1;
+        tabs.SelectedTab = (TabPage)resultView.Parent!;
         Fit(capacities);
         Fit(calculations);
         capacities.Visible = calculated.Checks.Length > 0;
@@ -543,7 +546,8 @@ internal sealed class ConnectorWindow : Form, IAnalysisDocument, IAnalysisSheetS
             if (!ConnectorFiles.IsConnector(file)) { windows.ShowUnsignalized(file); return; }
             if (!ConfirmLeave()) return;
             var imported = !HighwayFiles.IsProjectPath(file);
-            LoadInput(ConnectorFiles.Read(file), imported ? null : file);
+            if (tables.IsTable(file)) { tables.Open(file); LoadInput(new(), file, showTable: true); }
+            else OpenDetail(ConnectorFiles.Read(file), imported ? null : file);
             RecentFiles.AddOpened(file);
             if (imported) SetStatus(secondLengthMissing ? "KHCS 파일 가져오기 완료 · 분석에 필요한 추가 길이 L2를 입력하세요."
                 : $"{Path.GetFileName(file)} 가져오기 완료 · .khca26으로 저장할 수 있습니다.");
@@ -566,7 +570,8 @@ internal sealed class ConnectorWindow : Form, IAnalysisDocument, IAnalysisSheetS
         destination = target;
         return Guard(() =>
         {
-            ConnectorFiles.Write(destination, ReadInput());
+            if (tables.Active is null) ConnectorFiles.Write(destination, ReadInput());
+            else tables.Save(destination);
             path = destination;
             if (chooseFolder) SaveLocation.RememberFile(destination);
             RecentFiles.Add(destination);
@@ -609,7 +614,7 @@ internal sealed class ConnectorWindow : Form, IAnalysisDocument, IAnalysisSheetS
 
     private void SetStatus(string message)
     {
-        var title = path is null ? name.Text : Path.GetFileName(path);
+        var title = path is null ? TableTitle ?? name.Text : Path.GetFileName(path);
         Text = $"연결로 접속부 · {Program.ProductName}{(title.Length == 0 ? "" : $" · {title}")}{(dirty ? " *" : "")}";
         status.Text = message;
     }

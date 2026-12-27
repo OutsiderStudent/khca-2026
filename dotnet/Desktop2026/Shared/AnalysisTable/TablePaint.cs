@@ -112,7 +112,7 @@ internal static class TablePaint
     }
 
     // The bars at the top and bottom of the card lie over its rounded corners, so they draw that part of the outline.
-    internal static void OutlineOn(Control card, Panel bar)
+    internal static void OutlineOn(Control card, Control bar)
     {
         bar.Paint += (_, e) =>
         {
