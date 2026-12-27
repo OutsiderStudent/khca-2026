@@ -2,7 +2,7 @@
 signal|신호교차로|required
 unsignalized|비신호교차로|required
 roundabout|회전교차로|required
-highway|고속도로 기본구간|advisory
+highway|고속도로 기본구간|required
 connector|연결로 접속부|advisory
 weaving|엇갈림구간|advisory
 corridor|고속도로 종합분석|advisory

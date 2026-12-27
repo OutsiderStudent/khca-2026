@@ -242,11 +242,6 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         analysisMenu.DropDownOpening += (_, _) => FillMenu(analysisMenu, item => (item.Text ?? "").Contains("실행") ||
             (item.Text ?? "").Contains("최적화") || (item.Text ?? "").Contains("예제") || (item.Text ?? "").Contains("비교") ||
             item.Text is "일괄 분석" or Program.ConvertKhcsCommand);
-        analysisMenu.DropDownOpening += (_,_) =>
-        {
-            if(ActiveAnalysis is ISectionDocument document)
-                analysisMenu.DropDownItems.Add("설계·특수 분석",null,(_,_)=>document.ShowDesign());
-        };
         resultMenu.DropDownOpening += (_, _) =>
         {
             FillMenu(resultMenu, item => (item.Text ?? "").Contains("분석지") || (item.Text ?? "").Contains("CSV"));
@@ -265,7 +260,8 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         AddGroup("교차로",
             Item<SignalWindow>("신호교차로", () => windows.ShowSignal()),
             Item<UnsignalizedWindow>("비신호교차로", () => windows.ShowUnsignalized()),
-            Item<RoundaboutWindow>("회전교차로", () => windows.ShowRoundabout()));
+            Item<RoundaboutWindow>("회전교차로", () => windows.ShowRoundabout()),
+            Item<DiamondWindow>("연결로–일반도로 결합부", () => windows.ShowDiamond()));
         AddGroup("고속도로",
             Item<HighwayWindow>("고속도로 기본구간", () => windows.ShowHighway()),
             Item<ConnectorWindow>("연결로 접속부", () => windows.ShowConnector()),
@@ -274,8 +270,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         AddGroup("일반도로",
             Item<MultilaneWindow>("다차로도로", () => windows.ShowMultilane()),
             Item<TwoLaneWindow>("2차로도로", () => windows.ShowTwoLane()),
-            Item<ArterialWindow>("도시부 간선도로", () => windows.ShowArterial()),
-            Item<DiamondWindow>("연결로–일반도로 결합부", () => windows.ShowDiamond()));
+            Item<ArterialWindow>("도시부 간선도로", () => windows.ShowArterial()));
         AddGroup("기타시설",
             Item<TransitWindow>("대중교통", () => windows.ShowTransit()),
             Item<PedestrianWindow>("보행자시설", () => windows.ShowPedestrian()),
@@ -924,7 +919,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
     private static TreeNode Item<T>(string title, Action select) where T : Form
     {
         var tool = typeof(T);
-        var verified = tool == typeof(SignalWindow) || tool == typeof(UnsignalizedWindow) || tool == typeof(RoundaboutWindow) || tool == typeof(MultilaneWindow);
+        var verified = tool == typeof(SignalWindow) || tool == typeof(UnsignalizedWindow) || tool == typeof(RoundaboutWindow) || tool == typeof(MultilaneWindow) || tool == typeof(HighwayWindow);
         var node = new ToolNode(title, verified) { Name = tool.Name, Tag = select };
         node.ToolTipText = node.Text;
         return node;

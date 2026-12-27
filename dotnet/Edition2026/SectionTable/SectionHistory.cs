@@ -15,6 +15,15 @@ internal sealed class SectionHistory
         Record(rows,0);
     }
 
+    // Viewport filler rows are editable, but showing them is not an undo step.
+    internal void IncludeBlankRows(List<SectionRow> rows)
+    {
+        if(position<0) return;
+        var current=steps[position];
+        var extra=rows.Skip(current.Rows.Length).Select(r=>new Entry(r,new SectionRow()));
+        steps[position]=current with { Rows=[..current.Rows,..extra] };
+    }
+
     internal void Record(List<SectionRow> rows,int focus)
     {
         if(position>=0)

@@ -6,13 +6,30 @@ namespace Khcm.Desktop;
 internal sealed partial class SectionTableView
 {
     private readonly Dictionary<SectionRow,OptionStrip> strips=[];
-    private bool placing;
+    private static readonly Color OptionFill=Color.FromArgb(249,248,255);
+    private bool placing, pinQueued;
+
+    // Scrolling and restoring a cached tool can finish moving child windows after Scroll.
+    private void QueuePin()
+    {
+        if(pinQueued || strips.Count==0 || !grid.IsHandleCreated || grid.IsDisposed) return;
+        pinQueued=true;
+        grid.BeginInvoke((Action)(()=>
+        {
+            pinQueued=false;
+            if(grid.IsDisposed || !grid.Visible) return;
+            PinOptions();
+            foreach(var strip in strips.Values)
+                if(strip.Visible) strip.Invalidate(true);
+        }));
+    }
+
     private int DetailColumn=>schema.Fields.Count;
     private int StripWidth=>Math.Max(1,grid.ClientSize.Width-SystemInformation.VerticalScrollBarWidth);
 
     internal void ToggleOptions(int i)
     {
-        if(i<0 || i>=rows.Count || rows[i].Count==0) return;
+        if(i<0 || i>=rows.Count) return;
         grid.EndEdit();
         var row=rows[i];
         if(strips.Remove(row,out var existing)) existing.Dispose();
@@ -45,7 +62,7 @@ internal sealed partial class SectionTableView
         try
         {
             foreach(var (row,strip) in strips.ToArray())
-                if(!rows.Contains(row) || row.Count==0)
+                if(!rows.Contains(row))
                 {
                     strips.Remove(row);
                     strip.Dispose();
@@ -54,13 +71,14 @@ internal sealed partial class SectionTableView
             {
                 int height=Px(40);
                 if(strips.TryGetValue(rows[i],out var strip))
-                    height+=strip.Arrange(StripWidth,analyses[i].Applied,checkedRows.Count>0);
+                    height+=strip.Arrange(StripWidth,analyses[i].Applied,checkedRows.Any(r=>r.Count>0 && r!=rows[i]));
                 var line=grid.Rows[i];
                 if(line.Height!=height) line.Height=height;
                 var padding=new Padding(0,0,0,height-Px(40));
                 if(line.DefaultCellStyle.Padding!=padding) line.DefaultCellStyle.Padding=padding;
             }
             PinOptions();
+            QueuePin();
         }
         finally { placing=false; }
     }
@@ -82,7 +100,7 @@ internal sealed partial class SectionTableView
     {
         var edits=new HashSet<int>();
         foreach(int i in CheckedIndices())
-            if(rows[i]!=source && SectionRows.ApplyOptions(source,rows[i],analyses[i].Applied)) edits.Add(i);
+            if(rows[i]!=source && rows[i].Count>0 && SectionRows.ApplyOptions(source,rows[i],analyses[i].Applied)) edits.Add(i);
         if(edits.Count>0) UpdateRows(edits);
     }
 
@@ -107,6 +125,13 @@ internal sealed partial class SectionTableView
             (Light,"소형","%"),(Heavy,"대형","%"),(SectionField.Width,"차로폭","m"),(Clearance,"측방여유","m"),
             (Obstacle,"장애물",""),(Slope,"종단경사","%"),(SlopeLength,"경사 길이","m"),(Tunnel,"터널","m"),
             (Other,"보정계수",""),(Bend,"굴곡도","°/km"),(Hill,"경사도","m/km"),(Access,"유출입","개"),(Maximum,"관측속도","km/h")];
+        private sealed class BufferedPanel : Panel
+        {
+            internal BufferedPanel() { DoubleBuffered=true; BackColor=OptionFill; }
+        }
+        private readonly BufferedPanel viewport=new(), content=new();
+        private readonly RoundedButton back=new() { Text="‹", AccessibleName="앞쪽 상세값", TabStop=false };
+        private readonly RoundedButton forward=new() { Text="›", AccessibleName="뒤쪽 상세값", TabStop=false };
         private readonly SectionTableView table;
         private readonly SectionRow source;
         private readonly Dictionary<SectionField,Control> inputs=[];
@@ -120,7 +145,12 @@ internal sealed partial class SectionTableView
             table=owner;
             source=row;
             DoubleBuffered=true;
-            BackColor=Color.FromArgb(249,248,255);
+            BackColor=OptionFill;
+            viewport.Controls.Add(content);
+            Controls.AddRange([viewport,back,forward]);
+            content.Paint+=PaintFields;
+            back.Click+=(_,_)=>ScrollTo(-content.Left-viewport.Width/2);
+            forward.Click+=(_,_)=>ScrollTo(-content.Left+viewport.Width/2);
             foreach(var (field,name,_) in Fields)
             {
                 if(!table.schema.Accepts(field)) continue;
@@ -147,7 +177,8 @@ internal sealed partial class SectionTableView
                 editor.TabIndex=(int)field;
                 editor.AccessibleName=name;
                 inputs.Add(field,editor);
-                Controls.Add(editor);
+                content.Controls.Add(editor);
+                editor.Enter+=(_,_)=>Reveal(editor);
             }
             apply.TabIndex=100;
             reset.TabIndex=101;
@@ -174,7 +205,7 @@ internal sealed partial class SectionTableView
         {
             if((keyData & Keys.KeyCode)==Keys.Tab && !keyData.HasFlag(Keys.Control))
             {
-                var current=Controls.Cast<Control>().FirstOrDefault(c=>c.Focused);
+                var current=inputs.Values.Concat([apply,reset]).FirstOrDefault(c=>c.Focused);
                 if(!SelectNextControl(current,!keyData.HasFlag(Keys.Shift),true,true,false)) table.grid.Focus();
                 return true;
             }
@@ -192,28 +223,52 @@ internal sealed partial class SectionTableView
             menu.Show(button,0,button.Height);
         }
 
+        private void ScrollTo(int offset)
+        {
+            int limit=Math.Max(0,content.Width-viewport.Width);
+            offset=Math.Clamp(offset,0,limit);
+            content.Left=-offset;
+            back.Enabled=offset>0;
+            forward.Enabled=offset<limit;
+        }
+
+        private void Reveal(Control editor)
+        {
+            var span=labels.FirstOrDefault(item=>item.Frame.Contains(editor.Bounds.Location));
+            if(span.Frame.IsEmpty) return;
+            int left=-content.Left;
+            if(span.Label.Left<left) ScrollTo(span.Label.Left-P(4));
+            else if(span.Frame.Right>left+viewport.Width) ScrollTo(span.Frame.Right-viewport.Width+P(4));
+        }
+
+        internal bool Editing=>inputs.Values.Any(c=>c is TextBox && c.Focused);
+
         internal int Arrange(int width,SectionRow applied,bool hasChecks)
         {
             labels.Clear();
             var fields=Fields.Where(f=>inputs.ContainsKey(f.Field) && !applied.Unused(f.Field) &&
                 (applied.Interrupted || f.Field<=Other)).ToArray();
             foreach(var (key,control) in inputs) control.Visible=fields.Any(f=>f.Field==key);
-            int actions=P(236);
-            int x=P(12),y=0;
             int Measure(string text)=>TextRenderer.MeasureText(text,Font,Size.Empty,TextFormatFlags.NoPadding).Width;
-            int need=fields.Sum(f=>Measure(f.Name)+P(80)+(f.Unit.Length>1 ? P(20) : 0));
-            bool two=width<need+actions+P(16);
-            int split=two ? Math.Clamp((fields.Length+2)/2,1,fields.Length) : fields.Length;
-            for(int i=0;i<fields.Length;i++)
+            int applyWidth=Math.Max(P(136),Measure(apply.Text)+P(28));
+            int resetWidth=Math.Max(P(88),Measure(reset.Text)+P(28));
+            int limit=width-applyWidth-resetWidth-P(20);
+            int height=P(44);
+            int FieldWidth(SectionField f,string unit)
             {
-                if(i==split) { x=P(12); y=P(44); }
-                var (field,name,unit)=fields[i];
-                int end=i<split ? split : fields.Length;
-                int right=width-(end==fields.Length ? actions : P(8));
-                int slot=Math.Min(Measure(name)+P(unit.Length>1 ? 100 : 80),(right-x)/(end-i));
-                int caption=Math.Min(Measure(name)+P(4),slot/2);
-                var label=new Rectangle(x,y,caption,P(44));
-                var frame=new Rectangle(x+caption,y+P(8),Math.Max(P(24),slot-caption-P(12)),P(28));
+                if(f==Obstacle) return Measure("양쪽 ▾")+P(24);
+                string value=source.ContainsKey(f) ? source.Text(f) : applied.Text(f);
+                return Math.Max(Measure(value),Measure(f is SlopeLength or Tunnel ? "00000" : "0.00"))+P(16)+Measure(unit);
+            }
+            int minimum=fields.Sum(f=>Measure(f.Name)+FieldWidth(f.Field,f.Unit)+P(8))+P(12);
+            int extra=Math.Clamp((limit-minimum)/fields.Length,0,P(20));
+            int gap=P(6)+extra/3;
+            int x=P(6);
+            foreach(var (field,name,unit) in fields)
+            {
+                int caption=Measure(name)+P(2)+extra/4;
+                var label=new Rectangle(x,0,caption,height);
+                var frame=new Rectangle(x+caption,P(8),FieldWidth(field,unit)+extra-extra/3-extra/4,P(28));
                 bool direct=source.ContainsKey(field);
                 labels.Add((name,label,frame,unit,direct,field is SectionField.Width or Slope or Other or Bend));
                 var input=inputs[field];
@@ -222,33 +277,46 @@ internal sealed partial class SectionTableView
                 {
                     text.PlaceholderText=applied.Text(field)=="" ? "0" : applied.Text(field);
                     if(!text.Focused && text.Text!=source.Text(field)) text.Text=source.Text(field);
-                    text.SetBounds(frame.Left+P(4),y+(P(44)-text.PreferredHeight)/2,
-                        Math.Max(P(18),frame.Width-P(10)-Measure(unit)),text.PreferredHeight);
+                    text.SetBounds(frame.Left+P(4),(height-text.PreferredHeight)/2,
+                        frame.Width-P(10)-Measure(unit),text.PreferredHeight);
                 }
                 else
                 {
                     input.Text=applied.Text(field)+" ▾";
                     input.Bounds=frame;
                 }
-                x+=slot;
+                x=frame.Right+gap;
             }
+            int arrow=x>limit-P(4) ? P(32) : 0;
+            back.Visible=forward.Visible=arrow>0;
+            back.SetBounds(P(4),P(6),arrow,P(32));
+            forward.SetBounds(limit-arrow,P(6),arrow,P(32));
+            viewport.SetBounds(P(4)+arrow,0,Math.Max(1,limit-P(4)-2*arrow),height-1);
+            content.Size=new Size(x,height-1);
+            ScrollTo(-content.Left);
+            if(inputs.Values.FirstOrDefault(c=>c.Focused) is { } focused) Reveal(focused);
             apply.Enabled=hasChecks;
-            apply.SetBounds(width-actions,y+P(8),P(136),P(28));
-            reset.SetBounds(width-P(96),y+P(8),P(88),P(28));
-            Invalidate();
-            return y+P(44);
+            apply.SetBounds(limit+P(4),P(8),applyWidth,P(28));
+            reset.SetBounds(width-resetWidth-P(8),P(8),resetWidth,P(28));
+            content.Invalidate();
+            return height;
         }
 
         protected override void OnPaint(PaintEventArgs e)
         {
+            using var accent=new SolidBrush(DesktopTheme.Accent);
+            using var line=new Pen(DesktopTheme.Divider);
+            e.Graphics.FillRectangle(accent,0,0,P(4),Height);
+            e.Graphics.DrawLine(line,0,Height-1,Width,Height-1);
+        }
+
+        private void PaintFields(object? sender,PaintEventArgs e)
+        {
             var g=e.Graphics;
             using var line=new Pen(DesktopTheme.Divider);
-            using var accent=new SolidBrush(DesktopTheme.Accent);
-            g.FillRectangle(accent,0,0,P(4),Height);
-            g.DrawLine(line,0,Height-1,Width,Height-1);
             foreach(var item in labels)
             {
-                if(item.Rule) g.DrawLine(line,item.Label.Left-P(6),item.Frame.Top,item.Label.Left-P(6),item.Frame.Bottom);
+                if(item.Rule) g.DrawLine(line,item.Label.Left-P(3),item.Frame.Top,item.Label.Left-P(3),item.Frame.Bottom);
                 table.DrawText(g,item.Caption,item.Label,DesktopTheme.Muted,Font,TextFormatFlags.Left);
                 DesktopTheme.Round(g,item.Frame,P(6),Color.White,item.Direct ? DesktopTheme.Accent : DesktopTheme.InputBorder);
                 table.DrawText(g,item.Unit,Rectangle.Inflate(item.Frame,-P(4),0),DesktopTheme.Muted,Font,TextFormatFlags.Right);

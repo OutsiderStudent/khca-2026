@@ -16,9 +16,11 @@ public sealed record MultilaneSegment(string Name, decimal LengthKm, int Lanes, 
     public bool KhcsOddLaneTotal { get; init; }
     public decimal? ObservedWorkCapacity { get; init; }
 
-    public void Validate()
+    public void Validate() => Validate(200);
+
+    internal void Validate(decimal maximumLength)
     {
-        if (Name is null || LengthKm is <= 0 or > 200 || Lanes is < 2 or > 8 || (Lanes == 8 && KhcsOddLaneTotal) ||
+        if (Name is null || LengthKm <= 0 || LengthKm > maximumLength || Lanes is < 2 or > 8 || (Lanes == 8 && KhcsOddLaneTotal) ||
             Volume is < 0 or > 100000 ||
             Accesses is < 0 or > 10000 || Bendiness is < 0 or > 1000 || Hilliness is < 0 or > 1000 ||
             Signals is < 0 or > 1000 || GreenRatio is < 0 or > 1 || Cycle is < 0 or > 1000 ||
@@ -32,8 +34,16 @@ public sealed record MultilaneSegment(string Name, decimal LengthKm, int Lanes, 
     }
 }
 
+/// <summary>Conditions that only the section table has. They let its report reproduce the table's result
+/// and are never written to a file, so existing projects and KHCS exchange keep their fields.</summary>
+public sealed record MultilaneTableTerms(HighwayObstacle Obstacle, decimal Light, decimal Heavy,
+    decimal Slope, decimal SlopeLength, decimal Other);
+
 public sealed record MultilaneInput
 {
+    [System.Text.Json.Serialization.JsonIgnore]
+    public MultilaneTableTerms? Table { get; init; }
+
     public string Name { get; init; } = "";
     public MultilaneMode Mode { get; init; }
     public int DesignSpeed { get; init; } = 80;
@@ -63,8 +73,9 @@ public sealed record MultilaneInput
     internal void Validate()
     {
         if (Name is null || !Enum.IsDefined(Mode) || !Enum.IsDefined(Target) || !Enum.IsDefined(DemandSource) ||
-            DesignSpeed is not (70 or 80 or 100) || LimitSpeed is not (70 or 80 or 90) ||
-            LaneWidth is not (3m or 3.25m or 3.5m) || Shoulder is not (0 or .5m or 1m or 1.5m) ||
+            DesignSpeed is not (70 or 80 or 100) && !(Table != null && DesignSpeed == 120) || LimitSpeed is not (70 or 80 or 90) ||
+            (Table == null ? LaneWidth is not (3m or 3.25m or 3.5m) || Shoulder is not (0 or .5m or 1m or 1.5m)
+                : LaneWidth is < 2.75m or > 10 || Shoulder is < 0 or > 20) ||
             Phf is <= 0 or > 1 || Heavy is < 0 or > 100)
             throw new InvalidDataException("속도, 차로폭, 측방여유폭, PHF와 중차량 비율을 확인하세요.");
         if (Ddhv is < 0 or > 100000 || Aadt is < 0 or > 10000000 || K is <= 0 or > 1 || D is <= 0 or > 1 ||
@@ -74,7 +85,7 @@ public sealed record MultilaneInput
             Segments is null)
             throw new InvalidDataException("설계 교통량, 임계 신호 조건 또는 검토 차로 수를 확인하세요.");
         foreach (var segment in Segments)
-            (segment ?? throw new InvalidDataException("비어 있는 소구간이 있습니다.")).Validate();
+            (segment ?? throw new InvalidDataException("비어 있는 소구간이 있습니다.")).Validate(Table == null ? 200 : 300);
         if (KhcsRepresentative is { Lanes: < 2 or > 8 } or { Lanes: 8, KhcsOddLaneTotal: true } or { Volume: < 0 or > 100000 })
             throw new InvalidDataException("KHCS 대표값의 편도 2~8차로와 교통량을 확인하세요.");
     }
@@ -179,8 +190,11 @@ public static class MultilaneAnalysis
         if (type == MultilaneType.Incompatible)
             throw new InvalidDataException("신호가 있는 구간과 완전 입체교차 또는 100km/h 조건이 함께 입력되었습니다. 구간을 분할하거나 도로 조건을 확인하세요.");
 
-        var heavy = (double)input.Heavy / 100;
-        var fhv = 1 / (1 + heavy * .5);
+        var heavy = (double)(input.Heavy + (input.Table?.Heavy ?? 0)) / 100;
+        var fhv = input.Table is { } terms
+            ? HighwayAnalysis.HeavyVehicles(type == MultilaneType.TypeI ? terms.Slope : 0, terms.SlopeLength,
+                terms.Light, input.Heavy, terms.Heavy).Factor
+            : 1 / (1 + heavy * .5);
         if (input.Mode == MultilaneMode.Design)
         {
             var design = Design(input, type, fhv, notes);
@@ -190,7 +204,8 @@ public static class MultilaneAnalysis
         foreach (var segment in input.Segments.Where(segment => segment.ObservedWorkCapacity.HasValue))
             notes.Add($"{segment.Name} · 현장 공사 용량 {segment.ObservedWorkCapacity:G}대/시를 적용했습니다.");
         var rows = input.Segments.Select(segment => type == MultilaneType.TypeI
-            ? TypeIRow(input, segment, fhv) : TypeIIRow(input, segment, heavy, fhv, notes)).ToArray();
+            ? TypeIRow(input, segment, fhv) : TypeIIRow(input, segment, heavy, fhv, notes,
+                widthLoss: input.Table == null ? null : WidthLoss(input))).ToArray();
         if (type == MultilaneType.TypeI)
         {
             var worst = rows.OrderByDescending(r => r.Ratio).First();
@@ -321,7 +336,7 @@ public static class MultilaneAnalysis
                 HighwayAnalysis.WorkClosureFactor(segment.Lanes, segment.WorkOpenLanes) *
                 HighwayAnalysis.WorkLengthFactor(input.DesignSpeed, segment.WorkLengthKm);
         var capacity = signal is { } signalLimit ? segment.WorkLengthKm > 0 ? Math.Min(link, signalLimit) : signalLimit : link;
-        return capacity * fhv * tunnel;
+        return capacity * fhv * tunnel * (typeOne ? (double)(input.Table?.Other ?? 1) : 1);
     }
 
     private static (double Speed, double CarLoss, double TruckLoss, MultilaneGeometryLoss Terms) MaximumCar(MultilaneInput input, MultilaneSegment segment,
@@ -357,11 +372,14 @@ public static class MultilaneAnalysis
     }
 
     internal static MultilaneRow SectionSpeed(MultilaneInput input, MultilaneSegment segment, double heavy, double fhv)
+        => TypeIIRow(input, segment, heavy, fhv, [], widthLoss: WidthLoss(input));
+
+    // Table 6-2, interpolated for the widths the section table accepts.
+    private static double WidthLoss(MultilaneInput input)
     {
         var s = (3.5m - Math.Min(input.LaneWidth, 3.5m)) / .25m;
         var width = s <= 1 ? s : 1 + 2 * (Math.Min(s, 2) - 1);
-        var loss = (1.5m - Math.Min(input.Shoulder, 1.5m)) / .5m + width;
-        return TypeIIRow(input, segment, heavy, fhv, [], widthLoss: (double)loss);
+        return (double)((1.5m - Math.Min(input.Shoulder, 1.5m)) / .5m + width);
     }
 
     private static MultilaneRow TypeIIRow(MultilaneInput input, MultilaneSegment segment, double heavy, double fhv, List<string> notes,
@@ -476,7 +494,8 @@ public static class MultilaneAnalysis
     }
 
     private static double Width(MultilaneInput input, int lanes) =>
-        HighwayAnalysis.WidthFactor(new HighwayInput { LaneWidth = input.LaneWidth, ShoulderClearance = input.Shoulder }, lanes);
+        HighwayAnalysis.WidthFactor(new HighwayInput { LaneWidth = input.LaneWidth, MedianClearance = input.Shoulder,
+            ShoulderClearance = input.Shoulder, Obstacle = input.Table?.Obstacle ?? HighwayObstacle.Shoulder }, lanes);
 
     private static int UpperBand(double n, double[] limits)
     {

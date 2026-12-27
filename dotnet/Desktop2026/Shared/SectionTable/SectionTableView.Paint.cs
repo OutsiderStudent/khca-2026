@@ -14,7 +14,7 @@ internal sealed partial class SectionTableView
     private static readonly (int First,int Last,string Label)[] FreewayGroups =
         [(0,3,"구간"),(4,5,"① 도로 조건"),(6,11,"② 교통량"),(12,15,"③ 분석 결과")];
     private Font? italic;
-    private bool fitting, narrow, deferredFit, fillQueued;
+    private bool fitting, narrow, fillQueued;
 
     private void FillViewport()
     {
@@ -29,6 +29,7 @@ internal sealed partial class SectionTableView
             if(target<=rows.Count) return;
             syncing=true;
             while(rows.Count<target) rows.Add(new());
+            history.IncludeBlankRows(rows);
             grid.RowCount=target;
             while(analyses.Count<target) RefreshRow(analyses.Count);
             syncing=false;
@@ -73,7 +74,7 @@ internal sealed partial class SectionTableView
             int minimum=Px(original-(schema.IsFreeway ? 40 : 56));
             int width=available<minimum ? Px(original) : available;
             int basis=schema.IsFreeway ? Px(original) : Math.Max(Px(original),width);
-            // Reserve the whole unit first, even with the grade column pinned.
+            // Reserve the whole unit first, before distributing space to the two text columns.
             int title=TextRenderer.MeasureText(Titles[(int)Density].Split('\n')[1],grid.Font,
                 Size.Empty,TextFormatFlags.NoPadding|TextFormatFlags.NoPrefix).Width;
             int densityExtra=Math.Max(0,title+Px(6)-Widths[(int)Density]*basis/original);
@@ -89,17 +90,7 @@ internal sealed partial class SectionTableView
                 if(grid.Columns[i].Width!=size) grid.Columns[i].Width=size;
                 sum+=logical;
             }
-            deferredFit=grid.IsCurrentCellInEditMode && narrow!=(available<width);
-            if(!deferredFit && narrow!=(available<width))
-            {
-                narrow=available<width;
-                var grade=grid.Columns[schema.Fields.Count-1];
-                if(!narrow) grade.Frozen=false;
-                grade.DisplayIndex=narrow ? 3 : grid.Columns.Count-1;
-                if(narrow) grade.Frozen=true;
-                grid.HorizontalScrollingOffset=0;
-                grid.Invalidate();
-            }
+            narrow=available<width;
             FillViewport();
             FitCommands();
             FitNotices();
@@ -147,7 +138,6 @@ internal sealed partial class SectionTableView
     private int GroupIndex(int column)
     {
         if(column==DetailColumn) return 1;
-        if(narrow && schema.Fields[column]==Grade) return 0;
         return Array.FindIndex(schema.IsFreeway ? FreewayGroups : Groups,
             group=>column>=group.First && column<=group.Last);
     }
@@ -155,24 +145,38 @@ internal sealed partial class SectionTableView
     private void PaintGroups(object? sender, PaintEventArgs e)
     {
         var groups=schema.IsFreeway ? FreewayGroups : Groups;
-        var visible=grid.Columns.Cast<DataGridViewColumn>().Where(c=>c.Displayed)
-            .OrderBy(c=>c.DisplayIndex)
-            .Select(c=>(Index:GroupIndex(c.Index),Box:grid.GetCellDisplayRectangle(c.Index,-1,true)))
-            .Where(item=>item.Box.Width>0).ToArray();
+        var columns=grid.Columns.Cast<DataGridViewColumn>().Where(c=>c.Visible)
+            .OrderBy(c=>c.DisplayIndex).ToArray();
+        if(columns.Length==0) return;
         int last=grid.Rows.GetLastRow(DataGridViewElementStates.Displayed);
         int bottom=last<0 ? grid.ColumnHeadersHeight : grid.GetRowDisplayRectangle(last,true).Bottom;
+        int x=grid.GetCellDisplayRectangle(columns[0].Index,-1,false).Left;
+        int pinned=x+columns.Where(c=>c.Frozen).Sum(c=>c.Width);
+        int offset=grid.HorizontalScrollingOffset;
         using var divider=new SolidBrush(Color.FromArgb(140,116,224));
-        foreach(var group in visible.GroupBy(item=>item.Index))
+        // Lay out complete groups in document coordinates. Only the viewport clips the title.
+        foreach(var group in columns.GroupBy(c=>GroupIndex(c.Index)))
         {
-            var box=Rectangle.Union(group.First().Box,group.Last().Box);
-            box.Height=Px(28);
+            int width=group.Sum(c=>c.Width);
+            bool anchored=group.First().Frozen;
+            int left=x-(anchored ? 0 : offset);
+            int right=Math.Max(pinned,x+width-offset);
+            int start=anchored ? x : Math.Max(left,pinned);
+            x+=width;
+            if(right<=start || start>=grid.ClientSize.Width) continue;
             bool dark=group.Key%2==1;
             using var brush=new SolidBrush(dark ? Color.FromArgb(216,205,250) : Color.FromArgb(239,234,253));
-            e.Graphics.FillRectangle(brush,box);
+            var band=new Rectangle(start,0,right-start,Px(28));
+            e.Graphics.FillRectangle(brush,band);
             var ink=dark ? Color.FromArgb(56,33,143) : Color.FromArgb(75,47,184);
-            DrawText(e.Graphics,groups[group.Key].Label,box,ink,DesktopTheme.Bold(grid),TextFormatFlags.HorizontalCenter);
-            if(group.Key!=visible[0].Index)
-                e.Graphics.FillRectangle(divider,box.Left-1,box.Top,Px(2),bottom-box.Top);
+            var saved=e.Graphics.Save();
+            e.Graphics.SetClip(band,System.Drawing.Drawing2D.CombineMode.Intersect);
+            TextRenderer.DrawText(e.Graphics,groups[group.Key].Label,DesktopTheme.Bold(grid),
+                new Rectangle(left,0,width,band.Height),ink,TextFormatFlags.NoPadding|TextFormatFlags.SingleLine|
+                TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.PreserveGraphicsClipping);
+            e.Graphics.Restore(saved);
+            if(group.Key!=0 && left>=pinned)
+                e.Graphics.FillRectangle(divider,left-1,0,Px(2),bottom);
         }
         if(gap>=0 && dragging!=null)
         {
@@ -193,7 +197,16 @@ internal sealed partial class SectionTableView
         var rect=e.CellBounds;
         bool detail=c==DetailColumn;
         var field=detail ? Number : schema.Fields[c];
-        if(i>=0) rect.Height=Px(40);
+        if(i>=0)
+        {
+            int height=Px(40);
+            if(rect.Height>height)
+            {
+                using var background=new SolidBrush(OptionFill);
+                g.FillRectangle(background,rect.X,rect.Y+height,rect.Width,rect.Height-height);
+            }
+            rect.Height=height;
+        }
         var a=i<0 ? null : analyses[i];
         bool missing=a?.Missing.Contains(field)==true;
         bool inherited=i>=0 && SectionRow.Inherited.Contains(field) && !rows[i].ContainsKey(field);
@@ -225,7 +238,7 @@ internal sealed partial class SectionTableView
         if(detail)
         {
             if(i<0) DrawText(g,"상세",rect,DesktopTheme.Muted,grid.Font,TextFormatFlags.HorizontalCenter);
-            else if(rows[i].Count>0)
+            else
             {
                 bool shown=strips.ContainsKey(rows[i]);
                 var box=new Rectangle(rect.X+(rect.Width-Px(20))/2,rect.Y+Px(10),Px(20),Px(20));
@@ -258,11 +271,13 @@ internal sealed partial class SectionTableView
         var ink=field==Flow && text=="단속류" ? DesktopTheme.AccentText : fallback ? Color.FromArgb(102,112,128) : inherited || i<0 ? DesktopTheme.Muted : DesktopTheme.Text;
         var align=i<0 || field is Number or Flow or Area or Grade ? TextFormatFlags.HorizontalCenter :
             field is Route or Segment or Road ? TextFormatFlags.Left : TextFormatFlags.Right;
-        if(i>=0 && (focus || hoverCell==new Point(c,i)) && SectionRow.Choices(field).Length>0)
+        if(i>=0 && (focus || rows[i].Count>0 && hoverCell==new Point(c,i)) && SectionRow.Choices(field).Length>0)
         {
-            var arrow=new Rectangle(rect.Right-Px(8),rect.Top,Px(10),rect.Height);
-            DrawText(g,"▾",arrow,DesktopTheme.Muted,grid.Font,TextFormatFlags.HorizontalCenter);
-            rect.Width-=Px(8);
+            int center=e.CellBounds.Right-Px(8), y=rect.Top+rect.Height/2;
+            using var arrow=new SolidBrush(focus ? DesktopTheme.AccentText : DesktopTheme.Muted);
+            g.FillPolygon(arrow,new Point[] { new(center-Px(4),y-Px(2)),new(center+Px(4),y-Px(2)),new(center,y+Px(3)) });
+            rect.X=e.CellBounds.Left+Px(2);
+            rect.Width=center-Px(5)-rect.X;
         }
         if(inherited && italic!=null)
         {

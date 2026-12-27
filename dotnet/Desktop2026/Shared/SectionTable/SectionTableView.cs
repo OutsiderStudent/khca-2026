@@ -7,7 +7,6 @@ internal interface ISectionDocument
 {
     SectionTableView? ActiveTable { get; }
     void MarkImported(string title);
-    void ShowDesign();
     AnalysisSheet? SectionSheet();
 }
 
@@ -102,7 +101,7 @@ internal sealed partial class SectionTableView : UserControl
     private readonly Label count = new() { TextAlign = ContentAlignment.MiddleLeft, ForeColor = DesktopTheme.Text };
     private readonly ListBox notices = new() { Dock = DockStyle.Bottom, IntegralHeight = false, BorderStyle = BorderStyle.None };
     private readonly List<int> targets = [];
-    private readonly FlowLayoutPanel commands = new() { Dock = DockStyle.Top, WrapContents = false };
+    private readonly Panel commands = new() { Dock = DockStyle.Top, Height=48 };
     private readonly Panel legend = new() { Dock=DockStyle.Bottom };
     private readonly ContextMenuStrip choices = MenuRenderer.Context();
     private Point hoverCell=new(-1,-1);
@@ -110,9 +109,7 @@ internal sealed partial class SectionTableView : UserControl
     private int Current => Math.Clamp(grid.CurrentCell?.RowIndex ?? 0,0,rows.Count-1);
     internal event Action? Edited;
     internal event Action<string>? Status;
-    internal event Action<SectionAnalysis>? OpenDetail;
     internal SectionAnalysis CurrentAnalysis { get { FinishInput(); return analyses[Current]; } }
-    internal void LoadCurrentDetail() => OpenDetail?.Invoke(CurrentAnalysis);
     internal static bool ConfirmConversion(Form owner,List<string> warnings) =>
         warnings.Count==0 || AppMessage.Show(owner,string.Join("\n",warnings)+"\n\n이 조건으로 계속할까요?",
             "선택한 구간 변환",MessageBoxButtons.YesNo,MessageBoxIcon.Question)==DialogResult.Yes;
@@ -152,12 +149,21 @@ internal sealed partial class SectionTableView : UserControl
         commands.Controls.Add(count);
         foreach (string text in new[] { "구간 추가","구간 복사","구간 삭제" })
         {
-            var button = new RoundedButton { Text = text, AutoSize = false };
+            var button = new RowButton { Text = text, AutoSize = false };
             button.Click += (_,_) => ChangeRows(text);
             commands.Controls.Add(button);
         }
         InitRows();
         commands.Controls.AddRange([download,upload]);
+        foreach(var button in commands.Controls.OfType<Button>())
+        {
+            button.AccessibleName=button.Text;
+            commandTips.SetToolTip(button,button.Text);
+        }
+        commands.ClientSizeChanged+=(_,_)=>FitCommands();
+        commands.VisibleChanged+=(_,_)=> { if(commands.Visible) FitCommands(); };
+        commands.HandleCreated+=(_,_)=>FitCommands();
+        commands.Disposed+=(_,_)=>commandTips.Dispose();
         download.Click += async (_,_) => await TransferAsync(false);
         upload.Click += async (_,_) => await TransferAsync(true);
         for (int i=0;i<schema.Fields.Count;i++)
@@ -173,9 +179,11 @@ internal sealed partial class SectionTableView : UserControl
         grid.Scroll += (_,e) =>
         {
             PinOptions();
+            QueuePin();
             if(e.ScrollOrientation==ScrollOrientation.HorizontalScroll)
-                grid.Invalidate(new Rectangle(0,0,grid.Width,grid.ColumnHeadersHeight));
+                grid.Invalidate(); // discard divider pixels copied by native horizontal scrolling
         };
+        grid.HandleDestroyed+=(_,_)=>pinQueued=false;
         grid.HandleCreated += (_,_) => Fit();
         grid.VisibleChanged += (_,_) => { if(grid.Visible) Fit(); };
         grid.SizeChanged += (_,_) => Fit();
@@ -192,8 +200,7 @@ internal sealed partial class SectionTableView : UserControl
         grid.CellEndEdit += (_,e) =>
         {
             if (syncing) return;
-            if (deferredFit) BeginInvoke((Action)Fit);
-            else FillViewport();
+            FillViewport();
             int i=e.RowIndex;
             var f=schema.Fields[e.ColumnIndex];
             string value=grid[e.ColumnIndex,i].Value?.ToString() ?? "";
@@ -312,10 +319,10 @@ internal sealed partial class SectionTableView : UserControl
     private void RefreshSummary()
     {
         RefreshChecks();
+        count.Text=$"구간 {rows.Count(row=>row.Count>0)}개";
         FitCommands();
         PositionOptions();
         RefreshGrades();
-        count.Text=$"구간 {rows.Count(row=>row.Count>0)}개";
         targets.Clear();
         for(int i=0;i<rows.Count;i++)
             if(analyses[i].Message.Length>0) targets.Add(i);
@@ -388,7 +395,7 @@ internal sealed partial class SectionTableView : UserControl
         }
         if(keyData is (Keys.Control|Keys.Z) or (Keys.Control|Keys.Y))
         {
-            if(grid.IsCurrentCellInEditMode || strips.Values.Any(s=>s.Controls.OfType<TextBox>().Any(t=>t.Focused)))
+            if(grid.IsCurrentCellInEditMode || strips.Values.Any(s=>s.Editing))
                 return base.ProcessCmdKey(ref msg,keyData);
             if(history.Restore(rows,keyData==(Keys.Control|Keys.Y),out int focus))
             {
@@ -409,7 +416,7 @@ internal sealed partial class SectionTableView : UserControl
             ToggleOptions(Current);
             return;
         }
-        if(grid.CurrentCell.ColumnIndex==0 && e.KeyCode==Keys.Space && rows[Current].Count>0)
+        if(grid.CurrentCell.ColumnIndex==0 && e.KeyCode==Keys.Space)
         {
             e.SuppressKeyPress=true;
             CheckRows(checkedRows.Contains(rows[Current]) ? CheckedIndices().Except([Current]).ToArray() : [..CheckedIndices(),Current]);
@@ -457,7 +464,6 @@ internal sealed partial class SectionTableView : UserControl
                 grid.Focus();
             }
             finally { syncing=false; }
-            if(deferredFit) BeginInvoke((Action)Fit);
         }
         var edits=new HashSet<int>();
         string message="";

@@ -6,12 +6,12 @@ internal sealed partial class SectionTableView
 {
     private readonly HashSet<SectionRow> checkedRows=[];
     private readonly Label selectionCount=new() { TextAlign=ContentAlignment.MiddleCenter,ForeColor=DesktopTheme.AccentText };
-    private readonly RoundedButton clearChecks=new() { Text="선택 해제" };
+    private readonly RowButton clearChecks=new() { Text="선택 해제" };
     private readonly System.Windows.Forms.Timer edgeScroll=new() { Interval=120 };
     private int[]? dragging;
     private int gap=-1;
     private Point dragStart;
-    private int[] CheckedIndices()=>Enumerable.Range(0,rows.Count).Where(i=>rows[i].Count>0 && checkedRows.Contains(rows[i])).ToArray();
+    private int[] CheckedIndices()=>Enumerable.Range(0,rows.Count).Where(i=>checkedRows.Contains(rows[i])).ToArray();
 
     private void InitRows()
     {
@@ -35,58 +35,76 @@ internal sealed partial class SectionTableView
 
     private void RefreshChecks()
     {
-        checkedRows.RemoveWhere(r=>r.Count==0 || !rows.Contains(r));
+        checkedRows.RemoveWhere(r=>!rows.Contains(r));
         selectionCount.Visible=clearChecks.Visible=checkedRows.Count>0;
         selectionCount.Text=$"{checkedRows.Count}개 선택";
         if(grid.IsHandleCreated) grid.InvalidateCell(0,-1);
     }
 
+    private readonly MotionToolTip commandTips=new();
+    private bool fittingCommands;
+
     private void FitCommands()
     {
-        count.Size=new Size(Px(88),Px(32));
-        count.Margin=new Padding(Px(16),Px(8),Px(4),0);
-        selectionCount.Size=new Size(Px(80),Px(32));
-        selectionCount.Margin=new Padding(0,Px(8),0,0);
-        foreach(Button button in commands.Controls.OfType<Button>())
+        if(fittingCommands || commands.IsDisposed || commands.ClientSize.Width<=0) return;
+        fittingCommands=true;
+        commands.SuspendLayout();
+        try
         {
-            int width=button is ExcelButton excel ? excel.RequiredWidth : Px(88);
-            button.Size=new Size(width,Px(32));
-            button.Margin=new Padding(0,Px(8),Px(8),0);
+            commands.Height=Px(48);
+            var items=commands.Controls.Cast<Control>()
+                .Where(c=>checkedRows.Count>0 || c!=selectionCount && c!=clearChecks).ToArray();
+            int width=commands.ClientSize.Width;
+            int Measure(Control c,string text)=>TextRenderer.MeasureText(text,
+                c is ExcelButton ? DesktopTheme.Bold(c) : c.Font,Size.Empty,TextFormatFlags.SingleLine).Width;
+            string Caption(Control c,int mode)
+            {
+                if(c is not Button) return c.Text;
+                string full=c.AccessibleName ?? c.Text;
+                return mode switch { 0=>full, 1=>full[(full.IndexOf(' ')+1)..], _=>"" };
+            }
+            int Desired(Control c,int mode)
+            {
+                if(c is not Button) return Measure(c,c.Text)+Px(4);
+                if(mode==2) return Px(32);
+                return Measure(c,Caption(c,mode))+Px(c is ExcelButton ? 52 : 28);
+            }
+            int mode=0;
+            while(mode<2 && items.Sum(c=>Desired(c,mode))+Px(32+8*(items.Length-1))>width) mode++;
+            int gap=Px(mode==2 ? 4 : 8),inset=Px(mode==2 ? 4 : 16);
+            int x=inset;
+            foreach(var item in items)
+            {
+                if(item==download) x=width-inset-Desired(download,mode)-gap-Desired(upload,mode);
+                if(item is Button) item.Text=Caption(item,mode);
+                int w=Desired(item,mode);
+                item.SetBounds(x,Px(8),w,Px(32));
+                x+=w+gap;
+            }
         }
-        int used=commands.Controls.Cast<Control>().Where(c=>checkedRows.Count>0 || c!=selectionCount && c!=clearChecks)
-            .Sum(c=>c.Width+c.Margin.Horizontal);
-        // The docked flow panel can still have its previous width during the grid resize.
-        int widthAvailable=ClientSize.Width-Padding.Horizontal;
-        int space=widthAvailable-used-Px(8);
-        bool wrap=space<0;
-        commands.WrapContents=wrap;
-        commands.SetFlowBreak(clearChecks,wrap && checkedRows.Count>0);
-        commands.SetFlowBreak(commands.Controls[4],wrap && checkedRows.Count==0);
-        int height=Px(wrap ? 88 : 48);
-        commands.MinimumSize=new Size(0,height);
-        commands.MaximumSize=new Size(0,height);
-        commands.Height=height;
-        if(wrap) space=widthAvailable-download.Width-upload.Width-Px(24);
-        download.Margin=new Padding(Math.Max(0,space),Px(8),Px(8),0);
+        finally
+        {
+            commands.ResumeLayout(false);
+            fittingCommands=false;
+        }
     }
 
     private void DrawNumber(Graphics g,Rectangle box,int i)
     {
         bool header=i<0;
-        bool used=!header && rows[i].Count>0;
-        if(used)
+        if(!header)
         {
             using var brush=new SolidBrush(DesktopTheme.Muted);
             for(int x=5;x<=9;x+=4)
                 for(int y=-5;y<=5;y+=5)
                     g.FillEllipse(brush,box.X+Px(x),box.Y+box.Height/2+Px(y),Px(2),Px(2));
         }
-        if(header || used)
         {
-            bool on=header ? checkedRows.Count>0 : checkedRows.Contains(rows[i]);
+            int selected=header ? checkedRows.Count(r=>r.Count>0) : 0;
+            bool on=header ? selected>0 : checkedRows.Contains(rows[i]);
             var check=new Rectangle(box.X+Px(16),box.Y+(box.Height-Px(16))/2,Px(16),Px(16));
             DesktopTheme.Round(g,check,Px(4),on ? DesktopTheme.Accent : Color.White,on ? DesktopTheme.Accent : DesktopTheme.Muted);
-            if(on) DrawText(g,header && checkedRows.Count!=rows.Count(r=>r.Count>0) ? "−" : "✓",check,Color.White,
+            if(on) DrawText(g,header && selected!=rows.Count(r=>r.Count>0) ? "−" : "✓",check,Color.White,
                 DesktopTheme.Bold(grid),TextFormatFlags.HorizontalCenter);
         }
         var label=Rectangle.FromLTRB(box.Left+Px(34),box.Top,box.Right-1,box.Bottom);
@@ -101,12 +119,15 @@ internal sealed partial class SectionTableView
         if(hit.ColumnIndex!=0) return false;
         int i=hit.RowIndex;
         if(i<0 && e.Y<Px(28)) return false;
-        if(i>=0 && (rows[i].Count==0 || e.X>Px(36))) return false;
+        if(i>=0 && e.X>Px(36)) return false;
         if(!grid.EndEdit()) return true;
         grid.Focus();
         if(i<0)
-            CheckRows(checkedRows.Count==rows.Count(r=>r.Count>0) ? [] :
-                Enumerable.Range(0,rows.Count).Where(j=>rows[j].Count>0).ToArray());
+        {
+            bool all=rows.Where(r=>r.Count>0).All(checkedRows.Contains);
+            CheckRows(Enumerable.Range(0,rows.Count)
+                .Where(j=>rows[j].Count==0 ? checkedRows.Contains(rows[j]) : !all).ToArray());
+        }
         else if(e.X>=Px(14))
             CheckRows(checkedRows.Contains(rows[i]) ? CheckedIndices().Except([i]).ToArray() : [..CheckedIndices(),i]);
         else
@@ -163,8 +184,7 @@ internal sealed partial class SectionTableView
     private void MoveRows(int step)
     {
         var indices=CheckedIndices();
-        if(indices.Length==0 && rows[Current].Count>0) indices=[Current];
-        if(indices.Length==0) return;
+        if(indices.Length==0) indices=[Current];
         int destination=step<0 ? indices[0]-1 : indices[^1]+2;
         if(destination>=0 && destination<=rows.Count) ChangeRows(RowOperation.Move,indices,destination);
     }

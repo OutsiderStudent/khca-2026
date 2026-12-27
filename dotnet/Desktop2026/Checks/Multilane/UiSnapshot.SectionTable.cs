@@ -5,6 +5,66 @@ namespace Khcm.Desktop;
 
 internal static partial class UiSnapshot
 {
+    private static async Task CheckSectionState(WorkspaceWindow workspace, ISectionDocument document)
+    {
+        var form = (Form)document;
+        var table = document.ActiveTable ?? throw new InvalidOperationException($"{form.Text} · 새 분석표가 없습니다.");
+        var commands = Member<Panel>(table, "commands");
+        var grid = Member<DataGridView>(table, "grid");
+        var saved = table.Snapshot();
+        var size = workspace.Size;
+        using var bounds = new CaptureBounds(workspace);
+
+        void CheckCommands(int expected)
+        {
+            var visible = commands.Controls.Cast<Control>().Where(c => c.Visible).OrderBy(c => c.Left).ToArray();
+            if (visible.Length != expected || visible.Any(c => c.Width <= 0 || c.Height <= 0 ||
+                c.Top != visible[0].Top || !commands.ClientRectangle.Contains(c.Bounds)) ||
+                visible.Zip(visible.Skip(1)).Any(pair => pair.First.Right > pair.Second.Left))
+                throw new InvalidOperationException($"{form.Text} · {workspace.Width} · 분석표 명령 한 줄 표시 {visible.Length}/{expected}");
+        }
+
+        void CheckStrips(SectionRow[] rows, string stage)
+        {
+            var strips = Member<System.Collections.IDictionary>(table, "strips");
+            for (int i = 0; i < 3; i++)
+                if (strips[rows[i]] is not Control { Visible: true } panel || panel.Parent != grid ||
+                    panel.Top != grid.GetRowDisplayRectangle(i, false).Top + grid.RowTemplate.Height ||
+                    panel.Bottom != grid.GetRowDisplayRectangle(i, false).Bottom)
+                    throw new InvalidOperationException($"{form.Text} · {stage} · {i+1}행 상세값 위치와 표시");
+        }
+
+        CheckCommands(6);
+        var sample = Enumerable.Range(1, 45).Select(i => new SectionRow { [Segment] = $"구간 {i}" }).ToArray();
+        try
+        {
+            table.LoadRows(sample);
+            table.CheckRows([0, 1, 2]);
+            foreach (int width in new[] { 1024, 1280, 1600 })
+            {
+                bounds.Resize(new Size(width, 900));
+                await Task.Delay(180);
+                CheckCommands(8);
+            }
+            for (int i = 0; i < 3; i++) table.ToggleOptions(i);
+            grid.FirstDisplayedScrollingRowIndex = 25;
+            await Task.Delay(120);
+            grid.FirstDisplayedScrollingRowIndex = 0;
+            await Task.Delay(120);
+            CheckStrips(sample, "스크롤 복귀");
+            workspace.SnapshotTargets().Single(t => t.Name == nameof(SignalWindow)).Open();
+            await Task.Delay(300);
+            workspace.ShowAnalysis(form);
+            await Task.Delay(300);
+            CheckStrips(sample, "도구 복귀");
+        }
+        finally
+        {
+            table.LoadRows(saved);
+            bounds.Resize(size);
+        }
+    }
+
     private static async Task CaptureSections(ISectionDocument window, Action<string,string> capture)
     {
         var tabs=Member<TabControl>((Form)window,"tabs");
@@ -17,6 +77,13 @@ internal static partial class UiSnapshot
             table.ToggleOptions(2);
             await Task.Delay(200);
             capture("sections-options","분석표 · 3행 상세값 펼침");
+            if (view.Controls.OfType<HScrollBar>().FirstOrDefault(s => s.Visible) is { } scroll)
+            {
+                view.HorizontalScrollingOffset = Math.Max(0, scroll.Maximum - scroll.LargeChange + 1);
+                await Task.Delay(200);
+                capture("sections-scrolled", "분석표 · 상세값을 펼치고 가로 스크롤");
+                view.HorizontalScrollingOffset = 0;
+            }
             table.ToggleOptions(2);
             table.CheckRows(highway ? [0,1,2] : [5,8,9]);
             await Task.Delay(200);

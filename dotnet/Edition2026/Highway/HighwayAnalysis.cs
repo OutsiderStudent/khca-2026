@@ -54,6 +54,10 @@ public sealed record HighwayInput
     public decimal MiddlePercent { get; init; }
     public decimal HeavyPercent { get; init; }
 
+    /// <summary>The section table's extra capacity factor. Reports use it; files do not store it.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public decimal OtherFactor { get; init; } = 1;
+
     internal void Validate()
     {
         if (Name is null || RouteName is null || RouteNumber is null || Direction is null || StartKm is null || EndKm is null ||
@@ -252,7 +256,7 @@ public static class HighwayAnalysis
         var environmentFactor = tunnel * weather * night * closure * workLength;
         double BetaServiceFlow(double perLane) => perLane * lanes * width * vehicles * environmentFactor;
         var capacity = betaBoundary ? BetaServiceFlow(basis) :
-            basis * width * vehicles * lanes * tunnel * closure * workLength * weather * night;
+            basis * width * vehicles * lanes * tunnel * closure * workLength * weather * night * (double)input.OtherFactor;
         var current = EvaluateTraffic(rawVolume, peak, capacity, speedIndex, betaDensity: betaBoundary);
         HighwayPlanningResult? planning = null;
         if (input.Mode == HighwayMode.Planning)

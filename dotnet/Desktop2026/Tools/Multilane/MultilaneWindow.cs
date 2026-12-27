@@ -30,7 +30,6 @@ internal sealed class MultilaneWindow : Form, IAnalysisDocument, IAnalysisSheetS
     private readonly SectionTabs tabs = new() { Dock = DockStyle.Fill };
     private readonly SectionTableView sections = new(SectionLayout.Multilane);
     private readonly TabPage tablePage = new("← 분석표");
-    private bool detailChanged;
     public SectionTableView? ActiveTable => tabs.SelectedTab == tablePage ? sections : null;
     private const string DetailRequired = SectionTableView.DetailRequired;
     private readonly TabPage inputPage = new("상세 입력"), outputPage = new("분석 결과");
@@ -98,7 +97,7 @@ internal sealed class MultilaneWindow : Form, IAnalysisDocument, IAnalysisSheetS
         foreach (var n in Enumerable.Range(1, 4))
         {
             var sample = MultilaneExamples.Load(n);
-            examples.DropDownItems.Add(sample.Name, null, (_, _) => { if (ConfirmLeave()) { sections.LoadRows([]); LoadInput(sample, null); } });
+            examples.DropDownItems.Add(sample.Name, null, (_, _) => { if (ConfirmLeave()) OpenSections(sample,[],null); });
         }
         var toolbar = new ToolStrip { Dock = DockStyle.Fill, GripStyle = ToolStripGripStyle.Hidden };
         if (!SystemInformation.HighContrast) toolbar.Renderer = new AnalysisToolbarRenderer(run);
@@ -124,12 +123,16 @@ internal sealed class MultilaneWindow : Form, IAnalysisDocument, IAnalysisSheetS
         sections.Mount(tablePage);
         sections.Edited += () => { dirty = true; SetStatus("분석표 변경"); };
         sections.Status += SetStatus;
-        sections.OpenDetail += item => Guard(() => CopySection(item));
         tabs.TabPages.AddRange([tablePage, inputPage, outputPage]);
-        tabs.SelectedIndexChanged += (_,_) => export.Enabled = ActiveTable != null || result != null;
+        tabs.SelectedIndexChanged += (_,_) =>
+        {
+            export.Available=ActiveTable==null;
+            export.Enabled=result!=null;
+        };
+        export.Available=false;
         var bar = new StatusStrip();
         bar.Items.Add(status);
-        Controls.Add(FacilityInputLayout.View("다차로도로", 6, tabs.WithLoadButton(resultView.WithTabCommand(tabs),sections)));
+        Controls.Add(FacilityInputLayout.View("다차로도로", 6, resultView.WithTabCommand(tabs)));
         Controls.Add(toolbar);
         Controls.Add(bar);
 
@@ -155,40 +158,40 @@ internal sealed class MultilaneWindow : Form, IAnalysisDocument, IAnalysisSheetS
     private void NewTable()
     {
         sections.LoadRows([]);
-        LoadInput(new(), null);
-        tabs.SelectedTab = tablePage;
+        LoadInput(new(), null, true);
     }
 
-    void ISectionDocument.ShowDesign() => tabs.SelectedTab=inputPage;
+    private void OpenSections(MultilaneInput detail,SectionRow[] rows,string? file,bool imported=false)
+    {
+        var single=rows.Length==0 ? LegacySection.Project(detail) : null;
+        sections.LoadRows(single==null ? rows : [single]);
+        LoadInput(detail,imported ? null : file,rows.Length>0 || single!=null);
+        string notice=imported ? $"{Path.GetFileName(file)} 가져오기 완료 · .khca26으로 저장할 수 있습니다." : "";
+        if(single!=null) notice+=(imported ? " " : "")+"분석표 한 구간으로 열었습니다. 도로구분 일반국도 · 지역 지방"+
+            (single.Interrupted ? " 적용" : " · 장애물 한쪽 적용, 구간 길이와 입체교차 여부는 계산에 쓰지 않음");
+        if(notice.Length>0) SetStatus(notice);
+    }
 
     AnalysisSheet? ISectionDocument.SectionSheet()
     {
-        var input=SectionForExport();
-        return input==null ? null : GeneralRoadReports.Multilane(MultilaneAnalysis.Calculate(input)).Sheet();
+        var item=sections.CurrentAnalysis;
+        if(item.Result==null) throw SectionTableView.MissingInput(item);
+        return GeneralRoadReports.Multilane(SectionReport.Multilane(item,sections.SelectedRoute)).Sheet();
     }
 
+    // KHCS has no field for some table conditions, so its export still lists what it leaves out.
     private MultilaneInput? SectionForExport()
     {
         var item=sections.CurrentAnalysis;
         if(item.Result==null) throw SectionTableView.MissingInput(item);
         var warnings=new List<string>();
-        var input=ConvertSection(item,warnings);
+        var input=ConvertSection(item,sections.SelectedRoute,warnings);
         return SectionTableView.ConfirmConversion(this,warnings) ? input : null;
     }
 
-    private void CopySection(SectionAnalysis item)
-    {
-        if(item.Result==null) throw SectionTableView.MissingInput(item);
-        var warnings=new List<string>();
-        var input=ConvertSection(item,warnings);
-        if (detailChanged && AppMessage.Show(this, "저장하지 않은 상세 입력을 덮어쓸까요?", "상세 입력 열기",
-            MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
-        LoadInput(input,path);
-        Changed();
-        if(warnings.Count>0) AppMessage.Show(this,string.Join("\n",warnings),"상세 입력 적용",MessageBoxButtons.OK,MessageBoxIcon.Information);
-    }
+    internal const string LengthWarning = "상세 구간 길이 1km 적용";
 
-    private MultilaneInput ConvertSection(SectionAnalysis item,List<string> warnings)
+    internal static MultilaneInput ConvertSection(SectionAnalysis item,string route,List<string> warnings)
     {
         if(item.Result is not { } evaluated || item.Volume is not { } volume) throw SectionTableView.MissingInput(item);
         var row = item.Applied;
@@ -204,7 +207,7 @@ internal sealed class MultilaneWindow : Form, IAnalysisDocument, IAnalysisSheetS
         int speedClass = Math.Min(100, evaluated.AppliedSpeed);
         if (speedClass != N(SectionField.Design)) warnings.Add($"설계속도 → {speedClass}");
         decimal length = row.Interrupted ? N(SectionField.Length) : 0;
-        if (length is <= 0 or > 200) { length=1; warnings.Add("상세 구간 길이 1km 적용"); }
+        if (length is <= 0 or > 200) { length=1; warnings.Add(LengthWarning); }
         if (volume > 100000 || evaluated.GreenRatio < .60m)
             throw new InvalidDataException("상세 입력은 교통량 100,000 이하, 신호가 있으면 g/C 0.60 이상만 지원합니다.");
         var segment = new MultilaneSegment(row.Text(SectionField.Segment),length,(int)N(SectionField.Lanes)/2,volume,
@@ -212,12 +215,12 @@ internal sealed class MultilaneWindow : Form, IAnalysisDocument, IAnalysisSheetS
             row.Interrupted ? N(SectionField.Hill) : 0,row.Interrupted ? (int)N(SectionField.Signals) : 0,
             evaluated.GreenRatio ?? 1,row.Interrupted ? N(SectionField.Cycle) : 0,
             row.Interrupted && row.ContainsKey(SectionField.Maximum) ? N(SectionField.Maximum) : null,N(SectionField.Tunnel));
-        var input = new MultilaneInput { Name = string.Join(" ",sections.SelectedRoute,segment.Name).Trim(),
+        var input = new MultilaneInput { Name = string.Join(" ",route,segment.Name).Trim(),
             DesignSpeed=speedClass, LimitSpeed=speedClass==100 ? 90 : speedClass, Phf=N(SectionField.Phf), Heavy=N(SectionField.Middle),
             LaneWidth=Supported(SectionField.Width,3.5m,3m,3.25m,3.5m), Shoulder=Supported(SectionField.Clearance,1.5m,0,.5m,1,1.5m),
             Segments=[segment] };
         if (evaluated.Reference!=null) warnings.Add(evaluated.Reference);
-        if(row.Text(SectionField.Obstacle)=="한쪽") warnings.Add("장애물 한쪽 조건 제외");
+        if(!row.Interrupted && row.Text(SectionField.Obstacle)=="양쪽") warnings.Add("장애물 양쪽 → 한쪽");
         input.Validate();
         return input;
     }
@@ -294,7 +297,7 @@ internal sealed class MultilaneWindow : Form, IAnalysisDocument, IAnalysisSheetS
             { KhcsOddLaneTotal = khcsLanes.Total % 2 != 0 },
     };
 
-    private void LoadInput(MultilaneInput model, string? file)
+    private void LoadInput(MultilaneInput model, string? file,bool showTable)
     {
         loading = true;
         try
@@ -320,10 +323,10 @@ internal sealed class MultilaneWindow : Form, IAnalysisDocument, IAnalysisSheetS
         finally { loading = false; }
         importedTitle = null;
         path = file;
-        dirty = detailChanged = false;
+        dirty = false;
         ClearResults();
         RefreshInputs();
-        tabs.SelectedTab = inputPage;
+        tabs.SelectedTab = showTable ? tablePage : inputPage;
         FacilityDetails.AfterLoad(this, file is not null);
         SetStatus(file is null ? "분석 조건을 입력하세요."
             : model is { Mode: MultilaneMode.Operation, DesignSpeed: 70, SignalDensity: 0, KhcsRepresentative: not null } &&
@@ -359,7 +362,7 @@ internal sealed class MultilaneWindow : Form, IAnalysisDocument, IAnalysisSheetS
     private void Changed()
     {
         if (loading) return;
-        dirty = detailChanged = true;
+        dirty = true;
         ClearResults();
         RefreshInputs();
         SetStatus("입력 변경 · F5로 분석");
@@ -501,11 +504,8 @@ internal sealed class MultilaneWindow : Form, IAnalysisDocument, IAnalysisSheetS
             if (!ConfirmLeave()) return;
             var imported = !HighwayFiles.IsProjectPath(file);
             var project = SectionProject.Open(file);
-            sections.LoadRows(project.Rows);
-            LoadInput(project.Detail, imported ? null : file);
-            if (project.Rows.Length != 0) tabs.SelectedTab = tablePage;
+            OpenSections(project.Detail,project.Rows,file,imported);
             RecentFiles.AddOpened(file);
-            if (imported) SetStatus($"{Path.GetFileName(file)} 가져오기 완료 · .khca26으로 저장할 수 있습니다.");
         });
     }
     private bool Save(bool saveAs = false)
@@ -529,7 +529,7 @@ internal sealed class MultilaneWindow : Form, IAnalysisDocument, IAnalysisSheetS
             path = destination;
             if (chooseFolder) SaveLocation.RememberFile(destination);
             RecentFiles.Add(destination);
-            dirty = detailChanged = false;
+            dirty = false;
             SetStatus(migration + "저장 완료");
         });
     }

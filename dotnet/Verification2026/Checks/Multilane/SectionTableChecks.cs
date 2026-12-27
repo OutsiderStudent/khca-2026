@@ -7,6 +7,7 @@ internal static class SectionTableChecks
     internal static void Run(string folder)
     {
         SectionWorkbookChecks.Run(folder);
+        SectionReportChecks.Run(SectionLayout.Multilane,folder);
         var errors = new List<string>();
         void Assert(bool pass,string label) { if (!pass) errors.Add(label); }
         CheckRowEditing(Assert);
