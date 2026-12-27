@@ -7,7 +7,8 @@ public sealed class PedestrianTable : FacilityTable
 {
     private const string Walkway = "보행자도로", Stairway = "계단", Waiting = "대기공간";
     private static readonly double[] WalkwayLimits = [15, 25, 35, 50, 75], StairwayLimits = [15, 21, 30, 40, 50], WaitingLimits = [1.2, .96, .72, .48, .24];
-    public override string Facility => "pedestrian-table";
+    internal const string Name = "pedestrian-table";
+    public override string Facility => Name;
     public override string Title => "보행자시설";
     public override string Unit => "지점";
     public override int Limit => 100;
@@ -72,6 +73,7 @@ public sealed class PedestrianTable : FacilityTable
             if (!line.Has("waiting")) { line.Fail("대기공간 면적을 넣으세요.", "waiting"); return; }
             if (people <= 0) { line.Fail("최대 대기자 수를 넣으세요.", "people"); return; }
             double area = line.N("waiting"), space = area / people;
+            line.Source = new PedestrianInput { Name = line.Name, Facility = PedestrianFacility.WaitingArea, Direct = true, Width = area, People = people };
             Show(line, Letter(space, WaitingLimits, ResultMeasure.HigherInclusive), None, None, Down(space, 2),
                 target < 0 ? null : people * WaitingLimits[target], area, "면적", "㎡");
             return;
@@ -81,6 +83,11 @@ public sealed class PedestrianTable : FacilityTable
         if (effective <= 0) { line.Fail("방해폭원이 전체 폭보다 큽니다.", "obstruction"); return; }
         var limits = line.T("kind") == Walkway ? WalkwayLimits : StairwayLimits;
         double minutes = line.Default("minutes", 15), flow = people / minutes / effective;
+        line.Source = new PedestrianInput
+        {
+            Name = line.Name, Facility = line.T("kind") == Walkway ? PedestrianFacility.Walkway : PedestrianFacility.Stairway, Width = width,
+            Obstruction = blocked, People = people, PeakMinutes = (int)minutes, WalkingSpeed = line.T("kind") == Walkway ? line.N("walkingSpeed") : 0,
+        };
         var occupied = line.T("kind") == Walkway && line.Has("walkingSpeed") && flow > 0 ? Down(line.N("walkingSpeed") / flow, 2) : None;
         // The clear width is rounded up to 0.1 m before the obstructions are added.
         double? required = target < 0 ? null : ResultNumber.Quantize(people / minutes / limits[target], 1, ResultMeasure.LowerInclusive) + blocked;
@@ -101,5 +108,23 @@ public sealed class PedestrianTable : FacilityTable
         var need = ($"필요 {what}" + (needed is null ? "" : $" ({line.T("target")})"), needed is null ? None : line.Results["required"] + " " + unit + (shortage ? " · 부족" : ""));
         line.Metrics = what == "면적" ? [("점유공간", space + " ㎡/인"), need] : [("보행교통류율", flow + " 인/분/m"), need, ("유효폭", effective + " m")];
         line.AddNote(shortage, $"목표 서비스수준 {line.T("target")}에 {what}이 부족합니다. {line.Results["required"]}{(unit == "m" ? "m" : "㎡")}가 필요합니다.");
+    }
+
+    public override (object Input, object Result)? Detail(TableLine line) => line.Source is PedestrianInput input &&
+        Try(() => PedestrianAnalysis.Calculate(input)) is { } result && result.Los == line.Grade ? (input, result) : null;
+
+    public static TableRow[]? FromDetail(PedestrianInput input)
+    {
+        if (input.Mode != PedestrianMode.Operation || input.Obstacles is { Count: > 0 } || Try(() => PedestrianAnalysis.Calculate(input)) is not { } expected) return null;
+        var table = new PedestrianTable();
+        var row = new TableRow();
+        var waiting = input.Facility == PedestrianFacility.WaitingArea;
+        var kept = table.Put(row, "point", input.Name) && table.Put(row, "people", input.People) &&
+            table.Put(row, "kind", waiting ? Waiting : input.Facility == PedestrianFacility.Stairway ? Stairway : Walkway);
+        if (waiting) kept &= table.Put(row, "waiting", input.Direct ? input.Width : input.Width * input.AreaLength);
+        else kept &= table.Put(row, "width", input.Width) && (input.Direct || input.Obstruction == 0 || table.Put(row, "obstruction", input.Obstruction)) &&
+            (input.PeakMinutes == 15 || table.Put(row, "minutes", input.PeakMinutes)) && (input.WalkingSpeed == 0 || table.Put(row, "walkingSpeed", input.WalkingSpeed));
+        return kept && table.Analyze([row])[0] is { } line && line.Grade == expected.Los &&
+            (expected.Flow is not { } flow || line.Results["flow"] == Up(flow, 1)) ? [row] : null;
     }
 }

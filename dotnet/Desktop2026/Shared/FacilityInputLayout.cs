@@ -85,6 +85,20 @@ internal static class FacilityInputLayout
         return tabs;
     }
 
+    // The same pages behind the analysis table of the tool.
+    internal static SectionTabs Pages(FacilityTableHost table, TabControl sections, TabPage result, Control? diagram = null)
+    {
+        sections.TabPages.Remove(result);
+        sections.Multiline = true;
+        var input = new TabPage("상세 입력") { Controls = { sections } };
+        if (diagram is not null) input.Controls.Add(DiagramCard(diagram));
+        SectionTableView.PrepareDetailPage(input);
+        var tabs = new SectionTabs { Dock = DockStyle.Fill };
+        tabs.AddPages(table.Page, input, result);
+        table.Attach(tabs);
+        return tabs;
+    }
+
     internal static RoundedGroupBox GridCard(string title, Control grid) => new()
     {
         Text = title, Dock = DockStyle.Fill, Padding = new Padding(16, 8, 16, 4), Controls = { grid },

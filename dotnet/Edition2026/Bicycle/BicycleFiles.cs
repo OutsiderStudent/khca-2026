@@ -12,7 +12,7 @@ public static class BicycleFiles
     private static bool IsUrbanPedestrian(string value) => !value.Contains("직진", StringComparison.Ordinal);
     public static bool IsBicycle(string path)
     {
-        if (HighwayFiles.IsProjectPath(path)) return FacilityProject.IsFacility(path, Facility);
+        if (HighwayFiles.IsProjectPath(path)) return FacilityProject.ReadFacility(path) is Facility or BicycleTable.Name;
         using var stream = File.OpenText(path);
         return stream.ReadLine()?.Trim() == Header;
     }

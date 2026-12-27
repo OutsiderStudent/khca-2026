@@ -27,12 +27,14 @@ internal static partial class FacilityTableChecks
                     CompareExcel(table, rows, item.Excel);
                     RoundTrip(table, rows, folder.FullName);
                     CheckEditing(table, rows);
+                    CheckDetail(table, rows);
                 }
                 Require(table.Groups.Sum(group => group.Count) == table.Columns.Count(column => !column.Detail), table, "묶음 열 수");
                 Require(table.Columns.Select(column => column.Key).Distinct().Count() == table.Columns.Count, table, "열 이름 중복");
                 CheckLimits(table);
                 CheckRegion(table);
                 if (table is TwoLaneTable) CheckTwoLaneDetail();
+                CheckExamples(table);
             }
         }
         finally

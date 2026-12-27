@@ -7,7 +7,8 @@ public sealed class WeavingTable : FacilityTable
 {
     public const string MainRamp = "본선–연결로", RampRamp = "연결로–연결로";
     private const string FormRampRamp = "연결로-연결로";
-    public override string Facility => "weaving-table";
+    internal const string Name = "weaving-table";
+    public override string Facility => Name;
     public override string Title => "엇갈림구간";
     public override string Unit => "지점";
     public override int Limit => 30;
@@ -125,6 +126,17 @@ public sealed class WeavingTable : FacilityTable
         if (ramps) RampRampResult(line, total, length);
         else MainRampResult(line, Types.First(item => item.Name == type), scale, weaving, total, length);
         line.Results["los"] = line.Grade!;
+        decimal N(string key) => (decimal)line.N(key);
+        decimal? Speed(string key) => line.Has(key) ? N(key) : null;
+        line.Source = new WeavingInput
+        {
+            Name = line.Name, Facility = ramps ? WeavingFacility.RampRamp : WeavingFacility.MainlineRamp, MainUp = ramps ? 4 : (int)N("up"), MainDown = ramps ? 3 : (int)N("down"),
+            RampUp = ramps ? 1 : (int)N("rampIn"), RampDown = ramps ? 2 : (int)N("rampOut"), DesignSpeed = ramps ? 100 : (int)N("speed"), Length = N("length"),
+            LaneWidth = line.Has("width") ? N("width") : 3.5m, Shoulder = line.Has("clearance") ? N("clearance") : 1.5m, Grade = N("grade"), GradeLength = N("gradeLength"),
+            Phf = N("phf"), Light = N("light"), Middle = N("middle"), Heavy = N("heavy"), MainThrough = ramps ? 0 : N("main"), Entry = ramps ? 0 : N("entry"), Exit = ramps ? 0 : N("exit"),
+            RampThrough = ramps ? 0 : N("through"), RampOne = ramps ? N("exit") : 0, RampTwo = ramps ? N("entry") : 0, ObservedSpeed = ramps ? Speed("weavingSpeed") : null,
+            ObservedWeaving = ramps ? null : Speed("weavingSpeed"), ObservedNonweaving = ramps ? null : Speed("nonweavingSpeed"),
+        };
     }
 
     private static void RampRampResult(TableLine line, double total, double length)
@@ -185,5 +197,29 @@ public sealed class WeavingTable : FacilityTable
         line.AddNote(Round9(ratio) > (lanes == 3 ? .5 : lanes == 4 ? .45 : .4), "엇갈림비 한계를 넘습니다.");
         line.AddNote(Round9(perLane) > 2000, "차로당 2,000을 넘습니다.");
         line.AddNote(length < 150 || length is > 600 and <= 750 || Round9(ratio) > .4, "용량표 범위 밖이라 V/c에 끝값을 썼습니다.");
+    }
+
+    public override (object Input, object Result)? Detail(TableLine line) => line.Source is WeavingInput input &&
+        Try(() => WeavingAnalysis.Calculate(input)) is { } result && result.Selected.Los == line.Grade &&
+        (line.Results["density"] == None || line.Results["density"] == Up(result.Selected.Density ?? 0, 1)) ? (input, result) : null;
+
+    public static TableRow[]? FromDetail(WeavingInput input)
+    {
+        if (input.Mode != WeavingMode.Operation || input.PassengerPercent is not null || input.MainKhcsSpeed is not null ||
+            Try(() => WeavingAnalysis.Calculate(input)) is not { } expected) return null;
+        var table = new WeavingTable();
+        var row = new TableRow();
+        var ramps = input.IsRampRamp;
+        if (ramps && !input.HasManualRampGeometry) return null;
+        var kept = table.Put(row, "ic", input.Name) && table.Put(row, "shape", ramps ? RampRamp : MainRamp) && table.Put(row, "length", input.Length) && table.Put(row, "phf", input.Phf) &&
+            table.Put(row, "middle", input.Middle) && (input.Light == 0 || table.Put(row, "light", input.Light)) && (input.Heavy == 0 || table.Put(row, "heavy", input.Heavy)) &&
+            (input.Grade == 0 || table.Put(row, "grade", input.Grade) && table.Put(row, "gradeLength", input.GradeLength));
+        if (ramps) kept &= table.Put(row, "exit", input.RampOne) && table.Put(row, "entry", input.RampTwo) && (input.ObservedSpeed is null || table.Put(row, "weavingSpeed", input.ObservedSpeed));
+        else kept &= table.Put(row, "up", input.MainUp) && table.Put(row, "down", input.MainDown) && table.Put(row, "rampIn", input.RampUp) && table.Put(row, "rampOut", input.RampDown) &&
+            table.Put(row, "speed", input.DesignSpeed) && table.Put(row, "main", input.MainThrough) && table.Put(row, "exit", input.Exit) && table.Put(row, "entry", input.Entry) &&
+            table.Put(row, "through", input.RampThrough) && (input.LaneWidth == 3.5m || table.Put(row, "width", input.LaneWidth)) && (input.Shoulder == 1.5m || table.Put(row, "clearance", input.Shoulder)) &&
+            (input.ObservedWeaving is null || table.Put(row, "weavingSpeed", input.ObservedWeaving)) && (input.ObservedNonweaving is null || table.Put(row, "nonweavingSpeed", input.ObservedNonweaving));
+        return kept && table.Analyze([row])[0] is { Calculated: true } line && line.Grade == expected.Selected.Los &&
+            (line.Results["density"] == None || line.Results["density"] == Up(expected.Selected.Density ?? 0, 1)) ? [row] : null;
     }
 }

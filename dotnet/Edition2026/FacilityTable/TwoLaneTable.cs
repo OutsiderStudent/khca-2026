@@ -127,7 +127,8 @@ public sealed class TwoLaneTable : FacilityTable
     }
 
     // The input and result of one line, exactly as the table calculated them.
-    public static (TwoLaneInput Input, TwoLaneResult Result)? Detail(TableLine line) => line.Source as (TwoLaneInput, TwoLaneResult)?;
+    public override (object Input, object Result)? Detail(TableLine line) =>
+        line.Source is (TwoLaneInput input, TwoLaneResult result) ? (input, result) : null;
 
     // One section for an input of the detail page. Null when the table cannot hold every condition of it.
     public static TableRow[]? FromDetail(TwoLaneInput input)
@@ -136,8 +137,7 @@ public sealed class TwoLaneTable : FacilityTable
             input.Grade && (input.Slope < 2 || input.Length <= 0)) return null;
         var table = new TwoLaneTable();
         TableRow row = new(), other = new();
-        bool Put(string key, object value) => table.Column(key).Normalize(Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture)!, out var text) &&
-            (text.Length == 0 || row.TryAdd(key, text));
+        bool Put(string key, object value) => table.Put(row, key, value);
         var name = input.Name.Split('~', 2);
         if (!Put("route", input.Route) || !Put("from", name.Length == 2 ? name[0].Trim() : "") || !Put("to", name[^1].Trim()) ||
             !Put("hour", input.Volume) || !Put("middle", input.Medium)) return null;
@@ -147,7 +147,7 @@ public sealed class TwoLaneTable : FacilityTable
         if (input.Grade ? !Put("slope", input.Slope) || !Put("slopeLength", input.Length) || input.ReferenceSpeed != 45 && !Put("uphillBase", input.ReferenceSpeed)
             : !Put("passing", 20 * input.Passing)) return null;
         var expected = TwoLaneAnalysis.Calculate(input);
-        return Detail(table.Analyze([row, other])[0]) is { } detail && detail.Result.Los == expected.Los && detail.Result.PeakFlow == expected.PeakFlow &&
-            detail.Result.Capacity == expected.Capacity ? [row, other] : null;
+        return table.Analyze([row, other])[0].Source is (TwoLaneInput, TwoLaneResult result) && result.Los == expected.Los &&
+            result.PeakFlow == expected.PeakFlow && result.Capacity == expected.Capacity ? [row, other] : null;
     }
 }

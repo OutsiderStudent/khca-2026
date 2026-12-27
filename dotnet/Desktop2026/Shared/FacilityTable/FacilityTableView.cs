@@ -112,8 +112,12 @@ internal sealed partial class FacilityTableView : UserControl, IResultTable
     // The number and the shared inputs have one cell for every line of a section.
     private bool Merged(int column) => Span > 1 && (column == 0 || ColumnAt(column)?.Shared == true);
     private bool Filled(int section) => Enumerable.Range(section * Span, Span).Any(row => rows[row].Count > 0);
-    private string Arrow(int row) => row % 2 == 0 ? "→" : "←";
-    private string Place(int row) => $"{row / Span + 1}행" + (Span > 1 ? " " + Arrow(row) : "");
+    private string Arrow(int row) => table.LineMarks[row % Span];
+    private string Place(int row) => (table.Letters ? table.RowName(row / Span) : $"{row / Span + 1}행") + (table.NamesLines ? " " + Arrow(row) : "");
+    internal TableLine[] Lines => lines;
+    internal int CurrentRow => Current;
+    // Raised after a calculation and when another line is selected.
+    internal event Action? Shown;
 
     internal FacilityTableView(FacilityTable table)
     {
@@ -140,6 +144,7 @@ internal sealed partial class FacilityTableView : UserControl, IResultTable
         commands.Download.Click += async (_, _) => await TransferAsync(false);
         commands.Upload.Click += async (_, _) => await TransferAsync(true);
         notices.Activated += index => { if (index < targets.Count) Go(targets[index]); };
+        notices.ActionRequested += index => { if (index < targets.Count) NoticeActivated?.Invoke(targets[index]); };
         InitRows();
         InitRefusals();
         InitGrid();
@@ -238,7 +243,12 @@ internal sealed partial class FacilityTableView : UserControl, IResultTable
         lastCell = grid.CurrentCellAddress;
         if (before.Y >= 0 && before.Y < grid.RowCount) InvalidateSection(before.Y);
         InvalidateSection(cell.RowIndex);
-        if (Current != before.Y) RefreshDetails();
+        if (Current != before.Y)
+        {
+            RefreshDetails();
+            if (Grouped(Current) || before.Y >= 0 && before.Y < lines.Length && Grouped(before.Y)) grid.Invalidate();
+            Shown?.Invoke();
+        }
         if (!Merged(cell.ColumnIndex) || cell.RowIndex % Span == 0 || ModifierKeys.HasFlag(Keys.Shift)) return;
         var down = before == new Point(cell.ColumnIndex, cell.RowIndex - 1) && MouseButtons == MouseButtons.None;
         var next = First(cell.RowIndex) + (down ? Span : 0);
@@ -334,7 +344,45 @@ internal sealed partial class FacilityTableView : UserControl, IResultTable
         Refresh(Current);
         var first = Array.FindIndex(lines, line => line.Error.Length > 0);
         if (first >= 0) Go(first);
-        Status?.Invoke($"{lines.Count(line => line.Calculated)}개 {KoreanParticle.Object(Span > 1 ? "방향" : table.Unit)} 분석했습니다.");
+        var results = lines.Where(line => line.Calculated).Select((line, i) => line.Group.Length > 0 ? line.Group : $"\n{i}").Distinct().Count();
+        Status?.Invoke($"{table.Graded} {KoreanParticle.Object($"{results}{table.Counter}")} 분석했습니다.");
+    }
+
+    // A button beside a notice, such as sending a line to another tool.
+    internal Func<TableLine, string>? NoticeAction { get; set; }
+    internal event Action<int>? NoticeActivated;
+
+    // A control between the commands and the rows that shows the same values, such as the drawing of an interchange.
+    internal void AddDrawing(Control drawing)
+    {
+        drawing.Dock = DockStyle.Top;
+        Controls.Add(drawing);
+        Controls.SetChildIndex(drawing, Controls.GetChildIndex(commands));
+    }
+
+    internal TableCommandBar CommandBar => commands;
+    internal TableRow RowAt(int row) => rows[row];
+    internal int RowCount => rows.Count;
+    internal void Select(int row) { if (row >= 0 && row < rows.Count) Go(row); }
+
+    // A value typed outside the grid. False leaves the row as it was and says why.
+    internal bool Type(int row, string key, string typed, Control? editor = null)
+    {
+        if (row < 0 || row >= rows.Count) return false;
+        var column = table.Column(key);
+        if (!column.Normalize(typed, out var value)) { Refuse(row, column, typed, editor); return false; }
+        if (rows[row].Text(key) != value) Put(row, key, value);
+        return true;
+    }
+
+    // Several values at once, as one step to undo.
+    internal void Fill(int row, params (string Key, string Text)[] values)
+    {
+        if (row < 0 || row >= table.Limit * Span) return;
+        while (rows.Count <= row) rows.AddRange(FacilityRows.Blank(table));
+        foreach (var (key, text) in values) if (table.Column(key).Normalize(text, out var value) && value.Length > 0) rows[row][key] = value;
+        Accept();
+        Go(row);
     }
 
     private void Go(int row)
@@ -355,15 +403,17 @@ internal sealed partial class FacilityTableView : UserControl, IResultTable
     private void RefreshSummary()
     {
         RefreshChecks();
-        commands.Show($"{table.Unit} {Enumerable.Range(0, rows.Count / Span).Count(Filled)}개");
+        commands.Show($"{table.Unit} {Enumerable.Range(0, rows.Count / Span).Count(Filled)}{table.Counter}");
         PositionStrips();
         RefreshGrades();
         targets.Clear();
         targets.AddRange(Enumerable.Range(0, rows.Count).Where(row => Filled(row / Span) && Message(row).Length > 0));
-        notices.Present($"확인할 {(Span > 1 ? "행" : table.Unit)} {targets.Count}개", targets.Select(row => new TableNotices.Notice(Place(row), Message(row),
-            !lines[row].Calculated ? Color.FromArgb(255, 224, 174) : DesktopTheme.GradeColor(lines[row].Grade) ?? DesktopTheme.DisabledFill)).ToArray());
+        notices.Present($"확인할 {(Span > 1 ? "행" : table.Unit)} {targets.Count}{(Span > 1 ? "개" : table.Counter)}", targets.Select(row => new TableNotices.Notice(Place(row), Message(row),
+            !lines[row].Calculated ? Color.FromArgb(255, 224, 174) : DesktopTheme.GradeColor(lines[row].Grade) ?? DesktopTheme.DisabledFill,
+            NoticeAction?.Invoke(lines[row]) ?? "")).ToArray());
         FillViewport();
         RefreshDetails();
+        Shown?.Invoke();
     }
 
     private void ChangeRows(TableCommand command)

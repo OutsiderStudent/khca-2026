@@ -44,6 +44,19 @@ internal sealed class TableCommandBar : Panel
         Disposed += (_, _) => tips.Dispose();
     }
 
+    // A command of one tool, after the row commands. A narrow bar shows its symbol.
+    internal Button Add(string text, string symbol, bool accent, Action action)
+    {
+        var button = new RowButton(null) { Text = text, AutoSize = false, AccessibleName = text, Symbol = symbol };
+        if (accent) button.ForeColor = DesktopTheme.AccentText;
+        button.Click += (_, _) => action();
+        Controls.Add(button);
+        Controls.SetChildIndex(button, Controls.GetChildIndex(selectionCount));
+        tips.SetToolTip(button, text);
+        Fit();
+        return button;
+    }
+
     internal void Show(string total)
     {
         count.Text = total;
@@ -106,11 +119,14 @@ internal sealed class TableCommandBar : Panel
 
     private sealed class RowButton(TableCommand? command) : RoundedButton
     {
+        internal string Symbol { get; init; } = "";
+
         protected override void OnPaint(PaintEventArgs e)
         {
             base.OnPaint(e);
             if (Text.Length != 0) return;
             var g = e.Graphics;
+            if (Symbol.Length > 0) { TablePaint.DrawText(g, Symbol, ClientRectangle, ForeColor, Font, TextFormatFlags.HorizontalCenter); return; }
             var saved = g.Save();
             g.TranslateTransform(Width / 2f, Height / 2f);
             g.ScaleTransform(DeviceDpi / 96f, DeviceDpi / 96f);

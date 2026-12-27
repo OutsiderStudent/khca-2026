@@ -3,10 +3,10 @@ using Khcm.Edition2026;
 
 namespace Khcm.Desktop;
 
-internal sealed class TransitWindow : Form, IAnalysisDocument, IAnalysisSheetSource
+internal sealed partial class TransitWindow : Form, IFacilityTableDocument, IAnalysisDocument, IAnalysisSheetSource
 {
     string? IAnalysisDocument.DocumentPath => path;
-    string? IAnalysisDocument.DocumentName => values.GetValueOrDefault("name")?.Text;
+    string? IAnalysisDocument.DocumentName => tables.ImportedTitle ?? values.GetValueOrDefault("name")?.Text;
     bool IAnalysisDocument.IsDirty => edits.IsDirty;
     private readonly DocumentEdits edits = new();
 
@@ -15,7 +15,8 @@ internal sealed class TransitWindow : Form, IAnalysisDocument, IAnalysisSheetSou
     private static readonly string[] StandeeModes = ["자동", "있음", "없음"];
     private static readonly string[] YesNo = ["아니오", "예"];
     private const string AutomaticStop = "자동 (최대부하 정류장)";
-    private readonly TabControl mainTabs;
+    private readonly SectionTabs mainTabs;
+    private readonly AnalysisWindows windows;
     private readonly TabControl tabs = new() { Dock = DockStyle.Fill };
     private readonly TabControl resultTabs = new() { Dock = DockStyle.Fill };
     private readonly TabPage resultPage = new("분석 결과");
@@ -37,6 +38,7 @@ internal sealed class TransitWindow : Form, IAnalysisDocument, IAnalysisSheetSou
 
     public TransitWindow(AnalysisWindows windows, string? requested = null)
     {
+        this.windows = windows;
         Text = $"대중교통 · {Program.ProductName}";
         ClientSize = new(980, 620);
         MinimumSize = new(750, 460);
@@ -86,17 +88,17 @@ internal sealed class TransitWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         var toolbar = new ToolStrip { GripStyle = ToolStripGripStyle.Hidden };
         var calculate = AnalysisRunButton.For(this, () => edits.Revision, Guard,
             ReadInput, input => (Input: input, Result: TransitAnalysis.Calculate(input)),
-            calculation => ShowResult(calculation.Input, calculation.Result));
+            calculation => ShowResult(calculation.Input, calculation.Result), table: () => tables.Active);
         if (!SystemInformation.HighContrast) toolbar.Renderer = new AnalysisToolbarRenderer(calculate);
         void Add(string text, Action action) => toolbar.Items.Add(text, null, (_, _) => Guard(action));
-        Add("새 분석", () => LoadInput(new()));
+        Add("새 분석", NewTable);
         Add("파일 열기", () => Open());
         Add("저장", Save);
         Add("다른 이름으로 저장", () => Save(saveAs: true));
         Add(Program.ConvertKhcsCommand, ExportKhcs);
         toolbar.Items.Add(calculate);
         var examples = AnalysisToolbarRenderer.HandbookExamples();
-        examples.DropDownItems.Add("편람 예제 1~6", null, (_, _) => Guard(() => LoadInput(TransitExamples.Load())));
+        examples.DropDownItems.Add("편람 예제 1~6", null, (_, _) => Guard(() => OpenDetail(TransitExamples.Load(), null)));
         toolbar.Items.Add(examples);
         var strip = new StatusStrip();
         strip.Items.Add(status);
@@ -107,15 +109,16 @@ internal sealed class TransitWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         stops.RowsAdded += (_, _) => RefreshDiagram();
         stops.RowsRemoved += (_, _) => RefreshDiagram();
         RefreshDiagram();
-        mainTabs = FacilityInputLayout.Pages(tabs, resultPage, routeDiagram);
+        mainTabs = FacilityInputLayout.Pages(tables, tabs, resultPage, routeDiagram);
         Controls.Add(FacilityInputLayout.View("대중교통", 15, resultView.WithTabCommand(mainTabs)));
         Controls.Add(toolbar);
         Controls.Add(strip);
-        LoadInput(new());
+        NewTable();
         FacilityDetails.InCard("transit", "door", values["door"]).SetTitle("세부 조건 · 개폐시간");
         FacilityDetails.InCard("transit", "queue", values["queue"]).SetTitle("세부 조건 · 대기 비율");
         FacilityDetails.AfterLoad(this, false);
         ((ComboBox)values["bus"]).SelectedIndexChanged += (_, _) => { if (!loading) ApplyVehicleDefaults(); };
+        InitTable();
         edits.Attach(this, () => Guard(Save), [stops, .. values.Values]);
         if (requested is not null) Open(requested);
     }
@@ -129,7 +132,7 @@ internal sealed class TransitWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         return grid;
     }
 
-    private void LoadInput(TransitInput input, string? source = null)
+    private void LoadInput(TransitInput input, string? source = null, bool showTable = false)
     {
         if (!Enum.IsDefined(input.Bus) || !Enum.IsDefined(input.DwellMode) || !Enum.IsDefined(input.Standees))
             throw new InvalidDataException("버스 유형, 정차시간 산정 방법 및 입석 조건을 확인하세요.");
@@ -143,7 +146,7 @@ internal sealed class TransitWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         resultView.Clear();
         report = null;
         stopResults.Rows.Clear();
-        mainTabs.SelectedIndex = 0;
+        mainTabs.Present(showTable);
         tabs.SelectedIndex = 0;
         FacilityDetails.AfterLoad(this, source is not null);
         status.Text = source is null ? "노선 및 정류장 조건을 입력하세요." : $"{Path.GetFileName(source)} 열기 완료";
@@ -366,7 +369,8 @@ internal sealed class TransitWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         using var dialog = new OpenFileDialog { Filter = Program.OpenProjectFilter };
         if (requested is null && dialog.ShowDialog(this) != DialogResult.OK) return;
         var file = requested ?? dialog.FileName;
-        LoadInput(TransitFiles.Read(file), file);
+        if (tables.IsTable(file)) OpenTable(file);
+        else OpenDetail(TransitFiles.Read(file), file);
         RecentFiles.AddOpened(file);
     });
 
@@ -386,7 +390,8 @@ internal sealed class TransitWindow : Form, IAnalysisDocument, IAnalysisSheetSou
 
         if (ProjectSavePath.Resolve(this, file, out var migration) is not { } target) return;
         file = target;
-        TransitFiles.Write(file, ReadInput());
+        if (tables.Active is null) TransitFiles.Write(file, ReadInput());
+        else tables.Save(file);
         path = file;
         if (chooseFolder) SaveLocation.RememberFile(file);
         RecentFiles.Add(file);
@@ -396,7 +401,8 @@ internal sealed class TransitWindow : Form, IAnalysisDocument, IAnalysisSheetSou
 
     private void ExportKhcs()
     {
-        if (Program.ExportKhcs(this, path, destination => TransitFiles.WriteOfficial(destination, ReadInput())))
+        var input = tables.Active is null ? ReadInput() : tables.Exchange<TransitInput>();
+        if (Program.ExportKhcs(this, path, destination => TransitFiles.WriteOfficial(destination, input)))
             status.Text = "KHCS 파일 변환 완료";
     }
 

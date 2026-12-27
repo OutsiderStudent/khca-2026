@@ -3,10 +3,10 @@ using Khcm.Edition2026;
 
 namespace Khcm.Desktop;
 
-internal sealed class PedestrianWindow : Form, IAnalysisDocument, IAnalysisSheetSource
+internal sealed partial class PedestrianWindow : Form, IFacilityTableDocument, IAnalysisDocument, IAnalysisSheetSource
 {
     string? IAnalysisDocument.DocumentPath => path;
-    string? IAnalysisDocument.DocumentName => name.Text;
+    string? IAnalysisDocument.DocumentName => tables.ImportedTitle ?? name.Text;
     bool IAnalysisDocument.IsDirty => edits.IsDirty;
     private readonly DocumentEdits edits = new();
     private (PedestrianInput Input, PedestrianResult Result)? analyzed;
@@ -25,7 +25,8 @@ internal sealed class PedestrianWindow : Form, IAnalysisDocument, IAnalysisSheet
     private static readonly int[] PeakDurations = [5, 10, 15];
     private readonly ComboBox target = Choice("A", "B", "C", "D", "E");
     private readonly ToggleSwitch direct = new() { AutoSize = true };
-    private readonly TabControl mainTabs;
+    private readonly SectionTabs mainTabs;
+    private readonly AnalysisWindows windows;
     private readonly FacilityInputTabs tabs = new() { Dock = DockStyle.Fill };
     private readonly TabPage obstacleTab = new("보행지장시설");
     private readonly TabPage resultTab = new("분석 결과");
@@ -52,6 +53,7 @@ internal sealed class PedestrianWindow : Form, IAnalysisDocument, IAnalysisSheet
 
     public PedestrianWindow(AnalysisWindows windows, string? requested = null)
     {
+        this.windows = windows;
         Text = $"보행자시설 · {Program.ProductName}";
         ClientSize = new(800, 530);
         MinimumSize = new(645, 445);
@@ -115,16 +117,16 @@ internal sealed class PedestrianWindow : Form, IAnalysisDocument, IAnalysisSheet
         var toolbar = new ToolStrip { GripStyle = ToolStripGripStyle.Hidden };
         var run = AnalysisRunButton.For(this, () => edits.Revision, Guard,
             ReadAnalysisInput, input => (Input: input, Result: PedestrianAnalysis.Calculate(input)),
-            calculation => ShowResult(calculation.Input, calculation.Result));
+            calculation => ShowResult(calculation.Input, calculation.Result), table: () => tables.Active);
         if (!SystemInformation.HighContrast) toolbar.Renderer = new AnalysisToolbarRenderer(run);
         void Command(string label, Action action) => toolbar.Items.Add(label, null, (_, _) => Guard(action));
-        Command("새 분석", () => LoadInput(new()));
+        Command("새 분석", NewTable);
         Command("파일 열기", () => Open());
         Command("저장", Save);
         Command("다른 이름으로 저장", () => Save(saveAs: true));
         Command(Program.ConvertKhcsCommand, () =>
         {
-            var input = ReadInput();
+            var input = tables.Active is null ? ReadInput() : tables.Exchange<PedestrianInput>();
             if (Program.ExportKhcs(this, path, file => PedestrianFiles.WriteOfficial(file, input)))
             {
                 var notices = new List<string> { "KHCS 내보내기 완료" };
@@ -147,7 +149,7 @@ internal sealed class PedestrianWindow : Form, IAnalysisDocument, IAnalysisSheet
         for (var i = 1; i <= 6; i++)
         {
             var number = i;
-            examples.DropDownItems.Add($"예제 {i} · {exampleLabels[i - 1]}", null, (_, _) => LoadInput(PedestrianExamples.Load(number)));
+            examples.DropDownItems.Add($"예제 {i} · {exampleLabels[i - 1]}", null, (_, _) => OpenDetail(PedestrianExamples.Load(number), null));
         }
         toolbar.Items.Add(examples);
         var strip = new StatusStrip();
@@ -162,15 +164,16 @@ internal sealed class PedestrianWindow : Form, IAnalysisDocument, IAnalysisSheet
         obstacles.CellValueChanged += (_, _) => UpdateFacilityPreview();
         obstacles.RowsAdded += (_, _) => UpdateFacilityPreview();
         obstacles.RowsRemoved += (_, _) => UpdateFacilityPreview();
-        mainTabs = FacilityInputLayout.Pages(tabs, resultTab, facilityPreview);
+        mainTabs = FacilityInputLayout.Pages(tables, tabs, resultTab, facilityPreview);
         Controls.Add(FacilityInputLayout.View("보행자시설", 13, resultView.WithTabCommand(mainTabs)));
         Controls.Add(toolbar);
         Controls.Add(strip);
         edits.Changed += () => analyzed = null;
+        InitTable();
         edits.Attach(this, () => Guard(Save), name, facility, mode, peak, target, direct, width.Box, obstruction.Box, people.Box, speed.Box, length.Box, obstacles);
         obstructionDetails = FacilityDetails.InCard("pedestrian", "stairGrip", obstruction.Box);
         speedDetails = FacilityDetails.InCard("pedestrian", "walkingSpeed", speed.Box);
-        LoadInput(new());
+        NewTable();
         UpdateFacilityPreview();
         if (requested is not null) Open(requested);
     }
@@ -230,7 +233,7 @@ internal sealed class PedestrianWindow : Form, IAnalysisDocument, IAnalysisSheet
             obstruction.Caption.Visible = obstruction.Box.Visible = !hasObstacles;
     }
 
-    private void LoadInput(PedestrianInput input, string? source = null)
+    private void LoadInput(PedestrianInput input, string? source = null, bool showTable = false)
     {
         if (!Enum.IsDefined(input.Facility) || !Enum.IsDefined(input.Mode))
             throw new InvalidDataException("보행자시설 유형과 분석 모드를 확인하세요.");
@@ -252,7 +255,7 @@ internal sealed class PedestrianWindow : Form, IAnalysisDocument, IAnalysisSheet
         length.Box.Text = input.AreaLength.ToString(CultureInfo.CurrentCulture);
         target.SelectedItem = input.TargetLos;
         UpdateFields();
-        mainTabs.SelectedIndex = 0;
+        mainTabs.Present(showTable);
         tabs.SelectedIndex = 0;
         analyzed = null;
         results.Rows.Clear();
@@ -431,7 +434,8 @@ internal sealed class PedestrianWindow : Form, IAnalysisDocument, IAnalysisSheet
         using var dialog = new OpenFileDialog { Filter = Program.OpenProjectFilter };
         if (requested is null && dialog.ShowDialog(this) != DialogResult.OK) return;
         var file = requested ?? dialog.FileName;
-        LoadInput(PedestrianFiles.Read(file), file);
+        if (tables.IsTable(file)) OpenTable(file);
+        else OpenDetail(PedestrianFiles.Read(file), file);
         RecentFiles.AddOpened(file);
     });
 
@@ -451,7 +455,8 @@ internal sealed class PedestrianWindow : Form, IAnalysisDocument, IAnalysisSheet
 
         if (ProjectSavePath.Resolve(this, destination, out var migration) is not { } target) return;
         destination = target;
-        PedestrianFiles.Write(destination, ReadInput());
+        if (tables.Active is null) PedestrianFiles.Write(destination, ReadInput());
+        else tables.Save(destination);
         path = destination;
         if (chooseFolder) SaveLocation.RememberFile(destination);
         RecentFiles.Add(destination);

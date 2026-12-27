@@ -36,7 +36,7 @@ internal sealed partial class FacilityTableView
         var message = $"{Place(row)} {Caption(column)}에 '{text}'은(는) 넣을 수 없어 이전 값을 유지했습니다.\n입력 범위 {column.Accepted}";
         Status?.Invoke(message.Replace('\n', ' '));
         refusalOwner = editor ?? grid;
-        var box = editor?.ClientRectangle ?? grid.GetCellDisplayRectangle(Array.IndexOf(columns, column) + 1, row, true);
+        var box = editor?.ClientRectangle ?? (columns.Contains(column) ? grid.GetCellDisplayRectangle(Array.IndexOf(columns, column) + 1, row, true) : Rectangle.Empty);
         if (!box.IsEmpty) refusalTip.Show(message, refusalOwner, box.Left, editor == null ? box.Top + LineHeight + Px(2) : box.Bottom + Px(8), 6000);
     }
 

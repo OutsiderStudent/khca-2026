@@ -18,6 +18,8 @@ public sealed record TableColumn(string Key, string Title, int Width, TableCell 
     public bool Shared { get; init; }
     // Shown in the row that opens under the section.
     public bool Detail { get; init; }
+    // Kept in the rows but edited outside the table, such as the values an interchange shares.
+    public bool Hidden { get; init; }
     public string Heading { get; init; } = "";
     public string Label => Regex.Replace(Title, @"\s+", " ").Trim();
 
@@ -94,8 +96,10 @@ public sealed class TableLine
     public string Error { get; internal set; } = "";
     public string Note { get; internal set; } = "";
     public bool Calculated { get; internal set; }
-    // The input and the result behind the figures, for the analysis sheet and the exchange file.
+    // The same input for the engine of the detail page, when it has every condition of the line.
     internal object? Source { get; set; }
+    // Lines with the same key share one result card, such as every section of a route in one direction.
+    public string Group { get; internal set; } = "";
     public string Message => Error.Length > 0 ? Error : Note;
     public IReadOnlyList<(string Label, string Value)> Metrics { get; internal set; } = [];
     // The first figures are enough for a line that is not selected.
@@ -143,6 +147,22 @@ public abstract class FacilityTable
     public virtual int Lines => 1;
     public abstract int Limit { get; }
     public virtual string Hint => "";
+    public virtual string Counter => "개";
+    // What one result stands for.
+    public virtual string Graded => Lines > 1 ? "방향" : Unit;
+    // The mark of each line, and whether the line needs it beside the row number.
+    public virtual string[] LineMarks => ["→", "←"];
+    public virtual bool NamesLines => Lines > 1;
+    // Rows named by letters are the points of one interchange.
+    public virtual bool Letters => false;
+    public virtual string RowName(int section) => $"{section + 1}";
+    // The line as the detail page would calculate it. Null when the two differ or the page lacks a condition.
+    public virtual (object Input, object Result)? Detail(TableLine line) => null;
+    protected static T? Try<T>(Func<T> calculate) where T : class
+    {
+        try { return calculate(); }
+        catch (Exception error) when (error is InvalidDataException or ArgumentException) { return null; }
+    }
 
     public abstract string Form { get; }
     public abstract string Sheet { get; }
@@ -161,6 +181,14 @@ public abstract class FacilityTable
     internal virtual List<TableRow> ArrangeForm(List<TableRow> rows) => rows;
     // The form tells an older layout by its titles.
     internal virtual string? OldForm(Func<string, string> title) => null;
+
+    // Writes a value of the detail page into a row. False when the column does not take it.
+    internal bool Put(TableRow row, string key, object value)
+    {
+        if (!Column(key).Normalize(Convert.ToString(value, CultureInfo.InvariantCulture) ?? "", out var text)) return false;
+        if (text.Length > 0) row[key] = text;
+        return true;
+    }
 
     public TableColumn Column(string key) => Columns.First(column => column.Key == key);
 

@@ -8,7 +8,7 @@ public sealed record FacilityClipboard(string Facility, int First, string?[][] C
 {
     public const string Format = "KHCA.FacilityTable.v1";
 
-    internal static TableColumn[] Shown(FacilityTable table) => table.Columns.Where(column => !column.Detail).ToArray();
+    internal static TableColumn[] Shown(FacilityTable table) => table.Columns.Where(column => !column.Detail && !column.Hidden).ToArray();
 
     public static byte[] Copy(FacilityTable table, IReadOnlyList<TableRow> rows, IEnumerable<(int Row, int Column)> selection)
     {

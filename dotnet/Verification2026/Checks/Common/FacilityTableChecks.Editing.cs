@@ -105,4 +105,29 @@ internal static partial class FacilityTableChecks
         Require(held.SequenceEqual([2, 4]), table, "편람 예제를 한 구간으로 열기");
         Require(TwoLaneTable.FromDetail(TwoLaneExamples.Load(4) with { Slope = 1 }) is null, table, "표의 경사 기준 2%보다 낮은 경사지는 상세 입력에 둠");
     }
+
+    // The handbook examples that a table can hold open in it with the same result.
+    private static void CheckExamples(FacilityTable table)
+    {
+        (int[] Held, int Count, Func<int, TableRow[]?> Open) check = table switch
+        {
+            ArterialTable => ([1, 2, 3], 3, n => ArterialTable.FromDetail(ArterialExamples.Load(n))),
+            PedestrianTable => ([1, 2, 3], 6, n => PedestrianTable.FromDetail(PedestrianExamples.Load(n))),
+            BicycleTable => ([1, 2, 3], 6, n => BicycleTable.FromDetail(BicycleExamples.Load(n))),
+            BicycleStreetTable => ([4, 5, 6], 6, n => BicycleStreetTable.FromDetail(BicycleExamples.Load(n))),
+            ConnectorTable => ([1, 2, 3, 4], 5, n => ConnectorTable.FromDetail(ConnectorExamples.Load(n))),
+            WeavingTable => ([2, 3], 3, n => WeavingTable.FromDetail(WeavingExamples.Load(n))),
+            _ => ([], 0, _ => null),
+        };
+        var held = Enumerable.Range(1, check.Count).Where(n => check.Open(n) is not null).ToArray();
+        Require(held.SequenceEqual(check.Held), table, $"표로 여는 편람 예제 {string.Join(",", held)}");
+    }
+
+    // The analysis sheet of the detail page is used only where its engine gives the figures of the table.
+    private static void CheckDetail(FacilityTable table, TableRow[] rows)
+    {
+        if (table is TransitTable or TransitStopTable or BicycleStreetTable) return;
+        var lines = table.Analyze(rows).Where(line => line.Calculated && line.Grade is not null).ToArray();
+        Require(lines.Length == 0 || lines.Any(line => table.Detail(line) is not null), table, "상세 입력과 같은 줄 없음");
+    }
 }

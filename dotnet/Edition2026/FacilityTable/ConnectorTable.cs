@@ -7,7 +7,8 @@ namespace Khcm.Edition2026;
 public sealed class ConnectorTable : FacilityTable
 {
     public const string Diverge = "유출", Merge = "유입";
-    public override string Facility => "connector-table";
+    internal const string Name = "connector-table";
+    public override string Facility => Name;
     public override string Title => "연결로 접속부";
     public override string Unit => "지점";
     public override int Limit => 30;
@@ -178,6 +179,51 @@ public sealed class ConnectorTable : FacilityTable
         }
     }
 
+    private static ConnectorInput Source(TableLine line, bool merge, bool paired)
+    {
+        decimal N(string key, string fallback = "") => (decimal)line.N(fallback.Length == 0 || line.Has(key) ? key : fallback);
+        ConnectorTraffic Traffic(string volume, string middle, string grade) => new(N(volume), N(middle, "middle"), N("light"), N("heavy"))
+        {
+            Grade = new(N(grade, "grade"), N(line.Has(grade) ? grade + "Length" : "gradeLength")),
+        };
+        return new()
+        {
+            Name = line.Name, Route = line.T("ic"), Type = merge ? ConnectorType.Merge : ConnectorType.Diverge, HasAdjacentRamp = paired,
+            MainLanes = (int)N("lanes"), RampLanes = (int)N("rampLanes"), MainSpeed = N("speed"), RampSpeed = N("rampSpeed"), Length = N("length"),
+            SecondLength = N("secondLength"), Distance = N("distance"), Slope = N("grade"), SlopeLength = N("gradeLength"), Phf = N("phf"),
+            Main = Traffic("main", "middle", "grade"), Ramp = Traffic("ramp", "rampMiddle", "rampGrade"),
+            Adjacent = paired ? Traffic("adjacent", line.Has("adjacentMiddle") ? "adjacentMiddle" : "rampMiddle", "adjacentGrade") : new(),
+        };
+    }
+
+    public override (object Input, object Result)? Detail(TableLine line) => line.Source is ConnectorInput input &&
+        Try(() => ConnectorAnalysis.Calculate(input)) is { } result && result.Los == line.Grade &&
+        (result.Density is { } density ? line.Results["density"] == Up(density, 1) : line.Results["density"] == None) ? (input, result) : null;
+
+    // One point for an input of the detail page.
+    public static TableRow[]? FromDetail(ConnectorInput input)
+    {
+        if (input is not { Mode: HighwayMode.Operation, Side: ConnectorSide.Right, ChangesMainlineLanes: false, PairedJunctionDistance: 0, Major: null } ||
+            Try(() => ConnectorAnalysis.Calculate(input)) is not { } expected) return null;
+        ConnectorTraffic main = input.Main, ramp = input.Ramp, adjacent = input.Adjacent;
+        if (ramp.Light != main.Light || ramp.Heavy != main.Heavy || input.HasAdjacentRamp && (adjacent.Light != main.Light || adjacent.Heavy != main.Heavy)) return null;
+        var table = new ConnectorTable();
+        var row = new TableRow();
+        bool Grade(ConnectorTraffic traffic, string key) => traffic.Grade is not { } grade || table.Put(row, key, grade.Percent) && (grade.Length == 0 || table.Put(row, key + "Length", grade.Length));
+        var kept = table.Put(row, "ic", input.Route.Trim().Length > 0 ? input.Route : input.Name) && table.Put(row, "type", input.Type == ConnectorType.Merge ? Merge : Diverge) &&
+            table.Put(row, "direction", "→") && table.Put(row, "speed", input.MainSpeed) && table.Put(row, "lanes", input.MainLanes) && table.Put(row, "rampLanes", input.RampLanes) &&
+            table.Put(row, "rampSpeed", input.RampSpeed) && table.Put(row, "length", input.Length) && table.Put(row, "main", main.Volume) && table.Put(row, "ramp", ramp.Volume) &&
+            table.Put(row, "phf", input.Phf) && table.Put(row, "middle", main.Middle) && (ramp.Middle == main.Middle || table.Put(row, "rampMiddle", ramp.Middle)) &&
+            (main.Light == 0 || table.Put(row, "light", main.Light)) && (main.Heavy == 0 || table.Put(row, "heavy", main.Heavy)) &&
+            (input.Slope == 0 || table.Put(row, "grade", input.Slope) && table.Put(row, "gradeLength", input.SlopeLength)) &&
+            Grade(main, "grade") && Grade(ramp, "rampGrade") && (input.RampLanes == 1 || table.Put(row, "secondLength", input.SecondLength));
+        if (input.HasAdjacentRamp)
+            kept &= table.Put(row, "distance", input.Distance) && table.Put(row, "adjacent", adjacent.Volume) &&
+                (adjacent.Middle == ramp.Middle || table.Put(row, "adjacentMiddle", adjacent.Middle)) && Grade(adjacent, "adjacentGrade");
+        return kept && table.Analyze([row])[0] is { Calculated: true } line && line.Grade == expected.Los &&
+            (expected.Density is not { } density || line.Results["density"] == Up(density, 1)) ? [row] : null;
+    }
+
     // The mainline volume that goes on past a point.
     private static string Continuing(TableLine line)
     {
@@ -218,6 +264,7 @@ public sealed class ConnectorTable : FacilityTable
         if (line.N("light") + line.N("middle") + line.N("heavy") > 100) { line.Fail("소형·중형·대형 합은 100% 이하여야 합니다."); return; }
 
         var phf = line.Default("phf", line.T("region") == "도시" ? .9 : .95);
+        line.Source = oneDeceleration ? null : Source(line, merge, paired);
         var middleRamp = line.Has("rampMiddle") ? line.N("rampMiddle") : line.N("middle");
         double Heavy(string part, double middle)
         {

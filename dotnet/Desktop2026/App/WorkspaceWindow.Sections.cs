@@ -64,14 +64,14 @@ internal sealed partial class WorkspaceWindow
     {
         var target=(IFacilityTableDocument)source;
         bool reuse=source==ActiveAnalysis && source is IAnalysisDocument { IsDirty:false } && target.ResultTable!=null
-            && target.Tables.All(table=>table.Snapshot().Length==0);
+            && target.Tables.Contents.All(item=>item.Rows.Length==0);
         bool background=OpenInBackground;
         Form form=source;
         try
         {
             OpenInBackground=true;
             if(!reuse) form=target.OpenFresh(this);
-            foreach(var (table,item) in ((IFacilityTableDocument)form).Tables.Zip(data)) table.LoadRows(item.Rows);
+            ((IFacilityTableDocument)form).Tables.Load(data.Select(item=>item.Rows).ToArray());
         }
         catch
         {

@@ -3,14 +3,15 @@ using Khcm.Edition2026;
 
 namespace Khcm.Desktop;
 
-internal sealed class BicycleWindow : Form, IAnalysisDocument, IAnalysisSheetSource
+internal sealed partial class BicycleWindow : Form, IFacilityTableDocument, IAnalysisDocument, IAnalysisSheetSource
 {
     string? IAnalysisDocument.DocumentPath => path;
-    string? IAnalysisDocument.DocumentName => name.Text;
+    string? IAnalysisDocument.DocumentName => tables.ImportedTitle ?? name.Text;
     bool IAnalysisDocument.IsDirty => edits.IsDirty;
     private readonly DocumentEdits edits = new();
 
-    private readonly TabControl mainTabs;
+    private readonly SectionTabs mainTabs;
+    private readonly AnalysisWindows windows;
     private readonly TabPage trafficPage = new("방향별 교통량"), signalPage = new("교차로 신호조건"), urbanPage = new("도시가로 부분 구간");
     private readonly TableLayoutPanel urbanTables = new() { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2,
         RowStyles = { new RowStyle(SizeType.Percent, 55), new RowStyle(SizeType.Percent, 45) } };
@@ -41,6 +42,7 @@ internal sealed class BicycleWindow : Form, IAnalysisDocument, IAnalysisSheetSou
 
     public BicycleWindow(AnalysisWindows windows, string? requested = null)
     {
+        this.windows = windows;
         Text = $"자전거도로 · {Program.ProductName}";
         ClientSize = new(1030, 640);
         MinimumSize = new(770, 460);
@@ -99,16 +101,16 @@ internal sealed class BicycleWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         var toolbar = new ToolStrip { GripStyle = ToolStripGripStyle.Hidden };
         var calculate = AnalysisRunButton.For(this, () => edits.Revision, Guard,
             ReadAnalysisInput, input => (Input: input, Result: BicycleAnalysis.Calculate(input)),
-            calculation => ShowResult(calculation.Input, calculation.Result));
+            calculation => ShowResult(calculation.Input, calculation.Result), table: () => tables.Active);
         if (!SystemInformation.HighContrast) toolbar.Renderer = new AnalysisToolbarRenderer(calculate);
         void AddCommand(string text, Action action) => toolbar.Items.Add(text, null, (_, _) => Guard(action));
-        AddCommand("새 분석", () => LoadInput(new()));
+        AddCommand("새 분석", NewTable);
         AddCommand("파일 열기", () => Open());
         AddCommand("저장", Save);
         AddCommand("다른 이름으로 저장", () => Save(saveAs: true));
         AddCommand(Program.ConvertKhcsCommand, () =>
         {
-            var input = ReadInput();
+            var input = tables.Active is null ? ReadInput() : tables.Exchange<BicycleInput>();
             if (Program.ExportKhcs(this, path, file => BicycleFiles.WriteOfficial(file, input)))
                 status.Text = input.Mode == BicycleMode.Urban && input.Signals.Count == 0
                     ? "KHCS 저장 완료 · 베타 분석에는 신호교차로 1개 이상이 필요합니다."
@@ -128,7 +130,7 @@ internal sealed class BicycleWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         for (var i = 1; i <= 6; i++)
         {
             var index = i;
-            examples.DropDownItems.Add($"예제 {index} · {exampleLabels[index - 1]}", null, (_, _) => Guard(() => LoadInput(BicycleExamples.Load(index))));
+            examples.DropDownItems.Add($"예제 {index} · {exampleLabels[index - 1]}", null, (_, _) => Guard(() => OpenDetail(BicycleExamples.Load(index), null)));
         }
         toolbar.Items.Add(examples);
         var strip = new StatusStrip();
@@ -148,16 +150,17 @@ internal sealed class BicycleWindow : Form, IAnalysisDocument, IAnalysisSheetSou
             grid.RowsRemoved += (_, _) => UpdateFacilityPreview();
         }
         tabs.SelectedIndexChanged += (_, _) => UpdateFacilityPreview();
-        mainTabs = FacilityInputLayout.Pages(tabs, resultPage, facilityPreview);
+        mainTabs = FacilityInputLayout.Pages(tables, tabs, resultPage, facilityPreview);
         Controls.Add(FacilityInputLayout.View("자전거도로", 14, resultView.WithTabCommand(mainTabs)));
         Controls.Add(toolbar);
         Controls.Add(strip);
+        InitTable();
         edits.Attach(this, () => Guard(Save), [mode, direction, name, segmentName, manager, surveyDate, timePeriod, bikeType, installType, traffic, signals, segments, .. fields.Values.Select(field => field.Box)]);
         FacilityDetails.InCard("bicycle", "survey", segmentName, manager, surveyDate, timePeriod);
         sectionGeometry = FacilityDetails.InCard("bicycle", "geometry", bikeType, installType, fields["좌측 장애물 거리 (m, 선택)"].Box,
             fields["우측 장애물 거리 (m, 선택)"].Box);
         Disposed += (_, _) => { trafficPage.Dispose(); signalPage.Dispose(); urbanPage.Dispose(); };
-        LoadInput(new());
+        NewTable();
         UpdateFacilityPreview();
         if (requested is not null) Open(requested);
     }
@@ -204,7 +207,7 @@ internal sealed class BicycleWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         }
     }
 
-    private void LoadInput(BicycleInput input, string? source = null)
+    private void LoadInput(BicycleInput input, string? source = null, bool showTable = false)
     {
         if (!Enum.IsDefined(input.Mode) || input.Forward.Count != 3 || input.Reverse.Count != 3)
             throw new InvalidDataException("자전거도로 분석 유형 또는 방향별 교통조건을 확인하세요.");
@@ -243,7 +246,7 @@ internal sealed class BicycleWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         AnalysisPresentation.Clear(this);
         resultView.Clear();
         report = null;
-        mainTabs.SelectedIndex = 0;
+        mainTabs.Present(showTable);
         tabs.SelectedIndex = 0;
         status.Text = source is null ? "분석 유형과 교통조건을 입력하세요." : $"{Path.GetFileName(source)} 열기 완료";
         FacilityDetails.AfterLoad(this, source is not null);
@@ -429,7 +432,8 @@ internal sealed class BicycleWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         using var dialog = new OpenFileDialog { Filter = Program.OpenProjectFilter };
         if (requested is null && dialog.ShowDialog(this) != DialogResult.OK) return;
         var file = requested ?? dialog.FileName;
-        LoadInput(BicycleFiles.Read(file), file);
+        if (tables.IsTable(file)) OpenTable(file);
+        else OpenDetail(BicycleFiles.Read(file), file);
         RecentFiles.AddOpened(file);
     });
 
@@ -449,7 +453,8 @@ internal sealed class BicycleWindow : Form, IAnalysisDocument, IAnalysisSheetSou
 
         if (ProjectSavePath.Resolve(this, destination, out var migration) is not { } target) return;
         destination = target;
-        BicycleFiles.Write(destination, ReadInput(preserveInactive: true));
+        if (tables.Active is null) BicycleFiles.Write(destination, ReadInput(preserveInactive: true));
+        else tables.Save(destination);
         path = destination;
         if (chooseFolder) SaveLocation.RememberFile(destination);
         RecentFiles.Add(destination);
