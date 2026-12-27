@@ -102,7 +102,7 @@ internal sealed partial class SectionTableView : UserControl
     private readonly Label count = new() { TextAlign = ContentAlignment.MiddleLeft, ForeColor = DesktopTheme.Text };
     private readonly ListBox notices = new() { Dock = DockStyle.Bottom, IntegralHeight = false, BorderStyle = BorderStyle.None };
     private readonly List<int> targets = [];
-    private readonly FlowLayoutPanel commands = new() { Dock = DockStyle.Top, WrapContents = false };
+    private readonly Panel commands = new() { Dock = DockStyle.Top, Height=48 };
     private readonly Panel legend = new() { Dock=DockStyle.Bottom };
     private readonly ContextMenuStrip choices = MenuRenderer.Context();
     private Point hoverCell=new(-1,-1);
@@ -152,12 +152,21 @@ internal sealed partial class SectionTableView : UserControl
         commands.Controls.Add(count);
         foreach (string text in new[] { "구간 추가","구간 복사","구간 삭제" })
         {
-            var button = new RoundedButton { Text = text, AutoSize = false };
+            var button = new RowButton { Text = text, AutoSize = false };
             button.Click += (_,_) => ChangeRows(text);
             commands.Controls.Add(button);
         }
         InitRows();
         commands.Controls.AddRange([download,upload]);
+        foreach(var button in commands.Controls.OfType<Button>())
+        {
+            button.AccessibleName=button.Text;
+            commandTips.SetToolTip(button,button.Text);
+        }
+        commands.ClientSizeChanged+=(_,_)=>FitCommands();
+        commands.VisibleChanged+=(_,_)=> { if(commands.Visible) FitCommands(); };
+        commands.HandleCreated+=(_,_)=>FitCommands();
+        commands.Disposed+=(_,_)=>commandTips.Dispose();
         download.Click += async (_,_) => await TransferAsync(false);
         upload.Click += async (_,_) => await TransferAsync(true);
         for (int i=0;i<schema.Fields.Count;i++)
@@ -313,10 +322,10 @@ internal sealed partial class SectionTableView : UserControl
     private void RefreshSummary()
     {
         RefreshChecks();
+        count.Text=$"구간 {rows.Count(row=>row.Count>0)}개";
         FitCommands();
         PositionOptions();
         RefreshGrades();
-        count.Text=$"구간 {rows.Count(row=>row.Count>0)}개";
         targets.Clear();
         for(int i=0;i<rows.Count;i++)
             if(analyses[i].Message.Length>0) targets.Add(i);
