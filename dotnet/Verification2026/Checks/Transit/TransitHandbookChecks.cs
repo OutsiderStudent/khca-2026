@@ -5,6 +5,7 @@ internal static partial class VerificationRunner
 {
     private static void RunTransitHandbookChecks(string[] args)
     {
+        FacilityTableChecks.Run(new TransitTable(), new TransitStopTable());
         TransitChecks.Verify(Path.Combine(AppContext.BaseDirectory, "Fixtures", "Transit"));
         var busInput = TransitExamples.Load();
         var busResult = TransitAnalysis.Calculate(busInput);

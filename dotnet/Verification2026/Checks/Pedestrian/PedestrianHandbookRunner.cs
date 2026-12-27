@@ -5,6 +5,7 @@ internal static partial class VerificationRunner
 {
     private static PedestrianResult[] RunPedestrianChecks(string[] args)
     {
+        FacilityTableChecks.Run(new PedestrianTable());
         var pedestrianCases = Enumerable.Range(1, 6).Select(i => PedestrianAnalysis.Calculate(PedestrianExamples.Load(i))).ToArray();
         Check(pedestrianCases.Select(p => p.Los).SequenceEqual(["C", "C", "E", "C", "D", "D"]), "제13장 편람 예제 6건 서비스수준");
         Near(pedestrianCases[0].Flow, 1827 / 54d, 1e-9, "제13장 보도폭과 보행교통류율");

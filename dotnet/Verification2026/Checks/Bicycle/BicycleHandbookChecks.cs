@@ -5,6 +5,7 @@ internal static partial class VerificationRunner
 {
     private static void RunBicycleHandbookChecks(string[] args)
     {
+        FacilityTableChecks.Run(new BicycleTable(), new BicycleStreetTable());
         var bicycleCases = Enumerable.Range(1, 6).Select(i => BicycleAnalysis.Calculate(BicycleExamples.Load(i))).ToArray();
         Check(bicycleCases.Select(result => result.Los).SequenceEqual(["A", "D", "C", "C", "D", "B"]), "제14장 편람 예제 서비스수준");
         Near(bicycleCases[0].Ratio, .912, .001, "제14장 기본구간 예제 1 속도비");

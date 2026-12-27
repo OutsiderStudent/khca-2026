@@ -87,3 +87,8 @@ KHCS 참조 PDF의 산식은 9.5pt Consolas를 사용합니다. KHCA는 Windows�
 입체화검토 아이콘은 24단위 격자에 교량과 하부 도로를 선분으로 그렸다. K-GSS 자체 코드 이식(2026-12-13 KHCA에서 제거됨)으로 도면과 차트를 작성했다. 사용자 소유 K-GSS v5.1.0(dcaa0be) src/interchange_review/app.py의 IntersectionPreview와 chart.py의 render_pair_chart를 C#으로 옮겼다. 참조 렌더에서 도출한 합성 사례 좌표만 저장하며, 원본 이미지와 글꼴은 포함하지 않는다.
 
 - 2026-12-24 · 사용자가 직접 제작한 용량분석 v27 엑셀 분석시트(capacity-sections.xlsx)의 공개 저장소 수록을 승인했습니다. SHA-256 `ba80b4cb25ba62799c2046c552fe865ca353a6fc35f9bdfcb1f75bd5ad28bdd6`.
+- 2026-12-27 · 사용자가 직접 제작한 엑셀 분석시트 v28 네 파일의 공개 저장소 수록을 승인했습니다. IC분석 파일의 유형찾기 그림은 분석시트를 만들 때 선으로 직접 그린 차로 구성도입니다.
+  - two-lane.xlsx SHA-256 `13c96134a57dba8baed6b2e37d37c2eeef404d39b1c10305878f39a238caed59`
+  - arterial.xlsx SHA-256 `f549c6a9a7acbbbca4f9107e5ecdd9036c9bf18d581c20690274ec47fb39d7dd`
+  - interchange.xlsx SHA-256 `ccbc5e217420d148c7e7bff26881262caffec388232e9ef307c2674cac48bab5`
+  - transit-pedestrian-bicycle.xlsx SHA-256 `a84f3df2786891587126189b8a19790e0fb863da4d101a4cf195c32dc5033d00`

@@ -9,12 +9,15 @@ namespace Khcm.Edition2026;
 
 internal sealed record SectionImport(SectionRow[] Highway, SectionRow[] Multilane, string Message);
 
+// A readable workbook that is another form or an older one.
+internal sealed class FormMismatchException(string message) : IOException(message);
+
 internal static partial class SectionWorkbook
 {
-    private const string WrongForm="KHCA 용량분석 엑셀 분석시트가 아닙니다.";
+    internal const string WrongForm="KHCA 용량분석 엑셀 분석시트가 아닙니다.";
     private const long MaxBytes=64L*1024*1024;
 
-    private static XDocument ReadXml(ZipArchive zip,string name)
+    internal static XDocument ReadXml(ZipArchive zip,string name)
     {
         var entry=zip.GetEntry(name) ?? throw new InvalidDataException(WrongForm);
         using var stream=entry.Open();
@@ -23,9 +26,9 @@ internal static partial class SectionWorkbook
         return XDocument.Load(reader,LoadOptions.PreserveWhitespace);
     }
 
-    private static string SheetPart(ZipArchive zip,XDocument book)
+    internal static string SheetPart(ZipArchive zip,XDocument book,string name)
     {
-        var sheet=book.Descendants(X+"sheet").FirstOrDefault(s=>(string?)s.Attribute("name")==Sheet);
+        var sheet=book.Descendants(X+"sheet").FirstOrDefault(s=>(string?)s.Attribute("name")==name);
         XNamespace rel="http://schemas.openxmlformats.org/officeDocument/2006/relationships";
         string id=(string?)sheet?.Attribute(rel+"id") ?? throw new InvalidDataException(WrongForm);
         var link=ReadXml(zip,"xl/_rels/workbook.xml.rels").Root?.Elements()
@@ -36,11 +39,13 @@ internal static partial class SectionWorkbook
         return target.StartsWith('/') ? target[1..] : "xl/"+target;
     }
 
-    private static Dictionary<string,XElement> Cells(XDocument sheet) =>
+    internal static Dictionary<string,XElement> Cells(XDocument sheet) =>
         sheet.Descendants(X+"sheetData").Elements(X+"row").Elements(X+"c")
             .Where(c=>c.Attribute("r")!=null).ToDictionary(c=>c.Attribute("r")!.Value);
 
-    internal static SectionImport Load(string path,SectionLayout fallback)
+    internal static SectionImport Load(string path,SectionLayout fallback) => Open(path,zip=>Parse(zip,fallback));
+
+    internal static T Open<T>(string path,Func<ZipArchive,T> parse)
     {
         if(!Path.GetExtension(path).Equals(".xlsx",StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("엑셀 분석시트는 .xlsx 파일만 열 수 있습니다. .xls는 .xlsx로 다시 저장하세요.");
@@ -54,7 +59,7 @@ internal static partial class SectionWorkbook
             using var zip=new ZipArchive(file,ZipArchiveMode.Read);
             if(zip.Entries.Count>2048 || zip.Entries.Sum(e=>e.Length)>MaxBytes)
                 throw new InvalidDataException("압축을 푼 크기 또는 항목 수가 허용 범위를 넘습니다.");
-            return Parse(zip,fallback);
+            return parse(zip);
         }
         catch(Exception ex) when(ex is InvalidDataException or XmlException or ArgumentException or OverflowException or NotSupportedException)
         {
@@ -63,7 +68,7 @@ internal static partial class SectionWorkbook
         }
     }
 
-    private static int? FormVersion(ZipArchive zip)
+    internal static int? FormVersion(ZipArchive zip)
     {
         const string part="docProps/core.xml";
         if(zip.GetEntry(part)==null) return null;
@@ -75,10 +80,11 @@ internal static partial class SectionWorkbook
         return int.TryParse(text,NumberStyles.None,CultureInfo.InvariantCulture,out int version) ? version : null;
     }
 
-    private static SectionImport Parse(ZipArchive zip,SectionLayout fallback)
+    internal static string Compact(string? s)=>string.Concat((s??"").Where(c=>!char.IsWhiteSpace(c)));
+
+    // The text of a cell, or null for an error value.
+    internal static Func<XElement,string?> CellReader(ZipArchive zip)
     {
-        var sheet=ReadXml(zip,SheetPart(zip,ReadXml(zip,"xl/workbook.xml")));
-        var cells=Cells(sheet);
         static string Rich(XElement? item) => item==null ? "" : string.Concat(item.Elements()
             .Where(e=>e.Name==X+"t" || e.Name==X+"r").Select(e=>e.Name==X+"t"?e.Value:e.Element(X+"t")?.Value));
         string[] shared=zip.GetEntry("xl/sharedStrings.xml")==null ? [] :
@@ -102,7 +108,14 @@ internal static partial class SectionWorkbook
                 default: return raw;
             }
         }
-        static string Compact(string? s)=>string.Concat((s??"").Where(c=>!char.IsWhiteSpace(c)));
+        return Value;
+    }
+
+    private static SectionImport Parse(ZipArchive zip,SectionLayout fallback)
+    {
+        var sheet=ReadXml(zip,SheetPart(zip,ReadXml(zip,"xl/workbook.xml"),Sheet));
+        var cells=Cells(sheet);
+        var Value=CellReader(zip);
         foreach(var (column,_,title) in Inputs)
             if(!cells.TryGetValue(column+Header,out var cell) || Compact(Value(cell))!=Compact(title))
                 throw new InvalidDataException(WrongForm);
