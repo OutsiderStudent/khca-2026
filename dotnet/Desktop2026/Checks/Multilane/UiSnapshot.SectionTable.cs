@@ -1,3 +1,4 @@
+using System.Reflection;
 using Khcm.Edition2026;
 using static Khcm.Edition2026.SectionField;
 
@@ -51,7 +52,7 @@ internal static partial class UiSnapshot
             }
             bounds.Resize(new Size(1024, 900));
             await Task.Delay(180);
-            // The arrow keeps the page it opened, with the focus a real click would leave.
+            // An arrow that could take the focus would hand it to the first box when it hides, and scroll the strip back.
             table.ToggleOptions(0);
             await Task.Delay(180);
             var arrows = grid.Controls.OfType<Panel>().SelectMany(panel => panel.Controls.OfType<Button>())
@@ -59,10 +60,9 @@ internal static partial class UiSnapshot
             var next = arrows.Single(button => button.AccessibleName == "뒤쪽 상세값");
             if (next.Visible)
             {
-                next.Focus();
-                next.PerformClick();
+                typeof(Button).GetMethod("OnClick", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(next, [EventArgs.Empty]);
                 await Task.Delay(120);
-                if (!arrows.Single(button => button != next).Visible)
+                if (next.CanSelect || !arrows.Single(button => button != next).Visible)
                     throw new InvalidOperationException($"{form.Text} · 상세값 화살표를 누르면 뒤쪽 칸 표시");
             }
             table.ToggleOptions(0);

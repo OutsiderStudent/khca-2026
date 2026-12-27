@@ -81,23 +81,38 @@ internal static class SpacedText
 // Text that wraps to its own width, or to MaximumSize when it sizes itself.
 internal sealed class SpacedLabel : Label
 {
+    // Layout asks for the same wrapping many times.
+    private (string Text, Font Font, int Width, int Dpi) wrappedFor;
+    private List<string> wrapped = [];
+
+    private List<string> Lines(int width)
+    {
+        var key = (Text, Font, width, DeviceDpi);
+        if (wrapped.Count == 0 || wrappedFor != key)
+        {
+            wrapped = SpacedText.Wrap(Text, Font, width);
+            wrappedFor = key;
+        }
+        return wrapped;
+    }
+
     public override Size GetPreferredSize(Size proposedSize)
     {
         var room = MaximumSize.Width > 0 ? Math.Max(1, MaximumSize.Width - Padding.Horizontal - 2) : int.MaxValue;
-        var lines = SpacedText.Wrap(Text, Font, room);
+        var lines = Lines(room);
         return new Size(lines.Max(line => SpacedText.Width(line, Font)) + 2 + Padding.Horizontal,
             lines.Count * SpacedText.LineHeight(this, Font) + Padding.Vertical);
     }
 
     internal int HeightFor(int width) => Padding.Vertical + SpacedText.LineHeight(this, Font) *
-        SpacedText.Wrap(Text, Font, Math.Max(1, width - Padding.Horizontal)).Count;
+        Lines(Math.Max(1, width - Padding.Horizontal)).Count;
 
     protected override void OnPaint(PaintEventArgs e)
     {
         var y = Padding.Top;
         var height = SpacedText.LineHeight(this, Font);
         var width = Math.Max(1, Width - Padding.Horizontal);
-        foreach (var line in SpacedText.Wrap(Text, Font, width))
+        foreach (var line in Lines(width))
         {
             TextRenderer.DrawText(e.Graphics, line, Font, new Rectangle(Padding.Left, y, width, height), Enabled ? ForeColor : SystemColors.GrayText,
                 TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter);
