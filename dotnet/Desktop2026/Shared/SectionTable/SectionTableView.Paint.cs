@@ -14,7 +14,7 @@ internal sealed partial class SectionTableView
     private static readonly (int First,int Last,string Label)[] FreewayGroups =
         [(0,3,"구간"),(4,5,"① 도로 조건"),(6,11,"② 교통량"),(12,15,"③ 분석 결과")];
     private Font? italic;
-    private bool fitting, narrow, deferredFit, fillQueued;
+    private bool fitting, narrow, fillQueued;
 
     private void FillViewport()
     {
@@ -74,7 +74,7 @@ internal sealed partial class SectionTableView
             int minimum=Px(original-(schema.IsFreeway ? 40 : 56));
             int width=available<minimum ? Px(original) : available;
             int basis=schema.IsFreeway ? Px(original) : Math.Max(Px(original),width);
-            // Reserve the whole unit first, even with the grade column pinned.
+            // Reserve the whole unit first, before distributing space to the two text columns.
             int title=TextRenderer.MeasureText(Titles[(int)Density].Split('\n')[1],grid.Font,
                 Size.Empty,TextFormatFlags.NoPadding|TextFormatFlags.NoPrefix).Width;
             int densityExtra=Math.Max(0,title+Px(6)-Widths[(int)Density]*basis/original);
@@ -90,17 +90,7 @@ internal sealed partial class SectionTableView
                 if(grid.Columns[i].Width!=size) grid.Columns[i].Width=size;
                 sum+=logical;
             }
-            deferredFit=grid.IsCurrentCellInEditMode && narrow!=(available<width);
-            if(!deferredFit && narrow!=(available<width))
-            {
-                narrow=available<width;
-                var grade=grid.Columns[schema.Fields.Count-1];
-                if(!narrow) grade.Frozen=false;
-                grade.DisplayIndex=narrow ? 3 : grid.Columns.Count-1;
-                if(narrow) grade.Frozen=true;
-                grid.HorizontalScrollingOffset=0;
-                grid.Invalidate();
-            }
+            narrow=available<width;
             FillViewport();
             FitCommands();
             FitNotices();
@@ -148,7 +138,6 @@ internal sealed partial class SectionTableView
     private int GroupIndex(int column)
     {
         if(column==DetailColumn) return 1;
-        if(narrow && schema.Fields[column]==Grade) return 0;
         return Array.FindIndex(schema.IsFreeway ? FreewayGroups : Groups,
             group=>column>=group.First && column<=group.Last);
     }

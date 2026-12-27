@@ -194,8 +194,7 @@ internal sealed partial class SectionTableView : UserControl
         grid.CellEndEdit += (_,e) =>
         {
             if (syncing) return;
-            if (deferredFit) BeginInvoke((Action)Fit);
-            else FillViewport();
+            FillViewport();
             int i=e.RowIndex;
             var f=schema.Fields[e.ColumnIndex];
             string value=grid[e.ColumnIndex,i].Value?.ToString() ?? "";
@@ -459,7 +458,6 @@ internal sealed partial class SectionTableView : UserControl
                 grid.Focus();
             }
             finally { syncing=false; }
-            if(deferredFit) BeginInvoke((Action)Fit);
         }
         var edits=new HashSet<int>();
         string message="";
