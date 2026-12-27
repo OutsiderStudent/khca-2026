@@ -748,10 +748,9 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         var state = ActiveAnalysis is { } form ? AnalysisPresentation.Get(form) : null;
         // At narrow widths the full results stay in the central, scrollable tab.
         var table = (ActiveAnalysis as ISectionDocument)?.ActiveTable;
-        int panelWidth = table == null ? DesktopTheme.SummaryWidth : 312;
-        summaryHost.Width = DesktopTheme.Px(this, panelWidth);
+        summaryHost.Width = DesktopTheme.Px(this, DesktopTheme.SummaryWidth);
         summaryHost.Visible = (state is not null || currentTool is not null) &&
-            Width >= DesktopTheme.Px(this, panelWidth + 715 + 200 +
+            Width >= DesktopTheme.Px(this, DesktopTheme.SummaryWidth + 715 + 200 +
                 (summaryHost.Visible ? 0 : 16));
         SizeAnalysis();
         analysisMenu.Enabled = view?.Toolbar is not null;
