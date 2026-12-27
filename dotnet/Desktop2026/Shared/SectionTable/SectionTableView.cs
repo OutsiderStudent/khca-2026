@@ -192,9 +192,9 @@ internal sealed partial class SectionTableView : UserControl, IResultTable
         };
         grid.CellMouseClick += (_,e) =>
         {
-            if (e.RowIndex<0 || e.ColumnIndex<1 || grid.IsCurrentCellInEditMode) return;
+            if (e.RowIndex<0 || e.ColumnIndex<1) return;
             if(e.ColumnIndex==DetailColumn) { ToggleOptions(e.RowIndex); return; }
-            ShowChoices(e.ColumnIndex,e.RowIndex);
+            ShowChoices(e.ColumnIndex,e.RowIndex); // also after a second click, which starts an edit
         };
         grid.CellMouseEnter+=(_,e)=>
         {

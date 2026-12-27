@@ -6,7 +6,10 @@ namespace Khcm.Desktop;
 // The points of one interchange on a plan: → below, ← above. Each direction is laid out as →, and ← is the same turned by half a circle.
 internal sealed class InterchangeDrawing(FacilityTableView view) : RoadDrawing(view)
 {
-    private const float Middle = 228, Upper = 256, Depth = 456;
+    private const int High = 456, Short = 368;
+    private float Depth => LogicalHeight;
+    private float Middle => Depth / 2;
+    private float Upper => Middle + 28;
 
     private sealed class Way(string direction)
     {
@@ -14,17 +17,20 @@ internal sealed class InterchangeDrawing(FacilityTableView view) : RoadDrawing(v
         internal bool Back => direction == "←";
         internal int[] Points = [];
         internal int Total, Lanes = 2;
-        internal float LaneHeight => Lanes > 3 ? 18 : 20;
-        internal float Edge => Upper + Lanes * LaneHeight;
     }
 
     private readonly Way[] ways = [new("→"), new("←")];
-    internal override int LogicalHeight => (int)Depth;
+    internal override int HeightFor(bool low) => low ? Short : High;
+    private float LaneHeight(Way way) => Low ? way.Lanes > 3 ? 14 : way.Lanes > 2 ? 17 : 20 : way.Lanes > 3 ? 18 : 20;
+    private float Edge(Way way) => Upper + way.Lanes * LaneHeight(way);
     private float W => LogicalWidth;
     private float K => Math.Clamp(W / 1326, .6f, 1.2f);
     private bool Compact => W < 1150;
     private float CardWidth => Compact ? 232 : 368;
-    private float CardHeight => Compact ? 112 : 88;
+    private float CardHeight => Low ? 80 : Compact ? 112 : 88;
+    // The line of values in a wide card.
+    private float Line => Low ? 41 : 47;
+    private float Gutter => Low ? 8 : 16;
     // Where a ramp leaves or meets the road on the upstream half. A ramp that turns back meets it a little earlier.
     private float Gore => Math.Max(CardWidth + 40, 403 * W / 1326);
     private float Loop => Gore - 30 * K;
@@ -45,7 +51,7 @@ internal sealed class InterchangeDrawing(FacilityTableView view) : RoadDrawing(v
             way.Total = all.Length;
             way.Points = all.Skip(current / 2 * 2).Take(2).ToArray();
             way.Lanes = way.Points.Select(row => (int)View.Lines[row].N("lanes")).Where(lanes => lanes > 0).DefaultIfEmpty(2).First();
-            var y = (Upper + way.Edge) / 2 - 16;
+            var y = (Upper + Edge(way)) / 2 - 16;
             Areas.Add((Turn(way, new(W - 48, y, 32, 32)), () => Offer(way)));
             if (way.Points.Length == 0) continue;
             int first = way.Points[0], last = way.Points[^1];
@@ -58,14 +64,14 @@ internal sealed class InterchangeDrawing(FacilityTableView view) : RoadDrawing(v
             var from = Meeting(false, Merges(View.Lines[first]));
             var names = way.Back ? $"{View.Table.RowName(first)}–{View.Table.RowName(last)}" : $"{View.Table.RowName(first)}–{View.Table.RowName(last)}";
             var distance = View.Lines[last].T("distance");
-            AddValue(Turn(way, new(from + 72 * K, 230, 112, 24)), last, "distance", " m", $"{names} 거리");
+            AddValue(Turn(way, new(from + 72 * K, Middle + 2, 112, 24)), last, "distance", " m", $"{names} 거리");
             if (distance.Length > 0) Boxes[^1] = Boxes[^1] with { Text = $"{names} {Boxes[^1].Text}" };
         }
     }
 
     private RectangleF Card(Way way, int index)
     {
-        var box = new RectangleF(Downstream(way, index, View.Lines[way.Points[index]]) ? W - 16 - CardWidth : 16, Depth - 16 - CardHeight, CardWidth, CardHeight);
+        var box = new RectangleF(Downstream(way, index, View.Lines[way.Points[index]]) ? W - 16 - CardWidth : 16, Depth - Gutter - CardHeight, CardWidth, CardHeight);
         return Turn(way, box);
     }
 
@@ -73,15 +79,20 @@ internal sealed class InterchangeDrawing(FacilityTableView view) : RoadDrawing(v
     {
         var row = way.Points[index];
         var card = Card(way, index);
-        if (Compact)
+        if (Low && Compact)
+        {
+            AddValue(new(card.X + 54, card.Y + 42, 60, 30), row, "ramp", missing: "–");
+            AddValue(new(card.Right - 72, card.Y + 42, 60, 30), row, "length", missing: "–");
+        }
+        else if (Compact)
         {
             AddValue(new(card.Right - 128, card.Y + 44, 72, 28), row, "ramp", missing: "–");
             AddValue(new(card.Right - 128, card.Y + 76, 72, 28), row, "length", missing: "–");
         }
         else
         {
-            AddValue(new(card.X + 54, card.Y + 47, 64, 32), row, "ramp", missing: "–");
-            AddValue(new(card.Right - 96, card.Y + 47, 64, 32), row, "length", missing: "–");
+            AddValue(new(card.X + 54, card.Y + Line, 64, 32), row, "ramp", missing: "–");
+            AddValue(new(card.Right - 96, card.Y + Line, 64, 32), row, "length", missing: "–");
         }
         Areas.Add((card, () => View.Select(row)));
     }
@@ -92,7 +103,7 @@ internal sealed class InterchangeDrawing(FacilityTableView view) : RoadDrawing(v
         foreach (var (type, text) in new[] { (ConnectorTable.Diverge, "유출 (분류) 추가"), (ConnectorTable.Merge, "유입 (합류) 추가") })
             menu.Items.Add(new ToolStripMenuItem($"{way.Direction} {text}", null, (_, _) => View.Fill(View.Snapshot().Length, ("type", type), ("direction", way.Direction))));
         menu.Closed += (_, _) => BeginInvoke(menu.Dispose);
-        var button = Device(Turn(way, new(W - 48, (Upper + way.Edge) / 2 - 16, 32, 32)));
+        var button = Device(Turn(way, new(W - 48, (Upper + Edge(way)) / 2 - 16, 32, 32)));
         menu.Show(this, button.Left, button.Bottom);
     }
 
@@ -109,7 +120,7 @@ internal sealed class InterchangeDrawing(FacilityTableView view) : RoadDrawing(v
             }
             DrawWay(g, way);
             g.Restore(state);
-            var plus = Turn(way, new(W - 48, (Upper + way.Edge) / 2 - 16, 32, 32));
+            var plus = Turn(way, new(W - 48, (Upper + Edge(way)) / 2 - 16, 32, 32));
             using var fill = new SolidBrush(Color.White);
             using var line = new Pen(DesktopTheme.Accent, 1.5f);
             g.FillEllipse(fill, plus);
@@ -122,7 +133,7 @@ internal sealed class InterchangeDrawing(FacilityTableView view) : RoadDrawing(v
     private void DrawWay(Graphics g, Way way)
     {
         using var road = new SolidBrush(Road);
-        var edge = way.Edge;
+        var edge = Edge(way);
         for (var i = 0; i < way.Points.Length; i++) DrawRamp(g, way, i, road);
         g.FillRectangle(road, 0, Upper, W, edge - Upper);
         if (Array.IndexOf(way.Points, View.CurrentRow) is >= 0 and var active)
@@ -130,9 +141,9 @@ internal sealed class InterchangeDrawing(FacilityTableView view) : RoadDrawing(v
             var merge = Merges(View.Lines[View.CurrentRow]);
             var at = Meeting(Downstream(way, active, View.Lines[View.CurrentRow]), merge);
             using var influence = new SolidBrush(Color.FromArgb(0x2F, 0x62, 0x80));
-            g.FillRectangle(influence, merge ? at : at - 283 * K, edge - 2 * way.LaneHeight, 283 * K, 2 * way.LaneHeight);
+            g.FillRectangle(influence, merge ? at : at - 283 * K, edge - 2 * LaneHeight(way), 283 * K, 2 * LaneHeight(way));
         }
-        for (var lane = 1; lane < way.Lanes; lane++) Dashes(g, 0, Upper + lane * way.LaneHeight, W, Upper + lane * way.LaneHeight);
+        for (var lane = 1; lane < way.Lanes; lane++) Dashes(g, 0, Upper + lane * LaneHeight(way), W, Upper + lane * LaneHeight(way));
         for (var i = 0; i < way.Points.Length; i++)
         {
             var merge = Merges(View.Lines[way.Points[i]]);
@@ -144,9 +155,9 @@ internal sealed class InterchangeDrawing(FacilityTableView view) : RoadDrawing(v
         if (way.Points.Length < 2) return;
         float a = Meeting(false, Merges(View.Lines[way.Points[0]])), b = Meeting(true, Merges(View.Lines[way.Points[1]]));
         using var measure = new Pen(DesktopTheme.Muted, 1.5f);
-        g.DrawLine(measure, a, 242, b, 242);
-        g.DrawLine(measure, a, 236, a, 248);
-        g.DrawLine(measure, b, 236, b, 248);
+        g.DrawLine(measure, a, Middle + 14, b, Middle + 14);
+        g.DrawLine(measure, a, Middle + 8, a, Middle + 20);
+        g.DrawLine(measure, b, Middle + 8, b, Middle + 20);
     }
 
     // The auxiliary lane and the ramp to the crossing road. The downstream half mirrors the upstream one.
@@ -155,7 +166,7 @@ internal sealed class InterchangeDrawing(FacilityTableView view) : RoadDrawing(v
         var line = View.Lines[way.Points[index]];
         var merge = Merges(line);
         var downstream = Downstream(way, index, line);
-        var edge = way.Edge;
+        var edge = Edge(way);
         float X(float x) => downstream ? W - x : x;
         PointF P(float x, float y) => new(X(x), y);
         float axis = edge + 10, center = W / 2 - 16;
@@ -184,7 +195,7 @@ internal sealed class InterchangeDrawing(FacilityTableView view) : RoadDrawing(v
         foreach (var way in ways)
         {
             if (way.Total > 2)
-                Write(g, $"{way.Direction} 지점 {way.Total}개 중 표에서 고른 곳을 표시합니다.", Turn(way, new(W - 330, 230, 314, 24)), DesktopTheme.Muted, TextFormatFlags.Right);
+                Write(g, $"{way.Direction} 지점 {way.Total}개 중 표에서 고른 곳을 표시합니다.", Turn(way, new(W - 330, Middle + 2, 314, 24)), DesktopTheme.Muted, TextFormatFlags.Right);
             for (var i = 0; i < way.Points.Length; i++) DrawCard(g, way.Points[i], Card(way, i));
         }
         if (ways.All(way => way.Points.Length == 0))
@@ -210,6 +221,12 @@ internal sealed class InterchangeDrawing(FacilityTableView view) : RoadDrawing(v
             if (!Compact) Write(g, $"밀도 {line.Results.GetValueOrDefault("density")}", new(card.Right - 152, card.Y + 11, 100, 24), DesktopTheme.Text, TextFormatFlags.Right);
         }
         var lane = merge ? "가속차로" : "감속차로";
+        if (Low && Compact)
+        {
+            Write(g, "연결로", new(card.X + 12, card.Y + 42, 42, 30), DesktopTheme.Muted);
+            Write(g, merge ? "가속" : "감속", new(card.X + 124, card.Y + 42, 34, 30), DesktopTheme.Muted, TextFormatFlags.Right);
+            return;
+        }
         if (Compact)
         {
             Write(g, "연결로", new(card.X + 12, card.Y + 44, 80, 28), DesktopTheme.Muted);
@@ -218,9 +235,9 @@ internal sealed class InterchangeDrawing(FacilityTableView view) : RoadDrawing(v
             Write(g, "m", new(card.Right - 50, card.Y + 76, 44, 28), DesktopTheme.Muted);
             return;
         }
-        Write(g, "연결로", new(card.X + 12, card.Y + 47, 42, 32), DesktopTheme.Muted);
-        Write(g, "대/시", new(card.X + 126, card.Y + 47, 44, 32), DesktopTheme.Muted);
-        Write(g, lane, new(card.Right - 156, card.Y + 47, 54, 32), DesktopTheme.Muted, TextFormatFlags.Right);
-        Write(g, "m", new(card.Right - 24, card.Y + 47, 16, 32), DesktopTheme.Muted);
+        Write(g, "연결로", new(card.X + 12, card.Y + Line, 42, 32), DesktopTheme.Muted);
+        Write(g, "대/시", new(card.X + 126, card.Y + Line, 44, 32), DesktopTheme.Muted);
+        Write(g, lane, new(card.Right - 156, card.Y + Line, 54, 32), DesktopTheme.Muted, TextFormatFlags.Right);
+        Write(g, "m", new(card.Right - 24, card.Y + Line, 16, 32), DesktopTheme.Muted);
     }
 }

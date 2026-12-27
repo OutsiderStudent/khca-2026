@@ -155,6 +155,11 @@ internal sealed class TableDetailStrip : Panel
             if (!SelectNextControl(current, !keyData.HasFlag(Keys.Shift), true, true, false)) line.Leave();
             return true;
         }
+        if (keyData == Keys.Enter && Controls.OfType<Button>().Concat(inputs.Values.OfType<Button>()).FirstOrDefault(button => button.Focused) is { } pressed)
+        {
+            pressed.PerformClick();
+            return true;
+        }
         return base.ProcessDialogKey(keyData);
     }
 

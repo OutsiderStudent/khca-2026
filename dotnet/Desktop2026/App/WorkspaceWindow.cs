@@ -3,7 +3,7 @@ namespace Khcm.Desktop;
 internal sealed partial class WorkspaceWindow : Form, IMessageFilter
 {
     internal static string AboutText(ReleaseVersion version) =>
-        $"{Program.ProductName} {version.DisplayName()}\n2026 도로용량편람 준용\n.NET {Environment.Version}\n\n업데이트\n{UpdateService.ReleasesPage}";
+        $"{Program.ProductName} {version.DisplayName()}\n2026 도로용량편람 준용\n\n제작 남유현\nCopyright © 2026 남유현. All rights reserved.\n이 프로그램의 저작권은 제작자 남유현에게 있습니다.\n\n.NET {Environment.Version}\n업데이트\n{UpdateService.ReleasesPage}";
 
     private readonly NavigationTree navigation = new()
     {
@@ -83,6 +83,8 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
     private readonly Panel statusHost = new() { Dock = DockStyle.Fill };
     private readonly Panel summaryHost = new() { Dock = DockStyle.Right };
     private readonly ToolStrip idleTools = new() { GripStyle = ToolStripGripStyle.Hidden };
+    // The basis, the version and the maker, after the message of the status line.
+    private static readonly string StatusCredit = $"2026 도로용량편람 · {Program.ProductName} {UpdateService.Current.DisplayName()} · 제작 남유현";
     private readonly StatusStrip idleStatus = new() { Dock = DockStyle.Fill };
     private readonly ToolStripMenuItem fileMenu = new("파일"), analysisMenu = new("분석"), resultMenu = new("결과"),
         helpMenu = new("도움말");
@@ -204,7 +206,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         AnalysisToolbarRenderer.Prepare(idleTools);
         AddShortcutHints(idleTools);
         idleStatus.SizingGrip = false;
-        idleStatus.Items.AddRange([new ToolStripStatusLabel("준비됨"), new ToolStripStatusLabel("2026 도로용량편람")]);
+        idleStatus.Items.AddRange([new ToolStripStatusLabel("준비됨"), new ToolStripStatusLabel(StatusCredit)]);
         if (DesktopTheme.CustomColors) idleStatus.BackColor = DesktopTheme.Surface;
 
         var menu = new MenuStrip { Dock = DockStyle.Fill, AutoSize = false, AccessibleName = "주 메뉴", Font = Font };
@@ -1301,7 +1303,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
             status.AutoSize = false;
             status.SizingGrip = false;
             status.AccessibleName = "분석 상태";
-            status.Items.Add(new ToolStripStatusLabel("2026 도로용량편람") { Alignment = ToolStripItemAlignment.Right });
+            status.Items.Add(new ToolStripStatusLabel(StatusCredit) { Alignment = ToolStripItemAlignment.Right });
         }
         if (entry.Tabs is { } tabs) tabs.SelectedIndexChanged += UpdateActiveSidebar;
         if (analysis is IFacilityTableDocument document) document.Tables.ActiveChanged += UpdateSidebar;

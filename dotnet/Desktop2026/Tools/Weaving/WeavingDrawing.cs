@@ -9,7 +9,7 @@ internal sealed class WeavingDrawing(FacilityTableView view) : RoadDrawing(view)
     private int up = 2, down = 2, rampIn = 1, rampOut = 1;
     private bool ramps, back;
 
-    internal override int LogicalHeight => 368;
+    internal override int HeightFor(bool low) => 368;
     private float W => LogicalWidth;
     private float K => W / 1326;
     private int Lanes => Math.Max(up + rampIn, down + rampOut);
@@ -46,7 +46,7 @@ internal sealed class WeavingDrawing(FacilityTableView view) : RoadDrawing(view)
         }
         Label(24, Upper + up * Lane + 10, 72, $"{up}차로", "up");
         Label(W - 96, Upper + down * Lane + 10, 72, $"{down}차로", "down");
-        Label(Math.Max(16, Start - Reach - 113 * K), 290, 92, $"진입 {rampIn}차로", "rampIn");
+        Label(Math.Max(16, Start - Reach - Math.Max(100, 113 * K)), 290, 92, $"진입 {rampIn}차로", "rampIn");
         Label(Math.Min(W - 108, End + Reach + 27 * K), 290, 92, $"진출 {rampOut}차로", "rampOut");
         if (line.Has("up") && line.Has("rampIn") || line.Has("down") && line.Has("rampOut")) AddLabel(Turn(new(W / 2 - 50, 20, 100, 28)), $"엇갈림 {Lanes}차로");
     }

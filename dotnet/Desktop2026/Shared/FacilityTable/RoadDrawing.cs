@@ -22,7 +22,10 @@ internal abstract class RoadDrawing : Control
     private Box? editing;
     private bool closing;
 
-    internal abstract int LogicalHeight { get; }
+    // A lower form for a page without much height.
+    internal bool Low { get; set; }
+    internal abstract int HeightFor(bool low);
+    internal int LogicalHeight => HeightFor(Low);
     private float Scaling => DeviceDpi / 96f;
     protected float LogicalWidth => Width / Scaling;
 
@@ -91,7 +94,7 @@ internal abstract class RoadDrawing : Control
         {
             var bounds = Device(box.Bounds);
             var editable = box.Row >= 0;
-            var missing = editable && View.Lines[box.Row].Needed.Contains(box.Key);
+            var missing = editable && box != editing && View.Lines[box.Row].Needed.Contains(box.Key);
             var fill = missing ? TablePaint.MissingFill : editable && box.Own ? Color.White : Color.FromArgb(0xE9, 0xEB, 0xEF);
             DesktopTheme.Round(g, bounds, (int)(8 * Scaling), fill, missing ? TablePaint.MissingEdge : editable ? DesktopTheme.InputBorder : DesktopTheme.Border);
             TablePaint.DrawText(g, box.Text, Rectangle.Inflate(bounds, -(int)(6 * Scaling), 0), box.Own && editable ? box.Ink : DesktopTheme.Muted,
@@ -152,6 +155,7 @@ internal abstract class RoadDrawing : Control
         editor.SetBounds(bounds.X + (int)(8 * Scaling), bounds.Y + (bounds.Height - editor.PreferredHeight) / 2, bounds.Width - (int)(16 * Scaling), editor.PreferredHeight);
         editor.AccessibleName = View.Table.Column(key).Label;
         editor.Visible = true;
+        Invalidate(bounds);
         editor.Focus();
         editor.SelectAll();
     }
@@ -166,6 +170,7 @@ internal abstract class RoadDrawing : Control
             var text = editor.Text;
             var focused = editor.Focused;
             editor.Visible = false;
+            Invalidate(Device(box.Bounds));
             if (keep) View.Type(box.Row, box.Key, text);
             if (focused) View.Focus();
         }

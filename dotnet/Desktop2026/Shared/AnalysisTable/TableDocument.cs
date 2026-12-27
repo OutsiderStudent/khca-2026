@@ -33,4 +33,9 @@ internal class TableGrid : DataGridView
         EditMode = DataGridViewEditMode.EditOnKeystrokeOrF2;
         ClipboardCopyMode = DataGridViewClipboardCopyMode.Disable;
     }
+
+    // The grid sees the keys of its children first. Enter, the arrows and 0 typed in a detail strip belong to the strip.
+    private bool OwnsKeys => Focused || EditingControl is not null;
+    protected override bool ProcessDataGridViewKey(KeyEventArgs e) => OwnsKeys && base.ProcessDataGridViewKey(e);
+    protected override bool ProcessDialogKey(Keys keyData) => OwnsKeys && base.ProcessDialogKey(keyData);
 }

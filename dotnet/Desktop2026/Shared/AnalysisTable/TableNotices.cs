@@ -59,7 +59,21 @@ internal sealed class TableNotices : Panel
     }
 
     private int Px(int value) => DesktopTheme.Px(this, value);
-    private int CardHeight => Px(44) + list.ItemHeight * Math.Min(2, notices.Length);
+    private int CardHeight => Px(44) + list.ItemHeight * Math.Min(lines, notices.Length);
+    private int lines = 2;
+
+    // The notices in view at a time. The rest scrolls.
+    internal int Lines
+    {
+        set
+        {
+            if (lines == value) return;
+            lines = value;
+            Fit();
+        }
+    }
+
+    internal static int LogicalHeight(int lines) => 60 + 24 * lines;
 
     private void Activate(int index)
     {

@@ -152,7 +152,11 @@ internal sealed partial class FacilityTableView : UserControl, IResultTable
         LoadRows([]);
     }
 
-    internal void Mount(TabPage page) => page.Controls.AddRange([this, notices]);
+    internal void Mount(TabPage page)
+    {
+        page.Controls.AddRange([this, notices]);
+        page.ClientSizeChanged += (_, _) => FitDrawing();
+    }
 
     private void BuildColumns()
     {
@@ -218,7 +222,8 @@ internal sealed partial class FacilityTableView : UserControl, IResultTable
         };
         grid.CellMouseClick += (_, e) =>
         {
-            if (e.RowIndex < 0 || e.ColumnIndex < 1 || grid.IsCurrentCellInEditMode) return;
+            // A second click on a list cell starts an edit. It opens the list instead.
+            if (e.RowIndex < 0 || e.ColumnIndex < 1 || grid.IsCurrentCellInEditMode && ColumnAt(e.ColumnIndex) is not { Kind: TableCell.Choice }) return;
             if (e.ColumnIndex == DetailColumn) ToggleDetails(e.RowIndex);
             else ShowChoices(e.ColumnIndex, e.RowIndex);
         };
@@ -297,8 +302,17 @@ internal sealed partial class FacilityTableView : UserControl, IResultTable
         history.Reset(rows);
     }
 
+    // A table under a drawing starts with a few rows and grows as they are filled, in place of filling the window.
+    private int fixedRows;
+    internal void StartWith(int sections)
+    {
+        fixedRows = sections;
+        LoadRows([]);
+    }
+
     private void EnsureBlank()
     {
+        while (rows.Count / Span < fixedRows) rows.AddRange(FacilityRows.Blank(table));
         if (rows.Count / Span < table.Limit && (rows.Count == 0 || Filled(rows.Count / Span - 1))) rows.AddRange(FacilityRows.Blank(table));
     }
 
@@ -406,7 +420,10 @@ internal sealed partial class FacilityTableView : UserControl, IResultTable
         PositionStrips();
         RefreshGrades();
         targets.Clear();
-        targets.AddRange(Enumerable.Range(0, rows.Count).Where(row => Filled(row / Span) && Message(row).Length > 0));
+        // A note about a whole direction is listed once, at its first row.
+        var noted = new HashSet<(string, string)>();
+        targets.AddRange(Enumerable.Range(0, rows.Count).Where(row => Filled(row / Span) && Message(row).Length > 0 &&
+            (lines[row].Error.Length > 0 || lines[row].Calculated || lines[row].Group.Length == 0 || noted.Add((lines[row].Group, Message(row))))));
         notices.Present($"확인할 {(Span > 1 ? "행" : table.Unit)} {targets.Count}{(Span > 1 ? "개" : table.Counter)}", targets.Select(row => new TableNotices.Notice(Place(row), Message(row),
             !lines[row].Calculated ? Color.FromArgb(255, 224, 174) : DesktopTheme.GradeColor(lines[row].Grade) ?? DesktopTheme.DisabledFill,
             NoticeAction?.Invoke(lines[row]) ?? "")).ToArray());

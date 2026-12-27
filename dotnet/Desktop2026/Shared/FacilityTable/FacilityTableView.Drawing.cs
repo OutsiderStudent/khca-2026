@@ -25,10 +25,20 @@ internal sealed partial class FacilityTableView
     private void FitDrawing()
     {
         if (drawing is null || drawingToggle is null || IsDisposed) return;
+        // The page holds the table and the notices. Room is kept for the notices so that the drawing does not come and go with them.
+        var page = Parent?.ClientSize.Height - Parent?.Padding.Vertical ?? ClientSize.Height;
+        int Needed(int height, int rows, int lines, bool key) =>
+            Px(height + 68 + (Span > 1 ? 36 * Span : 40) * rows + 24 + TableNotices.LogicalHeight(lines) + (key ? 40 : 0)) + commands.Height;
+        // The drawing comes first: it gets lower, then the notices keep one line, then the legend goes, then the table keeps one row.
+        (bool Low, int Rows, int Lines, bool Key)[] steps = [(false, 3, 2, true), (true, 3, 2, true), (true, 3, 1, true), (true, 2, 1, false), (true, 1, 1, false)];
+        bool Fits((bool Low, int Rows, int Lines, bool Key) step) => page >= Needed(drawing.HeightFor(step.Low), step.Rows, step.Lines, step.Key);
+        var step = Array.FindIndex(steps, Fits);
+        var show = drawingWanted ?? (step >= 0 && ClientSize.Width >= Px(RoadDrawing.MinimumWidth));
+        var used = show ? steps[step >= 0 ? step : ^1] : steps[0];
+        drawing.Low = used.Low;
         drawing.Height = Px(drawing.LogicalHeight);
-        // The commands, the headings, two rows, the scroll bar and the legend stay in view.
-        var fits = ClientSize.Height >= Px(drawing.LogicalHeight + 212) + commands.Height && ClientSize.Width >= Px(RoadDrawing.MinimumWidth);
-        var show = drawingWanted ?? fits;
+        notices.Lines = used.Lines;
+        legend.Visible = used.Key;
         if (drawing.Visible != show) drawing.Visible = show;
         var caption = show ? "도면 숨기기" : "도면 보기";
         if (drawingToggle.AccessibleName == caption) return;
