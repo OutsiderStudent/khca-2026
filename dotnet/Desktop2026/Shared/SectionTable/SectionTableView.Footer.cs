@@ -6,21 +6,12 @@ internal sealed partial class SectionTableView
     private readonly Panel noticeCard=new() { BackColor=DesktopTheme.Background };
     private readonly Panel footerHost=new() { Dock=DockStyle.Bottom,Visible=false,BackColor=DesktopTheme.Background };
     private static readonly Color NoticeFill=Color.FromArgb(255,251,244);
-    private bool below;
 
     internal void Mount(TabPage page)
     {
         page.Controls.AddRange([this,footerHost]);
     }
 
-    private void LocateNotices(bool underTable)
-    {
-        below=underTable;
-        var parent=below ? footerHost : detailPanel;
-        if(noticeCard.Parent!=parent) parent.Controls.Add(noticeCard);
-        FitNotices();
-        ResizeCards();
-    }
     private Font? boldNotice;
 
     private static void SetBold(Control control,int pixels)
@@ -33,6 +24,8 @@ internal sealed partial class SectionTableView
     private void InitFooter()
     {
         notices.DrawMode=DrawMode.OwnerDrawFixed;
+        footerHost.Controls.Add(noticeCard);
+        noticeCard.Anchor=AnchorStyles.Top|AnchorStyles.Left|AnchorStyles.Right;
         noticeCard.Controls.Add(notices);
         notices.Dock=DockStyle.None;
         notices.BackColor=NoticeFill;
@@ -75,7 +68,7 @@ internal sealed partial class SectionTableView
         Go(targets[index]);
     }
 
-    private int NoticeHeight=>Px(44)+notices.ItemHeight*Math.Min(below ? 2 : 5,targets.Count);
+    private int NoticeHeight=>Px(44)+notices.ItemHeight*Math.Min(2,targets.Count);
 
     private void FitNotices()
     {
@@ -87,19 +80,14 @@ internal sealed partial class SectionTableView
             foreach(int i in targets) notices.Items.Add($"{i+1}행 · {analyses[i].Message.Trim()}");
             notices.EndUpdate();
         }
-        notices.ItemHeight=Px(below ? 24 : 56);
+        notices.ItemHeight=Px(24);
         noticeCard.Visible=targets.Count>0;
-        if(below)
-        {
-            // Set the reservation before making a previously empty docked footer visible.
-            int required=NoticeHeight+Px(16);
-            footerHost.MinimumSize=new Size(0,required);
-            footerHost.Height=required;
-            noticeCard.SetBounds(0,Px(16),footerHost.ClientSize.Width,NoticeHeight);
-            noticeCard.Anchor=AnchorStyles.Top|AnchorStyles.Left|AnchorStyles.Right;
-        }
-        else noticeCard.Anchor=AnchorStyles.Top|AnchorStyles.Left;
-        footerHost.Visible=below && targets.Count>0;
+        // Set the reservation before making a previously empty docked footer visible.
+        int required=NoticeHeight+Px(16);
+        footerHost.MinimumSize=new Size(0,required);
+        footerHost.Height=required;
+        noticeCard.SetBounds(0,Px(16),footerHost.ClientSize.Width,NoticeHeight);
+        footerHost.Visible=targets.Count>0;
         PositionNotices();
         notices.Invalidate();
         noticeCard.Invalidate();
