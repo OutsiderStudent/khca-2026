@@ -126,8 +126,52 @@ internal static partial class FacilityTableChecks
     // The analysis sheet of the detail page is used only where its engine gives the figures of the table.
     private static void CheckDetail(FacilityTable table, TableRow[] rows)
     {
+        if (table is ArterialTable)
+            foreach (var approach in SignalAnalysis.Calculate(SignalExamples.ManualIntersection()).Approaches)
+                Require(approach.ThroughDelay() is > 0 and var delay && approach.Groups.Where(group => group.Turns.HasFlag(SignalTurn.Through)) is var through &&
+                    delay >= through.Min(group => group.SharedDelay?.Through ?? group.Delay) - 1e-9 && delay <= through.Max(group => group.SharedDelay?.Through ?? group.Delay) + 1e-9,
+                    table, $"{approach.Name} 직진 지체");
+        if (table is ConnectorTable) CheckInterchange(table, rows);
+        if (table is WeavingTable) CheckSplit(table);
         if (table is TransitTable or TransitStopTable) return;
         var lines = table.Analyze(rows).Where(line => line.Calculated && line.Grade is not null).ToArray();
         Require(lines.Length == 0 || lines.Any(line => table.Detail(line) is not null), table, "상세 입력과 같은 줄 없음");
+    }
+
+    // The connector window shows one interchange and keeps its name, region and speed beside the rows. The figures are those of the whole list.
+    private static void CheckInterchange(FacilityTable whole, TableRow[] rows)
+    {
+        var expected = whole.Analyze(rows);
+        for (var start = 0; start < rows.Length;)
+        {
+            var end = start + 1;
+            while (end < rows.Length && !rows[end].Has("ic")) end++;
+            var shared = new TableRow();
+            foreach (var key in new[] { "ic", "region", "speed" }) if (rows[start].TryGetValue(key, out var value)) shared[key] = value;
+            var part = rows[start..end].Select(row => new TableRow(row)).ToArray();
+            foreach (var key in shared.Keys) part[0].Remove(key);
+            var single = new ConnectorTable(shared).Analyze(part);
+            for (var i = 0; i < part.Length; i++)
+                Require(single[i].Grade == expected[start + i].Grade && single[i].Error == expected[start + i].Error &&
+                    single[i].Results.OrderBy(item => item.Key).SequenceEqual(expected[start + i].Results.OrderBy(item => item.Key)), whole, $"{start + i + 1}행 IC 한 곳 표의 결과");
+            start = end;
+        }
+    }
+
+    // A section over 750 m goes to the connector table with every vehicle of both ramps.
+    private static void CheckSplit(FacilityTable table)
+    {
+        var row = new TableRow
+        {
+            ["ic"] = "가IC", ["direction"] = "→", ["region"] = "지방", ["shape"] = WeavingTable.MainRamp, ["up"] = "3", ["down"] = "3", ["rampIn"] = "1", ["rampOut"] = "1",
+            ["speed"] = "100", ["length"] = "900", ["main"] = "2000", ["exit"] = "300", ["entry"] = "250", ["through"] = "40", ["middle"] = "8",
+        };
+        var line = table.Analyze([row])[0];
+        Require(WeavingTable.Splits(line), table, "750m 초과 구간 보내기");
+        var points = WeavingTable.Split(line);
+        foreach (var point in points) { point["rampSpeed"] = "50"; point["length"] = "200"; }
+        var sent = new ConnectorTable().Analyze(points);
+        Require(sent[0].Calculated && sent[1].Calculated && sent[0].Applied.Text("main") == "2300" && sent[0].Applied.Text("ramp") == "290" &&
+            sent[1].Applied.Text("main") == "2590" && sent[1].Applied.Text("ramp") == "340" && sent[1].Applied.Text("lanes") == "3", table, "보낸 유입·유출 교통량");
     }
 }

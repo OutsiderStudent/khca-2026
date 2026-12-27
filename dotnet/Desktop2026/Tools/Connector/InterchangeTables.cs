@@ -54,6 +54,8 @@ internal sealed class InterchangeTables : FacilityTableHost
     private void TakeShared()
     {
         if (showing) return;
+        var points = this[0].Lines.Count(line => line.Has("type")) + interchanges.Where((_, i) => i != current).Sum(item => item.Rows.Count(row => row.Has("type")));
+        if (points > whole.Limit) Report($"지점이 모두 {points}개입니다. 한 문서에는 {whole.Limit}개까지 저장할 수 있으니 나머지 IC는 새 분석에 넣으세요.");
         var head = this[0].RowAt(0);
         if (!head.Has("region") && !head.Has("speed")) return;
         if (head.Remove("region", out var region)) interchanges[current].Region = region;

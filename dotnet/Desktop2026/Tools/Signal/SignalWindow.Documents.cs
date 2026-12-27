@@ -316,9 +316,9 @@ internal sealed partial class SignalWindow
     // The delay of the through traffic of each approach, while the shown result is the result of the current input.
     internal IReadOnlyList<(string Approach, double Delay)> ThroughDelays() => explainedResult is not { } result ? [] :
         [.. from approach in result.Approaches
-            let through = approach.Directions?.FirstOrDefault(item => item.Turn == SignalTurn.Through)
-            where through?.Delay is { } delay && double.IsFinite(delay)
-            select (approach.Name, through.Delay!.Value)];
+            let through = approach.ThroughDelay()
+            where through is { } delay && double.IsFinite(delay)
+            select (ApproachName(approach), through.Value)];
 
     internal AnalysisSheet? BuildAnalysisSheet() => emptySignalSheet ?? (explainedInput is { } input && explainedResult is { } result && csv is not null
         ? SignalAnalysisSheet.Build(input, result) : null);
