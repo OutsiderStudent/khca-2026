@@ -306,6 +306,8 @@ internal static partial class UiSnapshot
                     await CaptureSections(sections, (kind, description) =>
                         Save(workspace, folder, $"{index++:00}-{name}-{size.Width}-{kind}", log, includePopups: kind=="sections-area"));
                 }
+                if (workspace.ActiveAnalysis is IFacilityTableDocument tables)
+                    await CaptureTables(tables, kind => Save(workspace, folder, $"{index++:00}-{name}-{size.Width}-{kind}", log, includePopups: true));
                 // One open drop-down list per analysis at the wide size, to check the list rows.
                 if (size == sizes[0] && workspace.ActiveAnalysis is { } active &&
                     DesktopTheme.Descendants(active).OfType<ComboBox>().FirstOrDefault(box => box.Visible && box.Enabled && box.Items.Count > 1) is { } combo)
@@ -492,6 +494,15 @@ internal static partial class UiSnapshot
                         if (sections.ActiveTable?.CurrentAnalysis is not { Result: not null } row)
                             throw new InvalidOperationException($"{title}: 편람 예제 1이 계산된 분석표로 열리지 않았습니다.");
                         log.AppendLine($"{title}: 편람 예제 1을 분석표로 열기 · 등급 {row.Result!.Los}");
+                    }
+                    if (active is IFacilityTableDocument { ResultTable: FacilityTableView facility })
+                    {
+                        if (facility.CurrentLine is not { Calculated: true } line)
+                            throw new InvalidOperationException($"{title}: 편람 예제 1이 계산된 분석표로 열리지 않았습니다.");
+                        log.AppendLine($"{title}: 편람 예제 1을 분석표로 열기 · 등급 {line.Grade}");
+                    }
+                    if (active is ITableDocument { ResultTable: not null })
+                    {
                         var pages = Member<TabControl>(active, "tabs");
                         pages.SelectedTab = pages.TabPages.Cast<TabPage>().Single(page => page.Text == "상세 입력");
                         await ClickAnalysisCommand(workspace.SnapshotCommand("분석 실행")!);

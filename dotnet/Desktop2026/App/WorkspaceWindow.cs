@@ -739,7 +739,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
             menu.DropDownItems.Add(new ToolStripMenuItem("이 화면에서 사용할 명령이 없습니다.") { Enabled = false });
     }
 
-    private SectionTableView? mountedTable;
+    private IResultTable? mountedTable;
 
     private void UpdateSidebar()
     {
@@ -747,7 +747,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         var view = ActiveAnalysis is { } active ? chrome[active] : null;
         var state = ActiveAnalysis is { } form ? AnalysisPresentation.Get(form) : null;
         // At narrow widths the full results stay in the central, scrollable tab.
-        var table = (ActiveAnalysis as ISectionDocument)?.ActiveTable;
+        var table = (ActiveAnalysis as ITableDocument)?.ResultTable;
         summaryHost.Width = DesktopTheme.Px(this, DesktopTheme.SummaryWidth);
         summaryHost.Visible = (state is not null || currentTool is not null) &&
             Width >= DesktopTheme.Px(this, DesktopTheme.SummaryWidth + 715 + 200 +

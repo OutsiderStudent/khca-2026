@@ -47,20 +47,7 @@ internal sealed partial class SectionTableView
     {
         base.OnPaint(e);
         e.Graphics.Clear(DesktopTheme.Background);
-        DesktopTheme.Round(e.Graphics,new Rectangle(0,0,Width-1,Height-1),Px(10),DesktopTheme.Surface,DesktopTheme.Divider);
-    }
-
-    // The bars at the top and bottom of the card lie over its rounded corners, so they draw that part of the outline.
-    private void OutlineOn(Panel bar)
-    {
-        bar.Paint+=(_,e)=>
-        {
-            var state=e.Graphics.Save();
-            e.Graphics.TranslateTransform(-bar.Left,-bar.Top);
-            DesktopTheme.Round(e.Graphics,new Rectangle(0,0,Width-1,Height-1),Px(10),DesktopTheme.Surface,DesktopTheme.Divider);
-            e.Graphics.Restore(state);
-        };
-        bar.SizeChanged+=(_,_)=>bar.Invalidate();
+        TablePaint.Outline(e.Graphics,this);
     }
 
     private int Px(int value) => DesktopTheme.Px(this,value);
@@ -105,8 +92,8 @@ internal sealed partial class SectionTableView
             }
             narrow=available<width;
             FillViewport();
-            FitCommands();
-            FitNotices();
+            commands.Fit();
+            notices.Fit();
             legend.Height=Px(40);
             italic?.Dispose();
             italic=new Font(grid.Font,FontStyle.Italic);
@@ -133,19 +120,8 @@ internal sealed partial class SectionTableView
         return applied.Text(field);
     }
 
-    private void DrawText(Graphics graphics,string text,Rectangle box,Color ink,Font font,TextFormatFlags align)
-    {
-        var flags=TextFormatFlags.NoPadding|TextFormatFlags.NoPrefix|TextFormatFlags.EndEllipsis|TextFormatFlags.PreserveGraphicsClipping;
-        var lines=text.Split('\n');
-        var width=lines.Max(s=>TextRenderer.MeasureText(graphics,s,font,Size.Empty,TextFormatFlags.NoPadding).Width);
-        using var small=width>box.Width && box.Width>0
-            ? new Font(font.FontFamily,font.Size*Math.Max(.74f,(float)box.Width/width),font.Style) : null;
-        font=small ?? font;
-        int h=box.Height/lines.Length;
-        for(int i=0;i<lines.Length;i++)
-            TextRenderer.DrawText(graphics,lines[i],font,new Rectangle(box.X,box.Y+i*h,box.Width,h),ink,
-                flags|align|TextFormatFlags.SingleLine|TextFormatFlags.VerticalCenter);
-    }
+    private static void DrawText(Graphics graphics,string text,Rectangle box,Color ink,Font font,TextFormatFlags align) =>
+        TablePaint.DrawText(graphics,text,box,ink,font,align);
 
     private int GroupIndex(int column)
     {
@@ -157,42 +133,7 @@ internal sealed partial class SectionTableView
     private void PaintGroups(object? sender, PaintEventArgs e)
     {
         var groups=schema.IsFreeway ? FreewayGroups : Groups;
-        var columns=grid.Columns.Cast<DataGridViewColumn>().Where(c=>c.Visible)
-            .OrderBy(c=>c.DisplayIndex).ToArray();
-        if(columns.Length==0) return;
-        int last=grid.Rows.GetLastRow(DataGridViewElementStates.Displayed);
-        int bottom=last<0 ? grid.ColumnHeadersHeight : grid.GetRowDisplayRectangle(last,true).Bottom;
-        int x=grid.GetCellDisplayRectangle(columns[0].Index,-1,false).Left;
-        int pinned=x+columns.Where(c=>c.Frozen).Sum(c=>c.Width);
-        int offset=grid.HorizontalScrollingOffset;
-        using var divider=new SolidBrush(Color.FromArgb(140,116,224));
-        // Lay out complete groups in document coordinates. Only the viewport clips the title.
-        foreach(var group in columns.GroupBy(c=>GroupIndex(c.Index)))
-        {
-            int width=group.Sum(c=>c.Width);
-            bool anchored=group.First().Frozen;
-            int left=x-(anchored ? 0 : offset);
-            int right=Math.Max(pinned,x+width-offset);
-            int start=anchored ? x : Math.Max(left,pinned);
-            x+=width;
-            if(right<=start || start>=grid.ClientSize.Width) continue;
-            bool dark=group.Key%2==1;
-            using var brush=new SolidBrush(dark ? Color.FromArgb(216,205,250) : Color.FromArgb(239,234,253));
-            var band=new Rectangle(start,0,right-start,Px(28));
-            e.Graphics.FillRectangle(brush,band);
-            var ink=dark ? Color.FromArgb(56,33,143) : Color.FromArgb(75,47,184);
-            var saved=e.Graphics.Save();
-            e.Graphics.SetClip(band,System.Drawing.Drawing2D.CombineMode.Intersect);
-            // A partly scrolled group keeps its title centred in the visible part while it fits there.
-            int visible=Math.Min(right,grid.ClientSize.Width)-start;
-            int needed=TextRenderer.MeasureText(groups[group.Key].Label,DesktopTheme.Bold(grid),Size.Empty,TextFormatFlags.NoPadding).Width+Px(8);
-            if(visible>=Math.Min(width,needed)) TextRenderer.DrawText(e.Graphics,groups[group.Key].Label,DesktopTheme.Bold(grid),
-                new Rectangle(start,0,visible,band.Height),ink,TextFormatFlags.NoPadding|TextFormatFlags.SingleLine|
-                TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.PreserveGraphicsClipping);
-            e.Graphics.Restore(saved);
-            if(group.Key!=0 && left>=pinned)
-                e.Graphics.FillRectangle(divider,left-1,0,Px(2),bottom);
-        }
+        TablePaint.DrawGroups(e.Graphics,grid,GroupIndex,index=>groups[index].Label);
         if(gap>=0 && dragging!=null)
         {
             using var veil=new SolidBrush(Color.FromArgb(155,Color.White));
@@ -217,7 +158,7 @@ internal sealed partial class SectionTableView
             int height=Px(40);
             if(rect.Height>height)
             {
-                using var background=new SolidBrush(OptionFill);
+                using var background=new SolidBrush(TablePaint.OptionFill);
                 g.FillRectangle(background,rect.X,rect.Y+height,rect.Width,rect.Height-height);
             }
             rect.Height=height;
@@ -228,16 +169,16 @@ internal sealed partial class SectionTableView
         bool fallback=i>=0 && field is K or D or Phf && !rows[i].ContainsKey(field);
         bool focus=i>=0 && grid.CurrentCellAddress==new Point(c,i);
         bool marked=a!=null && Marked(a);
-        var fill=i<0 ? (GroupIndex(c)%2==1 ? Color.FromArgb(243,239,253) : DesktopTheme.HeaderFill) :
+        var fill=i<0 ? (GroupIndex(c)%2==1 ? TablePaint.DarkHeader : DesktopTheme.HeaderFill) :
             a!.Applied.Unused(field) ? DesktopTheme.DisabledFill :
-            missing ? Color.FromArgb(255,241,220) : focus ? Color.White :
+            missing ? TablePaint.MissingFill : focus ? Color.White :
             i==Current || grid[c,i].Selected ? DesktopTheme.AccentTint :
-            marked ? highlightFill :
+            marked ? TablePaint.HighlightFill(detailPanel.Highlighted!) :
             field>=Peak || field==Hour && !rows[i].ContainsKey(Hour) ? DesktopTheme.HeaderFill : DesktopTheme.Surface;
         using var brush=new SolidBrush(fill);
         g.FillRectangle(brush,rect);
         bool wrong=refused.Count>0 && i>=0 && refused.Contains((rows[i],field)) && !detail;
-        using var pen=new Pen(wrong ? Color.Firebrick : focus ? DesktopTheme.Accent : missing ? Color.FromArgb(224,160,74) : Color.FromArgb(225,229,235),
+        using var pen=new Pen(wrong ? Color.Firebrick : focus ? DesktopTheme.Accent : missing ? TablePaint.MissingEdge : TablePaint.CellLine,
             focus || wrong ? Px(2) : 1) { Alignment=System.Drawing.Drawing2D.PenAlignment.Inset };
         if(focus || missing || wrong) g.DrawRectangle(pen,rect.X,rect.Y,rect.Width-1,rect.Height-1);
         else
@@ -247,7 +188,7 @@ internal sealed partial class SectionTableView
         }
         if(marked && c==0)
         {
-            using var bar=new SolidBrush(highlightBar);
+            using var bar=new SolidBrush(TablePaint.HighlightBar(detailPanel.Highlighted!));
             g.FillRectangle(bar,rect.Left,rect.Top,Px(4),rect.Height);
         }
         if(i<0) { rect.Y+=Px(28);rect.Height-=Px(28); }
@@ -283,14 +224,13 @@ internal sealed partial class SectionTableView
             DesktopTheme.Round(g,pill,pill.Height/2,DesktopTheme.AccentTint,
                 fill==DesktopTheme.AccentTint ? DesktopTheme.Accent : DesktopTheme.AccentTint);
         }
-        var ink=field==Flow && text=="단속류" ? DesktopTheme.AccentText : fallback ? Color.FromArgb(102,112,128) : inherited || i<0 ? DesktopTheme.Muted : DesktopTheme.Text;
+        var ink=field==Flow && text=="단속류" ? DesktopTheme.AccentText : fallback ? TablePaint.DefaultInk : inherited || i<0 ? DesktopTheme.Muted : DesktopTheme.Text;
         var align=i<0 || field is Number or Flow or Area or Grade ? TextFormatFlags.HorizontalCenter :
             field is Route or Segment or Road ? TextFormatFlags.Left : TextFormatFlags.Right;
         if(i>=0 && (focus || rows[i].Count>0 && hoverCell==new Point(c,i)) && SectionRow.Choices(field).Length>0)
         {
-            int center=e.CellBounds.Right-Px(8), y=rect.Top+rect.Height/2;
-            using var arrow=new SolidBrush(focus ? DesktopTheme.AccentText : DesktopTheme.Muted);
-            g.FillPolygon(arrow,new Point[] { new(center-Px(4),y-Px(2)),new(center+Px(4),y-Px(2)),new(center,y+Px(3)) });
+            int center=e.CellBounds.Right-Px(8);
+            TablePaint.DrawChoiceArrow(g,this,e.CellBounds,rect.Top+rect.Height/2,focus);
             rect.X=e.CellBounds.Left+Px(2);
             rect.Width=center-Px(5)-rect.X;
         }
@@ -302,20 +242,7 @@ internal sealed partial class SectionTableView
             DrawText(g,text,rect,ink,italic,align|TextFormatFlags.NoClipping);
             g.Restore(state);
         }
-        else if(i>=0 && field is Route or Segment) DrawName(g,text,rect,ink);
+        else if(i>=0 && field is Route or Segment) TablePaint.DrawName(g,this,text,rect,ink,grid.Font);
         else DrawText(g,text,rect,ink,grid.Font,align);
-    }
-
-    // Long names take two lines at the normal size. The full name is in the tooltip when even that is short.
-    private void DrawName(Graphics g,string text,Rectangle box,Color ink)
-    {
-        if(SpacedText.Width(text,grid.Font)<=box.Width) { DrawText(g,text,box,ink,grid.Font,TextFormatFlags.Left); return; }
-        int line=Math.Min(SpacedText.LineHeight(this,grid.Font),box.Height/2);
-        var lines=SpacedText.Wrap(text,grid.Font,box.Width);
-        var flags=TextFormatFlags.NoPadding|TextFormatFlags.NoPrefix|TextFormatFlags.SingleLine|TextFormatFlags.VerticalCenter|
-            TextFormatFlags.EndEllipsis|TextFormatFlags.PreserveGraphicsClipping;
-        int y=box.Y+(box.Height-2*line)/2;
-        TextRenderer.DrawText(g,lines[0],grid.Font,new Rectangle(box.X,y,box.Width,line),ink,flags);
-        TextRenderer.DrawText(g,string.Join(" ",lines.Skip(1)),grid.Font,new Rectangle(box.X,y+line,box.Width,line),ink,flags);
     }
 }

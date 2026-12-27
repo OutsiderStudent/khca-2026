@@ -30,7 +30,7 @@ public sealed class ArterialTable : FacilityTable
         Choice("end", "끝 신호", 84, "G", Junction, Crosswalk, Change),
         Number("volume", "직진교통량\n(대/시)", 68, "H", 0, 30000),
         Number("lanes", "직진\n차로수", 46, "I", 1, 10) with { Whole = true },
-        Number("heavy", "중차량\n(%)", 48, "J", 0, 100),
+        Number("heavy", "중차량\n(%)", 48, "J", 0, 100) with { OneDecimal = true },
         Number("cycle", "주기\n(초)", 42, "K", 20, 400),
         Number("green", "직진 녹색\n(초)", 58, "L", 1, 400),
         Number("delay", "직진 지체\n(초/대)", 58, "O", 0, 2000),

@@ -5,17 +5,17 @@ using Khcm.Edition2026;
 
 namespace Khcm.Desktop;
 
-internal sealed class TwoLaneWindow : Form, IAnalysisDocument, IAnalysisSheetSource
+internal sealed partial class TwoLaneWindow : Form, IAnalysisDocument, IAnalysisSheetSource, IFacilityTableDocument
 {
     string? IAnalysisDocument.DocumentPath => path;
-    string? IAnalysisDocument.DocumentName => string.IsNullOrWhiteSpace(name.Text) ? route.Text : name.Text;
-    bool IAnalysisDocument.IsDirty => dirty;
+    string? IAnalysisDocument.DocumentName => importedTitle ?? (string.IsNullOrWhiteSpace(name.Text) ? route.Text : name.Text);
+    bool IAnalysisDocument.IsDirty => dirty || sections.Pending;
 
     private readonly AnalysisWindows windows;
-    private readonly TabControl pages = new() { Dock = DockStyle.Fill };
-    private readonly TabPage inputPage = new("입력"), outputPage = new("분석 결과");
+    private readonly SectionTabs pages = new() { Dock = DockStyle.Fill };
+    private readonly TabPage inputPage = new("상세 입력"), outputPage = new("분석 결과");
     private readonly ToolStripStatusLabel status = new();
-    private readonly ToolStripButton export = new("결과 CSV") { Enabled = false };
+    private readonly ToolStripButton export = new("결과 CSV") { Enabled = false, Name = WorkspaceWindow.KeepResultCsv };
     private readonly TextBox name = new(), route = new(), direction = new();
     private readonly ComboBox mode = Choice("운영분석", "계획·설계", "오르막차로 검토"), terrain = Choice("평지", "경사지");
     private readonly ComboBox width = Choice("3.50 이상", "3.25 이상", "3.00 이상", "2.75 이상");
@@ -59,7 +59,8 @@ internal sealed class TwoLaneWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         StartPosition = FormStartPosition.CenterScreen;
         KeyPreview = true;
         var run = AnalysisRunButton.For(this, () => analysisGeneration, GuardAnalysis,
-            ReadAnalysisInput, input => (Input: input, Result: TwoLaneAnalysis.Calculate(input)), calculation => ShowResult(calculation.Input, calculation.Result), useF5: true);
+            ReadAnalysisInput, input => (Input: input, Result: TwoLaneAnalysis.Calculate(input)), calculation => ShowResult(calculation.Input, calculation.Result), useF5: true,
+            table: () => ActiveTable);
         KeyDown += (_, e) => { if (e.KeyCode == Keys.F5) { run.PerformClick(); e.SuppressKeyPress = true; } };
         FormClosing += (_, e) => e.Cancel = !ConfirmLeave();
 
@@ -69,14 +70,14 @@ internal sealed class TwoLaneWindow : Form, IAnalysisDocument, IAnalysisSheetSou
             var sample = TwoLaneExamples.Load(number);
             examples.DropDownItems.Add(sample.Name, null, (_, _) =>
             {
-                if (ConfirmLeave()) { LoadInput(sample, null); }
+                if (ConfirmLeave()) OpenDetail(sample, null);
             });
         }
         var tools = new ToolStrip { Dock = DockStyle.Fill, GripStyle = ToolStripGripStyle.Hidden };
         if (!SystemInformation.HighContrast) tools.Renderer = new AnalysisToolbarRenderer(run);
         khcsExport = Command(Program.ConvertKhcsCommand, () => Guard(() =>
         {
-            var input = ReadInput();
+            var input = ActiveTable is null ? ReadInput() : TableDetail().Input;
             var climb = input.Mode == TwoLaneMode.ClimbingLane;
             var composite = input.GradeSegments is { Count: > 0 };
             Action<string> save = climb ? file => TwoLaneFiles.WriteKhcsClimbingOperation(file, input)
@@ -86,7 +87,7 @@ internal sealed class TwoLaneWindow : Form, IAnalysisDocument, IAnalysisSheetSou
                 SetStatus(composite ? "KHCS 환산 경사 조건 내보내기 완료" :
                     climb ? "KHCS 경사지 운영 입력 내보내기 완료" : "KHCS 파일 변환 완료");
         }));
-        tools.Items.AddRange([Command("새 분석", () => { if (ConfirmLeave()) LoadInput(new(), null); }),
+        tools.Items.AddRange([Command("새 분석", () => { if (ConfirmLeave()) NewTable(); }),
             Command("파일 열기", () => Open()), Command("저장", () => Save()), Command("다른 이름으로 저장", () => Save(true)), khcsExport,
             new ToolStripSeparator(), examples, run, export]);
         export.Click += (_, _) => Export();
@@ -136,6 +137,7 @@ internal sealed class TwoLaneWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         var inputScroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true, Padding = new Padding(10) };
         inputScroll.Controls.Add(inputs);
         inputPage.Controls.Add(inputScroll);
+        SectionTableView.PrepareDetailPage(inputPage);
         resultView = new FacilityResultView(() =>
         {
             var resultScroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true, Padding = new Padding(12) };
@@ -143,7 +145,8 @@ internal sealed class TwoLaneWindow : Form, IAnalysisDocument, IAnalysisSheetSou
             return resultScroll;
         }, results);
         outputPage.Controls.Add(resultView);
-        pages.TabPages.AddRange([inputPage, outputPage]);
+        InitTable();
+        pages.AddPages(tablePage, inputPage, outputPage);
         var bar = new StatusStrip();
         bar.Items.Add(status);
         Controls.Add(FacilityInputLayout.View("2차로도로", 7, resultView.WithTabCommand(pages)));
@@ -165,7 +168,7 @@ internal sealed class TwoLaneWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         slopeDetails = FacilityDetails.InCard("twolane", "slope", slope, length);
         FacilityDetails.InCard("twolane", "truck", appendixTruckCurves, truckDownstreamGrade, truckProfileButton, truckSpeed);
         FacilityDetails.InCard("twolane", "improvements", turnoutSpeed, turnoutLength, fourLaneLength);
-        LoadInput(new(), null);
+        NewTable();
         FacilityInputLayout.RegisterNumericDefaults(this);
         if (startupPath is not null) Shown += (_, _) => Open(startupPath);
     }
@@ -251,7 +254,7 @@ internal sealed class TwoLaneWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         };
     }
 
-    private void LoadInput(TwoLaneInput input, string? file)
+    private void LoadInput(TwoLaneInput input, string? file, bool showTable = false)
     {
         loading = true;
         try
@@ -286,10 +289,10 @@ internal sealed class TwoLaneWindow : Form, IAnalysisDocument, IAnalysisSheetSou
             turnoutSpeed.Value = input.TurnoutApproachSpeed ?? 0;
             turnoutLength.Value = input.TurnoutLengthM ?? 0;
             fourLaneLength.Value = input.ShortFourLaneLengthKm ?? 0;
-            path = file; dirty = false;
+            path = file; dirty = false; importedTitle = null;
             UpdateMode();
             ClearResults();
-            pages.SelectedTab = inputPage;
+            pages.Present(showTable ? tablePage : inputPage);
             FacilityDetails.AfterLoad(this, file is not null);
             SetStatus(file is null ? "입력 또는 편람 예제를 선택하세요." : $"{Path.GetFileName(file)} 열기 완료 · 입력값을 확인하세요.");
         }
@@ -501,10 +504,9 @@ internal sealed class TwoLaneWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         {
             if (!TwoLaneFiles.IsTwoLane(file)) { windows.Start(file); return; }
             if (!ConfirmLeave()) return;
-            var imported = !HighwayFiles.IsProjectPath(file);
-            LoadInput(TwoLaneFiles.Read(file), imported ? null : file);
+            if (FacilityTableProject.IsTable(file, sections.Table)) OpenTable(file);
+            else OpenDetail(TwoLaneFiles.Read(file), file);
             RecentFiles.AddOpened(file);
-            if (imported) SetStatus($"{Path.GetFileName(file)} 입력값 가져오기 완료 · .khca26으로 저장할 수 있습니다.");
         });
     }
 
@@ -524,7 +526,8 @@ internal sealed class TwoLaneWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         destination = target;
         return Guard(() =>
         {
-            TwoLaneFiles.Write(destination, ReadInput());
+            if (ActiveTable is null) TwoLaneFiles.Write(destination, ReadInput());
+            else FacilityTableProject.Save(destination, (sections.Table, sections.Snapshot()));
             path = destination;
             if (chooseFolder) SaveLocation.RememberFile(destination);
             RecentFiles.Add(destination);
@@ -558,7 +561,7 @@ internal sealed class TwoLaneWindow : Form, IAnalysisDocument, IAnalysisSheetSou
 
     private void SetStatus(string message)
     {
-        var label = path is null ? name.Text : Path.GetFileName(path);
+        var label = path is null ? importedTitle ?? name.Text : Path.GetFileName(path);
         Text = $"2차로도로 · {Program.ProductName}{(label.Length > 0 ? $" · {label}" : "")}{(dirty ? " *" : "")}";
         status.Text = message;
     }

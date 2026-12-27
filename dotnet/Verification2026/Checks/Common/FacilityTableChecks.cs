@@ -4,7 +4,7 @@ using Khcm.Edition2026;
 
 // Analysis tables of the remaining facilities. The fixture holds made-up rows and the values
 // that the Excel forms (v28, and v29 for two-lane and interchange) gave for them in LibreOffice. A difference stops the run; success adds no output.
-internal static class FacilityTableChecks
+internal static partial class FacilityTableChecks
 {
     private sealed record Case(string Facility, Dictionary<string, string>[] Rows, Dictionary<string, string>?[] Excel);
 
@@ -26,11 +26,13 @@ internal static class FacilityTableChecks
                     var rows = item.Rows.Select(row => new TableRow(row)).ToArray();
                     CompareExcel(table, rows, item.Excel);
                     RoundTrip(table, rows, folder.FullName);
+                    CheckEditing(table, rows);
                 }
                 Require(table.Groups.Sum(group => group.Count) == table.Columns.Count(column => !column.Detail), table, "묶음 열 수");
                 Require(table.Columns.Select(column => column.Key).Distinct().Count() == table.Columns.Count, table, "열 이름 중복");
                 CheckLimits(table);
                 CheckRegion(table);
+                if (table is TwoLaneTable) CheckTwoLaneDetail();
             }
         }
         finally

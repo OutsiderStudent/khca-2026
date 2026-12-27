@@ -51,6 +51,15 @@ public sealed record TableColumn(string Key, string Title, int Width, TableCell 
         return (double)value >= Min && (double)value <= Max && (!Whole || decimal.Truncate(value) == value);
     }
 
+    // The stored text as the table shows it.
+    public string Display(string text) => Kind == TableCell.Number &&
+        decimal.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var value)
+        ? value.ToString(Max <= 1 ? "0.00##" : OneDecimal ? "0.0###" : "#,0.####", CultureInfo.InvariantCulture) : text;
+    public bool OneDecimal { get; init; }
+    // A column of service levels, drawn as a coloured chip.
+    public bool IsGrade => Kind == TableCell.Result && Key.EndsWith("los", StringComparison.OrdinalIgnoreCase);
+    public bool Centered => IsGrade || Key is "source" or "type";
+
     // Shown with a refused entry.
     public string Accepted => Kind == TableCell.Choice ? string.Join(", ", Choices)
         : Kind == TableCell.Number ? $"{Min:#,0.####}~{Max:#,0.####}{(Whole ? " 정수" : "")}" : "300자 이하";
@@ -85,6 +94,8 @@ public sealed class TableLine
     public string Error { get; internal set; } = "";
     public string Note { get; internal set; } = "";
     public bool Calculated { get; internal set; }
+    // The input and the result behind the figures, for the analysis sheet and the exchange file.
+    internal object? Source { get; set; }
     public string Message => Error.Length > 0 ? Error : Note;
     public IReadOnlyList<(string Label, string Value)> Metrics { get; internal set; } = [];
     // The first figures are enough for a line that is not selected.

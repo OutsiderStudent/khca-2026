@@ -1,0 +1,511 @@
+using Khcm.Edition2026;
+
+namespace Khcm.Desktop;
+
+// The table of an analysis tool. The columns, the rules and the results come from its FacilityTable.
+// A section with a line for each direction takes two rows of the grid, and its shared cells are drawn over both.
+internal sealed partial class FacilityTableView : UserControl, IResultTable
+{
+    // AutoHideScroll reparents the grid. Its type remains stable when its parent changes.
+    private sealed class Grid(FacilityTableView table) : TableGrid
+    {
+        internal FacilityTableView Table => table;
+
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            if (!table.RowMouseDown(e)) base.OnMouseDown(e);
+        }
+
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            if (table.dragging != null) table.DragAt(e.Location, false);
+            else base.OnMouseMove(e);
+        }
+
+        protected override void OnMouseUp(MouseEventArgs e)
+        {
+            if (table.dragging != null) table.EndDrag(true);
+            else base.OnMouseUp(e);
+        }
+
+        protected override bool ProcessDialogKey(Keys keyData)
+        {
+            if (keyData == Keys.Tab && Focused && CurrentCell?.ColumnIndex == table.DetailColumn &&
+                table.strips.TryGetValue(table.rows[table.Current], out var strip))
+                return strip.SelectNextControl(null, true, true, true, false);
+            return base.ProcessDialogKey(keyData);
+        }
+    }
+
+    private sealed class Cell : DataGridViewTextBoxCell
+    {
+        public override Type EditType => typeof(Editor);
+
+        // The box of a shared cell takes the height of both lines.
+        public override void PositionEditingControl(bool setLocation, bool setSize, Rectangle cellBounds, Rectangle cellClip,
+            DataGridViewCellStyle cellStyle, bool singleVerticalBorderAdded, bool singleHorizontalBorderAdded,
+            bool isFirstDisplayedColumn, bool isFirstDisplayedRow)
+        {
+            if (DataGridView is Grid { Table: { } table })
+            {
+                var height = table.CellHeight(ColumnIndex, RowIndex);
+                cellClip.Height += height - cellBounds.Height;
+                cellBounds.Height = height;
+            }
+            base.PositionEditingControl(setLocation, setSize, cellBounds, cellClip, cellStyle, singleVerticalBorderAdded,
+                singleHorizontalBorderAdded, isFirstDisplayedColumn, isFirstDisplayedRow);
+        }
+    }
+
+    private sealed class Editor : DataGridViewTextBoxEditingControl
+    {
+        private bool PasteIntoSelection()
+        {
+            if (EditingControlDataGridView is not Grid { Table: { } table, CurrentCell: { } cell } ||
+                Clipboard.GetDataObject() is not { } source) return false;
+            table.Paste([cell], source, this);
+            return true;
+        }
+
+        protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+        {
+            if (keyData is (Keys.Control | Keys.V) or (Keys.Shift | Keys.Insert) && PasteIntoSelection()) return true;
+            return base.ProcessCmdKey(ref msg, keyData);
+        }
+
+        protected override void WndProc(ref Message m)
+        {
+            const int WmPaste = 0x0302; // Native edit context menu
+            if (m.Msg == WmPaste && PasteIntoSelection()) return;
+            base.WndProc(ref m);
+        }
+    }
+
+    private readonly FacilityTable table;
+    // The columns of the grid after the number column. The detail column comes last and is shown after the first group.
+    private readonly TableColumn[] columns;
+    private readonly TableColumn[] details;
+    private readonly Grid grid;
+    private readonly TableCommandBar commands;
+    private readonly TableNotices notices = new();
+    private readonly Panel legend = new() { Dock = DockStyle.Bottom };
+    private readonly ContextMenuStrip choices = MenuRenderer.Context();
+    private readonly RowHistory<TableRow, string> history = new();
+    private readonly List<TableRow> rows = [];
+    private readonly List<int> targets = [];
+    private TableLine[] lines = [];
+    private Point hoverCell = new(-1, -1), lastCell = new(-1, -1);
+    private bool syncing;
+
+    internal event Action? Edited;
+    internal event Action<string>? Status;
+    internal FacilityTable Table => table;
+    internal bool Pending => grid.IsCurrentCellDirty || strips.Values.Any(strip => strip.Pending);
+    internal TableLine CurrentLine { get { FinishInput(); return lines[Current]; } }
+    internal string CurrentPlace => Place(Current);
+
+    private int Span => table.Lines;
+    private int Current => Math.Clamp(grid.CurrentCell?.RowIndex ?? 0, 0, rows.Count - 1);
+    private int DetailColumn => details.Length == 0 ? -1 : columns.Length + 1;
+    private TableColumn? ColumnAt(int column) => column >= 1 && column <= columns.Length ? columns[column - 1] : null;
+    private int First(int row) => row - row % Span;
+    // The number and the shared inputs have one cell for every line of a section.
+    private bool Merged(int column) => Span > 1 && (column == 0 || ColumnAt(column)?.Shared == true);
+    private bool Filled(int section) => Enumerable.Range(section * Span, Span).Any(row => rows[row].Count > 0);
+    private string Arrow(int row) => row % 2 == 0 ? "→" : "←";
+    private string Place(int row) => $"{row / Span + 1}행" + (Span > 1 ? " " + Arrow(row) : "");
+
+    internal FacilityTableView(FacilityTable table)
+    {
+        this.table = table;
+        columns = FacilityClipboard.Shown(table);
+        details = table.Columns.Where(column => column.Detail).ToArray();
+        grid = new Grid(this);
+        commands = new TableCommandBar(table.Unit);
+        detailPanel = NewPanel();
+        Dock = DockStyle.Fill;
+        DoubleBuffered = true;
+        BackColor = DesktopTheme.Surface;
+        Padding = new Padding(1, 4, 1, 4);
+        SizeChanged += (_, _) => { ClipCard(); notices.Fit(); };
+        DpiChangedAfterParent += (_, _) => { ClipCard(); Fit(); };
+        VisibleChanged += (_, _) => { if (Visible) Fit(); };
+        BuildColumns();
+        Controls.AddRange([grid, legend, commands]);
+        TablePaint.OutlineOn(this, commands);
+        TablePaint.OutlineOn(this, legend);
+        legend.Paint += (_, e) => TablePaint.DrawLegend(e.Graphics, legend, Font, italic, details.Length > 0, true, table.Hint);
+        commands.Requested += ChangeRows;
+        commands.ClearRequested += () => CheckSections([]);
+        commands.Download.Click += async (_, _) => await TransferAsync(false);
+        commands.Upload.Click += async (_, _) => await TransferAsync(true);
+        notices.Activated += index => { if (index < targets.Count) Go(targets[index]); };
+        InitRows();
+        InitRefusals();
+        InitGrid();
+        Disposed += (_, _) => { choices.Dispose(); italic?.Dispose(); notices.Dispose(); AutoHideScroll.LayoutHost(detailPanel).Dispose(); };
+        LoadRows([]);
+    }
+
+    internal void Mount(TabPage page) => page.Controls.AddRange([this, notices]);
+
+    private void BuildColumns()
+    {
+        void Add(string name, string title, bool readOnly) => grid.Columns.Add(new DataGridViewTextBoxColumn
+        {
+            CellTemplate = new Cell(), Name = name, HeaderText = title, ReadOnly = readOnly, SortMode = DataGridViewColumnSortMode.NotSortable,
+        });
+        Add("number", "", true);
+        foreach (var column in columns)
+        {
+            Add(column.Key, column.Label, !column.IsInput);
+            grid.Columns[^1].DefaultCellStyle.Alignment = column.Kind switch
+            {
+                TableCell.Text => DataGridViewContentAlignment.MiddleLeft,
+                TableCell.Number => DataGridViewContentAlignment.MiddleRight,
+                _ => DataGridViewContentAlignment.MiddleCenter,
+            };
+        }
+        // The names stay in view while the rest scrolls.
+        var names = Array.FindLastIndex(columns, table.Groups[0].Count - 1, column => column.Kind is TableCell.Text or TableCell.Fixed);
+        for (var i = 0; i <= names + 1; i++) grid.Columns[i].Frozen = true;
+        if (details.Length == 0) return;
+        Add("details", "상세", true);
+        grid.Columns[DetailColumn].DisplayIndex = table.Groups[0].Count + table.Groups[1].Count + 1;
+    }
+
+    private void InitGrid()
+    {
+        grid.CellPainting += PaintCell;
+        grid.Paint += PaintGroups;
+        grid.Scroll += (_, e) =>
+        {
+            PinStrips();
+            QueuePin();
+            // Discard divider pixels copied by native scrolling. A shared cell also spans two rows.
+            if (Span > 1 || e.ScrollOrientation == ScrollOrientation.HorizontalScroll) grid.Invalidate();
+        };
+        grid.HandleDestroyed += (_, _) => pinQueued = false;
+        grid.HandleCreated += (_, _) => Fit();
+        grid.VisibleChanged += (_, _) => { if (grid.Visible) Fit(); };
+        grid.SizeChanged += (_, _) => Fit();
+        grid.CurrentCellChanged += (_, _) => FollowCurrent();
+        grid.CellBeginEdit += (_, e) =>
+        {
+            ClearRefusals();
+            e.Cancel = ColumnAt(e.ColumnIndex) is not { IsInput: true } column || lines[e.RowIndex].Unused.Contains(column.Key) ||
+                Merged(e.ColumnIndex) && e.RowIndex % Span != 0;
+        };
+        grid.CellEndEdit += (_, e) =>
+        {
+            if (syncing || ColumnAt(e.ColumnIndex) is not { IsInput: true } column) return;
+            FillViewport();
+            var typed = grid[e.ColumnIndex, e.RowIndex].Value?.ToString() ?? "";
+            var row = rows[e.RowIndex];
+            if (typed == row.Text(column.Key)) return;
+            if (!column.Normalize(typed, out var value))
+            {
+                grid[e.ColumnIndex, e.RowIndex].Value = row.Text(column.Key);
+                Refuse(e.RowIndex, column, typed);
+                return;
+            }
+            Put(e.RowIndex, column.Key, value);
+        };
+        grid.CellMouseClick += (_, e) =>
+        {
+            if (e.RowIndex < 0 || e.ColumnIndex < 1 || grid.IsCurrentCellInEditMode) return;
+            if (e.ColumnIndex == DetailColumn) ToggleDetails(e.RowIndex);
+            else ShowChoices(e.ColumnIndex, e.RowIndex);
+        };
+        void Hover(int column, int row)
+        {
+            var before = hoverCell;
+            hoverCell = new(column, row);
+            foreach (var cell in new[] { before, hoverCell })
+                if (cell.X >= 0 && cell.Y >= 0 && cell.Y < grid.RowCount) InvalidateCell(cell.X, cell.Y);
+        }
+        grid.CellMouseEnter += (_, e) => Hover(e.ColumnIndex, e.RowIndex);
+        grid.CellMouseLeave += (_, _) => Hover(-1, -1);
+        grid.CurrentCellDirtyStateChanged += (_, _) => { if (!syncing && grid.IsCurrentCellDirty) Edited?.Invoke(); };
+        grid.KeyDown += GridKey;
+    }
+
+    // The cursor crosses a shared cell in one step.
+    private void FollowCurrent()
+    {
+        if (syncing || rows.Count == 0 || grid.CurrentCell is not { } cell) return;
+        var before = lastCell;
+        lastCell = grid.CurrentCellAddress;
+        if (before.Y >= 0 && before.Y < grid.RowCount) InvalidateSection(before.Y);
+        InvalidateSection(cell.RowIndex);
+        if (Current != before.Y) RefreshDetails();
+        if (!Merged(cell.ColumnIndex) || cell.RowIndex % Span == 0 || ModifierKeys.HasFlag(Keys.Shift)) return;
+        var down = before == new Point(cell.ColumnIndex, cell.RowIndex - 1) && MouseButtons == MouseButtons.None;
+        var next = First(cell.RowIndex) + (down ? Span : 0);
+        if (next >= rows.Count) next = First(cell.RowIndex);
+        grid.BeginInvoke(() =>
+        {
+            if (!grid.IsDisposed && grid.CurrentCell == cell && next < grid.RowCount) grid.CurrentCell = grid[cell.ColumnIndex, next];
+        });
+    }
+
+    private void InvalidateSection(int row)
+    {
+        for (var i = First(row); i < First(row) + Span && i < grid.RowCount; i++) grid.InvalidateRow(i);
+    }
+
+    private void InvalidateCell(int column, int row)
+    {
+        if (!Merged(column)) { grid.InvalidateCell(column, row); return; }
+        for (var i = First(row); i < First(row) + Span && i < grid.RowCount; i++) grid.InvalidateCell(column, i);
+    }
+
+    private void FinishInput()
+    {
+        grid.EndEdit();
+        strips.Values.FirstOrDefault(strip => strip.ContainsFocus)?.Commit();
+    }
+
+    // The rows up to the last section that holds a value.
+    internal TableRow[] Snapshot()
+    {
+        FinishInput();
+        var last = rows.FindLastIndex(row => row.Count > 0);
+        return rows.Take(last < 0 ? 0 : First(last) + Span).Select(row => new TableRow(row)).ToArray();
+    }
+
+    internal void LoadRows(IEnumerable<TableRow> source)
+    {
+        ClearRefusals();
+        syncing = true;
+        grid.CancelEdit();
+        checkedRows.Clear();
+        detailPanel.ClearHighlight();
+        rows.Clear();
+        rows.AddRange(source);
+        Refresh(0);
+        history.Reset(rows);
+    }
+
+    private void EnsureBlank()
+    {
+        if (rows.Count / Span < table.Limit && (rows.Count == 0 || Filled(rows.Count / Span - 1))) rows.AddRange(FacilityRows.Blank(table));
+    }
+
+    // Calculates every line again and shows it. A table holds at most 150 lines.
+    private void Refresh(int? focus = null)
+    {
+        syncing = true;
+        EnsureBlank();
+        lines = table.Analyze(rows);
+        if (grid.RowCount != rows.Count) grid.RowCount = rows.Count;
+        for (var i = 0; i < rows.Count; i++)
+            for (var c = 0; c < columns.Length; c++)
+            {
+                if (!columns[c].IsInput) continue;
+                var cell = grid[c + 1, i];
+                var value = rows[i].Text(columns[c].Key);
+                if (cell.Value as string != value) cell.Value = value;
+            }
+        syncing = false;
+        grid.Invalidate();
+        if (focus is { } row) Go(Math.Clamp(row, 0, rows.Count - 1));
+        RefreshSummary();
+    }
+
+    // Records the edit that was just written to the rows.
+    private void Accept()
+    {
+        ClearRefusals();
+        Refresh();
+        history.Record(rows, Current, Math.Max(1, grid.CurrentCell?.ColumnIndex ?? 1));
+        Edited?.Invoke();
+    }
+
+    private void Put(int row, string key, string value)
+    {
+        if (value.Length == 0) rows[row].Remove(key); else rows[row][key] = value;
+        Accept();
+    }
+
+    internal void Run()
+    {
+        FinishInput();
+        Refresh(Current);
+        var first = Array.FindIndex(lines, line => line.Error.Length > 0);
+        if (first >= 0) Go(first);
+        Status?.Invoke($"{lines.Count(line => line.Calculated)}개 {KoreanParticle.Object(Span > 1 ? "방향" : table.Unit)} 분석했습니다.");
+    }
+
+    private void Go(int row)
+    {
+        var column = Enumerable.Range(1, columns.Length).First(i => columns[i - 1].IsInput && (row % Span == 0 || !columns[i - 1].Shared));
+        grid.CurrentCell = grid[column, row];
+        if (Visible) grid.Focus();
+    }
+
+    // What a line still needs, when it is not an error that the calculation reports itself.
+    private string Message(int row) => lines[row].Message is { Length: > 0 } text ? text.Trim()
+        : lines[row].Needed.Count == 0 ? ""
+        : string.Join(", ", columns.Where(column => lines[row].Needed.Contains(column.Key)).Select(column => Caption(column))) + " 칸을 넣으세요.";
+
+    private static string Caption(TableColumn column) =>
+        column.Label.IndexOf('(') is > 0 and var unit ? column.Label[..unit].Trim() : column.Label;
+
+    private void RefreshSummary()
+    {
+        RefreshChecks();
+        commands.Show($"{table.Unit} {Enumerable.Range(0, rows.Count / Span).Count(Filled)}개");
+        PositionStrips();
+        RefreshGrades();
+        targets.Clear();
+        targets.AddRange(Enumerable.Range(0, rows.Count).Where(row => Filled(row / Span) && Message(row).Length > 0));
+        notices.Present($"확인할 {(Span > 1 ? "행" : table.Unit)} {targets.Count}개", targets.Select(row => new TableNotices.Notice(Place(row), Message(row),
+            !lines[row].Calculated ? Color.FromArgb(255, 224, 174) : DesktopTheme.GradeColor(lines[row].Grade) ?? DesktopTheme.DisabledFill)).ToArray());
+        FillViewport();
+        RefreshDetails();
+    }
+
+    private void ChangeRows(TableCommand command)
+    {
+        grid.EndEdit();
+        var selected = grid.SelectedCells.Cast<DataGridViewCell>().Select(cell => cell.RowIndex / Span).Distinct().Order().ToArray();
+        if (command != TableCommand.Add && checkedRows.Count > 0) selected = CheckedSections();
+        if (selected.Length == 0) return;
+        ChangeRows(command switch { TableCommand.Delete => RowOperation.Delete, TableCommand.Add => RowOperation.Add, _ => RowOperation.Copy },
+            selected, selected[^1] + 1);
+    }
+
+    private void ChangeRows(RowOperation operation, int[] sections, int destination)
+    {
+        if (FacilityRows.Change(table, rows, operation, sections, destination, out var focus) is { } error) { Status?.Invoke(error); return; }
+        ClearRefusals();
+        Refresh(focus * Span);
+        history.Record(rows, Current);
+        Edited?.Invoke();
+        if (operation == RowOperation.Delete) Status?.Invoke($"{sections.Length}개 {KoreanParticle.Object(table.Unit)} 삭제했습니다. Ctrl+Z로 되돌릴 수 있습니다.");
+    }
+
+    internal bool ShowChoices(int index, int row)
+    {
+        if (row < 0 || ColumnAt(index) is not { Kind: TableCell.Choice } column) return false;
+        if (Merged(index)) row = First(row);
+        if (lines[row].Unused.Contains(column.Key)) return false;
+        grid.EndEdit();
+        foreach (var old in choices.Items.Cast<ToolStripItem>().ToArray()) old.Dispose();
+        foreach (var label in column.Choices)
+            choices.Items.Add(new ToolStripMenuItem(label, null, (_, _) => Put(row, column.Key, label)) { Checked = lines[row].T(column.Key) == label });
+        if (rows[row].Has(column.Key))
+        {
+            choices.Items.Add(new ToolStripSeparator());
+            choices.Items.Add(new ToolStripMenuItem("비우기", null, (_, _) => Put(row, column.Key, "")));
+        }
+        var cell = grid.GetCellDisplayRectangle(index, row, true);
+        choices.MinimumSize = new Size(grid.Columns[index].Width, 0);
+        choices.Show(grid, cell.Left, cell.Top + CellHeight(index, row));
+        choices.Items.OfType<ToolStripMenuItem>().FirstOrDefault(item => item.Checked)?.Select();
+        return true;
+    }
+
+    protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+    {
+        if (grid.Focused && grid.CurrentCell?.ColumnIndex == DetailColumn && keyData is Keys.Enter or Keys.Space)
+        {
+            ToggleDetails(Current);
+            return true;
+        }
+        if (keyData == Keys.Escape && dragging != null) { EndDrag(false); return true; }
+        if (grid.Focused && keyData == (Keys.Alt | Keys.Down) && grid.CurrentCell is { } current && ShowChoices(current.ColumnIndex, current.RowIndex)) return true;
+        if (grid.Focused && keyData is (Keys.Alt | Keys.Up) or (Keys.Alt | Keys.Down))
+        {
+            grid.EndEdit();
+            MoveSections(keyData == (Keys.Alt | Keys.Up) ? -1 : 1);
+            return true;
+        }
+        if (keyData is (Keys.Control | Keys.Z) or (Keys.Control | Keys.Y))
+        {
+            if (grid.IsCurrentCellInEditMode || strips.Values.Any(strip => strip.Editing)) return base.ProcessCmdKey(ref msg, keyData);
+            if (history.Restore(rows, keyData == (Keys.Control | Keys.Y), out var focus, out var column))
+            {
+                ClearRefusals();
+                Refresh(focus);
+                if (column < grid.ColumnCount) grid.CurrentCell = grid[column, Current];
+                Edited?.Invoke();
+            }
+            return true;
+        }
+        return base.ProcessCmdKey(ref msg, keyData);
+    }
+
+    private void GridKey(object? sender, KeyEventArgs e)
+    {
+        if (!grid.Focused || grid.CurrentCell == null || grid.IsCurrentCellInEditMode) return;
+        if (grid.CurrentCell.ColumnIndex == 0 && e.KeyCode == Keys.Space)
+        {
+            e.SuppressKeyPress = true;
+            ToggleCheck(Current / Span);
+            return;
+        }
+        var cells = grid.SelectedCells.Cast<DataGridViewCell>().Where(cell => ColumnAt(cell.ColumnIndex) != null).ToArray();
+        if (cells.Length == 0) return;
+        if (e.Control && e.KeyCode == Keys.C)
+        {
+            e.SuppressKeyPress = true;
+            int left = cells.Min(cell => cell.ColumnIndex), right = cells.Max(cell => cell.ColumnIndex);
+            var picked = cells.Select(cell => (cell.RowIndex, cell.ColumnIndex)).ToHashSet();
+            var data = new DataObject();
+            data.SetData(DataFormats.UnicodeText, string.Join("\r\n", picked.Select(cell => cell.RowIndex).Distinct().Order().Select(row =>
+                string.Join("\t", Enumerable.Range(left, right - left + 1).Select(column => picked.Contains((row, column)) &&
+                    !(Merged(column) && row % Span != 0) ? Display(row, columns[column - 1]) : "")))));
+            data.SetData(FacilityClipboard.Format, false, new MemoryStream(FacilityClipboard.Copy(table, rows,
+                picked.Select(cell => (cell.RowIndex, cell.ColumnIndex - 1)))));
+            Clipboard.SetDataObject(data, true);
+            return;
+        }
+        if (e.KeyCode != Keys.Delete && e.KeyData is not ((Keys.Control | Keys.V) or (Keys.Shift | Keys.Insert))) return;
+        e.SuppressKeyPress = true;
+        if (e.KeyCode == Keys.Delete) Paste(cells, null, null);
+        else if (Clipboard.GetDataObject() is { } source) Paste(cells, source, null);
+    }
+
+    // No source clears the cells.
+    private void Paste(DataGridViewCell[] cells, IDataObject? source, Editor? editor)
+    {
+        var stream = source?.GetData(FacilityClipboard.Format, false) as MemoryStream;
+        var text = source?.GetData(DataFormats.UnicodeText) as string;
+        if (source != null && stream == null && string.IsNullOrEmpty(text)) return;
+        if (editor != null)
+        {
+            if (!SectionClipboard.PasteAsTable(text ?? "", stream != null, out var single))
+            {
+                editor.SelectedText = single;
+                return;
+            }
+            syncing = true;
+            try
+            {
+                grid.CancelEdit();
+                grid.EndEdit();
+                grid.Focus();
+            }
+            finally { syncing = false; }
+        }
+        var edits = new HashSet<int>();
+        var refusedCells = new List<(int Row, string Key)>();
+        var rejected = FacilityClipboard.Paste(table, rows, cells.Select(cell => (cell.RowIndex, cell.ColumnIndex - 1)).ToArray(),
+            text ?? "", stream?.ToArray(), edits, refusedCells);
+        if (edits.Count > 0) Accept();
+        if (editor != null)
+        {
+            // Finish after the native paste message and any queued edit activation.
+            var start = cells[0];
+            grid.BeginInvoke(() =>
+            {
+                if (grid.IsDisposed || grid.CurrentCell != start) return;
+                if (grid.IsCurrentCellInEditMode && !grid.IsCurrentCellDirty) grid.EndEdit();
+                InvalidateCell(start.ColumnIndex, start.RowIndex);
+            });
+        }
+        if (rejected > 0) Status?.Invoke(RefusedPaste(rejected, refusedCells));
+    }
+}

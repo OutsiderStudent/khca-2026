@@ -4,14 +4,12 @@ namespace Khcm.Desktop;
 
 internal sealed partial class SectionTableView
 {
-    private readonly ExcelButton download=new(false) { Text="엑셀 내려받기", AutoSize=false };
-    private readonly ExcelButton upload=new(true) { Text="엑셀 불러오기", AutoSize=false };
     private const string ExcelFilter="엑셀 분석시트 (*.xlsx)|*.xlsx";
 
     private async Task TransferAsync(bool importing)
     {
-        if(!download.Enabled || FindForm() is not Form form || TopLevelControl is not WorkspaceWindow workspace) return;
-        download.Enabled=upload.Enabled=false;
+        if(!commands.Download.Enabled || FindForm() is not Form form || TopLevelControl is not WorkspaceWindow workspace) return;
+        commands.Download.Enabled=commands.Upload.Enabled=false;
         try
         {
             if(importing)
@@ -42,6 +40,6 @@ internal sealed partial class SectionTableView
         {
             if(!workspace.IsDisposed) AppMessage.Show(workspace,error.Message,"엑셀 분석시트",MessageBoxButtons.OK,MessageBoxIcon.Warning);
         }
-        finally { if(!IsDisposed) download.Enabled=upload.Enabled=true; }
+        finally { if(!IsDisposed) commands.Download.Enabled=commands.Upload.Enabled=true; }
     }
 }

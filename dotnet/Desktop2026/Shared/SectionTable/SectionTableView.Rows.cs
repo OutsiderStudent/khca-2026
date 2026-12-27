@@ -5,8 +5,6 @@ namespace Khcm.Desktop;
 internal sealed partial class SectionTableView
 {
     private readonly HashSet<SectionRow> checkedRows=[];
-    private readonly Label selectionCount=new() { TextAlign=ContentAlignment.MiddleCenter,ForeColor=DesktopTheme.AccentText };
-    private readonly RowButton clearChecks=new() { Text="선택 해제" };
     private readonly System.Windows.Forms.Timer edgeScroll=new() { Interval=120 };
     private int[]? dragging;
     private int gap=-1;
@@ -15,8 +13,7 @@ internal sealed partial class SectionTableView
 
     private void InitRows()
     {
-        commands.Controls.AddRange([selectionCount,clearChecks]);
-        clearChecks.Click+=(_,_)=>CheckRows([]);
+        commands.ClearRequested+=()=>CheckRows([]);
         edgeScroll.Tick+=(_,_)=>DragAt(grid.PointToClient(Cursor.Position),true);
         grid.MouseCaptureChanged+=(_,_)=> { if(!grid.Capture) EndDrag(false); };
         Disposed+=(_,_)=>edgeScroll.Dispose();
@@ -29,91 +26,22 @@ internal sealed partial class SectionTableView
         foreach(int index in indices) checkedRows.Add(rows[index]);
         RefreshChecks();
         PositionOptions();
-        FitCommands();
     }
 
     private void RefreshChecks()
     {
         checkedRows.RemoveWhere(r=>!rows.Contains(r));
-        selectionCount.Visible=clearChecks.Visible=checkedRows.Count>0;
-        selectionCount.Text=$"{checkedRows.Count}개 선택";
+        commands.ShowChecks(checkedRows.Count);
         if(grid.IsHandleCreated) grid.InvalidateCell(0,-1);
-    }
-
-    private readonly MotionToolTip commandTips=new();
-    private bool fittingCommands;
-
-    private void FitCommands()
-    {
-        if(fittingCommands || commands.IsDisposed || commands.ClientSize.Width<=0) return;
-        fittingCommands=true;
-        commands.SuspendLayout();
-        try
-        {
-            commands.Height=Px(48);
-            var items=commands.Controls.Cast<Control>()
-                .Where(c=>checkedRows.Count>0 || c!=selectionCount && c!=clearChecks).ToArray();
-            int width=commands.ClientSize.Width;
-            int Measure(Control c,string text)=>TextRenderer.MeasureText(text,
-                c is ExcelButton ? DesktopTheme.Bold(c) : c.Font,Size.Empty,TextFormatFlags.SingleLine).Width;
-            string Caption(Control c,int mode)
-            {
-                if(c is not Button) return c.Text;
-                string full=c.AccessibleName ?? c.Text;
-                return mode switch { 0=>full, 1=>full[(full.IndexOf(' ')+1)..], _=>"" };
-            }
-            int Desired(Control c,int mode)
-            {
-                if(c is not Button) return Measure(c,c.Text)+Px(4);
-                if(mode==2) return Px(32);
-                return Measure(c,Caption(c,mode))+Px(c is ExcelButton ? 52 : 28);
-            }
-            int mode=0;
-            while(mode<2 && items.Sum(c=>Desired(c,mode))+Px(32+8*(items.Length-1))>width) mode++;
-            int gap=Px(mode==2 ? 4 : 8),inset=Px(mode==2 ? 4 : 16);
-            int x=inset;
-            foreach(var item in items)
-            {
-                if(item==download) x=width-inset-Desired(download,mode)-gap-Desired(upload,mode);
-                if(item is Button) item.Text=Caption(item,mode);
-                int w=Desired(item,mode);
-                item.SetBounds(x,Px(8),w,Px(32));
-                x+=w+gap;
-            }
-        }
-        finally
-        {
-            commands.ResumeLayout(false);
-            fittingCommands=false;
-        }
     }
 
     private void DrawNumber(Graphics g,Rectangle box,int i)
     {
         bool header=i<0;
-        if(!header)
-        {
-            using var brush=new SolidBrush(DesktopTheme.Muted);
-            for(int x=5;x<=9;x+=4)
-                for(int y=-5;y<=5;y+=5)
-                    g.FillEllipse(brush,box.X+Px(x),box.Y+box.Height/2+Px(y),Px(2),Px(2));
-        }
-        {
-            int selected=header ? checkedRows.Count(r=>r.Count>0) : 0;
-            bool on=header ? selected>0 : checkedRows.Contains(rows[i]);
-            var check=new Rectangle(box.X+Px(16),box.Y+(box.Height-Px(16))/2,Px(16),Px(16));
-            DesktopTheme.Round(g,check,Px(4),on ? DesktopTheme.Accent : Color.White,on ? DesktopTheme.Accent : DesktopTheme.Muted);
-            if(on && header && selected!=rows.Count(r=>r.Count>0)) DesktopTheme.Sign(g,this,check,false,Color.White);
-            else if(on)
-            {
-                var smoothing=g.SmoothingMode;
-                g.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-                using var tick=new Pen(Color.White,Math.Max(1.6f,check.Width*.12f));
-                g.DrawLines(tick,new PointF[] { new(check.X+check.Width*.25f,check.Y+check.Height*.52f),
-                    new(check.X+check.Width*.43f,check.Y+check.Height*.70f),new(check.X+check.Width*.75f,check.Y+check.Height*.32f) });
-                g.SmoothingMode=smoothing;
-            }
-        }
+        if(!header) TablePaint.DrawGrip(g,this,box);
+        int selected=header ? checkedRows.Count(r=>r.Count>0) : 0;
+        TablePaint.DrawCheck(g,this,box,header ? selected>0 : checkedRows.Contains(rows[i]),
+            header && selected!=rows.Count(r=>r.Count>0));
         // One step lower for the row number: its line then matches the values of the row.
         int lower=header ? 0 : Px(1);
         var label=Rectangle.FromLTRB(box.Left+Px(34),box.Top+lower,box.Right-1,box.Bottom+lower);

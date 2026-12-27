@@ -17,7 +17,7 @@ public static class TwoLaneFiles
 
     public static bool IsTwoLane(string path)
     {
-        if (HighwayFiles.IsProjectPath(path)) return FacilityProject.IsFacility(path, Facility);
+        if (HighwayFiles.IsProjectPath(path)) return FacilityProject.ReadFacility(path) is Facility or TwoLaneTable.Name;
         if (!Path.GetExtension(path).Equals(".khcs", StringComparison.OrdinalIgnoreCase)) return false;
         using var reader = File.OpenText(path);
         return reader.ReadLine()?.Trim() == OfficialHeader;

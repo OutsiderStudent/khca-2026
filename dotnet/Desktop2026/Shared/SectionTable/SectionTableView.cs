@@ -3,17 +3,16 @@ using static Khcm.Edition2026.SectionField;
 
 namespace Khcm.Desktop;
 
-internal interface ISectionDocument
+internal interface ISectionDocument : ITableDocument
 {
     SectionTableView? ActiveTable { get; }
-    void MarkImported(string title);
-    AnalysisSheet? SectionSheet();
+    IResultTable? ITableDocument.ResultTable => ActiveTable;
 }
 
-internal sealed partial class SectionTableView : UserControl
+internal sealed partial class SectionTableView : UserControl, IResultTable
 {
     // AutoHideScroll reparents the grid. Its type remains stable when its parent changes.
-    internal sealed class SectionGrid : DataGridView
+    internal sealed class SectionGrid : TableGrid
     {
         protected override void OnMouseDown(MouseEventArgs e)
         {
@@ -36,7 +35,6 @@ internal sealed partial class SectionTableView : UserControl
                 return strip.SelectNextControl(null,true,true,true,false);
             return base.ProcessDialogKey(keyData);
         }
-        internal SectionGrid() => DoubleBuffered=true;
         internal SectionTableView? Table { get; set; }
     }
 
@@ -87,21 +85,13 @@ internal sealed partial class SectionTableView : UserControl
 
     internal const string DetailRequired = "구간을 상세 입력으로 연 뒤 만들 수 있습니다.";
     private readonly SectionLayout schema;
-    private readonly SectionGrid grid = new()
-    {
-        Dock = DockStyle.Fill, RowHeadersVisible = false, AllowUserToAddRows = false, AllowUserToDeleteRows = false,
-        AllowUserToResizeRows = false, AllowUserToResizeColumns = false, SelectionMode = DataGridViewSelectionMode.CellSelect,
-        BackgroundColor = DesktopTheme.Surface, BorderStyle = BorderStyle.None, GridColor = DesktopTheme.Divider,
-        EnableHeadersVisualStyles = false, ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.DisableResizing,
-        AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.None, ShowCellToolTips = false, EditMode = DataGridViewEditMode.EditOnKeystrokeOrF2
-    };
+    private readonly SectionGrid grid = new();
     private readonly SectionHistory history=new();
     private readonly List<SectionRow> rows = [];
     private readonly List<SectionAnalysis> analyses = [];
-    private readonly Label count = new() { TextAlign = ContentAlignment.MiddleLeft, ForeColor = DesktopTheme.Text };
-    private readonly ListBox notices = new() { Dock = DockStyle.Bottom, IntegralHeight = false, BorderStyle = BorderStyle.None };
+    private readonly TableNotices notices = new();
     private readonly List<int> targets = [];
-    private readonly Panel commands = new() { Dock = DockStyle.Top, Height=48 };
+    private readonly TableCommandBar commands = new("구간");
     private readonly Panel legend = new() { Dock=DockStyle.Bottom };
     private readonly ContextMenuStrip choices = MenuRenderer.Context();
     private Point hoverCell=new(-1,-1);
@@ -138,6 +128,7 @@ internal sealed partial class SectionTableView : UserControl
     internal SectionTableView(SectionLayout schema)
     {
         this.schema=schema;
+        detailPanel=NewPanel();
         grid.Table=this;
         Dock = DockStyle.Fill;
         DoubleBuffered=true;
@@ -145,28 +136,11 @@ internal sealed partial class SectionTableView : UserControl
         SizeChanged+=(_,_)=>ClipCard();
         DpiChangedAfterParent+=(_,_)=>ClipCard();
         Padding=new Padding(1,4,1,4);
-        SetBold(count,16);
-        commands.Controls.Add(count);
-        foreach (string text in new[] { "구간 추가","구간 복사","구간 삭제" })
-        {
-            var button = new RowButton { Text = text, AutoSize = false };
-            button.Click += (_,_) => ChangeRows(text);
-            commands.Controls.Add(button);
-        }
+        commands.Requested += command => ChangeRows(command);
         InitRows();
         InitRefusals();
-        commands.Controls.AddRange([download,upload]);
-        foreach(var button in commands.Controls.OfType<Button>())
-        {
-            button.AccessibleName=button.Text;
-            commandTips.SetToolTip(button,button.Text);
-        }
-        commands.ClientSizeChanged+=(_,_)=>FitCommands();
-        commands.VisibleChanged+=(_,_)=> { if(commands.Visible) FitCommands(); };
-        commands.HandleCreated+=(_,_)=>FitCommands();
-        commands.Disposed+=(_,_)=>commandTips.Dispose();
-        download.Click += async (_,_) => await TransferAsync(false);
-        upload.Click += async (_,_) => await TransferAsync(true);
+        commands.Download.Click += async (_,_) => await TransferAsync(false);
+        commands.Upload.Click += async (_,_) => await TransferAsync(true);
         for (int i=0;i<schema.Fields.Count;i++)
             grid.Columns.Add(new DataGridViewTextBoxColumn { CellTemplate = new SectionCell(), HeaderText = Titles[(int)schema.Fields[i]], Name = schema.Fields[i].ToString(),
                 SortMode = DataGridViewColumnSortMode.NotSortable, Frozen = i < 3, ReadOnly = i == 0 || i >= schema.FirstResult });
@@ -174,9 +148,8 @@ internal sealed partial class SectionTableView : UserControl
             SortMode=DataGridViewColumnSortMode.NotSortable });
         grid.Columns[DetailColumn].DisplayIndex=Array.IndexOf(schema.Fields.ToArray(),Design)+1;
         Controls.AddRange([grid,legend,commands]);
-        OutlineOn(commands);
-        OutlineOn(legend);
-        InitPanel();
+        TablePaint.OutlineOn(this,commands);
+        TablePaint.OutlineOn(this,legend);
         grid.CellPainting += PaintCell;
         grid.Paint += PaintGroups;
         grid.Scroll += (_,e) =>
@@ -234,9 +207,11 @@ internal sealed partial class SectionTableView : UserControl
             if(e.ColumnIndex>=0 && e.RowIndex>=0 && e.RowIndex<grid.RowCount) grid.InvalidateCell(e.ColumnIndex,e.RowIndex);
         };
         grid.CurrentCellDirtyStateChanged += (_,_) => { if (!syncing && grid.IsCurrentCellDirty) Edited?.Invoke(); };
-        grid.ClipboardCopyMode=DataGridViewClipboardCopyMode.Disable;
         grid.KeyDown += GridKey;
-        InitFooter();
+        notices.Activated+=ActivateNotice;
+        legend.Paint+=(_,e)=>TablePaint.DrawLegend(e.Graphics,legend,Font,italic,true,false,
+            "엑셀에서 복사한 여러 칸을 Ctrl+V로 붙여 넣을 수 있습니다.");
+        SizeChanged+=(_,_)=>notices.Fit();
         Disposed += (_,_) => { choices.Dispose(); italic?.Dispose(); AutoHideScroll.LayoutHost(detailPanel).Dispose(); };
         LoadRows([]);
     }
@@ -247,7 +222,7 @@ internal sealed partial class SectionTableView : UserControl
         syncing=true;
         grid.CancelEdit();
         checkedRows.Clear();
-        highlighted=null;
+        detailPanel.ClearHighlight();
         rows.Clear();
         rows.AddRange(source);
         Rebuild(0);
@@ -324,27 +299,33 @@ internal sealed partial class SectionTableView : UserControl
     private void RefreshSummary()
     {
         RefreshChecks();
-        count.Text=$"구간 {rows.Count(row=>row.Count>0)}개";
-        FitCommands();
+        commands.Show($"구간 {rows.Count(row=>row.Count>0)}개");
         PositionOptions();
         RefreshGrades();
         targets.Clear();
         for(int i=0;i<rows.Count;i++)
             if(analyses[i].Message.Length>0) targets.Add(i);
-        notices.Items.Clear();
-
-        FitNotices();
+        notices.Present($"확인할 구간 {targets.Count}개",targets.Select(i=>new TableNotices.Notice($"{i+1}행",analyses[i].Message.Trim(),
+            analyses[i].Invalid ? Color.FromArgb(255,224,174) :
+            DesktopTheme.GradeColor(analyses[i].Result?.Reference==null ? analyses[i].Result?.Los : null) ?? DesktopTheme.DisabledFill)).ToArray());
         FillViewport();
         RefreshDetails();
     }
 
-    private void ChangeRows(string action)
+    internal void Mount(TabPage page) => page.Controls.AddRange([this,notices]);
+
+    internal void ActivateNotice(int index)
+    {
+        if(index>=0 && index<targets.Count) Go(targets[index]);
+    }
+
+    private void ChangeRows(TableCommand action)
     {
         grid.EndEdit();
         var selected=grid.SelectedCells.Cast<DataGridViewCell>().Select(c=>c.RowIndex).Distinct().Order().ToArray();
-        if(action!="구간 추가" && checkedRows.Count>0) selected=CheckedIndices();
+        if(action!=TableCommand.Add && checkedRows.Count>0) selected=CheckedIndices();
         if (selected.Length==0) return;
-        var operation=action switch { "구간 삭제"=>RowOperation.Delete, "구간 추가"=>RowOperation.Add, _=>RowOperation.Copy };
+        var operation=action switch { TableCommand.Delete=>RowOperation.Delete, TableCommand.Add=>RowOperation.Add, _=>RowOperation.Copy };
         ChangeRows(operation,selected,selected[^1]+1);
     }
 

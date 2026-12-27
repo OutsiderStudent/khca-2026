@@ -35,7 +35,7 @@ public sealed class ConnectorTable : FacilityTable
         Number("ramp", "연결로\n(대/시)", 62, "L", 0, 20000) with { Offset = 1 },
         Number("adjacent", "인접 연결로\n(대/시)", 72, "L", 0, 20000) with { Offset = 2 },
         Number("phf", "PHF", 42, "T", .25, 1),
-        Number("middle", "중차량\n(%)", 48, "M", 0, 100),
+        Number("middle", "중차량\n(%)", 48, "M", 0, 100) with { OneDecimal = true },
         Result("influence", "영향권\n(pc/h)", 62),
         Result("mainRatio", "본선\nV/c", 50),
         Result("rampRatio", "연결로\nV/c", 50),

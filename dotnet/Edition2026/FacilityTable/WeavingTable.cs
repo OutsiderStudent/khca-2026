@@ -37,7 +37,7 @@ public sealed class WeavingTable : FacilityTable
         Number("entry", "연결로→\n본선", 54, "L", 0, 20000) with { Offset = 2 },
         Number("through", "연결로→\n연결로", 54, "L", 0, 20000) with { Offset = 3 },
         Number("phf", "PHF", 42, "T", .25, 1),
-        Number("middle", "중차량\n(%)", 46, "M", 0, 100),
+        Number("middle", "중차량\n(%)", 46, "M", 0, 100) with { OneDecimal = true },
         Result("ratio", "V/c", 42),
         Result("weavingRatio", "엇갈림\n교통량비", 56),
         Result("meanSpeed", "평균속도\n(km/h)", 56),
