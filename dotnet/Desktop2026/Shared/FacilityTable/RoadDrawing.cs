@@ -65,7 +65,7 @@ internal abstract class RoadDrawing : Control
         if (line.Unused.Contains(key)) return;
         var own = View.RowAt(row).Has(key);
         var text = View.Table.Column(key).Display(line.T(key));
-        Boxes.Add(new(bounds, row, key, text.Length == 0 ? missing : text + unit, own || text.Length == 0, ink ?? DesktopTheme.Text));
+        Boxes.Add(new(bounds, row, key, text.Length == 0 ? missing : text + unit, own || text.Length == 0, text.Length == 0 ? DesktopTheme.Muted : ink ?? DesktopTheme.Text));
     }
 
     protected void AddLabel(RectangleF bounds, string text, bool derived = false) =>
@@ -79,6 +79,7 @@ internal abstract class RoadDrawing : Control
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
+        g.Clear(Ground);
         var saved = g.Save();
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.ScaleTransform(Scaling, Scaling);
@@ -96,7 +97,6 @@ internal abstract class RoadDrawing : Control
             TablePaint.DrawText(g, box.Text, Rectangle.Inflate(bounds, -(int)(6 * Scaling), 0), box.Own && editable ? box.Ink : DesktopTheme.Muted,
                 editable && !box.Own || box.Key == "derived" ? italic : Font, TextFormatFlags.HorizontalCenter);
         }
-        base.OnPaint(e);
     }
 
     protected static void Dashes(Graphics g, float x1, float y1, float x2, float y2)

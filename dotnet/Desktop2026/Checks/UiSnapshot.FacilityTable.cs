@@ -72,15 +72,15 @@ internal static partial class UiSnapshot
             ConnectorTable =>
             [
                 "ic=가IC;region=지방;speed=100;type=유출;direction=→;lanes=2;rampLanes=1;rampSpeed=50;length=150;main=2100;ramp=420;middle=9",
-                "ic=가IC;type=유입;direction=→;rampSpeed=50;length=200;distance=420;ramp=380;middle=9", "ic=가IC;type=유출;direction=←;main=1980;ramp=350;middle=8;rampSpeed=40;length=145",
-                "ic=가IC;type=유입;direction=←;rampSpeed=40;length=210;distance=460;ramp=460;middle=8",
+                "type=유입;direction=→;rampLanes=1;rampSpeed=50;length=200;distance=420;ramp=380;middle=9", "type=유출;direction=←;lanes=2;rampLanes=1;main=1980;ramp=350;middle=8;rampSpeed=40;length=145",
+                "type=유입;direction=←;rampLanes=1;rampSpeed=40;length=210;distance=460;ramp=460;middle=8",
                 "ic=나JC;region=지방;speed=110;type=유출;direction=→;lanes=3;rampLanes=2;rampSpeed=60;length=300;secondLength=200;main=3900;ramp=1450;middle=12",
             ],
             WeavingTable =>
             [
                 "ic=가IC;point=휴게소 출구~가IC;direction=→;region=지방;shape=본선–연결로;up=3;down=4;rampIn=2;rampOut=1;speed=100;length=450;main=2600;exit=420;entry=510;through=60;middle=9",
                 "point=가IC~휴게소 입구;direction=←;up=3;down=3;rampIn=1;rampOut=1;length=520;main=2380;exit=460;entry=390;middle=8",
-                "ic=나JC;point=나JC 집산로;direction=→;shape=연결로–연결로;length=180;exit=520;entry=430;middle=11", "ic=다IC;point=다IC~라JC;direction=→;shape=본선–연결로;up=2;down=2;rampIn=1;rampOut=1;length=900;main=1500;exit=300;entry=280;middle=10",
+                "ic=나JC;point=나JC 집산로;direction=→;region=지방;shape=연결로–연결로;length=180;exit=520;entry=430;middle=11", "ic=다IC;point=다IC~라JC;direction=→;region=지방;speed=100;shape=본선–연결로;up=2;down=2;rampIn=1;rampOut=1;length=900;main=1500;exit=300;entry=280;middle=10",
             ],
             _ => [],
         };

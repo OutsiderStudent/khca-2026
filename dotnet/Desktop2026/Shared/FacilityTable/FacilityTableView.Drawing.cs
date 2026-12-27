@@ -14,7 +14,6 @@ internal sealed partial class FacilityTableView
         control.Dock = DockStyle.Top;
         Controls.Add(control);
         Controls.SetChildIndex(control, Controls.GetChildIndex(commands));
-        TablePaint.OutlineOn(this, control);
         drawingToggle = commands.Add("도면 숨기기", "도", false, () =>
         {
             drawingWanted = !drawing.Visible;

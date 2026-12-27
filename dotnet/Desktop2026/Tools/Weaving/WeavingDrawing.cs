@@ -36,7 +36,7 @@ internal sealed class WeavingDrawing(FacilityTableView view) : RoadDrawing(view)
             AddValue(Turn(new(x, y, width, 32)), row, key, unit, missing, ink);
         Value(24, 18, "main", "교통량");
         Value(Start - 157 * K, 300, "entry", "교통량", JoiningInk);
-        Value(W / 2 - 44, 300, "through", "교통량");
+        Value(W / 2 - 44, 300, "through", "0");
         Value(End + 77 * K, 300, "exit", "교통량", LeavingInk);
         Value(W / 2 - 50, Lower + 14, "length", "길이", null, " m", 100);
         if (ramps) return;
@@ -108,6 +108,5 @@ internal sealed class WeavingDrawing(FacilityTableView view) : RoadDrawing(view)
         Note(Pair("연결로", "본선") + " (유입)", Start - 157 * K + 96, 304, 150);
         if (!ramps) Note(Pair("연결로", "연결로"), W / 2 - 70, 334, 140, TextFormatFlags.HorizontalCenter);
         Note(Pair("본선", "연결로") + " (유출)", End + 77 * K - 158, 304, 150, TextFormatFlags.Right);
-        Write(g, $"{View.CurrentPlace} {View.Lines[View.CurrentRow].Name}".Trim(), new(W / 2 + 60, 22, W / 2 - 76, 24), DesktopTheme.Muted, TextFormatFlags.Right);
     }
 }
