@@ -94,7 +94,6 @@ internal sealed partial class SectionTableView
             FillViewport();
             FitCommands();
             FitNotices();
-            expand.Width=Px(152);
             legend.Height=Px(40);
             italic?.Dispose();
             italic=new Font(grid.Font,FontStyle.Italic);

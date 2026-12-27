@@ -220,9 +220,7 @@ internal sealed partial class SignalWindow
     // A note that wraps to the width of its column.
     private static Label WrappedNote(string text)
     {
-        var note = Note(text);
-        note.AutoSize = false;
-        note.Dock = DockStyle.Top;
+        var note = new SpacedLabel { Text = text, Padding = new Padding(8), AutoSize = false, Dock = DockStyle.Top };
         (int Width, Font Font, string Text, int Dpi) last = default;
         void Fit()
         {
@@ -230,8 +228,7 @@ internal sealed partial class SignalWindow
             var key = (note.Width, note.Font, note.Text, note.DeviceDpi);
             if (last == key) return;
             last = key;
-            var size = TextRenderer.MeasureText(note.Text, note.Font, new Size(Math.Max(1, note.Width - note.Padding.Horizontal), 0), TextFormatFlags.WordBreak);
-            note.Height = size.Height + note.Padding.Vertical;
+            note.Height = note.HeightFor(note.Width);
         }
         note.SizeChanged += (_, _) => Fit();
         note.FontChanged += (_, _) => Fit();

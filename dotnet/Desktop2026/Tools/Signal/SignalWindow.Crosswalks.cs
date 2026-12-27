@@ -260,7 +260,7 @@ internal sealed partial class SignalWindow
 
         private CrosswalkDialog(string approach, string current) : base("횡단보도 길이")
         {
-            explanation = new Label
+            explanation = new SpacedLabel
             {
                 Text = $"{approach} 갈래를 가로지르는 횡단보도 길이 (m)\n" +
                     "비우면 횡단보도가 없습니다.\n" +

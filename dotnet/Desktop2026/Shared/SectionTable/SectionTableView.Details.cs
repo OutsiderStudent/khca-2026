@@ -6,10 +6,8 @@ namespace Khcm.Desktop;
 internal sealed partial class SectionTableView
 {
     private readonly Panel detailPanel = new() { Dock=DockStyle.Fill, AutoScroll=true, BackColor=DesktopTheme.Background };
-    private readonly Panel drawer = new() { Dock=DockStyle.Bottom, Visible=false };
-    private readonly RoundedButton expand = new() { Dock=DockStyle.Right, Text="선택 구간 결과 펼치기", Visible=false };
     private readonly Panel heading=new(), summary=new(), numbers=new(), totals=new();
-    private bool expanded, arranging;
+    private bool arranging;
     private int previousRow=-1;
     private SectionAnalysis? selected;
 
@@ -17,9 +15,6 @@ internal sealed partial class SectionTableView
     private void InitPanel()
     {
         InitGrades();
-        Controls.Add(drawer);
-        legend.Controls.Add(expand);
-        expand.Click+=(_,_)=> { expanded=!expanded; ShowPanel(null); };
         detailPanel.Controls.AddRange([heading,summary,numbers,totals]);
         foreach(Panel card in detailPanel.Controls)
         {
@@ -30,36 +25,26 @@ internal sealed partial class SectionTableView
         detailPanel.DpiChangedAfterParent+=(_,_)=>ResizeCards();
     }
 
+    // The result cards need a wide window. A narrow window leaves them out: the table shows every result.
     internal void ShowPanel(Panel? host)
     {
         LocateNotices(host==null);
-        expand.Visible=host==null;
-        drawer.Visible=host==null && expanded;
-        FitDrawer();
-        expand.Width=Px(152);
-        expand.Text=expanded ? "선택 구간 결과 접기" : "선택 구간 결과 펼치기";
-        var destination=host ?? drawer;
         // The panel moves together with the host that hides its native scroll bar.
         var view=AutoHideScroll.LayoutHost(detailPanel);
-        if(view.Parent!=destination)
+        if(host==null)
         {
-            destination.Controls.Add(view);
+            view.Parent?.Controls.Remove(view);
+            // The button that clears the grade marks is on the hidden cards.
+            if(highlighted!=null) ToggleGrade(highlighted);
+        }
+        else if(view.Parent!=host)
+        {
+            host.Controls.Add(view);
             view.Dock=DockStyle.Fill;
             view.BringToFront();
             AutoHideScroll.Attach(detailPanel);
         }
-        FitDrawer();
         ResizeCards();
-    }
-
-    private void FitDrawer()
-    {
-        if(!expanded || !below) return;
-        // Keep two complete rows above the drawer even when there are notices.
-        int reserved=Padding.Vertical+commands.Height+legend.Height+grid.ColumnHeadersHeight+
-            (narrow ? SystemInformation.HorizontalScrollBarHeight : 0)+2*Px(40);
-        int height=Math.Clamp(Height-reserved,Px(96),Math.Max(Px(96),Math.Min(Height/2,Px(320))));
-        if(drawer.Height!=height) drawer.Height=height;
     }
 
     private void RefreshDetails()
@@ -184,9 +169,8 @@ internal sealed partial class SectionTableView
             if(highlighted!=null)
             {
                 int n=analyses.Count(Marked);
-                TextRenderer.DrawText(g,$"{highlighted} 구간 {n}개를 표에 표시 중. 다시 누르면 해제됩니다.",Font,
-                    new Rectangle(p,Px(totalsCaptionTop+24),w-2*p,Px(40)),DesktopTheme.AccentText,
-                    TextFormatFlags.WordBreak|TextFormatFlags.NoPadding);
+                SpacedText.Draw(g,this,$"{highlighted} 구간 {n}개를 표에 표시 중. 다시 누르면 해제됩니다.",Font,
+                    new Rectangle(p,Px(totalsCaptionTop+24),w-2*p,Px(40)),DesktopTheme.AccentText);
             }
         }
     }

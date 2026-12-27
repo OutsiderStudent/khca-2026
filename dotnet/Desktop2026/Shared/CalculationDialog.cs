@@ -58,7 +58,7 @@ internal sealed partial class CalculationDialog : ThemedDialog
         Disposed += (_, _) => rowScroll?.Dispose();
         Body.Controls.Add(grid);
         if (explanation.Note is { Length: > 0 } note)
-            Body.Controls.Add(new Label { Text = note, AutoSize = true, MaximumSize = new Size(DesktopTheme.Px(this, 720), 0), ForeColor = DesktopTheme.Muted, Margin = new Padding(0, 8, 0, 0) });
+            Body.Controls.Add(new SpacedLabel { Text = note, AutoSize = true, MaximumSize = new Size(DesktopTheme.Px(this, 720), 0), ForeColor = DesktopTheme.Muted, Margin = new Padding(0, 8, 0, 0) });
         var close = DialogButton("닫기", DialogResult.Cancel, main: true);
         Buttons.Controls.Add(close);
         CancelButton = close;

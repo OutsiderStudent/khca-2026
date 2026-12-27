@@ -12,6 +12,11 @@ internal sealed partial class SignalWindow
         var input = ReadInput();
         // List every missing condition at once instead of one per attempt.
         var missing = new List<string>();
+        if (input.Approaches.All(approach => approach.Lanes.Count == 0))
+            missing.Add("차로가 없습니다. 접근로·차로 탭에서 차로를 추가하세요.");
+        if (input.Approaches.All(approach => approach.Left.Total + approach.Through.Total + approach.Right.Total + approach.UTurn.Total +
+            (approach.BranchDemand is { } branch ? branch.Left.Total + branch.Right.Total : 0) == 0))
+            missing.Add("교통량이 없습니다. 교통량·기타 탭에서 한 개 이상의 방향에 교통량을 입력하세요.");
         if (pedestrianMinimum.Checked && input.Stages.Any(stage => stage.MinimumGreen == 0) &&
             !input.Approaches.Any(approach => approach.CrosswalkMetres > 0))
             missing.Add("횡단보도 길이가 없어 보행 최소녹색을 계산할 수 없습니다. 현시별 최소녹색을 입력하거나 횡단보도 길이를 입력하세요.");

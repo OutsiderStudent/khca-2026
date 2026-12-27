@@ -35,15 +35,6 @@ internal sealed partial class SignalWindow
         fields.ResumeLayout(true);
         panel.Controls.Add(new RoundedGroupBox { Text = "교차로 기본 정보", Dock = DockStyle.Top, AutoSize = true, Controls = { fields } });
         panel.Controls.Add(singlePointSurveyNote);
-        // Analysis order and when the special inputs are needed (user request 2026-11-30).
-        var flow = new AnalysisFlowChart(
-            ("기본 정보", "분석기간 · 출발손실\n진입연장"),
-            ("접근로·차로", "차로 구성 · 노면표시\n기하구조"),
-            ("현시 시간·이동", "현시별 이동류\n신호시간"),
-            ("교통량·기타", "차종별 교통량\n도착률 · 상류 포화도"),
-            ("분석 실행", "F5"),
-            ("분석 결과", "용량 · 평균접근지체\n서비스수준"));
-        panel.Controls.Add(new RoundedGroupBox { Text = "분석 순서", Padding = new Padding(DesktopTheme.CardPadding), Dock = DockStyle.Top, AutoSize = true, Controls = { flow } });
         panel.ResumeLayout(true);
         return panel;
     }
