@@ -50,6 +50,17 @@ internal sealed partial class FacilityTableView
             column.Max >= 1000 ? "00000" : "0.00", column.Choices, false);
     }).ToArray();
 
+    // A button in every detail strip. It gets the row of the strip.
+    internal (string Text, Action<int, Button> Chosen)? DetailAction { get; set; }
+
+    // Opens the detail values of a row at one of them.
+    internal void EditDetail(int row, string key)
+    {
+        Select(row);
+        if (!strips.ContainsKey(rows[row])) ToggleDetails(row);
+        if (strips.TryGetValue(rows[row], out var strip)) strip.FocusField(key);
+    }
+
     internal void ToggleDetails(int row)
     {
         if (row < 0 || row >= rows.Count || details.Length == 0) return;
@@ -58,6 +69,11 @@ internal sealed partial class FacilityTableView
         else
         {
             var strip = new TableDetailStrip(new DetailLine(this, rows[row]), StripFields(), table.Unit);
+            if (DetailAction is { } offer)
+            {
+                var opened = rows[row];
+                strip.Offer(offer.Text, button => offer.Chosen(rows.IndexOf(opened), button));
+            }
             strips.Add(rows[row], strip);
             grid.Controls.Add(strip);
             strip.BringToFront();

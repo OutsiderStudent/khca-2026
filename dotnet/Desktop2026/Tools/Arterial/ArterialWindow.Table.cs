@@ -25,9 +25,52 @@ internal sealed partial class ArterialWindow
 
     private void InitTable()
     {
+        var commands = tables[0].CommandBar;
+        Button? import = null;
+        import = commands.Add("신호교차로 지체 가져오기", "신", true, () => ChooseDelay(import!));
+        commands.Add("조사 통행시간 넣기", "조", false, EnterSurvey);
         edits.Pending = () => tables.Pending;
         tables.Edited += edits.MarkChanged;
         tables.Status += message => status.Text = message;
+    }
+
+    // The through delay of an analysed approach goes to the line that is selected.
+    private void ChooseDelay(Button button)
+    {
+        var line = tables[0].CurrentLine;
+        var row = tables[0].CurrentRow;
+        var menu = MenuRenderer.Context();
+        foreach (var signal in (TopLevelControl as WorkspaceWindow)?.Open<SignalWindow>() ?? [])
+        {
+            var delays = signal.ThroughDelays();
+            if (delays.Count == 0) continue;
+            if (menu.Items.Count > 0) menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add(new ToolStripMenuItem(((IAnalysisDocument)signal).DocumentName is { Length: > 0 } title ? title : "이름 없는 신호교차로") { Enabled = false });
+            foreach (var (approach, delay) in delays)
+                menu.Items.Add(new ToolStripMenuItem($"{approach} 직진 {delay:0.0}초/대", null, (_, _) =>
+                {
+                    if (!tables[0].Type(row, "delay", delay.ToString("0.0###", System.Globalization.CultureInfo.InvariantCulture))) return;
+                    status.Text = $"{tables[0].CurrentPlace} 직진 지체에 {approach} 직진 {delay:0.0}초/대를 넣었습니다.";
+                }));
+        }
+        if (menu.Items.Count == 0 || line.Unused.Contains("delay"))
+        {
+            menu.Dispose();
+            status.Text = line.Unused.Contains("delay") ? "이 줄은 직진 지체를 쓰지 않습니다." : "분석을 마친 신호교차로 탭이 없습니다. 신호교차로를 먼저 분석하세요.";
+            return;
+        }
+        menu.Closed += (_, _) => BeginInvoke(menu.Dispose);
+        menu.Show(button, 0, button.Height);
+    }
+
+    // The survey covers the whole route in one direction, so it belongs to the first section.
+    private void EnterSurvey()
+    {
+        var table = tables[0];
+        var group = table.CurrentLine.Group;
+        var first = group.Length == 0 ? table.CurrentRow : Array.FindIndex(table.Lines, line => line.Group == group);
+        table.EditDetail(first, "survey");
+        status.Text = "노선 전체를 지나는 데 걸린 평균 통행시간을 첫 구간의 조사 통행시간에 넣으세요.";
     }
 
     private void NewTable()

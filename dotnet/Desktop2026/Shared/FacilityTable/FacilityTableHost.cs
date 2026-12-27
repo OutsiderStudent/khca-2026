@@ -14,6 +14,8 @@ internal class FacilityTableHost
     internal string? ImportedTitle { get; set; }
     internal event Action? Edited;
     internal event Action<string>? Status;
+    // Raised when another table of the page is shown. The result panel follows it.
+    internal event Action? ActiveChanged;
     // The visible table, unless the detail page is open.
     internal FacilityTableView? Active => pages is null || !pages.OnSheet ? null : views[inner?.SelectedIndex ?? 0];
     internal bool Pending => views.Any(view => view.Pending);
@@ -38,8 +40,7 @@ internal class FacilityTableHost
             inner.TabPages.Add(page);
         }
         SectionTableView.PrepareDetailPage(Page);
-        // Other parts of the window follow the visible table.
-        inner.SelectedIndexChanged += (_, _) => pages?.Refresh();
+        inner.SelectedIndexChanged += (_, _) => ActiveChanged?.Invoke();
         Page.Controls.Add(inner);
     }
 

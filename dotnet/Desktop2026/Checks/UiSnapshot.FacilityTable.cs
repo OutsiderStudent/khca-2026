@@ -33,16 +33,16 @@ internal static partial class UiSnapshot
             ],
             ArterialTable =>
             [
-                "route=다로;from=가사거리;to=나사거리;length=420;limit=60;volume=900;lanes=2;cycle=140;green=62", "volume=760;lanes=2;cycle=140;green=62",
-                "to=다사거리;length=380;volume=1010;lanes=2;heavy=4;cycle=140;green=58", "volume=840;lanes=2;cycle=140;green=58",
+                "route=다로;from=가사거리;to=나사거리;length=420;limit=60;volume=900;lanes=2;heavy=5;cycle=140;green=62", "volume=760;lanes=2;heavy=5;cycle=140;green=62",
+                "to=다사거리;length=380;volume=1010;lanes=2;heavy=4;cycle=140;green=58", "volume=840;lanes=2;heavy=4;cycle=140;green=58",
                 "to=라사거리;length=510;delay=38.4", "delay=31.2",
-                "to=마사거리;length=300;end=신호횡단보도;volume=880;lanes=2;cycle=140;green=80", "end=신호횡단보도;volume=700;lanes=2;cycle=140;green=80",
-                "route=라로;from=바사거리;to=사사거리;length=600;limit=50;survey=212", "volume=520;lanes=2;cycle=120;green=50",
-                "to=아사거리;length=450", "volume=560;lanes=2;cycle=120;green=46",
+                "to=마사거리;length=300;end=신호횡단보도;volume=880;lanes=2;heavy=5;cycle=140;green=80", "end=신호횡단보도;volume=700;lanes=2;heavy=5;cycle=140;green=80",
+                "route=라로;from=바사거리;to=사사거리;length=600;limit=50;survey=212", "volume=520;lanes=2;heavy=6;cycle=120;green=50",
+                "to=아사거리;length=450", "volume=560;lanes=2;heavy=6;cycle=120;green=46",
             ],
             PedestrianTable =>
             [
-                "point=가상가 앞 보도;width=3.5;curb=0.2;obstruction=0.9;people=420;target=C", "point=나역 2번 출구;width=4;curb=0.2;obstruction=1.4;people=2260;target=C",
+                "point=가상가 앞 보도;kind=보행자도로;width=3.5;curb=0.2;obstruction=0.9;people=420;target=C", "point=나역 2번 출구;width=4;curb=0.2;obstruction=1.4;people=2260;target=C",
                 "point=다육교;kind=계단;width=2.4;obstruction=0.3;people=510;target=D", "point=라횡단보도;kind=대기공간;waiting=24;people=30;target=C",
                 "point=마정류장;waiting=9;people=28",
             ],

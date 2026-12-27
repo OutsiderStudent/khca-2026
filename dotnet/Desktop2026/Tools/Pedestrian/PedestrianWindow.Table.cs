@@ -25,9 +25,33 @@ internal sealed partial class PedestrianWindow
 
     private void InitTable()
     {
+        tables[0].DetailAction = ("방해시설 더하기", AddObstacleWidth);
         edits.Pending = () => tables.Pending;
         tables.Edited += edits.MarkChanged;
         tables.Status += message => status.Text = message;
+    }
+
+    // Each choice adds the width of the handbook to the obstruction of the row.
+    private void AddObstacleWidth(int row, Button button)
+    {
+        var table = tables[0];
+        if (row < 0) return;
+        if (table.Lines[row].Unused.Contains("obstruction")) { status.Text = "대기공간은 방해폭원을 쓰지 않습니다."; return; }
+        var menu = MenuRenderer.Context();
+        var sum = new ToolStripMenuItem($"시설 방해폭원 {table.RowAt(row).Value("obstruction"):0.##} m") { Enabled = false };
+        menu.Items.AddRange([sum, new ToolStripSeparator()]);
+        foreach (var item in PedestrianObstacleCatalog.Entries)
+            menu.Items.Add(new ToolStripMenuItem($"{item.Name} +{item.Width:0.##} m", null, (_, _) =>
+            {
+                var width = Math.Round(table.RowAt(row).Value("obstruction") + (double)item.Width, 4);
+                if (!table.Type(row, "obstruction", width.ToString(System.Globalization.CultureInfo.InvariantCulture))) return;
+                sum.Text = $"시설 방해폭원 {width:0.##} m";
+                status.Text = $"{item.Name} {item.Width:0.##} m를 더해 시설 방해폭원이 {width:0.##} m가 되었습니다.";
+            }));
+        // The menu stays open so that several facilities can be added.
+        menu.Closing += (_, e) => e.Cancel = e.CloseReason == ToolStripDropDownCloseReason.ItemClicked;
+        menu.Closed += (_, _) => BeginInvoke(menu.Dispose);
+        menu.Show(button, 0, button.Height);
     }
 
     private void NewTable()
