@@ -6,6 +6,7 @@ on:
     paths:
       - '.github/verified-tools.txt'
       - '.github/scripts/verified-tool-gate.py'
+      - 'docs/release-notes/**'
       - 'dotnet/Desktop2026/**'
       - 'scripts/set-check-desktop.ps1'
       - '.github/workflows/desktop-dpi.yml'
