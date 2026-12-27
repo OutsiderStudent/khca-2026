@@ -159,6 +159,14 @@ internal static class FacilityWorkbook
 // The saved form of one or more analysis tables of a tool.
 public sealed record FacilityTableProject(Dictionary<string, TableRow[]> Tables)
 {
+    // The tool that opens a facility name found in a project file.
+    internal static string? Tool(string? facility) => facility switch
+    {
+        TwoLaneTable.Name => TwoLaneFiles.Facility, ArterialTable.Name => ArterialFiles.Facility, PedestrianTable.Name => PedestrianFiles.Facility,
+        BicycleTable.Name => BicycleFiles.Facility, TransitTable.Name => TransitFiles.Facility, ConnectorTable.Name => ConnectorFiles.Facility,
+        WeavingTable.Name => WeavingFiles.Facility, _ => facility,
+    };
+
     public static bool IsTable(string path, FacilityTable table) =>
         HighwayFiles.IsProjectPath(path) && FacilityProject.IsFacility(path, table.Facility);
 

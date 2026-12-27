@@ -27,9 +27,11 @@ internal static class TransitTableRules
 // 대중교통, chapter 15: crowding, headway and operating hours of a bus at a survey point.
 public sealed class TransitTable : FacilityTable
 {
-    public override string Facility => "transit-table";
+    internal const string Name = "transit-table";
+    public override string Facility => Name;
     public override string Title => "대중교통";
     public override string Unit => "조사";
+    public override string Counter => "건";
     public override int Limit => 150;
     public override string Hint => "같은 노선이 다시 나오면 버스유형, 배차간격, 운행시간이 이어집니다.";
     public override string Form => "transit-pedestrian-bicycle.xlsx";

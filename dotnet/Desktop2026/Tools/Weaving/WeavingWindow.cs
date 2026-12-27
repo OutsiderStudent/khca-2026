@@ -4,11 +4,11 @@ using Khcm.Edition2026;
 
 namespace Khcm.Desktop;
 
-internal sealed class WeavingWindow : Form, IAnalysisDocument, IAnalysisSheetSource
+internal sealed partial class WeavingWindow : Form, IFacilityTableDocument, IAnalysisDocument, IAnalysisSheetSource
 {
     string? IAnalysisDocument.DocumentPath => path;
-    string? IAnalysisDocument.DocumentName => name.Text;
-    bool IAnalysisDocument.IsDirty => dirty;
+    string? IAnalysisDocument.DocumentName => TableTitle ?? (name.Text);
+    bool IAnalysisDocument.IsDirty => dirty || tables.Pending;
 
     private readonly AnalysisWindows windows;
     private readonly TextBox name = new() { MaxLength = 300 };
@@ -33,7 +33,7 @@ internal sealed class WeavingWindow : Form, IAnalysisDocument, IAnalysisSheetSou
     private readonly TextBox observedSpeed = new() { Width = 100 };
     private readonly NumericUpDown weavingSpeed = Num(0, 150), nonweavingSpeed = Num(0, 150);
     private readonly Label geometry = new() { AutoSize = true, Padding = new Padding(8, 0, 0, 5) };
-    private readonly TabControl tabs = new() { Dock = DockStyle.Fill };
+    private readonly SectionTabs tabs = new() { Dock = DockStyle.Fill };
     private readonly DataGridView trials = AnalysisResultTable.StackedGrid(hoverOnly: true), detail = AnalysisResultTable.StackedGrid(hoverOnly: true);
     private readonly Label notice = new() { AutoSize = true, Dock = DockStyle.Top, Padding = new Padding(5) };
     private readonly Label comparison = new()
@@ -62,7 +62,7 @@ internal sealed class WeavingWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         StartPosition = FormStartPosition.CenterScreen;
         KeyPreview = true;
         var run = AnalysisRunButton.For(this, () => analysisGeneration, GuardAnalysis,
-            ReadAnalysisInput, Calculate, ShowResult, useF5: true);
+            ReadAnalysisInput, Calculate, ShowResult, useF5: true, table: () => tables.Active);
         KeyDown += (_, e) => { if (e.KeyCode == Keys.F5) { run.PerformClick(); e.SuppressKeyPress = true; } };
         FormClosing += (_, e) => e.Cancel = !ConfirmLeave();
         AllowDrop = true;
@@ -80,15 +80,15 @@ internal sealed class WeavingWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         foreach (var n in Enumerable.Range(1, 3))
         {
             var sample = WeavingExamples.Load(n);
-            samples.DropDownItems.Add(sample.Name, null, (_, _) => { if (ConfirmLeave()) { LoadInput(sample, null); } });
+            samples.DropDownItems.Add(sample.Name, null, (_, _) => { if (ConfirmLeave()) OpenDetail(sample, null); });
         }
         var toolbar = new ToolStrip { Dock = DockStyle.Fill, GripStyle = ToolStripGripStyle.Hidden };
         if (!SystemInformation.HighContrast) toolbar.Renderer = new AnalysisToolbarRenderer(run);
-        toolbar.Items.AddRange([Button("새 분석", () => { if (ConfirmLeave()) LoadInput(new(), null); }),
+        toolbar.Items.AddRange([Button("새 분석", () => { if (ConfirmLeave()) NewTable(); }),
             Button("파일 열기", () => Open()), Button("저장", () => Save()), Button("다른 이름으로 저장", () => Save(true)),
             Button(Program.ConvertKhcsCommand, () => Guard(() =>
             {
-                var input = ReadValidatedInput();
+                var input = tables.Active is null ? ReadValidatedInput() : tables.Exchange<WeavingInput>();
                 if (Program.ExportKhcs(this, path, file => WeavingFiles.WriteOfficial(file, input)))
                     SetStatus("KHCS 파일 변환 완료");
             })),
@@ -96,9 +96,12 @@ internal sealed class WeavingWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         export.Click += (_, _) => Export();
 
         sketch = new WeavingSketch(ReadInput) { Dock = DockStyle.Fill, Height = 155 };
-        tabs.TabPages.Add(new TabPage("입력") { Controls = { Scrolling(BuildInput()) } });
+        var input = new TabPage("상세 입력") { Controls = { Scrolling(BuildInput()) } };
         resultView = new FacilityResultView(() => Scrolling(BuildOutput()), notice, trials, detail, comparison);
-        tabs.TabPages.Add(new TabPage("분석 결과") { Controls = { resultView } });
+        var output = new TabPage("분석 결과") { Controls = { resultView } };
+        SectionTableView.PrepareDetailPage(input);
+        tabs.AddPages(tables.Page, input, output);
+        InitTable();
         var bar = new StatusStrip();
         bar.Items.Add(status);
         Controls.Add(FacilityInputLayout.View("고속도로 엇갈림구간", 4, resultView.WithTabCommand(tabs)));
@@ -120,7 +123,7 @@ internal sealed class WeavingWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         FacilityDetails.InCard("weaving", "length", step);
         FacilityDetails.InCard("weaving", "geometry", width, shoulder, grade, gradeLength);
         FacilityDetails.InCard("weaving", "traffic", explicitPassenger, passenger, mainKhcsSpeed, mainKhcsUse);
-        LoadInput(new(), null);
+        NewTable();
         FacilityInputLayout.RegisterNumericDefaults(this);
         DefaultHints.RecordField(phf);
         if (startupPath is not null) Shown += (_, _) => Open(startupPath);
@@ -219,7 +222,7 @@ internal sealed class WeavingWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         return ReadInput();
     }
 
-    private void LoadInput(WeavingInput input, string? destination)
+    private void LoadInput(WeavingInput input, string? destination, bool showTable = false)
     {
         loading = true;
         try
@@ -249,7 +252,7 @@ internal sealed class WeavingWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         path = destination;
         dirty = false;
         ClearResults();
-        tabs.SelectedIndex = 0;
+        tabs.Present(showTable);
         RefreshInputs();
         FacilityDetails.AfterLoad(this, destination is not null);
         SetStatus(destination is null ? "분석 조건을 입력하세요." : "파일 열기 완료 · 입력값을 확인하세요.");
@@ -381,7 +384,7 @@ internal sealed class WeavingWindow : Form, IAnalysisDocument, IAnalysisSheetSou
             comparison.Text = $"비교 · KHCS 베타 선정 길이 {(reference.MinimumLength.HasValue ? $"{length} m" : length)}";
             comparison.Visible = true;
         }
-        tabs.SelectedIndex = 1;
+        tabs.SelectedTab = (TabPage)resultView.Parent!;
         if (calculated.Input.IsDesign && !calculated.MainlineBetaOnly) Fit(trials);
         else trials.Visible = false;
         Fit(detail);
@@ -505,7 +508,8 @@ internal sealed class WeavingWindow : Form, IAnalysisDocument, IAnalysisSheetSou
             }
             if (!ConfirmLeave()) return;
             var imported = !HighwayFiles.IsProjectPath(file);
-            LoadInput(WeavingFiles.Read(file), imported ? null : file);
+            if (tables.IsTable(file)) { tables.Open(file); LoadInput(new(), file, showTable: true); }
+            else OpenDetail(WeavingFiles.Read(file), imported ? null : file);
             RecentFiles.AddOpened(file);
             if (imported) SetStatus($"{Path.GetFileName(file)} 가져오기 완료 · .khca26으로 저장할 수 있습니다.");
         });
@@ -526,7 +530,8 @@ internal sealed class WeavingWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         destination = target;
         return Guard(() =>
         {
-            WeavingFiles.Write(destination, ReadValidatedInput());
+            if (tables.Active is null) WeavingFiles.Write(destination, ReadValidatedInput());
+            else tables.Save(destination);
             path = destination;
             if (chooseFolder) SaveLocation.RememberFile(destination);
             RecentFiles.Add(destination);
@@ -573,7 +578,7 @@ internal sealed class WeavingWindow : Form, IAnalysisDocument, IAnalysisSheetSou
 
     private void SetStatus(string message)
     {
-        var title = path is null ? name.Text : Path.GetFileName(path);
+        var title = path is null ? TableTitle ?? name.Text : Path.GetFileName(path);
         Text = $"엇갈림구간 · {Program.ProductName}{(title.Length == 0 ? "" : $" · {title}")}{(dirty ? " *" : "")}";
         status.Text = message;
     }

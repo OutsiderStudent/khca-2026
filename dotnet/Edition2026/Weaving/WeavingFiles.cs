@@ -23,7 +23,7 @@ public static class WeavingFiles
 
     public static bool IsWeaving(string path)
     {
-        if (HighwayFiles.IsProjectPath(path)) return FacilityProject.IsFacility(path, Facility);
+        if (HighwayFiles.IsProjectPath(path)) return FacilityProject.ReadFacility(path) is Facility or WeavingTable.Name;
         using var reader = OpenOfficial(path);
         return string.Equals(reader.ReadLine()?.Trim(), OfficialHeader, StringComparison.OrdinalIgnoreCase);
     }

@@ -3,7 +3,7 @@ namespace Khcm.Desktop;
 // The rows to look at again, listed under a table. A click goes to the row.
 internal sealed class TableNotices : Panel
 {
-    internal sealed record Notice(string Place, string Text, Color Fill);
+    internal sealed record Notice(string Place, string Text, Color Fill, string Action = "");
 
     private static readonly Color NoticeFill = Color.FromArgb(255, 251, 244);
     private readonly Panel card = new() { BackColor = DesktopTheme.Background, Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
@@ -14,6 +14,7 @@ internal sealed class TableNotices : Panel
     private Font? bold;
 
     internal event Action<int>? Activated;
+    internal event Action<int>? ActionRequested;
     internal int Count => notices.Length;
 
     internal TableNotices()
@@ -41,7 +42,12 @@ internal sealed class TableNotices : Panel
             list.Invalidate();
         };
         list.MouseLeave += (_, _) => { hovered = -1; list.Invalidate(); };
-        list.MouseClick += (_, e) => Activate(list.IndexFromPoint(e.Location));
+        list.MouseClick += (_, e) =>
+        {
+            var index = list.IndexFromPoint(e.Location);
+            if (index >= 0 && index < notices.Length && ActionBox(index).Contains(e.Location)) ActionRequested?.Invoke(index);
+            else Activate(index);
+        };
         list.KeyDown += (_, e) =>
         {
             if (e.KeyCode is not (Keys.Enter or Keys.Space)) return;
@@ -91,6 +97,14 @@ internal sealed class TableNotices : Panel
         card.Invalidate();
     }
 
+    private Rectangle ActionBox(int index)
+    {
+        if (notices[index].Action.Length == 0) return Rectangle.Empty;
+        var row = list.GetItemRectangle(index);
+        int left = Px(56) + Math.Min(SpacedText.Width(notices[index].Text, Font), Math.Max(1, row.Width / 2)) + Px(12);
+        return new(left, row.Y + Px(1), TextRenderer.MeasureText(notices[index].Action, Font).Width + Px(20), row.Height - Px(2));
+    }
+
     private void DrawNotice(object? sender, DrawItemEventArgs e)
     {
         if (e.Index < 0 || e.Index >= notices.Length) return;
@@ -102,7 +116,11 @@ internal sealed class TableNotices : Panel
         var chip = new Rectangle(Px(4), box.Y + (box.Height - Px(20)) / 2, Px(44), Px(20));
         DesktopTheme.Round(e.Graphics, chip, Px(6), item.Fill, item.Fill);
         TablePaint.DrawText(e.Graphics, item.Place, chip, DesktopTheme.Text, bold, TextFormatFlags.HorizontalCenter);
-        SpacedText.Draw(e.Graphics, this, item.Text, Font, new Rectangle(Px(56), box.Y, Math.Max(1, box.Width - Px(60)), box.Height),
+        SpacedText.Draw(e.Graphics, this, item.Text, Font, new Rectangle(Px(56), box.Y, Math.Max(1, item.Action.Length > 0 ? ActionBox(e.Index).Left - Px(60) : box.Width - Px(60)), box.Height),
             DesktopTheme.Text, center: true);
+        if (item.Action.Length == 0) return;
+        var button = ActionBox(e.Index);
+        DesktopTheme.Round(e.Graphics, button, button.Height / 2, DesktopTheme.Surface, DesktopTheme.Accent);
+        TablePaint.DrawText(e.Graphics, item.Action, button, DesktopTheme.AccentText, Font, TextFormatFlags.HorizontalCenter);
     }
 }

@@ -1062,6 +1062,8 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         return lastActive.TryGetValue(tool, out var last) && list.Contains(last) ? last : list.LastOrDefault();
     }
 
+    internal IEnumerable<T> Open<T>() where T : Form => DocumentsOf(typeof(T)).OfType<T>();
+
     private List<Form> DocumentsOf(Type tool)
     {
         if (!documents.TryGetValue(tool, out var list)) documents[tool] = list = [];
@@ -1302,6 +1304,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
             status.Items.Add(new ToolStripStatusLabel("2026 도로용량편람") { Alignment = ToolStripItemAlignment.Right });
         }
         if (entry.Tabs is { } tabs) tabs.SelectedIndexChanged += UpdateActiveSidebar;
+        if (analysis is IFacilityTableDocument document) document.Tables.ActiveChanged += UpdateSidebar;
         AnalysisPresentation.Ensure(analysis);
         analysis.Disposed += (_, _) =>
         {

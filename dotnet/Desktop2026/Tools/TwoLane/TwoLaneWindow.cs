@@ -8,8 +8,8 @@ namespace Khcm.Desktop;
 internal sealed partial class TwoLaneWindow : Form, IAnalysisDocument, IAnalysisSheetSource, IFacilityTableDocument
 {
     string? IAnalysisDocument.DocumentPath => path;
-    string? IAnalysisDocument.DocumentName => importedTitle ?? (string.IsNullOrWhiteSpace(name.Text) ? route.Text : name.Text);
-    bool IAnalysisDocument.IsDirty => dirty || sections.Pending;
+    string? IAnalysisDocument.DocumentName => tables.ImportedTitle ?? (string.IsNullOrWhiteSpace(name.Text) ? route.Text : name.Text);
+    bool IAnalysisDocument.IsDirty => dirty || tables.Pending;
 
     private readonly AnalysisWindows windows;
     private readonly SectionTabs pages = new() { Dock = DockStyle.Fill };
@@ -60,7 +60,7 @@ internal sealed partial class TwoLaneWindow : Form, IAnalysisDocument, IAnalysis
         KeyPreview = true;
         var run = AnalysisRunButton.For(this, () => analysisGeneration, GuardAnalysis,
             ReadAnalysisInput, input => (Input: input, Result: TwoLaneAnalysis.Calculate(input)), calculation => ShowResult(calculation.Input, calculation.Result), useF5: true,
-            table: () => ActiveTable);
+            table: () => tables.Active);
         KeyDown += (_, e) => { if (e.KeyCode == Keys.F5) { run.PerformClick(); e.SuppressKeyPress = true; } };
         FormClosing += (_, e) => e.Cancel = !ConfirmLeave();
 
@@ -77,7 +77,7 @@ internal sealed partial class TwoLaneWindow : Form, IAnalysisDocument, IAnalysis
         if (!SystemInformation.HighContrast) tools.Renderer = new AnalysisToolbarRenderer(run);
         khcsExport = Command(Program.ConvertKhcsCommand, () => Guard(() =>
         {
-            var input = ActiveTable is null ? ReadInput() : TableDetail().Input;
+            var input = tables.Active is null ? ReadInput() : tables.Exchange<TwoLaneInput>();
             var climb = input.Mode == TwoLaneMode.ClimbingLane;
             var composite = input.GradeSegments is { Count: > 0 };
             Action<string> save = climb ? file => TwoLaneFiles.WriteKhcsClimbingOperation(file, input)
@@ -146,7 +146,7 @@ internal sealed partial class TwoLaneWindow : Form, IAnalysisDocument, IAnalysis
         }, results);
         outputPage.Controls.Add(resultView);
         InitTable();
-        pages.AddPages(tablePage, inputPage, outputPage);
+        pages.AddPages(tables.Page, inputPage, outputPage);
         var bar = new StatusStrip();
         bar.Items.Add(status);
         Controls.Add(FacilityInputLayout.View("2차로도로", 7, resultView.WithTabCommand(pages)));
@@ -289,10 +289,10 @@ internal sealed partial class TwoLaneWindow : Form, IAnalysisDocument, IAnalysis
             turnoutSpeed.Value = input.TurnoutApproachSpeed ?? 0;
             turnoutLength.Value = input.TurnoutLengthM ?? 0;
             fourLaneLength.Value = input.ShortFourLaneLengthKm ?? 0;
-            path = file; dirty = false; importedTitle = null;
+            path = file; dirty = false; tables.ImportedTitle = null;
             UpdateMode();
             ClearResults();
-            pages.Present(showTable ? tablePage : inputPage);
+            pages.Present(showTable);
             FacilityDetails.AfterLoad(this, file is not null);
             SetStatus(file is null ? "입력 또는 편람 예제를 선택하세요." : $"{Path.GetFileName(file)} 열기 완료 · 입력값을 확인하세요.");
         }
@@ -504,7 +504,7 @@ internal sealed partial class TwoLaneWindow : Form, IAnalysisDocument, IAnalysis
         {
             if (!TwoLaneFiles.IsTwoLane(file)) { windows.Start(file); return; }
             if (!ConfirmLeave()) return;
-            if (FacilityTableProject.IsTable(file, sections.Table)) OpenTable(file);
+            if (tables.IsTable(file)) { tables.Open(file); LoadInput(new(), file, showTable: true); }
             else OpenDetail(TwoLaneFiles.Read(file), file);
             RecentFiles.AddOpened(file);
         });
@@ -526,8 +526,8 @@ internal sealed partial class TwoLaneWindow : Form, IAnalysisDocument, IAnalysis
         destination = target;
         return Guard(() =>
         {
-            if (ActiveTable is null) TwoLaneFiles.Write(destination, ReadInput());
-            else FacilityTableProject.Save(destination, (sections.Table, sections.Snapshot()));
+            if (tables.Active is null) TwoLaneFiles.Write(destination, ReadInput());
+            else tables.Save(destination);
             path = destination;
             if (chooseFolder) SaveLocation.RememberFile(destination);
             RecentFiles.Add(destination);
@@ -561,7 +561,7 @@ internal sealed partial class TwoLaneWindow : Form, IAnalysisDocument, IAnalysis
 
     private void SetStatus(string message)
     {
-        var label = path is null ? importedTitle ?? name.Text : Path.GetFileName(path);
+        var label = path is null ? tables.ImportedTitle ?? name.Text : Path.GetFileName(path);
         Text = $"2차로도로 · {Program.ProductName}{(label.Length > 0 ? $" · {label}" : "")}{(dirty ? " *" : "")}";
         status.Text = message;
     }

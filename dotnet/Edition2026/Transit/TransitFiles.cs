@@ -9,7 +9,7 @@ public static class TransitFiles
     private const string Label = "대중교통시설";
     public static bool IsTransit(string path)
     {
-        if (HighwayFiles.IsProjectPath(path)) return FacilityProject.IsFacility(path, Facility);
+        if (HighwayFiles.IsProjectPath(path)) return FacilityProject.ReadFacility(path) is Facility or TransitTable.Name;
         using var reader = File.OpenText(path);
         return reader.ReadLine()?.Trim() == Header && reader.ReadLine()?.Trim() == Label;
     }

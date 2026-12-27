@@ -70,6 +70,8 @@ internal sealed class TableDetailStrip : Panel
     private readonly ArrowButton back = new(ArrowDirection.Left) { AccessibleName = "앞쪽 상세값", TabStop = false };
     private readonly ArrowButton forward = new(ArrowDirection.Right) { AccessibleName = "뒤쪽 상세값", TabStop = false };
     private readonly RoundedButton apply, reset = new() { Text = "기본값으로" };
+    // A button of one tool after the fields, such as a list to choose a value from.
+    private RoundedButton? more;
     private int first, limit;
 
     internal TableDetailStrip(IDetailLine line, DetailField[] fields, string unit)
@@ -126,6 +128,15 @@ internal sealed class TableDetailStrip : Panel
         Controls.AddRange([apply, reset]);
     }
 
+    internal void FocusField(string key) { if (inputs.TryGetValue(key, out var editor)) editor.Focus(); }
+
+    internal void Offer(string text, Action<Button> chosen)
+    {
+        more = new RoundedButton { Text = text, TabIndex = 99 };
+        more.Click += (_, _) => chosen(more);
+        Controls.Add(more);
+    }
+
     private int P(int value) => DesktopTheme.Px(Parent ?? this, value);
     internal bool Pending => inputs.Any(pair => pair.Value is TextBox { Focused: true } box && box.Text != line.Own(pair.Key));
     internal bool Editing => inputs.Values.Any(control => control is TextBox && control.Focused);
@@ -140,7 +151,7 @@ internal sealed class TableDetailStrip : Panel
     {
         if ((keyData & Keys.KeyCode) == Keys.Tab && !keyData.HasFlag(Keys.Control))
         {
-            var current = inputs.Values.Concat([apply, reset]).FirstOrDefault(control => control.Focused);
+            var current = inputs.Values.Concat(more is null ? [apply, reset] : [more, apply, reset]).FirstOrDefault(control => control.Focused);
             if (!SelectNextControl(current, !keyData.HasFlag(Keys.Shift), true, true, false)) line.Leave();
             return true;
         }
@@ -208,7 +219,8 @@ internal sealed class TableDetailStrip : Panel
         int Measure(string text) => TextRenderer.MeasureText(text, Font, Size.Empty, TextFormatFlags.NoPadding).Width;
         int applyWidth = Math.Max(P(136), Measure(apply.Text) + P(28));
         int resetWidth = Math.Max(P(88), Measure(reset.Text) + P(28));
-        limit = width - applyWidth - resetWidth - P(20);
+        var extraWidth = more is null ? 0 : Measure(more.Text) + P(36);
+        limit = width - applyWidth - resetWidth - extraWidth - P(20);
         var height = P(44);
         var shift = P(2); // the digits of the program font are drawn 2px above the middle of their line
         int FieldWidth(DetailField field)
@@ -248,7 +260,8 @@ internal sealed class TableDetailStrip : Panel
         ShowFields();
         if (inputs.Values.FirstOrDefault(control => control.Focused) is { } focused) Reveal(focused);
         apply.Enabled = hasChecks;
-        apply.SetBounds(limit + P(4), P(8), applyWidth, P(28));
+        more?.SetBounds(limit + P(4), P(8), extraWidth - P(8), P(28));
+        apply.SetBounds(limit + extraWidth + P(4), P(8), applyWidth, P(28));
         reset.SetBounds(width - resetWidth - P(8), P(8), resetWidth, P(28));
         content.Invalidate();
         return height;

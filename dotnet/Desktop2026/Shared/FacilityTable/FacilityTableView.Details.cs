@@ -38,7 +38,7 @@ internal sealed partial class FacilityTableView
         public void Reset()
         {
             if (!view.rows.Contains(row)) return;
-            foreach (var column in view.details) row.Remove(column.Key);
+            foreach (var column in view.details.Where(column => column.Kind != TableCell.Text)) row.Remove(column.Key);
             view.Accept();
         }
     }
@@ -47,8 +47,19 @@ internal sealed partial class FacilityTableView
     {
         var unit = System.Text.RegularExpressions.Regex.Match(column.Label, @"^(.*?) \(([^)]*)\)$");
         return new DetailField(column.Key, unit.Success ? unit.Groups[1].Value : column.Label, unit.Success ? unit.Groups[2].Value : "",
-            column.Max >= 1000 ? "00000" : "0.00", column.Choices, false);
+            column.Kind == TableCell.Text ? "가나다라마바사아" : column.Max >= 1000 ? "00000" : "0.00", column.Choices, false);
     }).ToArray();
+
+    // A button in every detail strip. It gets the row of the strip.
+    internal (string Text, Action<int, Button> Chosen)? DetailAction { get; set; }
+
+    // Opens the detail values of a row at one of them.
+    internal void EditDetail(int row, string key)
+    {
+        Select(row);
+        if (!strips.ContainsKey(rows[row])) ToggleDetails(row);
+        if (strips.TryGetValue(rows[row], out var strip)) strip.FocusField(key);
+    }
 
     internal void ToggleDetails(int row)
     {
@@ -58,6 +69,11 @@ internal sealed partial class FacilityTableView
         else
         {
             var strip = new TableDetailStrip(new DetailLine(this, rows[row]), StripFields(), table.Unit);
+            if (DetailAction is { } offer)
+            {
+                var opened = rows[row];
+                strip.Offer(offer.Text, button => offer.Chosen(rows.IndexOf(opened), button));
+            }
             strips.Add(rows[row], strip);
             grid.Controls.Add(strip);
             strip.BringToFront();

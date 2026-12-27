@@ -15,7 +15,7 @@ public static class ArterialFiles
 
     public static bool IsArterial(string path)
     {
-        if (HighwayFiles.IsProjectPath(path)) return FacilityProject.IsFacility(path, Facility);
+        if (HighwayFiles.IsProjectPath(path)) return FacilityProject.ReadFacility(path) is Facility or ArterialTable.Name;
         using var reader = File.OpenText(path);
         return reader.ReadLine()?.Trim() == "2026KHCS" && reader.ReadLine()?.Trim() == OfficialType;
     }

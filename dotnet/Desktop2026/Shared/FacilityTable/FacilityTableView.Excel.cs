@@ -4,8 +4,7 @@ namespace Khcm.Desktop;
 
 internal interface IFacilityTableDocument : ITableDocument
 {
-    // Every table of the tool. They share one Excel file and one project file.
-    IReadOnlyList<FacilityTableView> Tables { get; }
+    FacilityTableHost Tables { get; }
     Form OpenFresh(WorkspaceWindow workspace);
 }
 
@@ -25,7 +24,7 @@ internal sealed partial class FacilityTableView
                 using var dialog = new OpenFileDialog { Filter = ExcelFilter, InitialDirectory = SaveLocation.Folder };
                 if (dialog.ShowDialog(workspace) != DialogResult.OK) return;
                 var path = dialog.FileName;
-                var tables = document.Tables.Select(view => view.table).ToArray();
+                var tables = document.Tables.Contents.Select(item => item.Table).ToArray();
                 var data = await Task.Run(() => tables.Select(item => FacilityWorkbook.Load(path, item)).ToArray());
                 if (IsDisposed || workspace.IsDisposed) return;
                 workspace.ImportTables(form, data, Path.GetFileNameWithoutExtension(path));
@@ -33,7 +32,7 @@ internal sealed partial class FacilityTableView
             }
             else
             {
-                var snapshot = document.Tables.Select(view => (view.table, view.Snapshot())).ToArray();
+                var snapshot = document.Tables.Contents;
                 var stem = string.Concat(workspace.SectionTitle(form).Split(Path.GetInvalidFileNameChars()));
                 using var dialog = SaveLocation.CreateDialog(ExcelFilter, "xlsx", SectionWorkbook.DownloadName(stem));
                 if (dialog.ShowDialog(workspace) != DialogResult.OK) return;

@@ -204,6 +204,19 @@ public sealed record SignalApproachResult(SignalDirection Direction, string Name
     IReadOnlyList<SignalDirectionResult>? Directions = null, SignalPermissiveLeftResult? PermissiveLeft = null)
 {
     internal SignalFiveLegGeometry.BetaThroughSupply? BetaBranchSupply { get; init; }
+
+    // The delay of the through traffic, weighted by its demand when several lane groups carry it.
+    internal double? ThroughDelay()
+    {
+        if (Directions?.FirstOrDefault(item => item.Turn == SignalTurn.Through)?.Delay is { } direct) return direct;
+        var groups = Groups.Where(group => group.Turns.HasFlag(SignalTurn.Through)).Select(group =>
+        {
+            var part = group.DirectionComponents?.FirstOrDefault(item => item.Turn == SignalTurn.Through);
+            return (Demand: part?.Demand ?? group.Demand, Delay: part?.Delay ?? group.SharedDelay?.Through ?? group.Delay);
+        }).ToArray();
+        var demand = groups.Sum(group => group.Demand);
+        return groups.Length == 1 ? groups[0].Delay : demand > 0 ? groups.Sum(group => group.Demand * group.Delay) / demand : null;
+    }
     public IReadOnlyList<SignalUTurnMovement>? UngroupedUTurnMovements { get; init; }
     [JsonIgnore]
     public IReadOnlyList<SignalLaneGroup>? ReportDelayGroups { get; init; }

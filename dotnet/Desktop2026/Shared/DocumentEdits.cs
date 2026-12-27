@@ -5,7 +5,9 @@ internal sealed class DocumentEdits
     private readonly List<DataGridView> grids = [];
     private bool changed;
 
-    internal bool IsDirty => changed || grids.Any(grid => grid.IsCurrentCellDirty);
+    // Input that an analysis table has not taken over yet.
+    internal Func<bool>? Pending { get; set; }
+    internal bool IsDirty => changed || grids.Any(grid => grid.IsCurrentCellDirty) || Pending?.Invoke() == true;
     internal int Revision { get; private set; }
     internal event Action? Changed;
 

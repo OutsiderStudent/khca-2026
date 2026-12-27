@@ -188,9 +188,9 @@ internal sealed partial class FacilityTableView
         var unused = column != null && filled && line.Unused.Contains(key);
         var own = rows[row].Has(key);
         var calculated = column != null && (column.Kind == TableCell.Result || !own && line.Results.ContainsKey(key));
-        var marked = detailPanel.Highlighted != null && (merged ? Enumerable.Range(row, Span).Any(Marked) : Marked(row));
-        var active = merged ? First(Current) == row : row == Current;
-        var selected = Enumerable.Range(row, merged ? Span : 1).Any(i => grid[index, i].Selected);
+        var marked = detailPanel.Highlighted != null && (merged ? Range(row, true).Any(Marked) : Marked(row));
+        var active = Range(row, merged).Any(i => i == Current || Grouped(i) && lines[i].Group == lines[Current].Group);
+        var selected = Range(row, merged).Any(i => grid[index, i].Selected);
         var fill = unused ? DesktopTheme.DisabledFill : missing ? TablePaint.MissingFill : focus ? Color.White
             : active || selected ? DesktopTheme.AccentTint : marked ? TablePaint.HighlightFill(detailPanel.Highlighted!)
             : calculated ? DesktopTheme.HeaderFill : DesktopTheme.Surface;
@@ -217,6 +217,10 @@ internal sealed partial class FacilityTableView
         else if (index == DetailColumn) PaintSwitch(g, rect, row);
         else PaintValue(g, rect, row, index, column!, fill, focus, own);
     }
+
+    private IEnumerable<int> Range(int row, bool section) => Enumerable.Range(row, section ? Span : 1);
+    // Every line of a route is shown together with its result.
+    private bool Grouped(int row) => Span > 1 && lines[row].Group.Length > 0;
 
     private static readonly Color SectionLine = Color.FromArgb(190, 197, 209);
 
@@ -280,7 +284,7 @@ internal sealed partial class FacilityTableView
         TablePaint.DrawCheck(g, this, box, header ? selected > 0 : checkedRows.Contains(rows[row]), header && selected != filled.Length);
         // One step lower for the row number: its line then matches the values of the row.
         var lower = header ? 0 : Px(1);
-        TablePaint.DrawText(g, header ? "선택" : (row / Span + 1).ToString(), Rectangle.FromLTRB(box.Left + Px(34), box.Top + lower, box.Right - 1, box.Bottom + lower),
+        TablePaint.DrawText(g, header ? "선택" : table.RowName(row / Span), Rectangle.FromLTRB(box.Left + Px(34), box.Top + lower, box.Right - 1, box.Bottom + lower),
             !header && row == First(Current) ? DesktopTheme.AccentText : DesktopTheme.Muted, grid.Font, TextFormatFlags.HorizontalCenter);
     }
 }

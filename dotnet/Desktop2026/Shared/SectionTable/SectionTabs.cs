@@ -4,7 +4,7 @@ namespace Khcm.Desktop;
 // On the sheet, the first page covers the native tab strip, including its hit targets.
 internal sealed class SectionTabs : TabControl
 {
-    private TabPage? sheet;
+    private TabPage? sheet, detail;
     internal bool OnSheet => sheet != null && SelectedTab == sheet;
     public override Rectangle DisplayRectangle => OnSheet ? ClientRectangle : base.DisplayRectangle;
 
@@ -13,8 +13,13 @@ internal sealed class SectionTabs : TabControl
     internal void AddPages(TabPage table, params TabPage[] detail)
     {
         sheet = table;
+        this.detail = detail[0];
         TabPages.AddRange([table, ..detail]);
     }
+
+    // Checks of the detail pages open every document there.
+    internal static bool DetailForCheck { get; set; }
+    internal void Present(bool table) => Present((table && !DetailForCheck ? sheet : detail)!);
 
     // A document that only the detail page can hold has no table to go back to, so its table tab is left out.
     internal void Present(TabPage page)

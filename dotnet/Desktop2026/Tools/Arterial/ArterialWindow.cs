@@ -3,10 +3,10 @@ using Khcm.Edition2026;
 
 namespace Khcm.Desktop;
 
-internal sealed class ArterialWindow : Form, IAnalysisDocument, IAnalysisSheetSource
+internal sealed partial class ArterialWindow : Form, IFacilityTableDocument, IAnalysisDocument, IAnalysisSheetSource
 {
     string? IAnalysisDocument.DocumentPath => path;
-    string? IAnalysisDocument.DocumentName => name.Text;
+    string? IAnalysisDocument.DocumentName => tables.ImportedTitle ?? name.Text;
     bool IAnalysisDocument.IsDirty => edits.IsDirty;
     private readonly DocumentEdits edits = new();
 
@@ -23,7 +23,8 @@ internal sealed class ArterialWindow : Form, IAnalysisDocument, IAnalysisSheetSo
     private readonly DataGridView criteria = AnalysisResultTable.Grid(["서비스수준", "최소 평균통행속도 (km/h)"], [], hoverOnly: true);
     private readonly DataGridView segmentResults = AnalysisResultTable.Grid(["소구간", "종점", "길이 (m)", "제한속도 (km/h)", "순행시간 (초)", "적용 지체 (초/대)"], [], hoverOnly: true);
     private readonly Label results = new() { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(8) };
-    private readonly TabControl mainTabs;
+    private readonly SectionTabs mainTabs;
+    private readonly AnalysisWindows windows;
     private readonly TabControl tabs = new() { Dock = DockStyle.Fill };
     private readonly ToolStripStatusLabel status = new();
     private FacilityResultView resultView = null!;
@@ -36,6 +37,7 @@ internal sealed class ArterialWindow : Form, IAnalysisDocument, IAnalysisSheetSo
 
     public ArterialWindow(AnalysisWindows windows, string? requested = null)
     {
+        this.windows = windows;
         Text = $"도시부 간선도로 · {Program.ProductName}";
         ClientSize = new(1000, 650);
         MinimumSize = new(800, 470);
@@ -113,9 +115,9 @@ internal sealed class ArterialWindow : Form, IAnalysisDocument, IAnalysisSheetSo
         void Add(string label, Action action) => toolbar.Items.Add(label, null, (_, _) => Guard(action));
         var run = AnalysisRunButton.For(this, () => edits.Revision, Guard,
             ReadInput, input => (Input: input, Result: ArterialAnalysis.Calculate(input)),
-            calculation => ShowResult(calculation.Input, calculation.Result));
+            calculation => ShowResult(calculation.Input, calculation.Result), table: () => tables.Active);
         if (!SystemInformation.HighContrast) toolbar.Renderer = new AnalysisToolbarRenderer(run);
-        Add("새 분석", () => LoadInput(new()));
+        Add("새 분석", NewTable);
         Add("파일 열기", () => Open());
         Add("저장", Save);
         Add("다른 이름으로 저장", () => Save(saveAs: true));
@@ -123,7 +125,7 @@ internal sealed class ArterialWindow : Form, IAnalysisDocument, IAnalysisSheetSo
         {
             Program.ExportKhcs(this, path, file =>
             {
-                var input = ReadInput();
+                var input = tables.Active is null ? ReadInput() : tables.Exchange<ArterialInput>();
                 ArterialFiles.WriteOfficial(file, input);
                 var notices = new List<string> { "KHCS 파일 변환 완료" };
                 if (input.Direction != ArterialFiles.OfficialDirection(input.Direction))
@@ -139,19 +141,20 @@ internal sealed class ArterialWindow : Form, IAnalysisDocument, IAnalysisSheetSo
         });
         toolbar.Items.Add(run);
         var examples = AnalysisToolbarRenderer.HandbookExamples();
-        examples.DropDownItems.Add("예제 1 · 구간통행시간 조사자료", null, (_, _) => Guard(() => LoadInput(ArterialExamples.Load(1))));
-        examples.DropDownItems.Add("예제 2 · 교통신호 지체산정 결과", null, (_, _) => Guard(() => LoadInput(ArterialExamples.Load(2))));
-        examples.DropDownItems.Add("예제 3 · 신호교차로 입체화 후", null, (_, _) => Guard(() => LoadInput(ArterialExamples.Load(3))));
+        examples.DropDownItems.Add("예제 1 · 구간통행시간 조사자료", null, (_, _) => Guard(() => OpenDetail(ArterialExamples.Load(1), null)));
+        examples.DropDownItems.Add("예제 2 · 교통신호 지체산정 결과", null, (_, _) => Guard(() => OpenDetail(ArterialExamples.Load(2), null)));
+        examples.DropDownItems.Add("예제 3 · 신호교차로 입체화 후", null, (_, _) => Guard(() => OpenDetail(ArterialExamples.Load(3), null)));
         toolbar.Items.Add(examples);
         var strip = new StatusStrip();
         strip.Items.Add(status);
-        mainTabs = FacilityInputLayout.Pages(tabs, resultPage);
+        mainTabs = FacilityInputLayout.Pages(tables, tabs, resultPage);
         Controls.Add(FacilityInputLayout.View("도시부 간선도로", 12, resultView.WithTabCommand(mainTabs)));
         Controls.Add(toolbar);
         Controls.Add(strip);
+        InitTable();
         edits.Attach(this, () => Guard(Save), name, startPoint, endPoint, direction, lanes, method, segments, samples, unmatchedDelays);
         FacilityDetails.InCard("arterial", "location", startPoint, endPoint);
-        LoadInput(new());
+        NewTable();
         if (requested is not null) Open(requested);
     }
 
@@ -168,7 +171,7 @@ internal sealed class ArterialWindow : Form, IAnalysisDocument, IAnalysisSheetSo
         return grid;
     }
 
-    private void LoadInput(ArterialInput input, string? source = null)
+    private void LoadInput(ArterialInput input, string? source = null, bool showTable = false)
     {
         if (!Enum.IsDefined(input.Method) || input.Segments.Any(segment => !Enum.IsDefined(segment.EndType)))
             throw new InvalidDataException("분석 방법 및 소구간 종점 유형을 확인하세요.");
@@ -211,7 +214,7 @@ internal sealed class ArterialWindow : Form, IAnalysisDocument, IAnalysisSheetSo
         report = null;
         resultView.Clear();
         segmentResults.Rows.Clear();
-        mainTabs.SelectedIndex = 0;
+        mainTabs.Present(showTable);
         tabs.SelectedIndex = 0;
         FacilityDetails.AfterLoad(this, source is not null);
         status.Text = source is null ? "소구간과 통행 조사자료를 입력하세요." : $"{Path.GetFileName(source)} 열기 완료";
@@ -288,7 +291,8 @@ internal sealed class ArterialWindow : Form, IAnalysisDocument, IAnalysisSheetSo
         using var dialog = new OpenFileDialog { Filter = Program.OpenProjectFilter };
         if (requested is null && dialog.ShowDialog(this) != DialogResult.OK) return;
         var file = requested ?? dialog.FileName;
-        LoadInput(ArterialFiles.Read(file), file);
+        if (tables.IsTable(file)) OpenTable(file);
+        else OpenDetail(ArterialFiles.Read(file), file);
         RecentFiles.AddOpened(file);
     });
 
@@ -308,7 +312,8 @@ internal sealed class ArterialWindow : Form, IAnalysisDocument, IAnalysisSheetSo
 
         if (ProjectSavePath.Resolve(this, destination, out var migration) is not { } target) return;
         destination = target;
-        ArterialFiles.Write(destination, ReadInput());
+        if (tables.Active is null) ArterialFiles.Write(destination, ReadInput());
+        else tables.Save(destination);
         path = destination;
         if (chooseFolder) SaveLocation.RememberFile(destination);
         RecentFiles.Add(destination);

@@ -230,7 +230,7 @@ public static class PedestrianFiles
     internal const string Facility = "pedestrian";
     public static bool IsPedestrian(string path)
     {
-        if (HighwayFiles.IsProjectPath(path)) return FacilityProject.IsFacility(path, Facility);
+        if (HighwayFiles.IsProjectPath(path)) return FacilityProject.ReadFacility(path) is Facility or PedestrianTable.Name;
         using var reader = File.OpenText(path);
         return reader.ReadLine()?.Trim() == OfficialHeader;
     }

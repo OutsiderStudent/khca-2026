@@ -23,7 +23,7 @@ public static class ConnectorFiles
 
     public static bool IsConnector(string path)
     {
-        if (HighwayFiles.IsProjectPath(path)) return FacilityProject.IsFacility(path, Facility);
+        if (HighwayFiles.IsProjectPath(path)) return FacilityProject.ReadFacility(path) is Facility or ConnectorTable.Name;
         using var reader = OpenOfficial(path);
         return string.Equals(reader.ReadLine()?.Trim(), OfficialHeader, StringComparison.OrdinalIgnoreCase);
     }

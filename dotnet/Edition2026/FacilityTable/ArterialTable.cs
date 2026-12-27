@@ -8,7 +8,8 @@ public sealed class ArterialTable : FacilityTable
     private const string Junction = "신호교차로", Crosswalk = "신호횡단보도", Change = "제한속도 변경";
     private static readonly double[] JunctionLimits = [15, 30, 50, 70, 100], CrosswalkLimits = [5, 10, 17, 23, 33];
 
-    public override string Facility => "arterial-table";
+    internal const string Name = "arterial-table";
+    public override string Facility => Name;
     public override string Title => "도시부 간선도로";
     public override string Unit => "구간";
     public override int Lines => 2;
@@ -78,6 +79,7 @@ public sealed class ArterialTable : FacilityTable
         {
             lines[i].Inherit("route", routes[i]);
             lines[i].Name = $"{routes[i]} {Arrow(i)}".Trim();
+            if (routes[i].Length > 0 && (lines[i].Has("length") || lines[i].Has("survey"))) lines[i].Group = lines[i].Name;
             if (lines[i].Has("length") && lines[i].Applied.TryAdd("end", Junction)) lines[i].Defaults.Add("end");
         }
         var groups = segments.Where(segment => segment.Group.Length > 0 && (segment.Line.Has("length") || segment.Line.Has("survey")))
@@ -187,6 +189,7 @@ public sealed class ArterialTable : FacilityTable
         var speed = 3.6 * length / (survey > 0 ? survey : running + delay);
         var limits = JunctionLimits.Select((limit, i) => 3.6 * length / (running + junctions * limit + crosswalks * CrosswalkLimits[i])).ToArray();
         var held = group.Any(segment => segment.Line.Error.Length > 0);
+        var source = held ? null : Source(measured, survey);
         var doubled = group.Count(segment => segment.HasSurvey) > 1;
         foreach (var segment in measured)
         {
@@ -197,13 +200,13 @@ public sealed class ArterialTable : FacilityTable
             line.Results["routeSpeed"] = held ? None : Down(speed, 1);
             line.Results["los"] = held ? None : Letter(speed, limits, ResultMeasure.HigherInclusive);
             line.Grade = held ? null : line.Results["los"];
+            line.Source = source;
+            line.KeyMetrics = 3;
             line.Metrics =
             [
-                ("평균통행속도", line.Results["routeSpeed"] + (held ? "" : " km/h")), ("구간속도", line.Results["speed"] + (segment.SurveyOnly ? "" : " km/h")),
-                ("구간 통행시간", line.Results["time"] + (segment.SurveyOnly ? "" : " 초")), ("순행시간", line.Results["running"] + " 초"),
-                ("직진 지체", line.Results.GetValueOrDefault("delay") is { } text ? text : line.T("delay") + " 초"),
-                ("신호 서비스수준", line.Results["signalLos"]),
-                ("노선 전체 길이", line.Results["routeLength"] + " km"), ("노선 신호 수", $"{junctions + crosswalks}개"),
+                ("평균통행속도", line.Results["routeSpeed"] + (held ? "" : " km/h")), ("전체 길이", $"{length / 1000:0.00#} km"),
+                ("신호", $"{junctions + crosswalks}개"), ("순행시간 합", Up(running, 1) + " 초"),
+                survey > 0 ? ("조사 통행시간", $"{survey:0.#} 초") : ("신호 지체 합", Up(delay, 1) + " 초"),
             ];
             line.AddNote(held, doubled ? "노선 등급 보류. 조사 통행시간은 첫 구간 한 칸에만 넣으세요." : "노선 등급 보류. 같은 노선의 빈칸을 채우세요.");
             line.AddNote(!held && survey > 0 && Round9(survey) < Round9(running), "조사 통행시간이 순행시간보다 짧습니다. 노선 전체 값인지 확인하세요.");
@@ -211,5 +214,56 @@ public sealed class ArterialTable : FacilityTable
             line.AddNote(length < 1500 || junctions + crosswalks < 3, "노선이 1.5km 또는 신호 3개보다 적어 참고 등급입니다.");
             line.AddNote(length >= 1500 && junctions + crosswalks >= 3 && length / (junctions + crosswalks) > 3000, "신호 간격이 3km를 넘습니다. 다차로도로 분석을 검토하세요.");
         }
+    }
+
+    public override string Graded => "노선·방향";
+
+    // The whole route in one direction, in the order a vehicle passes it.
+    private static ArterialInput Source(Segment[] measured, double survey)
+    {
+        var back = measured[0].Line.Name.EndsWith('←');
+        var lanes = measured.Where(segment => segment.Line.Has("lanes")).Select(segment => (int)segment.Line.N("lanes")).DefaultIfEmpty(2).Min();
+        ArterialSegment One(Segment segment)
+        {
+            string from = segment.Line.T("from"), to = segment.Line.T("to");
+            var end = segment.End == Junction ? ArterialEnd.Intersection : segment.End == Crosswalk ? ArterialEnd.Crosswalk : ArterialEnd.SpeedChange;
+            return new(back ? to : from, back ? from : to, segment.Line.N("length"), segment.Line.N("limit"), end,
+                end == ArterialEnd.SpeedChange || survey > 0 ? null : segment.Delay);
+        }
+        var segments = (back ? measured.Reverse() : measured).Select(One).ToArray();
+        return new()
+        {
+            Name = measured[0].Line.Name, StartPoint = segments[0].Start, EndPoint = segments[^1].End, Lanes = lanes, Segments = segments,
+            Method = survey > 0 ? ArterialMethod.TravelTimeSurvey : ArterialMethod.SignalDelay,
+            Samples = survey > 0 ? [new("조사 평균", survey)] : [],
+        };
+    }
+
+    public override (object Input, object Result)? Detail(TableLine line) => line.Source is ArterialInput input &&
+        Try(() => ArterialAnalysis.Calculate(input)) is { } result && result.Los == line.Grade && Down(result.Speed, 1) == line.Results["routeSpeed"]
+        ? (input, result) : null;
+
+    // One route in the → direction for an input of the detail page.
+    public static TableRow[]? FromDetail(ArterialInput input)
+    {
+        if (input.Segments.Count is 0 or > 60 || input.Lanes < 2 || input.UnmatchedDelays.Count > 0 || input.Segments.Any(segment => segment.CombineWithNextCrosswalk) ||
+            Try(() => ArterialAnalysis.Calculate(input)) is not { } expected) return null;
+        var table = new ArterialTable();
+        var rows = new List<TableRow>();
+        var survey = input.Method == ArterialMethod.TravelTimeSurvey;
+        foreach (var segment in input.Segments)
+        {
+            TableRow row = new(), other = new();
+            var first = rows.Count == 0;
+            if (first && !table.Put(row, "route", input.Name.Trim().Length > 0 ? input.Name : "간선도로")) return null;
+            if (!table.Put(row, "from", first || rows[^2].Text("to") != segment.Start.Trim() ? segment.Start : "") || !table.Put(row, "to", segment.End) ||
+                !table.Put(row, "length", segment.Length) || !table.Put(row, "limit", segment.SpeedLimit) ||
+                !table.Put(row, "end", segment.EndType switch { ArterialEnd.Crosswalk => Crosswalk, ArterialEnd.SpeedChange => Change, _ => Junction }) ||
+                !survey && segment.EndType != ArterialEnd.SpeedChange && !table.Put(row, "delay", segment.Delay ?? 0) ||
+                survey && first && !table.Put(row, "survey", expected.TravelTime)) return null;
+            rows.AddRange([row, other]);
+        }
+        var line = table.Analyze(rows)[0];
+        return line.Grade == expected.Los && line.Results["routeSpeed"] == Down(expected.Speed, 1) ? rows.ToArray() : null;
     }
 }

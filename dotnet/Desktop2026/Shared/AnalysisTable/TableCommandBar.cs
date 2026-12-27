@@ -44,6 +44,19 @@ internal sealed class TableCommandBar : Panel
         Disposed += (_, _) => tips.Dispose();
     }
 
+    // A command of one tool, after the row commands. A narrow bar shows its symbol.
+    internal Button Add(string text, string symbol, bool accent, Action action)
+    {
+        var button = new RowButton(null) { Text = text, AutoSize = false, AccessibleName = text, Symbol = symbol };
+        if (accent) button.ForeColor = DesktopTheme.AccentText;
+        button.Click += (_, _) => action();
+        Controls.Add(button);
+        Controls.SetChildIndex(button, Controls.GetChildIndex(selectionCount));
+        tips.SetToolTip(button, text);
+        Fit();
+        return button;
+    }
+
     internal void Show(string total)
     {
         count.Text = total;
@@ -58,6 +71,17 @@ internal sealed class TableCommandBar : Panel
         Fit();
     }
 
+    // A control before the row commands, in place of the count. It takes a row of its own when the commands need the room.
+    private Control? lead;
+
+    internal void Lead(Control control)
+    {
+        lead = control;
+        count.Visible = false;
+        Controls.Add(control);
+        Fit();
+    }
+
     // Long captions, then the verb only, then symbols.
     internal void Fit()
     {
@@ -67,8 +91,7 @@ internal sealed class TableCommandBar : Panel
         try
         {
             int Px(int value) => DesktopTheme.Px(this, value);
-            Height = Px(48);
-            var items = Controls.Cast<Control>().Where(c => selected > 0 || c != selectionCount && c != clearChecks).ToArray();
+            var items = Controls.Cast<Control>().Where(c => c != lead && (c != count || lead is null) && (selected > 0 || c != selectionCount && c != clearChecks)).ToArray();
             var width = ClientSize.Width;
             int Measure(Control c, string text) => TextRenderer.MeasureText(text,
                 c is ExcelButton ? DesktopTheme.Bold(c) : c.Font, Size.Empty, TextFormatFlags.SingleLine).Width;
@@ -84,16 +107,23 @@ internal sealed class TableCommandBar : Panel
                 if (mode == 2) return Px(32);
                 return Measure(c, Caption(c, mode)) + Px(c is ExcelButton ? 52 : 28);
             }
+            var leading = lead is null ? 0 : lead.GetPreferredSize(new Size(width - Px(32), Px(32))).Width + Px(24);
+            var top = leading > 0 && leading + items.Sum(c => Desired(c, 0)) + Px(32 + 8 * (items.Length - 1)) > width ? Px(48) : 0;
+            Height = Px(48) + top;
+            lead?.SetBounds(Px(16), Px(8), top > 0 ? width - Px(32) : leading - Px(24), Px(32));
+            if (top > 0) leading = 0;
+            width -= leading;
             var mode = 0;
             while (mode < 2 && items.Sum(c => Desired(c, mode)) + Px(32 + 8 * (items.Length - 1)) > width) mode++;
             int gap = Px(mode == 2 ? 4 : 8), inset = Px(mode == 2 ? 4 : 16);
-            var x = inset;
+            var x = leading + inset;
+            width += leading;
             foreach (var item in items)
             {
                 if (item == Download) x = width - inset - Desired(Download, mode) - gap - Desired(Upload, mode);
                 if (item is Button) item.Text = Caption(item, mode);
                 var w = Desired(item, mode);
-                item.SetBounds(x, Px(8), w, Px(32));
+                item.SetBounds(x, top + Px(8), w, Px(32));
                 x += w + gap;
             }
         }
@@ -106,11 +136,14 @@ internal sealed class TableCommandBar : Panel
 
     private sealed class RowButton(TableCommand? command) : RoundedButton
     {
+        internal string Symbol { get; init; } = "";
+
         protected override void OnPaint(PaintEventArgs e)
         {
             base.OnPaint(e);
             if (Text.Length != 0) return;
             var g = e.Graphics;
+            if (Symbol.Length > 0) { TablePaint.DrawText(g, Symbol, ClientRectangle, ForeColor, Font, TextFormatFlags.HorizontalCenter); return; }
             var saved = g.Save();
             g.TranslateTransform(Width / 2f, Height / 2f);
             g.ScaleTransform(DeviceDpi / 96f, DeviceDpi / 96f);

@@ -7,7 +7,8 @@ public sealed class BicycleTable : FacilityTable
 {
     private const string TwoWay = "양방";
     private static readonly string[] Modes = ["bike", "pmd", "walker"];
-    public override string Facility => "bicycle-table";
+    internal const string Name = "bicycle-table";
+    public override string Facility => Name;
     public override string Title => "자전거도로";
     public override string Unit => "구간";
     public override int Lines => 2;
@@ -58,6 +59,7 @@ public sealed class BicycleTable : FacilityTable
                     foreach (var key in new[] { mode + "Mean", mode + "Deviation" }) reverse.Inherit(key, line.T(key));
             reverse.Inherit("way", line.T("way"));
             line.Name = reverse.Name = line.T("name");
+            line.Group = reverse.Group = $"{i}";
             if (line.T("way") == "일방")
                 reverse.Unused.UnionWith(Modes.SelectMany(mode => new[] { mode, mode + "Mean", mode + "Deviation" }));
             Analyze(line, reverse);
@@ -92,18 +94,45 @@ public sealed class BicycleTable : FacilityTable
         }
         BicycleFlow[] Flows(TableLine part, bool used) => Modes.Select(mode => used && part.N(mode) > 0
             ? new BicycleFlow(part.N(mode + "Mean"), part.N(mode + "Deviation"), part.N(mode)) : new BicycleFlow(line.N(mode + "Mean"), 0, 0)).ToArray();
-        var result = BicycleAnalysis.Calculate(new()
+        var input = new BicycleInput
         {
+            Name = line.T("name"),
             // The obstructed width is already taken off, so rounding cannot move it past the limits.
             TwoWay = both, Width = effective, Forward = Flows(line, true), Reverse = Flows(reverse, both),
-        });
+        };
+        var result = BicycleAnalysis.Calculate(input);
+        line.Source = reverse.Source = (input, result);
         line.Calculated = reverse.Calculated = true;
-        line.Grade = result.Los;
+        line.Grade = reverse.Grade = result.Los;
         line.Results["effective"] = Down(effective, 2);
         line.Results["speed"] = Down(result.Speed!.Value, 1);
         line.Results["ratio"] = Down(result.Ratio!.Value, 2);
         line.Results["los"] = result.Los;
-        line.Metrics = [("통행속도비", line.Results["ratio"]), ("통행속도", line.Results["speed"] + " km/h"), ("실질유효폭", line.Results["effective"] + " m")];
+        line.Metrics = reverse.Metrics = [("통행속도비", line.Results["ratio"]), ("통행속도", line.Results["speed"] + " km/h"), ("실질유효폭", line.Results["effective"] + " m")];
+    }
+
+    public override string Graded => Unit;
+    public override string[] LineMarks => ["분석", "반대"];
+    public override bool NamesLines => false;
+    public override (object Input, object Result)? Detail(TableLine line) => line.Source is (BicycleInput input, BicycleResult result) ? (input, result) : null;
+
+    public static TableRow[]? FromDetail(BicycleInput input)
+    {
+        if (input.Mode != BicycleMode.Basic || input.TimePeriod >= 0 || input.BikeType >= 0 || input.InstallType >= 0 ||
+            new[] { input.SegmentName, input.Manager, input.SurveyDate }.Any(text => text.Length > 0) || Try(() => BicycleAnalysis.Calculate(input)) is not { } expected) return null;
+        var table = new BicycleTable();
+        TableRow row = new(), reverse = new();
+        var kept = table.Put(row, "name", input.Name) && table.Put(row, "way", input.TwoWay ? TwoWay : "일방") &&
+            table.Put(row, "width", Round9(input.Width + input.LeftClearance + input.RightClearance)) &&
+            (input.LeftObstacleDistance is null || table.Put(row, "left", input.LeftObstacleDistance)) &&
+            (input.RightObstacleDistance is null || table.Put(row, "right", input.RightObstacleDistance));
+        foreach (var (flows, part) in new[] { (input.Forward, row), (input.Reverse, reverse) })
+            for (var i = 0; i < Modes.Length && (part == row || input.TwoWay); i++)
+                if (flows[i].Volume > 0)
+                    kept &= table.Put(part, Modes[i], flows[i].Volume!) && table.Put(part, Modes[i] + "Mean", flows[i].Mean ?? 0) &&
+                        table.Put(part, Modes[i] + "Deviation", flows[i].Deviation ?? 0);
+        return kept && table.Analyze([row, reverse])[0] is { Calculated: true } line && line.Grade == expected.Los &&
+            line.Results["speed"] == Down(expected.Speed ?? 0, 1) && line.Results["ratio"] == Down(expected.Ratio ?? 0, 2) ? [row, reverse] : null;
     }
 }
 
@@ -178,6 +207,7 @@ public sealed class BicycleStreetTable : FacilityTable
         {
             lines[i].Inherit("route", routes[i]);
             lines[i].Name = $"{routes[i]} {Arrow(i)}".Trim();
+            if (groups[i].Length > 0) lines[i].Group = groups[i];
         }
         foreach (var group in Enumerable.Range(0, lines.Length).Where(i => groups[i].Length > 0)
             .GroupBy(i => groups[i], i => lines[i], StringComparer.OrdinalIgnoreCase)) Analyze(group.ToArray());
@@ -200,21 +230,24 @@ public sealed class BicycleStreetTable : FacilityTable
         double length = delays.Keys.Sum(line => line.N("length"));
         double time = delays.Sum(item => (item.Key.Has("length") ? 3.6 * item.Key.N("length") / item.Key.N("speed") : 0) + item.Value);
         var held = group.Any(line => line.Error.Length > 0);
+        var source = Source(delays.Keys.ToArray());
         foreach (var (line, delay) in delays)
         {
             var signal = line.T("signal") != NoSignal;
             var graded = !held && length > 0;
             var speed = graded ? 3.6 * length / time : 0;
             line.Calculated = true;
+            line.Source = held ? null : source;
             line.Results["delay"] = signal ? Up(delay, 1) : None;
             line.Results["signalLos"] = signal ? "ABCDEF"[ResultNumber.Band(delay, DelayLimits, ResultMeasure.LowerExclusive)].ToString() : None;
             line.Results["routeSpeed"] = graded ? Down(speed, 1) : None;
             line.Results["los"] = graded ? Letter(speed, SpeedLimits, ResultMeasure.HigherExclusive) : None;
             line.Grade = graded ? line.Results["los"] : length > 0 || !signal ? null : line.Results["signalLos"];
             var signalMetric = ("신호 지체", signal ? $"{line.Results["delay"]} 초 · {line.Results["signalLos"]}" : None);
+            line.KeyMetrics = 3;
             line.Metrics = length > 0
-                ? [("평균통행속도", graded ? line.Results["routeSpeed"] + " km/h" : None), signalMetric,
-                    ("전체 길이", $"{length / 1000:0.###} km"), ("신호 지체 합", Up(delays.Values.Sum(), 1) + " 초")]
+                ? [("평균통행속도", graded ? line.Results["routeSpeed"] + " km/h" : None), ("전체 길이", $"{length / 1000:0.00#} km"),
+                    ("신호 지체 합", Up(delays.Values.Sum(), 1) + " 초")]
                 : [signalMetric];
             var notes = line.Note;
             line.Note = "";
@@ -252,5 +285,57 @@ public sealed class BicycleStreetTable : FacilityTable
         line.AddNote(green <= 0, "건널 수 있는 녹색시간이 없습니다.");
         line.AddNote(volume > capacity, "용량을 넘습니다. 지체는 균일지체만 계산했습니다.");
         return ratio >= 1 ? 0 : .5 * cycle * Math.Pow(1 - ratio, 2) / (1 - ratio * load);
+    }
+
+    public override string Graded => "노선·방향";
+
+    // A route needs the length of every section. A signal without a length is analysed by itself.
+    private static BicycleInput? Source(TableLine[] group)
+    {
+        var measured = group.Where(line => line.Has("length")).ToArray();
+        if (group.Length == 0 || measured.Length > 0 && measured.Length < group.Length || measured.Length == 0 && group.Length > 1) return null;
+        var signals = group.Where(line => line.T("signal") != NoSignal).ToArray();
+        var first = signals.FirstOrDefault();
+        return new()
+        {
+            Name = group[0].Name, Mode = measured.Length > 0 ? BicycleMode.Urban : BicycleMode.Signal, TwoWay = false,
+            Width = first?.N("width") ?? 1.5, Bikes = first?.N("bike") ?? 0, Pmd = first?.N("pmd") ?? 0,
+            Segments = measured.Select(line => new BicycleSegment(line.N("length") / 1000, line.N("speed"))).ToArray(),
+            Signals = signals.Select(line => new BicycleSignal(Round9(line.N("green") - (line.T("signal") == Crossing ? 0 : .3)), line.N("cycle"),
+                line.T("signal") == Crossing, line.N("crossing"), line.N("width"), line.N("bike"), line.N("pmd"))).ToArray(),
+        };
+    }
+
+    public override (object Input, object Result)? Detail(TableLine line) => line.Source is BicycleInput input &&
+        Try(() => BicycleAnalysis.Calculate(input)) is { } result && result.Los == line.Grade &&
+        (input.Mode == BicycleMode.Urban ? Down(result.Speed ?? 0, 1) == line.Results["routeSpeed"] : Up(result.Signals![0].Delay, 1) == line.Results["delay"])
+        ? (input, result) : null;
+
+    // Signals of the detail page take the effective green of a vehicle signal. The table takes the green that is shown.
+    public static TableRow[]? FromDetail(BicycleInput input)
+    {
+        if (input.Mode is not (BicycleMode.Signal or BicycleMode.Urban) || input.Signals.Count > 60 || input.Segments.Count > 60 || input.TimePeriod >= 0 ||
+            new[] { input.SegmentName, input.Manager, input.SurveyDate }.Any(text => text.Length > 0) || Try(() => BicycleAnalysis.Calculate(input)) is not { } expected) return null;
+        var urban = input.Mode == BicycleMode.Urban;
+        if (!urban && input.Signals.Count != 1 || urban && input.Signals.Count > input.Segments.Count) return null;
+        var table = new BicycleStreetTable();
+        var rows = new List<TableRow>();
+        for (var i = 0; i < (urban ? input.Segments.Count : 1); i++)
+        {
+            TableRow row = new(), other = new();
+            var signal = i < input.Signals.Count ? input.Signals[i] : null;
+            var kept = (i > 0 || table.Put(row, "route", input.Name.Trim().Length > 0 ? input.Name : "자전거도로")) &&
+                (!urban || table.Put(row, "length", Round9((input.Segments[i].Length ?? 0) * 1000)) && table.Put(row, "speed", input.Segments[i].Speed ?? 0)) &&
+                table.Put(row, "signal", signal is null ? NoSignal : signal.Pedestrian ? Crossing : Vehicle);
+            if (signal is not null)
+                kept &= table.Put(row, "width", signal.Width ?? input.Width) && table.Put(row, "bike", signal.Bikes ?? input.Bikes) && table.Put(row, "pmd", signal.Pmd ?? input.Pmd) &&
+                    table.Put(row, "cycle", signal.Cycle ?? 0) && table.Put(row, "green", Round9((signal.Green ?? 0) + (signal.Pedestrian ? 0 : .3))) &&
+                    (!signal.Pedestrian || table.Put(row, "crossing", signal.Crossing ?? 0));
+            if (!kept) return null;
+            rows.AddRange([row, other]);
+        }
+        var line = table.Analyze(rows)[0];
+        return line.Grade == expected.Los && (urban ? line.Results["routeSpeed"] == Down(expected.Speed ?? 0, 1)
+            : line.Results["delay"] == Up(expected.Signals![0].Delay, 1)) ? rows.ToArray() : null;
     }
 }
