@@ -8,7 +8,7 @@ internal static class TwoLaneFieldSheet
     private static readonly double[] LaneWidths = [3.5, 3.25, 3, 2.75];
     private static readonly double[] Clearances = [1.5, 1, .5, 0];
 
-    internal static AnalysisSheet Build(TwoLaneInput input, TwoLaneResult result, DateTime? analyzedAt = null)
+    internal static AnalysisSheet Build(TwoLaneInput input, TwoLaneResult result, DateTime? analyzedAt = null, bool fromTable = false)
     {
         var planning = input.Mode == TwoLaneMode.Planning;
         var isGrade = input.Grade;
@@ -38,7 +38,8 @@ internal static class TwoLaneFieldSheet
             planning ? "계획 · 설계" : input.Mode == TwoLaneMode.ClimbingLane ? "오르막차로 검토" : "운영 상태");
 
         Heading("2. 도로조건");
-        Fields("설계속도", planning ? "—" : $"{Value(input.DesignSpeed, "0.##")} km/시", "지형", isGrade ? "경사지" : "평지");
+        // The analysis table does not take a design speed.
+        Fields("설계속도", planning || fromTable ? "—" : $"{Value(input.DesignSpeed, "0.##")} km/시", "지형", isGrade ? "경사지" : "평지");
         Fields("차로폭", $"{Value(LaneWidths[input.Width], "0.##")} m", "측방여유폭", $"{Value(Clearances[input.Clearance], "0.##")} m");
         if (isGrade)
         {

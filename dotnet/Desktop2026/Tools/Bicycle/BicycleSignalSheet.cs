@@ -5,8 +5,9 @@ namespace Khcm.Desktop;
 
 internal static class BicycleSignalSheet
 {
-    internal static AnalysisSheet Build(BicycleInput input, BicycleSignalResult result, DateTime? analyzedAt = null)
+    internal static AnalysisSheet Build(BicycleInput input, BicycleSignalResult result, DateTime? analyzedAt = null, bool table = false)
     {
+        var (_, lower) = OtherFacilityReports.Measures(table);
         var signal = result.AdjustedInput ?? input.Signals[0];
         var (width, bikes, pmd) = BicycleAnalysis.SignalInputs(input, signal);
         var form = new BicycleFieldForm(input, "자전거도로 신호교차로 운영 분석", "신호교차로", analyzedAt);
@@ -14,7 +15,7 @@ internal static class BicycleSignalSheet
         var greenRatio = result.EffectiveGreen / cycle;
         double? ratio = result.Capacity > 0 ? result.Demand / result.Capacity : null;
         var capacity = Measure(result.Capacity, 0, ResultMeasure.Supply);
-        var delay = Measure(result.Delay, 1, ResultMeasure.LowerExclusive);
+        var delay = Measure(result.Delay, 1, lower);
         var widthFactor = new SheetCell(result.SaturationFactor, Format: "0.000");
         var widthFactorText = Value(result.SaturationFactor, "0.00");
         var summary = $"제어지체 {delay} 초/대   ·   서비스수준 (LOS) {result.Los}";

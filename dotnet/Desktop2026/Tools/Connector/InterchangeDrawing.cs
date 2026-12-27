@@ -97,11 +97,19 @@ internal sealed class InterchangeDrawing(FacilityTableView view) : RoadDrawing(v
         Areas.Add((card, () => View.Select(row)));
     }
 
+    // The letters go exits first, then entrances. An exit is put in after the last exit.
+    private int Place(string type)
+    {
+        var used = View.Snapshot().Length;
+        var last = Enumerable.Range(0, used).Where(row => View.Lines[row].T("type") == ConnectorTable.Diverge).DefaultIfEmpty(-1).Last();
+        return type == ConnectorTable.Diverge ? last + 1 : used;
+    }
+
     private void Offer(Way way)
     {
         var menu = MenuRenderer.Context();
         foreach (var (type, text) in new[] { (ConnectorTable.Diverge, "유출 (분류) 추가"), (ConnectorTable.Merge, "유입 (합류) 추가") })
-            menu.Items.Add(new ToolStripMenuItem($"{way.Direction} {text}", null, (_, _) => View.Fill(View.Snapshot().Length, ("type", type), ("direction", way.Direction))));
+            menu.Items.Add(new ToolStripMenuItem($"{way.Direction} {text}", null, (_, _) => View.Insert(Place(type), ("type", type), ("direction", way.Direction))));
         menu.Closed += (_, _) => BeginInvoke(menu.Dispose);
         var button = Device(Turn(way, new(W - 48, (Upper + Edge(way)) / 2 - 16, 32, 32)));
         menu.Show(this, button.Left, button.Bottom);

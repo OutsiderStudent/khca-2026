@@ -18,6 +18,8 @@ internal sealed class WeavingDrawing(FacilityTableView view) : RoadDrawing(view)
     private float Start => 403 * K;
     private float End => W - Start;
     private float Reach => 230 * K;
+    // The boxes of the entrance and the exit stand at the same distance from their ramps.
+    private float Exit => End + 157 * K - 88;
     private float Center(int lane) => Upper + lane * Lane + Lane / 2;
     private RectangleF Turn(RectangleF box) => back ? new(W - box.Right, box.Y, box.Width, box.Height) : box;
 
@@ -37,7 +39,7 @@ internal sealed class WeavingDrawing(FacilityTableView view) : RoadDrawing(view)
         Value(24, 18, "main", "교통량");
         Value(Start - 157 * K, 300, "entry", "교통량", JoiningInk);
         Value(W / 2 - 44, 300, "through", "0");
-        Value(End + 77 * K, 300, "exit", "교통량", LeavingInk);
+        Value(Exit, 300, "exit", "교통량", LeavingInk);
         Value(W / 2 - 50, Lower + 14, "length", "길이", null, " m", 100);
         if (ramps) return;
         void Label(float x, float y, float width, string text, string key)
@@ -107,6 +109,6 @@ internal sealed class WeavingDrawing(FacilityTableView view) : RoadDrawing(view)
         if (!ramps) Note(Pair("본선", "본선") + " (대/시)", 120, 22, 180);
         Note(Pair("연결로", "본선") + " (유입)", Start - 157 * K + 96, 304, 150);
         if (!ramps) Note(Pair("연결로", "연결로"), W / 2 - 70, 334, 140, TextFormatFlags.HorizontalCenter);
-        Note(Pair("본선", "연결로") + " (유출)", End + 77 * K - 158, 304, 150, TextFormatFlags.Right);
+        Note(Pair("본선", "연결로") + " (유출)", Exit - 158, 304, 150, TextFormatFlags.Right);
     }
 }

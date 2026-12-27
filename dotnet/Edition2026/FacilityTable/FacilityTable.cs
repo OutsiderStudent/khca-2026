@@ -22,6 +22,9 @@ public sealed record TableColumn(string Key, string Title, int Width, TableCell 
     public bool Hidden { get; init; }
     public string Heading { get; init; } = "";
     public string Label => Regex.Replace(Title, @"\s+", " ").Trim();
+    // The label without its unit.
+    public string Caption => (Label.IndexOf('(') is > 0 and var unit ? Label[..unit].Trim() : Label).Replace("→ ", "→") +
+        (Label.EndsWith("(대/시)", StringComparison.Ordinal) && !Label.Contains("교통량") ? " 교통량" : "");
 
     public static TableColumn Text(string key, string title, int width, string cell) => new(key, title, width, TableCell.Text) { Cell = cell };
     public static TableColumn Number(string key, string title, int width, string cell, double min, double max) =>
@@ -81,7 +84,8 @@ public sealed class TableRow : Dictionary<string, string>
 // What the table shows for one line: the applied inputs, the results and one message.
 public sealed class TableLine
 {
-    internal TableLine(TableRow source) => Applied = new TableRow(source);
+    private readonly FacilityTable table;
+    internal TableLine(FacilityTable table, TableRow source) => (this.table, Applied) = (table, new TableRow(source));
     public TableRow Applied { get; }
     // Values taken from an earlier line, and handbook values used for an empty cell.
     public HashSet<string> Inherited { get; } = new(StringComparer.Ordinal);
@@ -129,6 +133,11 @@ public sealed class TableLine
         Needed.UnionWith(needed);
         return message;
     }
+
+    // Names the empty cells only. A share of vehicles that does not occur is entered as 0.
+    internal void FailEmpty(params string[] keys) =>
+        Fail(string.Join(", ", keys.Select(key => table.Column(key).Caption)) + " 칸을 넣으세요" +
+            (keys.All(key => table.Column(key) .Label.EndsWith("(%)", StringComparison.Ordinal)) ? "(없으면 0)." : "."), keys);
 
     internal void AddNote(bool when, string text)
     {
@@ -196,7 +205,7 @@ public abstract class FacilityTable
     public TableLine[] Analyze(IReadOnlyList<TableRow> rows)
     {
         if (rows.Count % Lines != 0) throw new ArgumentException("구간의 줄 수를 확인하세요.", nameof(rows));
-        var lines = rows.Select(row => new TableLine(row)).ToArray();
+        var lines = rows.Select(row => new TableLine(this, row)).ToArray();
         for (var i = 0; i < lines.Length; i++)
             foreach (var column in Columns)
                 if (column.Shared && i % Lines != 0 && rows[i - i % Lines].TryGetValue(column.Key, out var value)) lines[i].Applied[column.Key] = value;

@@ -5,8 +5,9 @@ namespace Khcm.Desktop;
 
 internal static class BicycleUrbanSheet
 {
-    internal static AnalysisSheet Build(BicycleInput input, BicycleResult result, DateTime? analyzedAt = null)
+    internal static AnalysisSheet Build(BicycleInput input, BicycleResult result, DateTime? analyzedAt = null, bool table = false)
     {
+        var (higher, lower) = OtherFacilityReports.Measures(table);
         var form = new BicycleFieldForm(input, "도시가로상의 자전거도로 구간 서비스수준 분석", "도시가로상의 자전거도로", analyzedAt);
         var signals = result.Signals ?? [];
         var traversed = input.Segments.Select(segment => (segment.Length.GetValueOrDefault(),
@@ -14,7 +15,7 @@ internal static class BicycleUrbanSheet
         var running = traversed.Sum(segment => segment.Time);
         var distance = traversed.Sum(segment => segment.Item1);
         var delay = signals.Sum(signal => signal.Delay);
-        var speed = Measure(result.Speed, 1, ResultMeasure.HigherExclusive);
+        var speed = Measure(result.Speed, 1, higher);
 
         form.Heading("분석 조건");
         form.Fields("자전거도로 폭", $"{Value(input.Width)} m", "자전거등의 교통량", $"{Value(input.Bikes + input.Pmd, "0")} 대/h");
@@ -51,7 +52,7 @@ internal static class BicycleUrbanSheet
         var delays = signals.Select((signal, index) =>
             (IReadOnlyList<SheetCell>)[Span(Intersection(index)), new SheetCell(signal.Capacity, Format: "0").AsResult(ResultMeasure.Supply),
                 signal.Capacity > 0 ? Number(signal.Demand / signal.Capacity, "0.000") : "—",
-                new SheetCell(signal.Delay, ColumnSpan: 2, Format: "0.00").AsResult(ResultMeasure.LowerExclusive)]);
+                new SheetCell(signal.Delay, ColumnSpan: 2, Format: "0.00").AsResult(lower)]);
         form.Table([Span("신호교차로"), "용량 (대/h)", "Q/c_{bike}", Span("제어지체 d (초)")],
             [.. delays, [Span("합계"), "", "", Number(delay, "0.00", 2)]]);
         form.Equation("· d = 0.5 × C × (1 − g/C)^{2} ÷ (1 − [g/C × Min(Q/c_{bike,} 1)])", FieldSheetStyle.Note);

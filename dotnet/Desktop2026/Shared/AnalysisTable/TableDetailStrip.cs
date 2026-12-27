@@ -170,7 +170,7 @@ internal sealed class TableDetailStrip : Panel
         foreach (var label in field.Choices.Prepend("기본값"))
         {
             var value = label == "기본값" ? "" : label;
-            menu.Items.Add(new ToolStripMenuItem(label, null, (_, _) => line.Commit(field.Key, button, value)) { Checked = line.Own(field.Key) == value });
+            menu.Items.Add(new ToolStripMenuItem(value.Length > 0 ? label + field.Unit : label, null, (_, _) => line.Commit(field.Key, button, value)) { Checked = line.Own(field.Key) == value });
         }
         menu.Closed += (_, _) => BeginInvoke(menu.Dispose);
         menu.Show(button, 0, button.Height);
@@ -230,7 +230,7 @@ internal sealed class TableDetailStrip : Panel
         var shift = P(2); // the digits of the program font are drawn 2px above the middle of their line
         int FieldWidth(DetailField field)
         {
-            if (field.Choices.Length > 0) return field.Choices.Max(choice => Measure(choice + " ▾")) + P(24);
+            if (field.Choices.Length > 0) return field.Choices.Max(choice => Measure(choice + field.Unit + " ▾")) + P(24);
             var value = line.Own(field.Key) is { Length: > 0 } own ? own : line.Applied(field.Key);
             return Math.Max(Measure(value), Measure(field.Sample)) + P(16) + Measure(field.Unit);
         }
@@ -256,7 +256,7 @@ internal sealed class TableDetailStrip : Panel
             }
             else
             {
-                input.Text = applied + " ▾";
+                input.Text = applied + (applied.Length > 0 ? field.Unit : "") + " ▾";
                 input.Bounds = frame;
             }
             x = frame.Right + gap;

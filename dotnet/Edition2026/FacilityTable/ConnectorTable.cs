@@ -271,10 +271,10 @@ public sealed class ConnectorTable : FacilityTable
             return;
         }
         // The region only chooses the handbook PHF. A surveyed PHF needs no region.
-        if (!line.Has("region") && !line.Has("phf")) { line.Fail("지역(도시·지방·관광)을 고르세요.", "region"); return; }
-        if (!line.Has("speed")) { line.Fail("본선 속도를 넣으세요.", "speed"); return; }
         var missing = new[] { "lanes", "rampLanes", "rampSpeed", "length", "main", "ramp", "middle" }.Where(key => !line.Has(key)).ToArray();
-        if (missing.Length > 0) { line.Fail("차로수·속도·길이·교통량·중차량을 넣으세요.", missing); return; }
+        if (!line.Has("region") && !line.Has("phf")) { line.Fail("지역(도시·지방·관광)을 고르세요.", ["region", .. missing]); return; }
+        if (!line.Has("speed")) { line.Fail("본선 속도를 넣으세요.", ["speed", .. missing]); return; }
+        if (missing.Length > 0) { line.FailEmpty(missing); return; }
         if (!merge && ramp > main) { line.Fail("유출 교통량이 본선보다 큽니다.", "ramp"); return; }
         var oneDeceleration = !merge && line.T("decelerationLanes") == "1개";
         if (second && !line.Has("secondLength") && !oneDeceleration)

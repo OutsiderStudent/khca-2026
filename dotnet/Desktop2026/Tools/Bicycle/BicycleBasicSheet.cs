@@ -5,15 +5,16 @@ namespace Khcm.Desktop;
 
 internal static class BicycleBasicSheet
 {
-    internal static AnalysisSheet Build(BicycleInput input, BicycleResult result, DateTime? analyzedAt = null)
+    internal static AnalysisSheet Build(BicycleInput input, BicycleResult result, DateTime? analyzedAt = null, bool table = false)
     {
+        var (higher, _) = OtherFacilityReports.Measures(table);
         var form = new BicycleFieldForm(input, "자전거도로 기본구간 운영 분석", "기본구간", analyzedAt);
         var passing = result.Passing ?? [];
         var forward = passing.Where(row => row.Direction == 1).ToArray();
         var reverse = passing.Where(row => row.Direction == 2).ToArray();
         var width = result.Width.GetValueOrDefault();
         var widthFactor = result.PassingWidthFactor;
-        var effect = Measure(result.Ratio, 2, ResultMeasure.HigherExclusive);
+        var effect = Measure(result.Ratio, 2, higher);
         var ordinaryPassingUnimpeded = width >= 2;
 
         form.Heading("분석 조건");
@@ -65,21 +66,21 @@ internal static class BicycleBasicSheet
         form.Heading("서비스척도 산정 및 서비스수준 판정");
         var demand = forward.Sum(actor => actor.Demand);
         var freeSpeed = demand > 0 ? forward.Sum(actor => actor.Demand * actor.FreeSpeed) / demand : (double?)null;
-        form.Table(SpeedHeader, [.. Speeds("통행속도 및 서비스척도", forward, forward.Length + 1),
-            ["종합", new SheetCell(result.Speed, Format: "0.0").AsResult(ResultMeasure.HigherExclusive),
-                new(freeSpeed, Format: "0.0"), new SheetCell(result.Ratio, Format: "0.00").AsResult(ResultMeasure.HigherExclusive)]]);
+        form.Table(SpeedHeader, [.. Speeds("통행속도 및 서비스척도", forward, forward.Length + 1, higher),
+            ["종합", new SheetCell(result.Speed, Format: "0.0").AsResult(higher),
+                new(freeSpeed, Format: "0.0"), new SheetCell(result.Ratio, Format: "0.00").AsResult(higher)]]);
         form.GradeNote(BicycleMode.Basic, result.Los);
 
         if (input.TwoWay)
         {
             form.Section("[참고] 반대방향 산정값");
             form.Equation("편람은 분석방향만으로 서비스수준을 판정한다. 반대방향 값은 지연 추월의 대향류 근거로만 쓴다.", FieldSheetStyle.Note);
-            form.Table(SpeedHeader, Speeds("반대방향", reverse, reverse.Length));
+            form.Table(SpeedHeader, Speeds("반대방향", reverse, reverse.Length, higher));
         }
         form.Heading("안내", numbered: false, startsPdfPage: input.TwoWay);
         form.Equation($"· 실질 유효폭 w={Metres(width)}, F_{{w}}={Value(widthFactor, "0.000")}", FieldSheetStyle.Note);
         var freeSpeedText = freeSpeed is double speed ? $" / 자유속도 {Value(speed, "0.0")} km/h" : "";
-        form.Equation($"· 평균 통행속도 {Measure(result.Speed, 1, ResultMeasure.HigherExclusive)} km/h{freeSpeedText} → rV={effect}", FieldSheetStyle.Note);
+        form.Equation($"· 평균 통행속도 {Measure(result.Speed, 1, higher)} km/h{freeSpeedText} → rV={effect}", FieldSheetStyle.Note);
         var acceleration = BicycleAnalysis.PassingAccelerations;
         form.Equation($"· 가·감속도 : 가속 일반 {Value(acceleration.Bicycle)} · 전동 {Value(acceleration.Pmd)}  /  " +
             $"감속 {Value(BicycleAnalysis.PassingDeceleration)} (m/s²)", FieldSheetStyle.Note);
@@ -119,12 +120,12 @@ internal static class BicycleBasicSheet
         static SheetCell Observed(BicycleFlow flow, double? value) => flow.Volume > 0 ? new SheetCell(value, Format: value is { } number && Math.Abs(number * 10 - Math.Round(number * 10)) > 1e-9 ? "0.##" : "0.0") : new SheetCell("-");
     }
 
-    private static IEnumerable<IReadOnlyList<SheetCell>> Speeds(string name, IReadOnlyList<BicyclePassing> actors, int span) =>
+    private static IEnumerable<IReadOnlyList<SheetCell>> Speeds(string name, IReadOnlyList<BicyclePassing> actors, int span, ResultMeasure higher) =>
         actors.Select((actor, index) =>
         {
             SheetCell[] values = actor.Demand > 0
-                ? [ActorLabel(actor.Mode), new SheetCell(actor.Speed, Format: "0.0").AsResult(ResultMeasure.HigherExclusive),
-                    new(actor.FreeSpeed, Format: "0.0"), new SheetCell(actor.Speed / actor.FreeSpeed, Format: "0.00").AsResult(ResultMeasure.HigherExclusive)]
+                ? [ActorLabel(actor.Mode), new SheetCell(actor.Speed, Format: "0.0").AsResult(higher),
+                    new(actor.FreeSpeed, Format: "0.0"), new SheetCell(actor.Speed / actor.FreeSpeed, Format: "0.00").AsResult(higher)]
                 : [ActorLabel(actor.Mode), "-", "-", "-"];
             return (IReadOnlyList<SheetCell>)(index == 0 ? [new SheetCell(name, ColumnSpan: 2, RowSpan: span), .. values] : values);
         });

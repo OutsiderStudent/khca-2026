@@ -47,6 +47,14 @@ internal sealed partial class FacilityTableView
         {
             if (!workspace.IsDisposed) AppMessage.Show(workspace, error.Message, "엑셀 분석시트", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
-        finally { if (!IsDisposed) commands.Download.Enabled = commands.Upload.Enabled = true; }
+        finally
+        {
+            if (!IsDisposed)
+            {
+                commands.Download.Enabled = commands.Upload.Enabled = true;
+                // The button that was pressed lost the focus while it was off.
+                if (Visible) FocusTable();
+            }
+        }
     }
 }

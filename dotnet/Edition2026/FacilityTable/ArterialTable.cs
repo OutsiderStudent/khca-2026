@@ -113,7 +113,7 @@ public sealed class ArterialTable : FacilityTable
         }
         if (segment.Signal && segment.NoSignalData && surveys == 0)
         {
-            if (forward || entered) line.Fail("교통량·신호 또는 직진 지체를 넣으세요.", "volume", "lanes", "cycle", "green");
+            if (forward || entered) line.Fail("교통량·신호 또는 직진 지체를 넣으세요.", line.Has("heavy") ? ["volume", "lanes", "cycle", "green"] : ["volume", "lanes", "heavy", "cycle", "green"]);
             else line.Note = "이 방향은 입력이 없습니다.";
             return;
         }
@@ -123,7 +123,7 @@ public sealed class ArterialTable : FacilityTable
         if (segment.Signal && !line.Has("delay") && !segment.SurveyOnly)
         {
             string[] missing = new[] { "volume", "lanes", "cycle", "green" }.Where(key => !line.Has(key)).ToArray();
-            if (missing.Length > 0) { line.Fail("직진 지체 또는 교통량·차로수·주기·녹색을 넣으세요.", missing); return; }
+            if (missing.Length > 0) { line.Fail("직진 지체 또는 교통량·차로수·주기·녹색을 넣으세요.", line.Has("heavy") ? missing : [.. missing, "heavy"]); return; }
             if (line.N("green") >= line.N("cycle")) { line.Fail("녹색시간은 주기보다 짧아야 합니다.", "green"); return; }
             if (!line.Has("heavy")) { line.Fail("중차량 비율을 넣으세요.", "heavy"); return; }
         }

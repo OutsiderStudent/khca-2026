@@ -28,12 +28,16 @@ internal sealed partial class FacilityTableView : UserControl, IResultTable
             else base.OnMouseUp(e);
         }
 
-        protected override bool ProcessDialogKey(Keys keyData)
+        // Tab comes here from the grid and to the other one from an editor.
+        protected override bool ProcessDataGridViewKey(KeyEventArgs e) => TabKey(e.KeyData) || base.ProcessDataGridViewKey(e);
+        protected override bool ProcessDialogKey(Keys keyData) => TabKey(keyData) || base.ProcessDialogKey(keyData);
+
+        private bool TabKey(Keys keyData)
         {
             if (keyData == Keys.Tab && Focused && CurrentCell?.ColumnIndex == table.DetailColumn &&
                 table.strips.TryGetValue(table.rows[table.Current], out var strip))
                 return strip.SelectNextControl(null, true, true, true, false);
-            return base.ProcessDialogKey(keyData);
+            return keyData is Keys.Tab or (Keys.Tab | Keys.Shift) && table.TabPast(keyData == Keys.Tab ? 1 : -1);
         }
     }
 
@@ -264,6 +268,26 @@ internal sealed partial class FacilityTableView : UserControl, IResultTable
         });
     }
 
+    // Tab passes the cells that hold nothing of their own: the arrows and, on the second line, the cells of the first.
+    private bool TabPast(int step)
+    {
+        if (grid.CurrentCell is not { } cell || !grid.Focused && !grid.IsCurrentCellInEditMode) return false;
+        var order = grid.Columns.Cast<DataGridViewColumn>().Where(column => column.Visible).OrderBy(column => column.DisplayIndex).Select(column => column.Index).ToArray();
+        var at = cell.RowIndex * order.Length + Array.IndexOf(order, cell.ColumnIndex);
+        var next = at + step;
+        bool Passed(int place) => ColumnAt(order[place % order.Length]) is { Kind: TableCell.Fixed } || Merged(order[place % order.Length]) && place / order.Length % Span != 0;
+        while (next >= 0 && next < order.Length * grid.RowCount && Passed(next)) next += step;
+        if (next == at + step || next < 0 || next >= order.Length * grid.RowCount) return false;
+        grid.CurrentCell = grid[order[next % order.Length], next / order.Length];
+        return true;
+    }
+
+    internal void FocusTable()
+    {
+        if (grid.CurrentCell is null) Go(0);
+        else grid.Focus();
+    }
+
     private void InvalidateSection(int row)
     {
         for (var i = First(row); i < First(row) + Span && i < grid.RowCount; i++) grid.InvalidateRow(i);
@@ -302,7 +326,7 @@ internal sealed partial class FacilityTableView : UserControl, IResultTable
         history.Reset(rows);
     }
 
-    // A table under a drawing starts with a few rows and grows as they are filled, in place of filling the window.
+    // A table under a drawing starts with a few rows and grows as rows are added, in place of filling the window.
     private int fixedRows;
     internal void StartWith(int sections)
     {
@@ -313,7 +337,7 @@ internal sealed partial class FacilityTableView : UserControl, IResultTable
     private void EnsureBlank()
     {
         while (rows.Count / Span < fixedRows) rows.AddRange(FacilityRows.Blank(table));
-        if (rows.Count / Span < table.Limit && (rows.Count == 0 || Filled(rows.Count / Span - 1))) rows.AddRange(FacilityRows.Blank(table));
+        if (fixedRows == 0 && rows.Count / Span < table.Limit && (rows.Count == 0 || Filled(rows.Count / Span - 1))) rows.AddRange(FacilityRows.Blank(table));
     }
 
     // Calculates every line again and shows it. A table holds at most 150 lines.
@@ -398,6 +422,15 @@ internal sealed partial class FacilityTableView : UserControl, IResultTable
         Go(row);
     }
 
+    // A new line at a place among the others, as one step to undo. It goes last when it would change what another line continues.
+    internal void Insert(int row, params (string Key, string Text)[] values)
+    {
+        if (row < rows.Count && rows[row * Span].Count > 0 && FacilityRows.Change(table, rows, RowOperation.Add, [row], row, out _) is not null)
+            row = Snapshot().Length / Span;
+        while (rows.Count / Span > Math.Max(fixedRows, row + 1) && !Filled(rows.Count / Span - 1)) rows.RemoveRange(rows.Count - Span, Span);
+        Fill(row * Span, values);
+    }
+
     private void Go(int row)
     {
         var column = Enumerable.Range(1, columns.Length).First(i => columns[i - 1].IsInput && (row % Span == 0 || !columns[i - 1].Shared));
@@ -408,10 +441,7 @@ internal sealed partial class FacilityTableView : UserControl, IResultTable
     // What a line still needs, when it is not an error that the calculation reports itself.
     private string Message(int row) => lines[row].Message is { Length: > 0 } text ? text.Trim()
         : lines[row].Needed.Count == 0 ? ""
-        : string.Join(", ", columns.Where(column => lines[row].Needed.Contains(column.Key)).Select(column => Caption(column))) + " 칸을 넣으세요.";
-
-    private static string Caption(TableColumn column) =>
-        column.Label.IndexOf('(') is > 0 and var unit ? column.Label[..unit].Trim() : column.Label;
+        : string.Join(", ", columns.Where(column => lines[row].Needed.Contains(column.Key)).Select(column => column.Caption)) + " 칸을 넣으세요.";
 
     private void RefreshSummary()
     {

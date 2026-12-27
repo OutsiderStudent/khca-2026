@@ -38,4 +38,25 @@ internal class TableGrid : DataGridView
     private bool OwnsKeys => Focused || EditingControl is not null;
     protected override bool ProcessDataGridViewKey(KeyEventArgs e) => OwnsKeys && base.ProcessDataGridViewKey(e);
     protected override bool ProcessDialogKey(Keys keyData) => OwnsKeys && base.ProcessDialogKey(keyData);
+
+    // A sideways swipe on a touchpad, a tilted wheel or Shift with the wheel. The grid itself only scrolls up and down.
+    protected override void WndProc(ref Message m)
+    {
+        const int WmMouseHWheel = 0x020E;
+        if (m.Msg != WmMouseHWheel) { base.WndProc(ref m); return; }
+        ScrollSideways(unchecked((short)(m.WParam.ToInt64() >> 16)));
+        m.Result = 1;
+    }
+
+    protected override void OnMouseWheel(MouseEventArgs e)
+    {
+        if (ModifierKeys == Keys.Shift) ScrollSideways(-e.Delta);
+        else base.OnMouseWheel(e);
+    }
+
+    internal void ScrollSideways(int delta)
+    {
+        var hidden = Columns.GetColumnsWidth(DataGridViewElementStates.Visible) - DisplayRectangle.Width;
+        if (hidden > 0) HorizontalScrollingOffset = Math.Clamp(HorizontalScrollingOffset + delta * DesktopTheme.Px(this, 72) / 120, 0, hidden);
+    }
 }

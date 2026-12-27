@@ -83,5 +83,5 @@ internal static class FacilityAnalysisSheets
     internal static AnalysisSheet Weaving(WeavingResult value, DateTime? analyzedAt = null) => WeavingFieldSheet.Build(value, analyzedAt);
 
     internal static AnalysisSheet Pedestrian(PedestrianInput input, PedestrianResult value) =>
-        OtherFacilityReports.Pedestrian(input, value).Sheet();
+        OtherFacilityReports.Pedestrian(input, value, table: true).Sheet();
 }

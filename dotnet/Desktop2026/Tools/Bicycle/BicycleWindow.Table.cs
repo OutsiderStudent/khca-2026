@@ -21,7 +21,7 @@ internal sealed partial class BicycleWindow
     }
 
     AnalysisSheet? ITableDocument.SectionSheet() => tables.Sheet((input, result) =>
-        OtherFacilityReports.Bicycle((BicycleInput)input, (BicycleResult)result).Sheet());
+        OtherFacilityReports.Bicycle((BicycleInput)input, (BicycleResult)result, table: true).Sheet());
 
     private void InitTable()
     {
