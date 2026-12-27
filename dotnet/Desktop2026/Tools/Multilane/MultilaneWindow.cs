@@ -167,7 +167,8 @@ internal sealed class MultilaneWindow : Form, IAnalysisDocument, IAnalysisSheetS
         sections.LoadRows(single==null ? rows : [single]);
         LoadInput(detail,imported ? null : file,rows.Length>0 || single!=null);
         string notice=imported ? $"{Path.GetFileName(file)} 가져오기 완료 · .khca26으로 저장할 수 있습니다." : "";
-        if(single!=null) notice+=(imported ? " " : "")+"분석표 한 구간으로 열었습니다. 도로구분 일반국도 · 지역 지방 적용";
+        if(single!=null) notice+=(imported ? " " : "")+"분석표 한 구간으로 열었습니다. 도로구분 일반국도 · 지역 지방"+
+            (single.Interrupted ? " 적용" : " · 장애물 한쪽 적용, 구간 길이와 입체교차 여부는 계산에 쓰지 않음");
         if(notice.Length>0) SetStatus(notice);
     }
 
@@ -186,6 +187,8 @@ internal sealed class MultilaneWindow : Form, IAnalysisDocument, IAnalysisSheetS
         return SectionTableView.ConfirmConversion(this,warnings) ? input : null;
     }
 
+    internal const string LengthWarning = "상세 구간 길이 1km 적용", ObstacleWarning = "장애물 한쪽 조건 제외";
+
     internal static MultilaneInput ConvertSection(SectionAnalysis item,string route,List<string> warnings)
     {
         if(item.Result is not { } evaluated || item.Volume is not { } volume) throw SectionTableView.MissingInput(item);
@@ -202,7 +205,7 @@ internal sealed class MultilaneWindow : Form, IAnalysisDocument, IAnalysisSheetS
         int speedClass = Math.Min(100, evaluated.AppliedSpeed);
         if (speedClass != N(SectionField.Design)) warnings.Add($"설계속도 → {speedClass}");
         decimal length = row.Interrupted ? N(SectionField.Length) : 0;
-        if (length is <= 0 or > 200) { length=1; warnings.Add("상세 구간 길이 1km 적용"); }
+        if (length is <= 0 or > 200) { length=1; warnings.Add(LengthWarning); }
         if (volume > 100000 || evaluated.GreenRatio < .60m)
             throw new InvalidDataException("상세 입력은 교통량 100,000 이하, 신호가 있으면 g/C 0.60 이상만 지원합니다.");
         var segment = new MultilaneSegment(row.Text(SectionField.Segment),length,(int)N(SectionField.Lanes)/2,volume,
@@ -215,7 +218,7 @@ internal sealed class MultilaneWindow : Form, IAnalysisDocument, IAnalysisSheetS
             LaneWidth=Supported(SectionField.Width,3.5m,3m,3.25m,3.5m), Shoulder=Supported(SectionField.Clearance,1.5m,0,.5m,1,1.5m),
             Segments=[segment] };
         if (evaluated.Reference!=null) warnings.Add(evaluated.Reference);
-        if(row.Text(SectionField.Obstacle)=="한쪽") warnings.Add("장애물 한쪽 조건 제외");
+        if(row.Text(SectionField.Obstacle)=="한쪽") warnings.Add(ObstacleWarning);
         input.Validate();
         return input;
     }
