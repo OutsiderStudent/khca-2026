@@ -12,7 +12,7 @@ public sealed class PedestrianTable : FacilityTable
     public override string Title => "보행자시설";
     public override string Unit => "지점";
     public override int Limit => 100;
-    public override string Hint => "시설 방해폭원은 상세(+)에서 시설을 골라 더할 수 있습니다. 대기공간에는 최대 대기자 수를 넣습니다.";
+    public override string Hint => "시설 방해폭원은 상세(+)에서 시설을 골라 더할 수 있습니다.";
     public override string Form => "transit-pedestrian-bicycle.xlsx";
     public override string Sheet => "보행";
     public override int FirstRow => 9;

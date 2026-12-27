@@ -244,9 +244,10 @@ public sealed class BicycleStreetTable : FacilityTable
             line.Results["los"] = graded ? Letter(speed, SpeedLimits, ResultMeasure.HigherExclusive) : None;
             line.Grade = graded ? line.Results["los"] : length > 0 || !signal ? null : line.Results["signalLos"];
             var signalMetric = ("신호 지체", signal ? $"{line.Results["delay"]} 초 · {line.Results["signalLos"]}" : None);
+            line.KeyMetrics = 3;
             line.Metrics = length > 0
-                ? [("평균통행속도", graded ? line.Results["routeSpeed"] + " km/h" : None), signalMetric,
-                    ("전체 길이", $"{length / 1000:0.###} km"), ("신호 지체 합", Up(delays.Values.Sum(), 1) + " 초")]
+                ? [("평균통행속도", graded ? line.Results["routeSpeed"] + " km/h" : None), ("전체 길이", $"{length / 1000:0.00#} km"),
+                    ("신호 지체 합", Up(delays.Values.Sum(), 1) + " 초")]
                 : [signalMetric];
             var notes = line.Note;
             line.Note = "";
