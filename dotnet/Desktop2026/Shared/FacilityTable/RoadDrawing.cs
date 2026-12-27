@@ -20,9 +20,14 @@ internal abstract class RoadDrawing : Control
     protected readonly List<(RectangleF Bounds, Action Clicked)> Areas = [];
     private readonly TextBox editor = new() { BorderStyle = BorderStyle.None, TextAlign = HorizontalAlignment.Center, Visible = false };
     private Box? editing;
+    // The drawing as it was last painted. Coming back to the tool shows it again without drawing the roads.
+    private Bitmap? picture;
     private bool closing;
 
-    internal abstract int LogicalHeight { get; }
+    // A lower form for a page without much height.
+    internal bool Low { get; set; }
+    internal abstract int HeightFor(bool low);
+    internal int LogicalHeight => HeightFor(Low);
     private float Scaling => DeviceDpi / 96f;
     protected float LogicalWidth => Width / Scaling;
 
@@ -55,6 +60,13 @@ internal abstract class RoadDrawing : Control
         Boxes.Clear();
         Areas.Clear();
         Arrange();
+        Redraw();
+    }
+
+    private void Redraw()
+    {
+        picture?.Dispose();
+        picture = null;
         Invalidate();
     }
 
@@ -78,7 +90,20 @@ internal abstract class RoadDrawing : Control
 
     protected override void OnPaint(PaintEventArgs e)
     {
-        var g = e.Graphics;
+        if (Width <= 0 || Height <= 0) return;
+        if (picture is null || picture.Size != Size)
+        {
+            picture?.Dispose();
+            // GDI text needs a picture without transparency.
+            picture = new Bitmap(Width, Height, System.Drawing.Imaging.PixelFormat.Format32bppRgb);
+            using var canvas = Graphics.FromImage(picture);
+            Render(canvas);
+        }
+        e.Graphics.DrawImageUnscaled(picture, 0, 0);
+    }
+
+    private void Render(Graphics g)
+    {
         g.Clear(Ground);
         var saved = g.Save();
         g.SmoothingMode = SmoothingMode.AntiAlias;
@@ -91,7 +116,7 @@ internal abstract class RoadDrawing : Control
         {
             var bounds = Device(box.Bounds);
             var editable = box.Row >= 0;
-            var missing = editable && View.Lines[box.Row].Needed.Contains(box.Key);
+            var missing = editable && box != editing && View.Lines[box.Row].Needed.Contains(box.Key);
             var fill = missing ? TablePaint.MissingFill : editable && box.Own ? Color.White : Color.FromArgb(0xE9, 0xEB, 0xEF);
             DesktopTheme.Round(g, bounds, (int)(8 * Scaling), fill, missing ? TablePaint.MissingEdge : editable ? DesktopTheme.InputBorder : DesktopTheme.Border);
             TablePaint.DrawText(g, box.Text, Rectangle.Inflate(bounds, -(int)(6 * Scaling), 0), box.Own && editable ? box.Ink : DesktopTheme.Muted,
@@ -152,6 +177,7 @@ internal abstract class RoadDrawing : Control
         editor.SetBounds(bounds.X + (int)(8 * Scaling), bounds.Y + (bounds.Height - editor.PreferredHeight) / 2, bounds.Width - (int)(16 * Scaling), editor.PreferredHeight);
         editor.AccessibleName = View.Table.Column(key).Label;
         editor.Visible = true;
+        Redraw();
         editor.Focus();
         editor.SelectAll();
     }
@@ -166,6 +192,7 @@ internal abstract class RoadDrawing : Control
             var text = editor.Text;
             var focused = editor.Focused;
             editor.Visible = false;
+            Redraw();
             if (keep) View.Type(box.Row, box.Key, text);
             if (focused) View.Focus();
         }
@@ -185,7 +212,11 @@ internal abstract class RoadDrawing : Control
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing) View.Shown -= Rebuild;
+        if (disposing)
+        {
+            View.Shown -= Rebuild;
+            picture?.Dispose();
+        }
         base.Dispose(disposing);
     }
 }

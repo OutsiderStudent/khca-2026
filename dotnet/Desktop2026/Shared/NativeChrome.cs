@@ -365,6 +365,11 @@ internal static partial class NativeChrome
             combo.HandleDestroyed += (_, _) => queuedHeightHandle = IntPtr.Zero;
             combo.DpiChangedAfterParent += (_, _) => QueueComboHeights();
             combo.FontChanged += (_, _) => QueueComboHeights();
+            // A page that was hidden during a scale change gives the closed box the height of the list rows.
+            combo.VisibleChanged += (_, _) =>
+            {
+                if (combo.Visible && combo is not DataGridViewComboBoxEditingControl) FitClosedComboHeight(combo);
+            };
             combo.SizeChanged += (_, _) =>
             {
                 if (!applyingComboHeights && combo is not DataGridViewComboBoxEditingControl &&

@@ -22,13 +22,25 @@ internal sealed partial class FacilityTableView
         FitDrawing();
     }
 
+    // Fits the drawing, the notices and the legend to the height so that rows of the table stay in view.
     private void FitDrawing()
     {
-        if (drawing is null || drawingToggle is null || IsDisposed) return;
+        if (IsDisposed || Parent is null) return;
+        // The page holds the table and the notices. Room is kept for the notices so that the drawing does not come and go with them.
+        var page = Parent.ClientSize.Height - Parent.Padding.Vertical;
+        int Needed(int height, int rows, int lines, bool key) =>
+            Px(height + 68 + (Span > 1 ? 36 * Span : 40) * rows + 24 + TableNotices.LogicalHeight(lines) + (key ? 40 : 0)) + commands.Height;
+        // The drawing comes first: it gets lower, then the notices share one line, then the legend goes, then the table keeps fewer rows.
+        (bool Low, int Rows, int Lines, bool Key)[] steps = [(false, 4, 2, true), (true, 4, 2, true), (true, 4, 1, true), (true, 4, 0, true),
+            (true, 4, 0, false), (true, 3, 0, false), (true, 2, 0, false), (true, 1, 0, false)];
+        int Step(RoadDrawing? shown) => Array.FindIndex(steps, step => page >= Needed(shown?.HeightFor(step.Low) ?? 0, step.Rows, step.Lines, step.Key));
+        var show = drawing is not null && (drawingWanted ?? (Step(drawing) >= 0 && ClientSize.Width >= Px(RoadDrawing.MinimumWidth)));
+        var used = steps[Step(show ? drawing : null) is >= 0 and var step ? step : ^1];
+        notices.Lines = used.Lines;
+        legend.Visible = used.Key;
+        if (drawing is null || drawingToggle is null) return;
+        drawing.Low = used.Low;
         drawing.Height = Px(drawing.LogicalHeight);
-        // The commands, the headings, two rows, the scroll bar and the legend stay in view.
-        var fits = ClientSize.Height >= Px(drawing.LogicalHeight + 212) + commands.Height && ClientSize.Width >= Px(RoadDrawing.MinimumWidth);
-        var show = drawingWanted ?? fits;
         if (drawing.Visible != show) drawing.Visible = show;
         var caption = show ? "도면 숨기기" : "도면 보기";
         if (drawingToggle.AccessibleName == caption) return;

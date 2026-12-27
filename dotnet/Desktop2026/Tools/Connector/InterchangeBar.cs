@@ -23,12 +23,13 @@ internal sealed class InterchangeBar : Panel
     private readonly RoundedButton add = new() { Text = "IC 추가", AccessibleName = "IC 추가" };
     private readonly RoundedButton region = new() { AccessibleName = "지역" };
     private readonly TextBox speed = new() { BorderStyle = BorderStyle.None, TextAlign = HorizontalAlignment.Right, AccessibleName = "본선 속도 (km/h)" };
-    private readonly TextBox rename = new() { Visible = false, MaxLength = 100, AccessibleName = "IC(JC) 이름" };
+    private readonly TextBox rename = new() { BorderStyle = BorderStyle.None, Visible = false, MaxLength = 100, AccessibleName = "IC(JC) 이름" };
     private readonly string[] regions;
     private string[] names = [];
     private int current;
-    private Rectangle regionLabel, speedLabel, speedFrame, unitLabel;
+    private Rectangle regionLabel, speedLabel, speedFrame, unitLabel, renameFrame;
     private int rule;
+    private bool renaming;
 
     internal event Action<int>? Selected;
     internal event Action<int>? RemoveRequested;
@@ -78,9 +79,7 @@ internal sealed class InterchangeBar : Panel
                 Controls.Add(tab);
             }
         }
-        (Parent as TableCommandBar)?.Fit();
-        Arrange();
-        Invalidate();
+        Refit();
     }
 
     // The name and removal of the interchange that is shown.
@@ -96,20 +95,27 @@ internal sealed class InterchangeBar : Panel
 
     internal void StartRename()
     {
-        var tab = tabs[current];
         rename.Text = names[current];
-        rename.SetBounds(tab.Left, (Height - rename.PreferredHeight) / 2, Math.Max(tab.Width, P(120)), rename.PreferredHeight);
+        renaming = true;
+        Refit();
         rename.Visible = true;
-        rename.BringToFront();
         rename.Focus();
         rename.SelectAll();
     }
 
     private void EndRename(bool keep)
     {
-        if (!rename.Visible) return;
-        rename.Visible = false;
+        if (!renaming) return;
+        renaming = rename.Visible = false;
+        Refit();
         if (keep && rename.Text.Trim() is { Length: > 0 } text && text != names[current]) Renamed?.Invoke(current, text);
+    }
+
+    private void Refit()
+    {
+        (Parent as TableCommandBar)?.Fit();
+        Arrange();
+        Invalidate();
     }
 
     private void ChooseRegion()
@@ -120,7 +126,7 @@ internal sealed class InterchangeBar : Panel
         menu.Show(region, 0, region.Height);
     }
 
-    private int TabWidth(Pill tab) => Math.Max(P(56), Measure(tab.Text, bold: true) + P(28));
+    private int TabWidth(Pill tab) => Math.Max(P(renaming && tab.Chosen ? 160 : 56), Measure(tab.Text, bold: true) + P(28));
     private int FieldsWidth => P(17) + Measure("지역") + P(8 + 72 + 16) + Measure("본선 속도") + P(8 + 64 + 8) + Measure("km/h") + P(17);
 
     public override Size GetPreferredSize(Size proposed) =>
@@ -143,9 +149,16 @@ internal sealed class InterchangeBar : Panel
         for (var i = 0; i < tabs.Count; i++)
         {
             var width = TabWidth(tabs[i]);
-            tabs[i].Visible = i >= first && (i == current || x + width + P(8) <= room);
-            if (!tabs[i].Visible) continue;
+            var shown = i >= first && (i == current || x + width + P(8) <= room);
+            tabs[i].Visible = shown && !(renaming && i == current);
+            if (!shown) continue;
             tabs[i].SetBounds(x, 0, width, Height);
+            if (renaming && i == current)
+            {
+                // The name is typed in a box in place of the tab.
+                renameFrame = new(x, 0, width - 1, Height - 1);
+                rename.SetBounds(x + P(12), (Height - rename.PreferredHeight) / 2 + P(1), width - P(24), rename.PreferredHeight);
+            }
             x += width + P(8);
         }
         add.SetBounds(x, 0, Measure(add.Text) + P(28), Height);
@@ -163,6 +176,7 @@ internal sealed class InterchangeBar : Panel
     protected override void OnPaint(PaintEventArgs e)
     {
         using var pen = new Pen(DesktopTheme.Border);
+        if (renaming) DesktopTheme.Round(e.Graphics, renameFrame, Height / 2, Color.White, DesktopTheme.Accent);
         e.Graphics.DrawLine(pen, rule, P(4), rule, Height - P(4));
         TablePaint.DrawText(e.Graphics, "지역", regionLabel, DesktopTheme.Muted, Font, TextFormatFlags.Left);
         TablePaint.DrawText(e.Graphics, "본선 속도", speedLabel, DesktopTheme.Muted, Font, TextFormatFlags.Left);

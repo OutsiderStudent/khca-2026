@@ -40,7 +40,13 @@ internal class FacilityTableHost
             inner.TabPages.Add(page);
         }
         SectionTableView.PrepareDetailPage(Page);
-        inner.SelectedIndexChanged += (_, _) => ActiveChanged?.Invoke();
+        inner.SelectedIndexChanged += (_, _) =>
+        {
+            ActiveChanged?.Invoke();
+            // The keys go to the table that was opened. A tab chosen with the arrow keys keeps them.
+            if (inner.IsHandleCreated && inner.Visible && (Control.MouseButtons != MouseButtons.None || !inner.Focused))
+                inner.BeginInvoke(() => { if (!inner.IsDisposed && inner.Visible) views[Math.Max(0, inner.SelectedIndex)].FocusTable(); });
+        };
         Page.Controls.Add(inner);
     }
 

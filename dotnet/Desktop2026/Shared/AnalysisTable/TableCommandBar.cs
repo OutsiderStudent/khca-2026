@@ -82,7 +82,7 @@ internal sealed class TableCommandBar : Panel
         Fit();
     }
 
-    // Long captions, then the verb only, then symbols.
+    // Long captions, then the verb only, then symbols. A leading control moves to a row of its own before the symbols.
     internal void Fit()
     {
         if (fitting || IsDisposed || ClientSize.Width <= 0) return;
@@ -108,7 +108,7 @@ internal sealed class TableCommandBar : Panel
                 return Measure(c, Caption(c, mode)) + Px(c is ExcelButton ? 52 : 28);
             }
             var leading = lead is null ? 0 : lead.GetPreferredSize(new Size(width - Px(32), Px(32))).Width + Px(24);
-            var top = leading > 0 && leading + items.Sum(c => Desired(c, 0)) + Px(32 + 8 * (items.Length - 1)) > width ? Px(48) : 0;
+            var top = leading > 0 && leading + items.Sum(c => Desired(c, 1)) + Px(32 + 8 * (items.Length - 1)) > width ? Px(48) : 0;
             Height = Px(48) + top;
             lead?.SetBounds(Px(16), Px(8), top > 0 ? width - Px(32) : leading - Px(24), Px(32));
             if (top > 0) leading = 0;

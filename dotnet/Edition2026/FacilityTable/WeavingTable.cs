@@ -111,8 +111,8 @@ public sealed class WeavingTable : FacilityTable
         var missing = required.Where(key => !line.Has(key)).ToArray();
         if (exit + entry + main + through <= 0) { line.Needed.UnionWith(missing); return; }
         // The region only chooses the handbook PHF. A surveyed PHF needs no region.
-        if (!line.Has("region") && !line.Has("phf")) { line.Fail("지역(도시·지방·관광)을 고르세요.", "region"); return; }
-        if (missing.Length > 0) { line.Fail(missing.Length == 1 && missing[0] == "length" ? "엇갈림 길이를 넣으세요." : "차로수·속도·길이·교통량·중차량을 넣으세요(없으면 0).", missing); return; }
+        if (!line.Has("region") && !line.Has("phf")) { line.Fail("지역(도시·지방·관광)을 고르세요.", ["region", .. missing]); return; }
+        if (missing.Length > 0) { line.FailEmpty(missing); return; }
         if (!ramps && type is null) { line.Fail("편람 4장에 없는 차로 구성입니다. 차로수를 확인하세요.", "up", "down", "rampIn", "rampOut"); return; }
         if (!ramps && line.Has("weavingSpeed") != line.Has("nonweavingSpeed")) { line.Fail("조사속도는 두 칸 모두 넣으세요.", "weavingSpeed", "nonweavingSpeed"); return; }
         if (line.N("grade") >= 2 && line.N("gradeLength") <= 0) { line.Fail("경사 길이를 넣으세요.", "gradeLength"); return; }

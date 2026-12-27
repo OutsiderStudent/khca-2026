@@ -34,7 +34,7 @@ public sealed class ArterialTable : FacilityTable
         Number("heavy", "중차량\n(%)", 48, "J", 0, 100) with { OneDecimal = true },
         Number("cycle", "주기\n(초)", 42, "K", 20, 400),
         Number("green", "직진 녹색\n(초)", 58, "L", 1, 400),
-        Number("delay", "직진 지체\n(초/대)", 58, "O", 0, 2000),
+        Number("delay", "직진 지체\n(초/대)", 66, "O", 0, 2000),
         Result("source", "지체 출처", 58),
         Result("signalLos", "신호\nLOS", 46),
         Result("time", "통행시간\n(초)", 56),
@@ -113,7 +113,7 @@ public sealed class ArterialTable : FacilityTable
         }
         if (segment.Signal && segment.NoSignalData && surveys == 0)
         {
-            if (forward || entered) line.Fail("교통량·신호 또는 직진 지체를 넣으세요.", "volume", "lanes", "cycle", "green");
+            if (forward || entered) line.Fail("교통량·신호 또는 직진 지체를 넣으세요.", line.Has("heavy") ? ["volume", "lanes", "cycle", "green"] : ["volume", "lanes", "heavy", "cycle", "green"]);
             else line.Note = "이 방향은 입력이 없습니다.";
             return;
         }
@@ -123,7 +123,7 @@ public sealed class ArterialTable : FacilityTable
         if (segment.Signal && !line.Has("delay") && !segment.SurveyOnly)
         {
             string[] missing = new[] { "volume", "lanes", "cycle", "green" }.Where(key => !line.Has(key)).ToArray();
-            if (missing.Length > 0) { line.Fail("직진 지체 또는 교통량·차로수·주기·녹색을 넣으세요.", missing); return; }
+            if (missing.Length > 0) { line.Fail("직진 지체 또는 교통량·차로수·주기·녹색을 넣으세요.", line.Has("heavy") ? missing : [.. missing, "heavy"]); return; }
             if (line.N("green") >= line.N("cycle")) { line.Fail("녹색시간은 주기보다 짧아야 합니다.", "green"); return; }
             if (!line.Has("heavy")) { line.Fail("중차량 비율을 넣으세요.", "heavy"); return; }
         }

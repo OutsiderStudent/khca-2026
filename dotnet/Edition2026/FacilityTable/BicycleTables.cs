@@ -101,7 +101,13 @@ public sealed class BicycleTable : FacilityTable
             TwoWay = both, Width = effective, Forward = Flows(line, true), Reverse = Flows(reverse, both),
         };
         var result = BicycleAnalysis.Calculate(input);
-        line.Source = reverse.Source = (input, result);
+        // The sheet and the exchange file show the width and the obstacles as they were entered.
+        var entered = input with
+        {
+            Width = line.N("width"), LeftObstacleDistance = line.Has("left") ? line.N("left") : null, RightObstacleDistance = line.Has("right") ? line.N("right") : null,
+        };
+        line.Source = reverse.Source = Try(() => BicycleAnalysis.Calculate(entered)) is { } same && same.Los == result.Los &&
+            Round9(same.Speed ?? 0) == Round9(result.Speed ?? 0) && Round9(same.Ratio ?? 0) == Round9(result.Ratio ?? 0) ? (entered, same) : (input, result);
         line.Calculated = reverse.Calculated = true;
         line.Grade = reverse.Grade = result.Los;
         line.Results["effective"] = Down(effective, 2);

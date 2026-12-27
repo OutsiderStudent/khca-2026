@@ -87,6 +87,27 @@ internal static partial class UiSnapshot
         return lines.Select(Row).ToArray();
     }
 
+    // The result of the sheet and the table agree to the last digit that the table shows.
+    internal static void RequireSheetFigures(IFacilityTableDocument document, FacilityTableView table)
+    {
+        // The later sizes show the detail page of an example.
+        if (document.ResultTable is null) return;
+        static double[] Numbers(string text) => System.Text.RegularExpressions.Regex.Matches(text, @"\d[\d,]*(\.\d+)?")
+            .Select(match => double.Parse(match.Value.Replace(",", ""), System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+        static bool Agrees(string shown, double number) => Numbers(shown) is [var value, ..] &&
+            Math.Abs(value - number) < .999 * Math.Pow(10, -(System.Text.RegularExpressions.Regex.Match(shown, @"\.(\d+)").Groups[1].Length));
+        for (var row = 0; row < table.Lines.Length; row++)
+        {
+            if (table.Lines[row] is not { Calculated: true, Grade: { } grade } line) continue;
+            table.Select(row);
+            var result = document.SectionSheet()!.Blocks.OfType<SheetResult>().Last().Text;
+            var numbers = Numbers(result);
+            if (!result.Contains(grade) || numbers.Length > 0 && !line.Metrics.Any(metric => numbers.Any(number => Agrees(metric.Value, number))))
+                throw new InvalidOperationException($"{table.Table.Title} {line.Name} 표 {string.Join(" · ", line.Metrics)} {grade} / 분석지 {result}");
+        }
+        table.Select(0);
+    }
+
     private static async Task CaptureTables(IFacilityTableDocument document, Action<string> capture)
     {
         foreach (var table in document.Tables.Views)
@@ -97,6 +118,7 @@ internal static partial class UiSnapshot
             {
                 table.LoadRows(TableSample(table.Table));
                 await Task.Delay(300);
+                RequireSheetFigures(document, table);
                 capture(table.Table.Facility);
                 table.ToggleDetails(2);
                 table.CheckSections([0, 1]);

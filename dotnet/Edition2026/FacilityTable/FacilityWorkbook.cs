@@ -24,7 +24,35 @@ internal static class FacilityWorkbook
             file.Position = 0;
             using var zip = new ZipArchive(file, ZipArchiveMode.Update, true);
             foreach (var (table, rows) in tables) Fill(zip, table, rows);
+            var shown = tables.FirstOrDefault(item => item.Rows.Any(row => row.Count > 0)).Table ?? tables[0].Table;
+            Show(zip, shown.Sheet);
         });
+    }
+
+    // A form that several tools share opens at the sheet of this one.
+    private static void Show(ZipArchive zip, string name)
+    {
+        var book = ReadXml(zip, "xl/workbook.xml");
+        var sheets = book.Descendants(X + "sheet").Select(sheet => (string)sheet.Attribute("name")!).ToArray();
+        if (book.Descendants(X + "workbookView").FirstOrDefault() is not { } view) return;
+        int before = (int?)view.Attribute("activeTab") ?? 0, after = Array.IndexOf(sheets, name);
+        if (after < 0 || after == before) return;
+        view.SetAttributeValue("activeTab", after);
+        Write("xl/workbook.xml", book);
+        foreach (var index in new[] { before, after })
+        {
+            var part = SheetPart(zip, book, sheets[index]);
+            var sheet = ReadXml(zip, part);
+            foreach (var item in sheet.Descendants(X + "sheetView")) item.SetAttributeValue("tabSelected", index == after ? "1" : null);
+            Write(part, sheet);
+        }
+
+        void Write(string part, XDocument document)
+        {
+            using var stream = zip.GetEntry(part)!.Open();
+            stream.SetLength(0);
+            document.Save(stream, SaveOptions.DisableFormatting);
+        }
     }
 
     private static void Fill(ZipArchive zip, FacilityTable table, TableRow[] rows)

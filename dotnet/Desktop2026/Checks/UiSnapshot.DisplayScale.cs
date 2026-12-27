@@ -211,6 +211,10 @@ internal static partial class UiSnapshot
                         errors.Add($"{target.Name} · {dpi} DPI {stage} {width}px 분석 실행 · {error.Message}");
                         continue;
                     }
+                    // The columns are fitted to the numbers after the results are shown.
+                    for (var attempt = 0; attempt < 40 && DesktopTheme.Descendants(active).OfType<DataGridView>().Any(grid => grid.Visible && grid.ReadOnly &&
+                        grid.Rows.Cast<DataGridViewRow>().Any(row => row.Cells.Cast<DataGridViewCell>().Any(cell => cell.Visible && DesktopTheme.NumberWidth(cell) > cell.OwningColumn!.Width))); attempt++)
+                        await Task.Delay(50);
                     CheckDpiTool(errors, target.Name, () =>
                     {
                         foreach (var grid in DesktopTheme.Descendants(active).OfType<DataGridView>()

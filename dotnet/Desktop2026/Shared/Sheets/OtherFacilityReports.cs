@@ -65,7 +65,7 @@ internal static class OtherFacilityReports
         ? ResultNumber.FormatBand(area, 2, PedestrianAnalysis.WaitingSpaceLimits, ResultMeasure.HigherInclusive, grouped)
         : "—";
 
-    internal static FacilityReport Pedestrian(PedestrianInput input, PedestrianResult value, DateTime? analyzedAt = null)
+    internal static FacilityReport Pedestrian(PedestrianInput input, PedestrianResult value, DateTime? analyzedAt = null, bool table = false)
     {
         var walkway = input.Facility == PedestrianFacility.Walkway;
         var waiting = input.Facility == PedestrianFacility.WaitingArea;
@@ -74,7 +74,7 @@ internal static class OtherFacilityReports
         var obstruction = walkway && input.Obstacles is { } obstacles ? obstacles.Sum(item => item.Width) : input.Obstruction;
         var last = walkway ? 1 : waiting ? 3 : 2;
         var report = new FacilityReport($"{facility} 서비스수준", input.Name);
-        report.SheetLayout = () => PedestrianFieldSheet.Build(input, value, analyzedAt);
+        report.SheetLayout = () => PedestrianFieldSheet.Build(input, value, analyzedAt, table);
         if (waiting)
         {
             report.ApplicableMeasures(design ? "대기공간 설계" : "대기공간 운영",
@@ -97,7 +97,7 @@ internal static class OtherFacilityReports
                 ("보행교통류율", value.Flow, "인/분/m", "0.0", ResultMeasure.LowerInclusive),
                 ("설계 서비스 보행교통류율", value.ServiceFlow, "인/분/m", "0.0", ResultMeasure.Supply),
                 ("유효폭 (0.1m 올림)", value.RoundedEffectiveWidth, "m", "0.0", null),
-                ("최소 실제폭", value.RequiredWidth, "m", "0.0", null), ("점유공간", value.SpacePerPerson, "㎡/인", "0.00", null),
+                ("최소 실제폭", value.RequiredWidth, "m", "0.0", null), ("점유공간", value.SpacePerPerson, "㎡/인", "0.00", table ? ResultMeasure.Supply : null),
                 ("보행밀도", value.Density, "인/㎡", "0.00", null));
             if (design)
             {
@@ -123,13 +123,15 @@ internal static class OtherFacilityReports
         return report;
     }
 
-    internal static FacilityReport Bicycle(BicycleInput input, BicycleResult value, DateTime? analyzedAt = null)
+    internal static FacilityReport Bicycle(BicycleInput input, BicycleResult value, DateTime? analyzedAt = null, bool table = false)
     {
+        // The analysis table shows speeds rounded down and delays rounded up, like the Excel form.
+        var (higher, lower) = Measures(table);
         var report = new FacilityReport("자전거도로 서비스수준", input.Name);
         if (input.Mode == BicycleMode.Signal && value.Signals?.FirstOrDefault() is { } intersection)
-            report.SheetLayout = () => BicycleSignalSheet.Build(input, intersection, analyzedAt);
-        if (input.Mode == BicycleMode.Basic) report.SheetLayout = () => BicycleBasicSheet.Build(input, value, analyzedAt);
-        if (input.Mode == BicycleMode.Urban) report.SheetLayout = () => BicycleUrbanSheet.Build(input, value, analyzedAt);
+            report.SheetLayout = () => BicycleSignalSheet.Build(input, intersection, analyzedAt, table);
+        if (input.Mode == BicycleMode.Basic) report.SheetLayout = () => BicycleBasicSheet.Build(input, value, analyzedAt, table);
+        if (input.Mode == BicycleMode.Urban) report.SheetLayout = () => BicycleUrbanSheet.Build(input, value, analyzedAt, table);
         if (input.Mode == BicycleMode.Basic)
         {
             report.Section("분석 조건과 실질 유효폭", ("통행로 폭", input.Width, "m", "0.00"),
@@ -146,9 +148,9 @@ internal static class OtherFacilityReports
                     new(passing.Demand, Format: "0.0"), new(passing.OrdinaryPasses), new(passing.DelayedPasses),
                     new(passing.OrdinaryLoss), new(passing.DelayedLoss), new(passing.Speed)]);
             report.Table("일반·지연 추월과 통행속도", rows);
-            report.Measures("서비스척도", ("평균 통행속도", value.Speed, "km/h", "0.0", ResultMeasure.HigherExclusive), ("속도비", value.Ratio, "", "0.00", ResultMeasure.HigherExclusive));
+            report.Measures("서비스척도", ("평균 통행속도", value.Speed, "km/h", "0.0", higher), ("속도비", value.Ratio, "", "0.00", higher));
             report.Step("실질 유효폭", "3.1.3절", "통행로와 측방여유에서 장애물에 따른 폭 공제", $"{Value(value.Width)} m");
-            report.Step("통행속도비", "식 14-23 · 표 14-18", "분석방향 평균 통행속도 ÷ 평균 자유속도", Measure(value.Ratio, 2, ResultMeasure.HigherExclusive));
+            report.Step("통행속도비", "식 14-23 · 표 14-18", "분석방향 평균 통행속도 ÷ 평균 자유속도", Measure(value.Ratio, 2, higher));
         }
         else
         {
@@ -162,14 +164,14 @@ internal static class OtherFacilityReports
                 var result = signals[i];
                 var signal = result.AdjustedInput ?? input.Signals[i];
                 rows.Add([$"{i + 1}", new(signal.Cycle), new(result.EffectiveGreen), new(result.Demand, Format: "0"),
-                    new(result.SaturationFactor, Format: "0.00"), new SheetCell(result.Capacity, Format: "0").AsResult(ResultMeasure.Supply), new SheetCell(result.Delay).AsResult(ResultMeasure.LowerExclusive)]);
+                    new(result.SaturationFactor, Format: "0.00"), new SheetCell(result.Capacity, Format: "0").AsResult(ResultMeasure.Supply), new SheetCell(result.Delay).AsResult(lower)]);
                 if (result.CrossingTiming is { } crossingTiming)
                     report.Step($"교차로 {i + 1} 유효녹색", "식 14-24",
                         $"횡단속도 {Value(crossingTiming.WeightedSpeed)} m/s · {BicycleSignalSheet.GreenSubstitution(signal, crossingTiming)}", $"{Value(result.EffectiveGreen, "0.0")} 초");
                 report.Step($"교차로 {i + 1} 용량", "식 14-25 · 표 14-21",
                     $"3,000 × {Value(result.SaturationFactor)} × {Value(result.EffectiveGreen)} ÷ {Value(signal.Cycle)}", $"{Measure(result.Capacity, 0, ResultMeasure.Supply)} 대/시");
                 report.Step($"교차로 {i + 1} 제어지체", "식 14-26",
-                    $"주기 {Value(signal.Cycle)} 초 · 유효녹색 {Value(result.EffectiveGreen)} 초 · 수요 {Value(result.Demand)} 대/시", $"{Measure(result.Delay, 1, ResultMeasure.LowerExclusive)} 초/대");
+                    $"주기 {Value(signal.Cycle)} 초 · 유효녹색 {Value(result.EffectiveGreen)} 초 · 수요 {Value(result.Demand)} 대/시", $"{Measure(result.Delay, 1, lower)} 초/대");
             }
             report.Table("교차로 신호조건·용량·제어지체", rows);
             if (input.Mode == BicycleMode.Urban)
@@ -181,17 +183,20 @@ internal static class OtherFacilityReports
                         new(segment.Speed > 0 ? 3600 * segment.Length / segment.Speed : null)]),
                 ]);
                 report.Measures("평균 통행속도", ("제어지체 합", signals.Sum(item => item.Delay), "초", "0.00", null),
-                    ("총 통행시간", value.TravelTime, "초", "0.0", null), ("평균 통행속도", value.Speed, "km/h", "0.0", ResultMeasure.HigherExclusive));
-                report.Step("평균 통행속도", "식 14-27 · 표 14-25", $"3600 × 총연장 ÷ {Value(value.TravelTime)}", $"{Measure(value.Speed, 1, ResultMeasure.HigherExclusive)} km/h");
+                    ("총 통행시간", value.TravelTime, "초", "0.0", null), ("평균 통행속도", value.Speed, "km/h", "0.0", higher));
+                report.Step("평균 통행속도", "식 14-27 · 표 14-25", $"3600 × 총연장 ÷ {Value(value.TravelTime)}", $"{Measure(value.Speed, 1, higher)} km/h");
             }
         }
         var effect = input.Mode switch
         {
-            BicycleMode.Basic => $"통행속도비 {Measure(value.Ratio, 2, ResultMeasure.HigherExclusive)}",
-            BicycleMode.Signal => $"제어지체 {Measure(value.Signals?.FirstOrDefault()?.Delay, 1, ResultMeasure.LowerExclusive)} 초/대",
-            _ => $"평균 통행속도 {Measure(value.Speed, 1, ResultMeasure.HigherExclusive)} km/h",
+            BicycleMode.Basic => $"통행속도비 {Measure(value.Ratio, 2, higher)}",
+            BicycleMode.Signal => $"제어지체 {Measure(value.Signals?.FirstOrDefault()?.Delay, 1, lower)} 초/대",
+            _ => $"평균 통행속도 {Measure(value.Speed, 1, higher)} km/h",
         };
         report.Finish($"{effect} · 서비스수준 {value.Los}");
         return report;
     }
+
+    internal static (ResultMeasure Higher, ResultMeasure Lower) Measures(bool table) =>
+        table ? (ResultMeasure.Supply, ResultMeasure.LowerInclusive) : (ResultMeasure.HigherExclusive, ResultMeasure.LowerExclusive);
 }

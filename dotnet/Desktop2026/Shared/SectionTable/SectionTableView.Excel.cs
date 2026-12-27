@@ -40,6 +40,13 @@ internal sealed partial class SectionTableView
         {
             if(!workspace.IsDisposed) AppMessage.Show(workspace,error.Message,"엑셀 분석시트",MessageBoxButtons.OK,MessageBoxIcon.Warning);
         }
-        finally { if(!IsDisposed) commands.Download.Enabled=commands.Upload.Enabled=true; }
+        finally
+        {
+            if(!IsDisposed)
+            {
+                commands.Download.Enabled=commands.Upload.Enabled=true;
+                if(Visible) grid.Focus();
+            }
+        }
     }
 }

@@ -25,6 +25,7 @@ internal sealed class InterchangeTables : FacilityTableHost
     {
         this.shared = shared;
         bar = new InterchangeBar(whole.Column("region").Choices);
+        this[0].StartWith(4);
         this[0].AddDrawing(new InterchangeDrawing(this[0]));
         this[0].CommandBar.Lead(bar);
         this[0].Edited += TakeShared;
@@ -37,7 +38,10 @@ internal sealed class InterchangeTables : FacilityTableHost
         Share(edited: false);
     }
 
-    internal string Title => string.Join("·", interchanges.Take(2).Select(item => item.Name)) + (interchanges.Count > 2 ? " 등" : "");
+    // An untouched document has no name of its own.
+    private bool Untouched => interchanges.Count == 1 && interchanges[0] is { Name: "IC 1", Region: "", Speed: "" } &&
+        Enumerable.Range(0, this[0].RowCount).All(row => this[0].RowAt(row).Count == 0);
+    internal string Title => Untouched ? "" : string.Join("·", interchanges.Take(2).Select(item => item.Name)) + (interchanges.Count > 2 ? " 등" : "");
 
     // The values of the bar go to the rows through the table.
     private void Share(bool edited = true)

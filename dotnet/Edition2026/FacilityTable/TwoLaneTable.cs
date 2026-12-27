@@ -65,6 +65,7 @@ public sealed class TwoLaneTable : FacilityTable
             if (i % 2 == 1 && traffic) line.Inherit("middle", first.T("middle"));
             var grade = line.N("slope") >= 2;
             line.Unused.Add(grade ? "passing" : "slopeLength");
+            if (!grade) line.Unused.Add("uphillBase");
             if (line.Has("hour")) line.Unused.UnionWith(["k", "d"]);
             if (traffic) Analyze(line, grade);
             else if (first == line && line.Has("to")) line.Needed.UnionWith(grade ? ["hour", "middle"] : ["hour", "middle", "passing"]);

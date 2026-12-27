@@ -59,7 +59,24 @@ internal sealed class TableNotices : Panel
     }
 
     private int Px(int value) => DesktopTheme.Px(this, value);
-    private int CardHeight => Px(44) + list.ItemHeight * Math.Min(2, notices.Length);
+    // No lines: the title and one notice share a line.
+    private bool Slim => lines == 0;
+    private int CardHeight => Slim ? Px(36) : Px(44) + list.ItemHeight * Math.Min(lines, notices.Length);
+    private int Gap => Px(Slim ? 8 : 16);
+    private int lines = 2;
+
+    // The notices in view at a time. The rest scrolls.
+    internal int Lines
+    {
+        set
+        {
+            if (lines == value) return;
+            lines = value;
+            Fit();
+        }
+    }
+
+    internal static int LogicalHeight(int lines) => lines == 0 ? 44 : 60 + 24 * lines;
 
     private void Activate(int index)
     {
@@ -87,12 +104,13 @@ internal sealed class TableNotices : Panel
         list.ItemHeight = Px(24);
         card.Visible = notices.Length > 0;
         // Set the reservation before making a previously empty docked footer visible.
-        var required = CardHeight + Px(16);
+        var required = CardHeight + Gap;
         MinimumSize = new Size(0, required);
         Height = required;
-        card.SetBounds(0, Px(16), ClientSize.Width, CardHeight);
+        card.SetBounds(0, Gap, ClientSize.Width, CardHeight);
         Visible = notices.Length > 0;
-        list.SetBounds(Px(8), Px(36), Math.Max(1, card.Width - Px(16)), Math.Max(1, CardHeight - Px(44)));
+        var left = Slim ? Px(24) + TextRenderer.MeasureText(title, DesktopTheme.Bold(this)).Width : Px(8);
+        list.SetBounds(left, Px(Slim ? 6 : 36), Math.Max(1, card.Width - left - Px(8)), Slim ? Px(24) : Math.Max(1, CardHeight - Px(44)));
         list.Invalidate();
         card.Invalidate();
     }

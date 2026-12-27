@@ -5,7 +5,7 @@ namespace Khcm.Desktop;
 
 internal static class PedestrianFieldSheet
 {
-    internal static AnalysisSheet Build(PedestrianInput input, PedestrianResult result, DateTime? analyzedAt = null)
+    internal static AnalysisSheet Build(PedestrianInput input, PedestrianResult result, DateTime? analyzedAt = null, bool table = false)
     {
         var waiting = input.Facility == PedestrianFacility.WaitingArea;
         var walkway = input.Facility == PedestrianFacility.Walkway;
@@ -128,7 +128,7 @@ internal static class PedestrianFieldSheet
                 Step("보조", "점유공간 M / 보행밀도 D_{P}",
                     result.StandardSpace is { } boundary
                         ? $"{boundary} ㎡/인 · {result.StandardDensity} 인/㎡"
-                        : $"{Value(result.SpacePerPerson)} ㎡/인 · {Value(result.Density)} 인/㎡",
+                        : $"{(table ? Measure(result.SpacePerPerson, 2, ResultMeasure.Supply) : Value(result.SpacePerPerson))} ㎡/인 · {Value(result.Density)} 인/㎡",
                     result.StandardSpace is not null ? $"{compactCriteria} ({los} 기준값)" : "관측 보행속도 적용");
             Step("④", "서비스수준", los, compactCriteria);
         }

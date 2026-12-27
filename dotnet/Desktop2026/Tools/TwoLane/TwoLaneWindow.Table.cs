@@ -21,7 +21,7 @@ internal sealed partial class TwoLaneWindow
     }
 
     AnalysisSheet? ITableDocument.SectionSheet() => tables.Sheet((input, result) =>
-        GeneralRoadReports.TwoLane((TwoLaneInput)input, (TwoLaneResult)result).Sheet());
+        GeneralRoadReports.TwoLane((TwoLaneInput)input, (TwoLaneResult)result, table: true).Sheet());
 
     private void InitTable()
     {

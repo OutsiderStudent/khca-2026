@@ -9,7 +9,7 @@ internal sealed class WeavingDrawing(FacilityTableView view) : RoadDrawing(view)
     private int up = 2, down = 2, rampIn = 1, rampOut = 1;
     private bool ramps, back;
 
-    internal override int LogicalHeight => 368;
+    internal override int HeightFor(bool low) => 368;
     private float W => LogicalWidth;
     private float K => W / 1326;
     private int Lanes => Math.Max(up + rampIn, down + rampOut);
@@ -18,6 +18,8 @@ internal sealed class WeavingDrawing(FacilityTableView view) : RoadDrawing(view)
     private float Start => 403 * K;
     private float End => W - Start;
     private float Reach => 230 * K;
+    // The boxes of the entrance and the exit stand at the same distance from their ramps.
+    private float Exit => End + 157 * K - 88;
     private float Center(int lane) => Upper + lane * Lane + Lane / 2;
     private RectangleF Turn(RectangleF box) => back ? new(W - box.Right, box.Y, box.Width, box.Height) : box;
 
@@ -37,7 +39,7 @@ internal sealed class WeavingDrawing(FacilityTableView view) : RoadDrawing(view)
         Value(24, 18, "main", "교통량");
         Value(Start - 157 * K, 300, "entry", "교통량", JoiningInk);
         Value(W / 2 - 44, 300, "through", "0");
-        Value(End + 77 * K, 300, "exit", "교통량", LeavingInk);
+        Value(Exit, 300, "exit", "교통량", LeavingInk);
         Value(W / 2 - 50, Lower + 14, "length", "길이", null, " m", 100);
         if (ramps) return;
         void Label(float x, float y, float width, string text, string key)
@@ -46,7 +48,7 @@ internal sealed class WeavingDrawing(FacilityTableView view) : RoadDrawing(view)
         }
         Label(24, Upper + up * Lane + 10, 72, $"{up}차로", "up");
         Label(W - 96, Upper + down * Lane + 10, 72, $"{down}차로", "down");
-        Label(Math.Max(16, Start - Reach - 113 * K), 290, 92, $"진입 {rampIn}차로", "rampIn");
+        Label(Math.Max(16, Start - Reach - Math.Max(100, 113 * K)), 290, 92, $"진입 {rampIn}차로", "rampIn");
         Label(Math.Min(W - 108, End + Reach + 27 * K), 290, 92, $"진출 {rampOut}차로", "rampOut");
         if (line.Has("up") && line.Has("rampIn") || line.Has("down") && line.Has("rampOut")) AddLabel(Turn(new(W / 2 - 50, 20, 100, 28)), $"엇갈림 {Lanes}차로");
     }
@@ -107,6 +109,6 @@ internal sealed class WeavingDrawing(FacilityTableView view) : RoadDrawing(view)
         if (!ramps) Note(Pair("본선", "본선") + " (대/시)", 120, 22, 180);
         Note(Pair("연결로", "본선") + " (유입)", Start - 157 * K + 96, 304, 150);
         if (!ramps) Note(Pair("연결로", "연결로"), W / 2 - 70, 334, 140, TextFormatFlags.HorizontalCenter);
-        Note(Pair("본선", "연결로") + " (유출)", End + 77 * K - 158, 304, 150, TextFormatFlags.Right);
+        Note(Pair("본선", "연결로") + " (유출)", Exit - 158, 304, 150, TextFormatFlags.Right);
     }
 }

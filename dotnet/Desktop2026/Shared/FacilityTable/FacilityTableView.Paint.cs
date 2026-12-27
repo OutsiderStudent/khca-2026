@@ -33,7 +33,7 @@ internal sealed partial class FacilityTableView
     // Blank sections fill the height of the window.
     private void FillViewport()
     {
-        if (fillQueued || !grid.IsHandleCreated || grid.IsDisposed) return;
+        if (fixedRows > 0 || fillQueued || !grid.IsHandleCreated || grid.IsDisposed) return;
         fillQueued = true;
         grid.BeginInvoke(() =>
         {

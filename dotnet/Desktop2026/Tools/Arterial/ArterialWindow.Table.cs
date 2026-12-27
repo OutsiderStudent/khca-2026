@@ -49,7 +49,7 @@ internal sealed partial class ArterialWindow
             foreach (var (approach, delay) in delays)
                 menu.Items.Add(new ToolStripMenuItem($"{approach} 직진 {delay:0.0}초/대", null, (_, _) =>
                 {
-                    if (!tables[0].Type(row, "delay", delay.ToString("0.0###", System.Globalization.CultureInfo.InvariantCulture))) return;
+                    if (!tables[0].Type(row, "delay", delay.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture))) return;
                     status.Text = $"{tables[0].CurrentPlace} 직진 지체에 {approach} 직진 {delay:0.0}초/대를 넣었습니다.";
                 }));
         }
