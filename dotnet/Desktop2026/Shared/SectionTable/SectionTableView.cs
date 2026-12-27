@@ -7,7 +7,6 @@ internal interface ISectionDocument
 {
     SectionTableView? ActiveTable { get; }
     void MarkImported(string title);
-    void ShowDesign();
     AnalysisSheet? SectionSheet();
 }
 
@@ -110,9 +109,7 @@ internal sealed partial class SectionTableView : UserControl
     private int Current => Math.Clamp(grid.CurrentCell?.RowIndex ?? 0,0,rows.Count-1);
     internal event Action? Edited;
     internal event Action<string>? Status;
-    internal event Action<SectionAnalysis>? OpenDetail;
     internal SectionAnalysis CurrentAnalysis { get { FinishInput(); return analyses[Current]; } }
-    internal void LoadCurrentDetail() => OpenDetail?.Invoke(CurrentAnalysis);
     internal static bool ConfirmConversion(Form owner,List<string> warnings) =>
         warnings.Count==0 || AppMessage.Show(owner,string.Join("\n",warnings)+"\n\n이 조건으로 계속할까요?",
             "선택한 구간 변환",MessageBoxButtons.YesNo,MessageBoxIcon.Question)==DialogResult.Yes;

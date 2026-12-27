@@ -40,7 +40,6 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
     private readonly SectionTabs tabs = new() { Dock = DockStyle.Fill };
     private readonly SectionTableView sections = new(SectionLayout.Freeway);
     private readonly TabPage tablePage = new("← 분석표"), inputPage = new("상세 입력"), resultPage = new("분석 결과");
-    private bool detailChanged;
     public SectionTableView? ActiveTable => tabs.SelectedTab == tablePage ? sections : null;
     private readonly ToolStripStatusLabel status = new();
     private readonly ToolStripButton export = new("결과 CSV") { Enabled = false, Name = WorkspaceWindow.KeepResultCsv };
@@ -110,8 +109,7 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
             examples.DropDownItems.Add(example.Name, null, (_, _) =>
             {
                 if (!ConfirmLeave()) return;
-                sections.LoadRows([]);
-                LoadInput(example, null);
+                OpenSections(example,[],null);
             });
         }
         var toolbar = new ToolStrip { Dock = DockStyle.Fill, GripStyle = ToolStripGripStyle.Hidden };
@@ -134,7 +132,6 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         SectionTableView.PrepareDetailPage(inputPage);
         sections.Edited += () => { dirty = true; UpdateTitle("분석표 변경"); };
         sections.Status += message => status.Text = message;
-        sections.OpenDetail += item => Guard(() => CopySection(item));
         resultView = new FacilityResultView(() =>
         {
             var output = new Panel { Dock = DockStyle.Fill, Padding = new Padding(12), AutoScroll = true };
@@ -162,7 +159,12 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         }, detail, forecast);
         resultPage.Controls.Add(resultView);
         tabs.TabPages.AddRange([tablePage, inputPage, resultPage]);
-        tabs.SelectedIndexChanged += (_, _) => export.Enabled = ActiveTable != null || result != null;
+        tabs.SelectedIndexChanged += (_,_) =>
+        {
+            export.Available=ActiveTable==null;
+            export.Enabled=result!=null;
+        };
+        export.Available=false;
         var statusBar = new StatusStrip { Dock = DockStyle.Fill };
         statusBar.Items.Add(status);
         var layout = Stack();
@@ -174,7 +176,7 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.Controls.Add(FacilityInputLayout.Heading("고속도로 기본구간", 2), 0, 0);
         layout.Controls.Add(toolbar, 0, 1);
-        var tabHost = tabs.WithLoadButton(resultView.WithTabCommand(tabs),sections);
+        var tabHost = resultView.WithTabCommand(tabs);
         // The stack already includes this host's margin in the outer 16px inset.
         tablePage.Padding = new Padding(16) - tabHost.Margin;
         layout.Controls.Add(tabHost, 0, 2);
@@ -204,11 +206,18 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
     private void NewTable()
     {
         sections.LoadRows([]);
-        LoadInput(new(), null);
-        tabs.SelectedTab = tablePage;
+        LoadInput(new(), null, true);
     }
 
-    void ISectionDocument.ShowDesign() => tabs.SelectedTab=inputPage;
+    private void OpenSections(HighwayInput detail,SectionRow[] rows,string? file,bool imported=false)
+    {
+        var single=rows.Length==0 ? LegacySection.Project(detail) : null;
+        sections.LoadRows(single==null ? rows : [single]);
+        LoadInput(detail,imported ? null : file,rows.Length>0 || single!=null);
+        string notice=imported ? $"{Path.GetFileName(file)} 가져오기 완료 · .khca26으로 저장할 수 있습니다." : "";
+        if(single!=null) notice+=(imported ? " " : "")+"분석표 한 구간으로 열었습니다. 도로구분 고속국도 · 지역 지방 적용";
+        if(notice.Length>0) UpdateTitle(notice);
+    }
 
     AnalysisSheet? ISectionDocument.SectionSheet()
     {
@@ -223,18 +232,6 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         var warnings=new List<string>();
         var input=ConvertSection(item,warnings);
         return SectionTableView.ConfirmConversion(this,warnings) ? input : null;
-    }
-
-    private void CopySection(SectionAnalysis item)
-    {
-        if(item.Result==null) throw SectionTableView.MissingInput(item);
-        var warnings=new List<string>();
-        var input=ConvertSection(item,warnings);
-        if (detailChanged && AppMessage.Show(this, "저장하지 않은 상세 입력을 덮어쓸까요?", "상세 입력 열기",
-            MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
-        LoadInput(input,path);
-        Changed();
-        if(warnings.Count>0) AppMessage.Show(this,string.Join("\n",warnings),"상세 입력 적용",MessageBoxButtons.OK,MessageBoxIcon.Information);
     }
 
     private HighwayInput ConvertSection(SectionAnalysis item,List<string> warnings)
@@ -301,7 +298,7 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         SpeedLimit = speedLimit.SelectedIndex == 0 ? null : 60 + 20 * speedLimit.SelectedIndex,
     };
 
-    private void LoadInput(HighwayInput input, string? destination)
+    private void LoadInput(HighwayInput input, string? destination,bool showTable)
     {
         loading = true;
         try
@@ -327,9 +324,9 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         finally { loading = false; }
         importedTitle = null;
         path = destination;
-        detailChanged = dirty = false;
+        dirty = false;
         ClearResults();
-        tabs.SelectedTab = inputPage;
+        tabs.SelectedTab = showTable ? tablePage : inputPage;
         RefreshFields();
         FacilityDetails.AfterLoad(this, destination is not null);
         UpdateTitle(destination is null ? "분석 조건을 입력하세요." : "파일 열기 완료 · 입력값을 확인하세요.");
@@ -345,7 +342,7 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
             try { openLanes.Maximum = allowedOpenLanes; }
             finally { loading = false; }
         }
-        detailChanged = dirty = true;
+        dirty = true;
         ClearResults();
         RefreshFields();
         UpdateTitle("입력 변경 · F5로 분석");
@@ -538,11 +535,8 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
             if (!ConfirmLeave()) return;
             var imported = !HighwayFiles.IsProjectPath(file);
             var project = FreewaySectionProject.Open(file);
-            sections.LoadRows(project.Rows);
-            LoadInput(project.Detail, imported ? null : file);
-            if (project.Rows.Length > 0) tabs.SelectedTab = tablePage;
+            OpenSections(project.Detail,project.Rows,file,imported);
             RecentFiles.AddOpened(file);
-            if (imported) UpdateTitle($"{Path.GetFileName(file)} 가져오기 완료 · 새 .khca26 파일로 저장할 수 있습니다.");
         });
     }
 
@@ -565,7 +559,7 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
             new FreewaySectionProject(ReadInput(), sections.Snapshot()).Save(destination);
             importedTitle = null;
             path = destination; if (chooseFolder) SaveLocation.RememberFile(destination);
-            RecentFiles.Add(destination); detailChanged = dirty = false;
+            RecentFiles.Add(destination); dirty = false;
             UpdateTitle(migration + "저장 완료");
         });
     }
