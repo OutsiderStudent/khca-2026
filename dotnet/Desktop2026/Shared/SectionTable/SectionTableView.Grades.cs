@@ -7,7 +7,6 @@ internal sealed partial class SectionTableView
     private readonly List<GradeButton> gradeButtons=[];
     private string? highlighted;
     private Color highlightFill,highlightBar;
-    private int totalsCaptionTop;
 
     private bool Marked(SectionAnalysis a) =>
         highlighted!=null && a.Result is { Reference:null } result && result.Los==highlighted;
@@ -18,7 +17,7 @@ internal sealed partial class SectionTableView
         {
             var button=new GradeButton(letter.ToString()) { Visible=false, BackColor=DesktopTheme.Surface };
             button.Click+=(_,_)=>ToggleGrade(button.Grade);
-            totals.Controls.Add(button);
+            detailPanel.Controls.Add(button);
             gradeButtons.Add(button);
         }
     }
@@ -36,7 +35,7 @@ internal sealed partial class SectionTableView
             button.Active=highlighted==button.Grade;
             button.Invalidate();
         }
-        totals.Invalidate();
+        detailPanel.Invalidate();
         // The bar at the left edge lies outside the area a row repaint covers.
         if(highlighted!=null) grid.Invalidate(new Rectangle(0,0,Px(8),grid.Height));
     }
@@ -58,7 +57,7 @@ internal sealed partial class SectionTableView
         };
         RefreshGrades();
         grid.Invalidate(new Rectangle(0,0,Px(8),grid.Height));
-        ResizeCards();
+        ArrangeCards();
         if(highlighted==null) return;
         int first=-1;
         for(int i=0;i<analyses.Count;i++)
@@ -70,24 +69,21 @@ internal sealed partial class SectionTableView
         if(first>=0) grid.FirstDisplayedScrollingRowIndex=first;
     }
 
-    private int LayoutGrades(int width)
+    // Places the grade buttons below the title and returns the top of the first card.
+    private int LayoutGrades(int top,int width)
     {
-        int available=width-Px(32),gap=Px(6);
-        int visible=gradeButtons.Count(b=>b.Count>0);
-        int minimum=Px(52);
-        foreach(var button in gradeButtons.Where(b=>b.Count>0))
-            minimum=Math.Max(minimum,Px(40)+TextRenderer.MeasureText(button.Count.ToString(),button.Font,Size.Empty,TextFormatFlags.NoPadding).Width);
-        int columns=Math.Max(1,Math.Min(visible,(available+gap)/(minimum+gap)));
-        int step=Math.Min(Px(96),(available+gap)/columns);
-        int index=0;
-        foreach(var button in gradeButtons.Where(b=>b.Count>0))
+        var shown=gradeButtons.Where(b=>b.Count>0).ToArray();
+        if(shown.Length==0) return top;
+        int gap=Px(6),x=0,y=top,height=Px(32);
+        foreach(var button in shown)
         {
-            button.SetBounds(Px(16)+index%columns*step,Px(48+index/columns*44),
-                Math.Max(1,Math.Min(Px(88),step-gap)),Px(36));
-            index++;
+            int size=Px(40)+TextRenderer.MeasureText(button.Count.ToString(),button.Font,Size.Empty,TextFormatFlags.NoPadding).Width;
+            if(x>0 && x+size>width) { x=0; y+=height+gap; }
+            button.SetBounds(Px(16)+x,y+detailPanel.AutoScrollPosition.Y,size,height);
+            x+=size+gap;
         }
-        totalsCaptionTop=48+44*((visible+columns-1)/columns);
-        return Px(totalsCaptionTop+40+(highlighted==null ? 0 : 40));
+        captionTop=y+height+Px(4);
+        return y+height+Px(12)+(highlighted==null ? 0 : LineHeight);
     }
 
     private sealed class GradeButton(string grade) : RoundedButton
@@ -102,9 +98,9 @@ internal sealed partial class SectionTableView
             e.Graphics.Clear(DesktopTheme.Surface);
             var box=ClientRectangle;
             var fill=Active ? DesktopTheme.AccentTint : Hovered ? DesktopTheme.Hover : DesktopTheme.Surface;
-            DesktopTheme.Round(e.Graphics,box,ScalePx(10),fill,Active || Focused ? DesktopTheme.Accent : DesktopTheme.Border,
+            DesktopTheme.Round(e.Graphics,box,ScalePx(8),fill,Active || Focused ? DesktopTheme.Accent : DesktopTheme.Border,
                 Active ? ScalePx(2) : 1);
-            var chip=new Rectangle(ScalePx(5),ScalePx(6),Math.Min(ScalePx(32),Width/2),ScalePx(24));
+            var chip=new Rectangle(ScalePx(4),ScalePx(4),ScalePx(24),ScalePx(24));
             var color=DesktopTheme.GradeColor(Grade) ?? DesktopTheme.HeaderFill;
             DesktopTheme.Round(e.Graphics,chip,ScalePx(6),color,color);
             const TextFormatFlags flags=TextFormatFlags.NoPadding|TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter;

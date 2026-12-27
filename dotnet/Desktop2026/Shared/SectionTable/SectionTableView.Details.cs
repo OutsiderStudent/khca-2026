@@ -3,38 +3,58 @@ using static Khcm.Edition2026.SectionField;
 
 namespace Khcm.Desktop;
 
+// The result panel of a table: the same white panel and cards as the intersection tools (ResultSidebar), one card per section.
+// The cards are painted on the panel, so a table of 150 sections needs no 150 controls and only visible cards are drawn.
 internal sealed partial class SectionTableView
 {
-    private readonly Panel detailPanel = new() { Dock=DockStyle.Fill, AutoScroll=true, BackColor=DesktopTheme.Background };
-    private readonly Panel heading=new(), summary=new(), numbers=new(), totals=new();
-    private bool arranging;
-    private int previousRow=-1;
-    private SectionAnalysis? selected;
+    private sealed class CardPanel : Panel
+    {
+        internal CardPanel() => SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint, true);
 
+        protected override void OnScroll(ScrollEventArgs se)
+        {
+            base.OnScroll(se);
+            Invalidate();
+        }
+
+        // A click on a grade button must not scroll the panel.
+        protected override Point ScrollToControl(Control activeControl) => AutoScrollPosition;
+    }
+
+    private sealed record ResultCard(int Row,int Top,int Height,string Title,string? Grade,bool Reference,
+        (string Label,string Value)[] Metrics,string Note,int NoteHeight);
+
+    private readonly CardPanel detailPanel = new() { Dock=DockStyle.Fill, AutoScroll=true, BackColor=DesktopTheme.Surface,
+        AccessibleName="분석 결과", AccessibleRole=AccessibleRole.Grouping };
+    private readonly List<ResultCard> cards=[];
+    private bool arranging;
+    private int previousRow=-1,hoveredCard=-1,cardWidth,captionTop;
 
     private void InitPanel()
     {
         InitGrades();
-        detailPanel.Controls.AddRange([heading,summary,numbers,totals]);
-        foreach(Panel card in detailPanel.Controls)
+        detailPanel.Paint+=PaintPanel;
+        detailPanel.ClientSizeChanged+=(_,_)=>ArrangeCards();
+        detailPanel.DpiChangedAfterParent+=(_,_)=>ArrangeCards();
+        detailPanel.FontChanged+=(_,_)=>ArrangeCards();
+        detailPanel.MouseMove+=(_,e)=>HoverCard(CardAt(e.Location));
+        detailPanel.MouseLeave+=(_,_)=>HoverCard(-1);
+        detailPanel.MouseClick+=(_,e)=>
         {
-            card.Paint+=PaintCard;
-            card.SizeChanged+=(_,_)=>card.Invalidate();
-        }
-        detailPanel.ClientSizeChanged+=(_,_)=>ResizeCards();
-        detailPanel.DpiChangedAfterParent+=(_,_)=>ResizeCards();
+            int index=CardAt(e.Location);
+            if(e.Button==MouseButtons.Left && index>=0 && cards[index].Row<rows.Count) Go(cards[index].Row);
+        };
     }
 
-    // The result cards need a wide window. A narrow window leaves them out: the table shows every result.
+    // The cards need a wide window. A narrow window leaves them out: the table shows every result.
     internal void ShowPanel(Panel? host)
     {
-        LocateNotices(host==null);
         // The panel moves together with the host that hides its native scroll bar.
         var view=AutoHideScroll.LayoutHost(detailPanel);
         if(host==null)
         {
             view.Parent?.Controls.Remove(view);
-            // The button that clears the grade marks is on the hidden cards.
+            // The button that clears the grade marks is on the hidden panel.
             if(highlighted!=null) ToggleGrade(highlighted);
         }
         else if(view.Parent!=host)
@@ -44,134 +64,160 @@ internal sealed partial class SectionTableView
             view.BringToFront();
             AutoHideScroll.Attach(detailPanel);
         }
-        ResizeCards();
+        ArrangeCards();
     }
 
     private void RefreshDetails()
     {
         if(syncing || Disposing || IsDisposed || detailPanel.IsDisposed || rows.Count==0 || analyses.Count!=rows.Count) return;
-        if(Current!=previousRow)
-        {
-
-            detailPanel.AutoScrollPosition=Point.Empty;
-        }
-        if(previousRow!=Current || selected?.Applied.Text(Segment)!=analyses[Current].Applied.Text(Segment))
-            heading.Invalidate();
-        if(selected?.Result!=analyses[Current].Result || selected?.Message!=analyses[Current].Message ||
-            selected?.Applied.Text(Lanes)!=analyses[Current].Applied.Text(Lanes))
-        {
-            summary.Invalidate();
-            numbers.Invalidate();
-        }
+        bool moved=Current!=previousRow;
         previousRow=Current;
-
-        selected=analyses[Current];
-        ResizeCards();
+        ArrangeCards();
+        if(moved) ShowCard(Current);
     }
 
-    private void ResizeCards()
+    private int LineHeight=>detailPanel.Font.Height+Px(4);
+    private int CardHeader=>Math.Max(LineHeight,Px(32));
+
+    private void ArrangeCards()
     {
-        if(arranging || selected==null || detailPanel.IsDisposed || detailPanel.Disposing) return;
+        if(arranging || detailPanel.IsDisposed || detailPanel.Disposing || rows.Count==0 || analyses.Count!=rows.Count) return;
+        int inset=Px(16);
+        // Measure the host: the panel itself is wider while its native scroll bar is hidden behind the edge.
+        int width=AutoHideScroll.LayoutHost(detailPanel).Width-SystemInformation.VerticalScrollBarWidth-2*inset;
+        if(width<=2*inset) return;
         arranging=true;
         detailPanel.SuspendLayout();
         try
         {
-            var row=selected.Applied;
-            // Reserve the scrollbar before showing more editors can change ClientSize.
-            int inset=Px(16);
-            // Measure the host: the panel itself is wider while its native scroll bar is hidden behind the edge.
-            int viewport=AutoHideScroll.LayoutHost(detailPanel).Width-SystemInformation.VerticalScrollBarWidth;
-            int w=Math.Max(1,viewport-2*inset);
-            if(w<=2*inset) return;
-            int y=detailPanel.AutoScrollPosition.Y+inset;
-            void Place(Panel card,int height)
+            cardWidth=width;
+            int y=inset+2*LineHeight+Px(8);
+            y=LayoutGrades(y,width);
+            cards.Clear();
+            for(int i=0;i<rows.Count;i++)
             {
-                card.SetBounds(inset,y,w,height);
-
-                y+=height+inset;
+                if(rows[i].Count==0 && i!=previousRow) continue;
+                var card=Card(i,y);
+                cards.Add(card);
+                y+=card.Height+Px(8);
             }
-            Place(heading,Px(40));
-            Place(summary,Px(selected.Result?.Reference==null ? 96 : 136));
-            numbers.Visible=selected.Result!=null;
-            if(selected.Result!=null) Place(numbers,Px(row.Interrupted ? 192 : 160));
-            Place(totals,LayoutGrades(w));
-            if(!below && targets.Count>0)
-            {
-                Place(noticeCard,NoticeHeight);
-                PositionNotices();
-            }
+            hoveredCard=-1;
+            detailPanel.AutoScrollMinSize=new Size(0,y+Px(8));
         }
         finally
         {
             detailPanel.ResumeLayout(true);
             arranging=false;
         }
+        detailPanel.Invalidate();
     }
 
-    private void PaintCard(object? sender,PaintEventArgs e)
+    // The selected card lists every figure; the others keep the two that decide the grade.
+    private ResultCard Card(int row,int top)
     {
-        if(selected==null || sender is not Panel card || card.Width<Px(96)) return;
-        var g=e.Graphics;
-        int w=card.Width,p=Px(16);
-        var r=selected.Result;
-        var row=selected.Applied;
-        using var bold=new Font(Font,FontStyle.Bold);
-        using var title=new Font(Font.FontFamily,12,FontStyle.Bold);
-        using var metric=new Font(Font.FontFamily,13.5f,FontStyle.Bold);
-        using var grade=new Font(Font.FontFamily,24,FontStyle.Bold);
-        void Label(string text,int x,int y,int width,int height,Font font,Color color,TextFormatFlags align=TextFormatFlags.Left)
-            =>DrawText(g,text,new Rectangle(x,Px(y),width,Px(height)),color,font,align);
-        if(card==heading)
+        var analysis=analyses[row];
+        var applied=analysis.Applied;
+        bool active=row==previousRow;
+        string title=applied.Text(Segment).Trim() is { Length:>0 } name ? $"{row+1}행 · {name}" : $"{row+1}행";
+        (string,string)[] metrics=[];
+        string note="";
+        if(analysis.Result is { } r)
         {
-            Label("분석 결과",0,0,w,22,title,DesktopTheme.Text);
-            Label(row.Text(Segment).Trim() is { Length:>0 } name ? $"{previousRow+1}행 · {name}" : $"{previousRow+1}행",0,22,w,18,Font,DesktopTheme.Muted);
-            return;
-        }
-        DesktopTheme.Round(g,new Rectangle(0,0,w-1,card.Height-1),Px(10),DesktopTheme.Surface,DesktopTheme.Border);
-        if(card==summary)
-        {
-            if(r==null)
-            {
-                SpacedText.Draw(g,this,selected.Invalid ? selected.Message : "교통량과 도로 조건을 입력하세요.",Font,
-                    Rectangle.Inflate(card.ClientRectangle,-p,-p),DesktopTheme.Muted,center:true);
-                return;
-            }
-            bool reference=r.Reference!=null;
-            var box=new Rectangle(p,Px(20),Px(56),Px(56));
-            var fill=reference ? DesktopTheme.HeaderFill : DesktopTheme.GradeColor(r.Los) ?? DesktopTheme.HeaderFill;
-            DesktopTheme.Round(g,box,Px(10),fill,fill);
-            DrawText(g,reference ? "참고" : r.Los,box,DesktopTheme.Text,reference ? title : grade,TextFormatFlags.HorizontalCenter);
-            int x=Px(88),room=w-x-p;
-            Label(reference ? "V/c 기준 참고 등급" : "서비스수준",x,16,room,20,Font,DesktopTheme.Muted);
-            Label(reference ? r.Los : row.Interrupted ? "통행속도 "+r.Display[5] : "밀도 "+r.Display[4],x,36,room,24,metric,DesktopTheme.Text);
-            if(reference) SpacedText.Draw(g,this,r.Reference!,Font,new Rectangle(p,Px(84),w-2*p,Px(44)),DesktopTheme.Muted);
-            else Label(row.Interrupted ? "km/h" : "pc/km/차로",x,60,room,20,Font,DesktopTheme.Muted);
-        }
-        else if(card==numbers && r!=null)
-        {
-            void Pair(int line,string caption,string value)
-            {
-                Label(caption,p,16+line*32,w/2-p,32,Font,DesktopTheme.Muted);
-                Label(value,w/2,16+line*32,w/2-p,32,bold,DesktopTheme.Text,TextFormatFlags.Right);
-            }
             var values=r.Display;
-            Pair(0,"V/c",values[3]);
-            Pair(1,"첨두교통류율",values[1]+" 대/시");
-            Pair(2,"용량(한 방향)",values[2]+" 대/시");
-            Pair(3,"차로당 용량",ResultNumber.Format(r.Capacity*2/(double)row.Value(Lanes),0,ResultMeasure.Supply)+" 대/시");
-            if(row.Interrupted) Pair(4,"g/C",r.GreenRatio?.ToString("0.000") ?? "–");
-        }
-        else if(card==totals)
-        {
-            Label("전체 구간",p,16,w-2*p,24,bold,DesktopTheme.AccentText);
-            Label($"참고 {analyses.Count(a=>a.Result?.Reference!=null)}개 · 입력 중 {analyses.Count(a=>a.Invalid)}개",
-                p,totalsCaptionTop,w-2*p,24,Font,DesktopTheme.Muted);
-            if(highlighted!=null)
+            var measure=r.Reference!=null ? ("참고 등급 (V/c 기준)",r.Los)
+                : applied.Interrupted ? ("통행속도",values[5]+" km/h") : ("밀도",values[4]+" pc/km/차로");
+            metrics=[measure,("V/c",values[3])];
+            if(active)
             {
-                int n=analyses.Count(Marked);
-                SpacedText.Draw(g,this,$"{highlighted} 구간 {n}개를 표에 표시 중. 다시 누르면 해제됩니다.",Font,
-                    new Rectangle(p,Px(totalsCaptionTop+24),w-2*p,Px(40)),DesktopTheme.AccentText);
+                metrics=[..metrics,("첨두교통류율",values[1]+" 대/시"),("용량 (한 방향)",values[2]+" 대/시"),
+                    ("차로당 용량",ResultNumber.Format(r.Capacity*2/(double)applied.Value(Lanes),0,ResultMeasure.Supply)+" 대/시")];
+                if(applied.Interrupted) metrics=[..metrics,("g/C",r.GreenRatio?.ToString("0.000") ?? "–")];
+                note=r.Reference ?? "";
             }
         }
+        else note=!analysis.Invalid ? "교통량과 도로 조건을 입력하세요." : active ? analysis.Message.Trim() : "입력 중";
+        int noteHeight=note.Length==0 ? 0 :
+            SpacedText.Wrap(note,detailPanel.Font,cardWidth-Px(16)).Count*SpacedText.LineHeight(this,detailPanel.Font);
+        int height=2*Px(8)+CardHeader+Px(4)+metrics.Length*LineHeight+noteHeight;
+        return new(row,top,height,title,analysis.Result?.Los,analysis.Result?.Reference!=null,metrics,note,noteHeight);
+    }
+
+    private void ShowCard(int row)
+    {
+        var card=cards.Find(card=>card.Row==row);
+        int view=detailPanel.ClientSize.Height,scroll=-detailPanel.AutoScrollPosition.Y;
+        if(card==null || view<=0) return;
+        int margin=Px(16);
+        // The first card also shows the panel title.
+        int target=card==cards[0] ? 0 : card.Top<scroll+margin ? card.Top-margin
+            : card.Top+card.Height>scroll+view-margin ? card.Top+card.Height-view+margin : scroll;
+        if(target!=scroll) detailPanel.AutoScrollPosition=new Point(0,Math.Max(0,target));
+        detailPanel.Invalidate();
+    }
+
+    private Rectangle CardBounds(ResultCard card) => new(Px(16),card.Top+detailPanel.AutoScrollPosition.Y,cardWidth,card.Height);
+
+    private int CardAt(Point point) => cards.FindIndex(card=>CardBounds(card).Contains(point));
+
+    private void HoverCard(int index)
+    {
+        if(index==hoveredCard) return;
+        int before=hoveredCard;
+        hoveredCard=index;
+        detailPanel.Cursor=index>=0 ? Cursors.Hand : Cursors.Default;
+        foreach(int i in new[] { before,index })
+            if(i>=0 && i<cards.Count) detailPanel.Invalidate(CardBounds(cards[i]));
+    }
+
+    private void PaintPanel(object? sender,PaintEventArgs e)
+    {
+        if(cardWidth<=0 || previousRow<0 || previousRow>=analyses.Count) return;
+        var g=e.Graphics;
+        g.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        var font=detailPanel.Font;
+        var bold=DesktopTheme.Bold(detailPanel);
+        int x=Px(16),y=Px(16)+detailPanel.AutoScrollPosition.Y,line=LineHeight;
+        DrawText(g,"분석 결과",new Rectangle(x,y,cardWidth,line),DesktopTheme.Text,bold,TextFormatFlags.Left);
+        string name=analyses[previousRow].Applied.Text(Segment).Trim();
+        DrawText(g,name.Length>0 ? $"{previousRow+1}행 · {name}" : $"{previousRow+1}행",
+            new Rectangle(x,y+line,cardWidth,line),DesktopTheme.Text,font,TextFormatFlags.Left);
+        if(highlighted!=null)
+            DrawText(g,$"{highlighted} 구간 {analyses.Count(Marked)}개를 표에 표시 중입니다.",
+                new Rectangle(x,captionTop+detailPanel.AutoScrollPosition.Y,cardWidth,line),DesktopTheme.AccentText,font,TextFormatFlags.Left);
+        for(int i=0;i<cards.Count;i++)
+        {
+            var bounds=CardBounds(cards[i]);
+            if(bounds.Top>e.ClipRectangle.Bottom) break;
+            if(bounds.Bottom>=e.ClipRectangle.Top) PaintResult(g,cards[i],bounds,i==hoveredCard,font,bold);
+        }
+    }
+
+    private void PaintResult(Graphics g,ResultCard card,Rectangle bounds,bool hover,Font font,Font bold)
+    {
+        bool active=card.Row==previousRow;
+        int pad=Px(8),chip=Px(32);
+        DesktopTheme.Round(g,new Rectangle(bounds.X,bounds.Y,bounds.Width-1,bounds.Height-1),Px(DesktopTheme.Radius),
+            active ? DesktopTheme.AccentTint : hover ? DesktopTheme.Hover : DesktopTheme.Surface,active ? DesktopTheme.Accent : DesktopTheme.Border);
+        int right=bounds.Right-pad;
+        if(card.Grade!=null)
+        {
+            var box=new Rectangle(right-chip,bounds.Y+pad+(CardHeader-chip)/2,chip,chip);
+            var fill=card.Reference ? DesktopTheme.HeaderFill : DesktopTheme.GradeColor(card.Grade) ?? DesktopTheme.HeaderFill;
+            DesktopTheme.Round(g,box,Px(5),fill,DesktopTheme.Blend(fill,Color.Black,.25f)); // grid-exempt: 선·글리프 내부 및 그림자
+            DrawText(g,card.Reference ? "참고" : card.Grade,box,DesktopTheme.Text,card.Reference ? font : bold,TextFormatFlags.HorizontalCenter);
+            right=box.X-pad;
+        }
+        int x=bounds.X+pad,y=bounds.Y+pad;
+        DrawText(g,card.Title,new Rectangle(x,y,Math.Max(1,right-x),CardHeader),DesktopTheme.Text,bold,TextFormatFlags.Left);
+        y+=CardHeader+Px(4);
+        int width=bounds.Width-2*pad;
+        foreach(var (label,value) in card.Metrics)
+        {
+            var row=new Rectangle(x,y,width,LineHeight);
+            DrawText(g,label,row,DesktopTheme.Muted,font,TextFormatFlags.Left);
+            DrawText(g,value,row,DesktopTheme.Text,font,TextFormatFlags.Right);
+            y+=LineHeight;
+        }
+        if(card.NoteHeight>0) SpacedText.Draw(g,this,card.Note,font,new Rectangle(x,y,width,card.NoteHeight),DesktopTheme.Muted);
     }
 }
