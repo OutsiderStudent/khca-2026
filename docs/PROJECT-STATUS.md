@@ -1,6 +1,6 @@
 # KHCA 2026 현재 상태
 
-최신 배포는 **베타 1.1.0** Windows x64 공개 베타입니다. [다운로드와 Windows 배율 캡처](https://github.com/OutsiderStudent/khca-2026/releases/tag/v1.1.0-beta)
+최신 배포는 **베타 1.1.1** Windows x64 공개 베타입니다. [다운로드와 Windows 배율 캡처](https://github.com/OutsiderStudent/khca-2026/releases/tag/v1.1.1-beta)
 
 | 도구 | 상태 | 검증 근거 |
 | --- | --- | --- |
@@ -29,13 +29,13 @@
 
 - 배율 변경 직후 실행 시 창 미표시는 실기기·CI에서 미재현. 로그 유지, 재발 시 확인.
 
-## 베타 1.1.0 확인
+## 베타 1.1.1 확인
 
-- 시험판 1.1.0-test.1을 실제 PC에서 확인해 찾은 결함 34건을 #202에서 고쳤습니다. 고친 뒤의 실기기 확인은 미실행입니다.
+- 베타 1.1.0과 시험판 1.1.1-test.1을 PC 100%에서 확인해 찾은 문제를 #205와 #206에서 고쳤습니다. #206의 모서리, 숫자 위치와 열 폭은 실기기 확인이 미실행입니다.
 - 서피스 150%의 새 분석표, 엑셀 내려받기·불러오기, 분석지 저장, 일괄 분석과 Microsoft Excel 인쇄 PDF의 실기기 확인은 미실행입니다.
 - 비신호교차로 도면의 빨간 X는 beta.74·75 실기기 확인에서 재현되지 않았으며 원인은 미확인입니다.
 
 ## 참조
 
 - [문서 목록](README.md) · [사용자 결정](DECISIONS.md) · [배포 절차](RELEASING.md) · [저작권 점검](COPYRIGHT-REVIEW.md)
-- 최근 릴리스 노트 [베타 1.1.0](release-notes/1.1.0-beta.md) · [베타 1.0.0](release-notes/1.0.0-beta.md) · [beta.77](release-notes/0.1.0-beta.77.md)
+- 최근 릴리스 노트 [베타 1.1.1](release-notes/1.1.1-beta.md) · [베타 1.1.0](release-notes/1.1.0-beta.md) · [베타 1.0.0](release-notes/1.0.0-beta.md)
