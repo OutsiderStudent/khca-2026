@@ -47,7 +47,7 @@ internal sealed partial class FacilityTableView
     {
         var unit = System.Text.RegularExpressions.Regex.Match(column.Label, @"^(.*?) \(([^)]*)\)$");
         return new DetailField(column.Key, unit.Success ? unit.Groups[1].Value : column.Label, unit.Success ? unit.Groups[2].Value : "",
-            column.Max >= 1000 ? "00000" : "0.00", column.Choices, false);
+            column.Kind == TableCell.Text ? "가나다라마바사아" : column.Max >= 1000 ? "00000" : "0.00", column.Choices, false);
     }).ToArray();
 
     // A button in every detail strip. It gets the row of the strip.

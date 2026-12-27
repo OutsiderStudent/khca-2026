@@ -55,14 +55,14 @@ internal static partial class UiSnapshot
             BicycleStreetTable =>
             [
                 "route=다로;from=공원 입구;to=가사거리;length=420;speed=18;width=1.5;bike=90;pmd=20;signal=차량신호;cycle=140;green=62", "bike=70;pmd=15;signal=차량신호;cycle=140;green=62",
-                "to=나사거리;length=380;bike=110;pmd=24;signal=횡단보도신호;cycle=140;green=40;crossing=20", "bike=80;pmd=18;signal=횡단보도신호;cycle=140;green=40;crossing=20",
+                "to=나사거리;length=380;width=1.5;bike=110;pmd=24;signal=횡단보도신호;cycle=140;green=40;crossing=20", "width=1.5;bike=80;pmd=18;signal=횡단보도신호;cycle=140;green=40;crossing=20",
                 "to=다사거리;length=350;signal=없음", "signal=없음",
             ],
             TransitTable =>
             [
-                "stop=가시청;route=101;bus=입석;onboard=22;boarding=9;alighting=4;headway=8;city=대도시;hours=18", "stop=나시장;onboard=27;boarding=14;alighting=6",
-                "stop=다역;onboard=35;boarding=18;alighting=11", "stop=라터미널;route=9001;bus=좌석;onboard=20;boarding=11;alighting=2;headway=25;hours=16",
-                "stop=마대학;onboard=29;boarding=6;alighting=3",
+                "stop=가시청;route=101;bus=입석;onboard=22;boarding=9;alighting=4;headway=8;city=대도시;hours=18", "stop=나시장;route=101;bus=입석;headway=8;city=대도시;hours=18;onboard=27;boarding=14;alighting=6",
+                "stop=다역;route=101;onboard=35;boarding=18;alighting=11", "stop=라터미널;route=9001;bus=좌석;city=대도시;onboard=20;boarding=11;alighting=2;headway=25;hours=16",
+                "stop=마대학;route=9001;onboard=29;boarding=6;alighting=3",
             ],
             TransitStopTable =>
             [
@@ -71,9 +71,9 @@ internal static partial class UiSnapshot
             ],
             ConnectorTable =>
             [
-                "ic=가IC;region=지방;speed=100;type=유출;direction=→;lanes=2;rampLanes=1;rampSpeed=50;length=150;main=2100;ramp=420;middle=9",
-                "type=유입;direction=→;rampLanes=1;rampSpeed=50;length=200;distance=420;ramp=380;middle=9", "type=유출;direction=←;lanes=2;rampLanes=1;main=1980;ramp=350;middle=8;rampSpeed=40;length=145",
-                "type=유입;direction=←;rampLanes=1;rampSpeed=40;length=210;distance=460;ramp=460;middle=8",
+                "ic=가IC;region=지방;speed=100;type=유출;direction=→;lanes=3;rampLanes=1;rampSpeed=50;length=180;main=2650;ramp=360;middle=6",
+                "type=유출;direction=←;lanes=3;rampLanes=1;rampSpeed=50;length=180;main=3120;ramp=520;middle=6",
+                "type=유입;direction=→;rampLanes=1;length=250;distance=420;ramp=410;middle=6", "type=유입;direction=←;rampLanes=1;length=220;distance=460;ramp=330;middle=6",
                 "ic=나JC;region=지방;speed=110;type=유출;direction=→;lanes=3;rampLanes=2;rampSpeed=60;length=300;secondLength=200;main=3900;ramp=1450;middle=12",
             ],
             WeavingTable =>

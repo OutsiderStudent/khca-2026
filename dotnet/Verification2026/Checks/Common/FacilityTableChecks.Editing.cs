@@ -126,7 +126,7 @@ internal static partial class FacilityTableChecks
     // The analysis sheet of the detail page is used only where its engine gives the figures of the table.
     private static void CheckDetail(FacilityTable table, TableRow[] rows)
     {
-        if (table is TransitTable or TransitStopTable or BicycleStreetTable) return;
+        if (table is TransitTable or TransitStopTable) return;
         var lines = table.Analyze(rows).Where(line => line.Calculated && line.Grade is not null).ToArray();
         Require(lines.Length == 0 || lines.Any(line => table.Detail(line) is not null), table, "상세 입력과 같은 줄 없음");
     }

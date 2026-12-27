@@ -230,12 +230,14 @@ public sealed class BicycleStreetTable : FacilityTable
         double length = delays.Keys.Sum(line => line.N("length"));
         double time = delays.Sum(item => (item.Key.Has("length") ? 3.6 * item.Key.N("length") / item.Key.N("speed") : 0) + item.Value);
         var held = group.Any(line => line.Error.Length > 0);
+        var source = Source(delays.Keys.ToArray());
         foreach (var (line, delay) in delays)
         {
             var signal = line.T("signal") != NoSignal;
             var graded = !held && length > 0;
             var speed = graded ? 3.6 * length / time : 0;
             line.Calculated = true;
+            line.Source = held ? null : source;
             line.Results["delay"] = signal ? Up(delay, 1) : None;
             line.Results["signalLos"] = signal ? "ABCDEF"[ResultNumber.Band(delay, DelayLimits, ResultMeasure.LowerExclusive)].ToString() : None;
             line.Results["routeSpeed"] = graded ? Down(speed, 1) : None;
@@ -285,6 +287,28 @@ public sealed class BicycleStreetTable : FacilityTable
     }
 
     public override string Graded => "노선·방향";
+
+    // A route needs the length of every section. A signal without a length is analysed by itself.
+    private static BicycleInput? Source(TableLine[] group)
+    {
+        var measured = group.Where(line => line.Has("length")).ToArray();
+        if (group.Length == 0 || measured.Length > 0 && measured.Length < group.Length || measured.Length == 0 && group.Length > 1) return null;
+        var signals = group.Where(line => line.T("signal") != NoSignal).ToArray();
+        var first = signals.FirstOrDefault();
+        return new()
+        {
+            Name = group[0].Name, Mode = measured.Length > 0 ? BicycleMode.Urban : BicycleMode.Signal, TwoWay = false,
+            Width = first?.N("width") ?? 1.5, Bikes = first?.N("bike") ?? 0, Pmd = first?.N("pmd") ?? 0,
+            Segments = measured.Select(line => new BicycleSegment(line.N("length") / 1000, line.N("speed"))).ToArray(),
+            Signals = signals.Select(line => new BicycleSignal(Round9(line.N("green") - (line.T("signal") == Crossing ? 0 : .3)), line.N("cycle"),
+                line.T("signal") == Crossing, line.N("crossing"), line.N("width"), line.N("bike"), line.N("pmd"))).ToArray(),
+        };
+    }
+
+    public override (object Input, object Result)? Detail(TableLine line) => line.Source is BicycleInput input &&
+        Try(() => BicycleAnalysis.Calculate(input)) is { } result && result.Los == line.Grade &&
+        (input.Mode == BicycleMode.Urban ? Down(result.Speed ?? 0, 1) == line.Results["routeSpeed"] : Up(result.Signals![0].Delay, 1) == line.Results["delay"])
+        ? (input, result) : null;
 
     // Signals of the detail page take the effective green of a vehicle signal. The table takes the green that is shown.
     public static TableRow[]? FromDetail(BicycleInput input)

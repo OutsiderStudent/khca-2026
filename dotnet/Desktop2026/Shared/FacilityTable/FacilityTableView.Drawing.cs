@@ -26,8 +26,8 @@ internal sealed partial class FacilityTableView
     {
         if (drawing is null || drawingToggle is null || IsDisposed) return;
         drawing.Height = Px(drawing.LogicalHeight);
-        // The commands, the headings, two rows and the legend stay in view.
-        var fits = ClientSize.Height >= Px(drawing.LogicalHeight + 232) && ClientSize.Width >= Px(RoadDrawing.MinimumWidth);
+        // The commands, the headings, two rows, the scroll bar and the legend stay in view.
+        var fits = ClientSize.Height >= Px(drawing.LogicalHeight + 212) + commands.Height && ClientSize.Width >= Px(RoadDrawing.MinimumWidth);
         var show = drawingWanted ?? fits;
         if (drawing.Visible != show) drawing.Visible = show;
         var caption = show ? "도면 숨기기" : "도면 보기";
