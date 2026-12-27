@@ -293,6 +293,10 @@ internal static partial class UiSnapshot
             workspace.SnapshotTargets().Single(target => target.Name == nameof(TwoLaneWindow)).Open();
             var tool = workspace.ActiveAnalysis as TwoLaneWindow
                 ?? throw new InvalidOperationException("오르막차로 검토 화면을 열 수 없습니다.");
+            // A new analysis opens as a table. The climbing lane conditions are on the detail page.
+            var pages = Member<TabControl>(tool, "pages");
+            pages.SelectedTab = pages.TabPages.Cast<TabPage>().Single(page => page.Text == "상세 입력");
+            await Task.Delay(300);
             var mode = Member<ComboBox>(tool, "mode");
             var section = Member<CollapsibleCard>(tool, "climbingSection");
             foreach (var reduced in new[] { false, true })
