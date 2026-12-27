@@ -619,6 +619,13 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
     {
         var control = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, DropDownWidth = 175 };
         control.Items.AddRange(values);
+        // 숨겨진 입력 페이지에서 배율이 바뀌면 WinForms가 목록의 행 높이를
+        // 닫힌 칸에도 적용한다. 다시 보이는 첫 배치에서 두 높이를 분리한다.
+        control.VisibleChanged += (_, _) =>
+        {
+            if (control.Visible && DesktopTheme.CustomColors)
+                NativeChrome.FitClosedComboHeight(control);
+        };
         return control;
     }
     private static NumericUpDown Number(decimal min, decimal max, int digits = 0, decimal step = 1, bool compact = false) =>

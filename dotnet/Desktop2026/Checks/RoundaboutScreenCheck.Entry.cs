@@ -31,7 +31,8 @@ internal static partial class RoundaboutScreenCheck
             var workspace = (WorkspaceWindow)windows.MainForm!;
             var targets = workspace.SnapshotTargets().ToArray();
             require(targets.Single(tool => tool.Name == nameof(RoundaboutWindow)).Title == "회전교차로" &&
-                targets.Single(tool => tool.Name == nameof(HighwayWindow)).Title.Contains(unverified),
+                targets.Single(tool => tool.Name == nameof(HighwayWindow)).Title == "고속도로 기본구간" &&
+                targets.Single(tool => tool.Name == nameof(ConnectorWindow)).Title.Contains(unverified),
                 "도구 목록의 회전교차로와 미검증 도구 표시");
             var recentButton = DesktopTheme.Descendants(workspace).OfType<Button>()
                 .Single(button => button.AccessibleName == "최근 파일 verified-recent.khcm26");
@@ -56,16 +57,16 @@ internal static partial class RoundaboutScreenCheck
             CheckRoundabout(".khcs 열기");
             CaptureDesktop(workspace, folder, size, "verified-entry", "03-open-khcs", capture);
 
-            targets.Single(tool => tool.Name == nameof(HighwayWindow)).Open();
-            require(workspace.ActiveAnalysis is HighwayWindow && notices.Count == 1 &&
-                notices[0].Contains("검증이 끝나지", StringComparison.Ordinal), "미검증 고속도로 도구 안내 유지");
+            targets.Single(tool => tool.Name == nameof(ConnectorWindow)).Open();
+            require(workspace.ActiveAnalysis is ConnectorWindow && notices.Count == 1 &&
+                notices[0].Contains("검증이 끝나지", StringComparison.Ordinal), "미검증 연결로 접속부 안내 유지");
 
             var navigation = DesktopTheme.Descendants(workspace).OfType<TreeView>()
                 .Single(tree => tree.Nodes.Find(nameof(RoundaboutWindow), searchAllChildren: true).Length == 1);
             using var chooser = new AnalysisToolDialog(navigation.Nodes);
             var choices = DesktopTheme.Descendants(chooser).OfType<AnalysisToolDialog.ToolButton>().ToArray();
             require(choices.Any(button => button.Text == "회전교차로") &&
-                choices.Any(button => button.Text.StartsWith("고속도로", StringComparison.Ordinal) &&
+                choices.Any(button => button.Text.StartsWith("연결로 접속부", StringComparison.Ordinal) &&
                     button.Text.Contains(unverified)), "새 분석 선택의 회전교차로와 미검증 도구 표시");
 
             void CheckRoundabout(string route) => require(workspace.ActiveAnalysis is RoundaboutWindow &&
