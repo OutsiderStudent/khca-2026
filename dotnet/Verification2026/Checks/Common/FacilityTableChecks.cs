@@ -78,7 +78,7 @@ internal static class FacilityTableChecks
         Require(FacilityTableProject.IsTable(project, table), table, "저장 파일 종류");
         var opened = FacilityTableProject.Open(project, table)[0];
         Require(opened.Length == rows.Length && opened.Zip(rows).All(pair =>
-            pair.First.OrderBy(cell => cell.Key).SequenceEqual(pair.Second.OrderBy(cell => cell.Key))), table, "저장 후 열기");
+            pair.First.OrderBy(cell => cell.Key, StringComparer.Ordinal).SequenceEqual(pair.Second.OrderBy(cell => cell.Key, StringComparer.Ordinal))), table, "저장 후 열기");
 
         var book = Path.Combine(folder, "table.xlsx");
         FacilityWorkbook.Save(book, (table, rows));
@@ -87,11 +87,11 @@ internal static class FacilityTableChecks
         // Rows without a type have no place on the interchange form, and its points come back in letter order.
         var typed = table switch { ConnectorTable => "type", WeavingTable => "shape", _ => null };
         if (typed is null)
-            Require(read.Rows.Zip(rows).All(pair => pair.First.OrderBy(cell => cell.Key).SequenceEqual(pair.Second.OrderBy(cell => cell.Key))) &&
+            Require(read.Rows.Zip(rows).All(pair => pair.First.OrderBy(cell => cell.Key, StringComparer.Ordinal).SequenceEqual(pair.Second.OrderBy(cell => cell.Key, StringComparer.Ordinal))) &&
                 rows.Skip(read.Rows.Length).All(row => row.Count == 0), table, "엑셀 저장 후 열기");
         else if (rows.All(row => row.Count == 0 || row.Has(typed)))
-            Require(table.Analyze(read.Rows).Where(line => line.Has(typed)).Select(Signature).Order().SequenceEqual(
-                table.Analyze(rows).Where(line => line.Has(typed)).Select(Signature).Order()), table, "엑셀 저장 후 열기");
+            Require(table.Analyze(read.Rows).Where(line => line.Has(typed)).Select(Signature).Order(StringComparer.Ordinal).SequenceEqual(
+                table.Analyze(rows).Where(line => line.Has(typed)).Select(Signature).Order(StringComparer.Ordinal)), table, "엑셀 저장 후 열기");
     }
 
     private static void CheckLimits(FacilityTable table)
