@@ -267,11 +267,13 @@ internal sealed partial class SectionTableView
         var ink=field==Flow && text=="단속류" ? DesktopTheme.AccentText : fallback ? Color.FromArgb(102,112,128) : inherited || i<0 ? DesktopTheme.Muted : DesktopTheme.Text;
         var align=i<0 || field is Number or Flow or Area or Grade ? TextFormatFlags.HorizontalCenter :
             field is Route or Segment or Road ? TextFormatFlags.Left : TextFormatFlags.Right;
-        if(i>=0 && (focus || hoverCell==new Point(c,i)) && SectionRow.Choices(field).Length>0)
+        if(i>=0 && (focus || rows[i].Count>0 && hoverCell==new Point(c,i)) && SectionRow.Choices(field).Length>0)
         {
-            var arrow=new Rectangle(rect.Right-Px(8),rect.Top,Px(10),rect.Height);
-            DrawText(g,"▾",arrow,DesktopTheme.Muted,grid.Font,TextFormatFlags.HorizontalCenter);
-            rect.Width-=Px(8);
+            int center=e.CellBounds.Right-Px(8), y=rect.Top+rect.Height/2;
+            using var arrow=new SolidBrush(focus ? DesktopTheme.AccentText : DesktopTheme.Muted);
+            g.FillPolygon(arrow,new Point[] { new(center-Px(4),y-Px(2)),new(center+Px(4),y-Px(2)),new(center,y+Px(3)) });
+            rect.X=e.CellBounds.Left+Px(2);
+            rect.Width=center-Px(5)-rect.X;
         }
         if(inherited && italic!=null)
         {
