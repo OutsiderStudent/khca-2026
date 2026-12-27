@@ -99,7 +99,7 @@ internal sealed partial class RoundaboutWindow
         rerun.Click += (_, _) => runCommand.PerformClick();
         notice.Controls.AddRange([new Label { Text = "입력이 바뀌었습니다. F5로 다시 분석하세요",
             AccessibleName = "결과 갱신 안내", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, icon, rerun]);
-        resultContent.Padding = new Padding(8);
+        resultContent.Padding = new Padding(16);
         resultScroll.Controls.Add(resultContent);
         var page = new Panel { Dock = DockStyle.Fill, Controls = { resultScroll, notice } };
         void LayoutDrawing()
@@ -177,7 +177,7 @@ internal sealed partial class RoundaboutWindow
             ("평균제어지체 (초/대)", DisplayDelay(result.Delay)), ("서비스수준", DisplayGrade(RoundaboutAnalysis.LosText(result)))];
         keyFigures = new KeyFigures(headline)
         {
-            PlainCardSpacing = true,
+            PlainCardSpacing = true, Margin = new Padding(3, 0, 3, 16),
             OpenCalculation = i => ShowCalculation(new(null, null, []), new[] { "교차로 교통량", "평균제어지체", "서비스수준" }[i]),
         };
         keyFigures.EnableKeyboardCalculation();
@@ -199,8 +199,6 @@ internal sealed partial class RoundaboutWindow
                 Controls = { message, details } };
             resultContent.Controls.Add(banner);
         }
-        resultContent.Controls.Add(new Label { Text = "2026 도로용량편람", AutoSize = true, ForeColor = DesktopTheme.Muted });
-
         var adjusted = result.Approaches.SelectMany(ResultLanes).Sum(lane => lane.Demand);
         AddResultTable("교차로 요약", ["교통량\n(대/시)", "평균제어지체\n(초/대)", "서비스수준"],
             ["교차로 교통량", "평균제어지체", "서비스수준"],

@@ -107,7 +107,7 @@ internal sealed partial class SignalWindow
         (string Label, string Value)[] metrics = [
             ("교통량 (대/시)", "0"), ("평균접근지체 (초/대)", "미산정"),
             ("서비스수준", "미산정"), ("신호 주기 (초)", cycle)];
-        resultLayout.Controls.Add(new KeyFigures(metrics.Take(3).ToArray()) { PlainCardSpacing = true });
+        resultLayout.Controls.Add(new KeyFigures(metrics.Take(3).ToArray()) { PlainCardSpacing = true, Margin = new Padding(3, 0, 3, 16) });
         resultLayout.Controls.Add(WrappedNote(EmptyTrafficNotice));
         AddResult("교차로 요약", ["교통량 (대/시)", "평균접근지체 (초/대)", "서비스수준"],
             [["0", "미산정", "미산정"]]);
@@ -153,12 +153,11 @@ internal sealed partial class SignalWindow
         (string Label, string Value)[] metrics = [
             ("교통량 (대/시)", Volume(result.Volume)), ("평균접근지체 (초/대)", DisplayDelay(result.Delay)),
             ("서비스수준", DisplayGrade(result.Los)), ("신호 주기 (초)", cycleDisplay)];
-        resultLayout.Controls.Add(new KeyFigures(metrics.Take(3).ToArray()) { PlainCardSpacing = true });
+        resultLayout.Controls.Add(new KeyFigures(metrics.Take(3).ToArray()) { PlainCardSpacing = true, Margin = new Padding(3, 0, 3, 16) });
         AnalysisPresentation.Set(this, result.Volume == 0 ? null : result.Los, "2026 도로용량편람", metrics);
         {
-            const string mode = "2026 도로용량편람";
-            csv.Add(["산정 기준", mode]);
-            resultLayout.Controls.Add(Note(mode));
+            // The page title already names the handbook, as on the other junction pages.
+            csv.Add(["산정 기준", "2026 도로용량편람"]);
             if (input.Approaches.Any(approach => approach.CrosswalkMetres > 0 &&
                     SignalCrosswalk.AssignedGreen(input, approach) is not null))
             {
@@ -388,7 +387,7 @@ internal sealed partial class SignalWindow
             {
                 AddResult(title,
                     ["접근로", "이동류", "유효 진입시간 (초)", "보정교통량 (pcph)", "용량 (pcph)", "균일지체 (초/대)",
-                        "접근지체 (초/대)", "산정 조건"], rightMovements);
+                        "접근지체 (초/대)", "산정 조건"], rightMovements, wrapColumn: 1);
                 if (dedicated)
                     resultLayout.Controls.Add(Note("편람 식 8-5에 따라 우회전 적색 대기를 반영합니다. KHCS 베타와 지체가 다를 수 있습니다."));
                 else if (shared)
@@ -512,12 +511,12 @@ internal sealed partial class SignalWindow
     private static string ApproachName(SignalApproachResult approach) => string.IsNullOrEmpty(approach.Name)
         ? SignalDrawingMap.DirectionLabel(approach.Direction) : approach.Name;
 
-    private DataGridView? AddResult(string title, string[] headers, string[][] rows, Action<int, string>? explain = null)
+    private DataGridView? AddResult(string title, string[] headers, string[][] rows, Action<int, string>? explain = null, int? wrapColumn = null)
     {
         csv!.Add([title]);
         csv.Add(headers);
         csv.AddRange(rows.Select(row => row.Select(cell => cell.Replace('\n', ' ')).ToArray()));
-        var table = AnalysisResultTable.Card(title, headers, rows, hideIdleSelection: true);
+        var table = AnalysisResultTable.Card(title, headers, rows, wrapColumn, hideIdleSelection: true);
         var grid = table.Controls.OfType<PresentationGrid>().FirstOrDefault();
         if (explain is not null && grid is not null) CalculationDialog.Bind(grid, explain);
         resultLayout.Controls.Add(table);

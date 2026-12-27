@@ -10,10 +10,17 @@ internal sealed partial class SignalWindow
     private void Optimize() => Guard(() =>
     {
         var input = ReadInput();
+        // List every missing condition at once instead of one per attempt.
+        var missing = new List<string>();
         if (pedestrianMinimum.Checked && input.Stages.Any(stage => stage.MinimumGreen == 0) &&
             !input.Approaches.Any(approach => approach.CrosswalkMetres > 0))
+            missing.Add("횡단보도 길이가 없어 보행 최소녹색을 계산할 수 없습니다. 현시별 최소녹색을 입력하거나 횡단보도 길이를 입력하세요.");
+        if (input.Approaches.Where(approach => approach.GreenArrival.HasValue).Select(approach => SignalDrawingMap.DirectionLabel(approach.Direction)).ToArray()
+            is { Length: > 0 } arrivals)
+            missing.Add($"{string.Join("·", arrivals)} 접근로의 녹색신호 도착률은 조사한 현시에 해당합니다. 도착률을 비워 둔 균일도착 조건에서 실행하세요.");
+        if (missing.Count > 0)
         {
-            AppMessage.Show(this, "횡단보도 길이가 없어 보행 최소녹색을 계산할 수 없습니다. 현시별 최소녹색을 입력하거나 횡단보도 길이를 입력하세요.",
+            AppMessage.Show(this, missing.Count == 1 ? missing[0] : string.Join("\n\n", missing.Select((text, i) => $"{i + 1}. {text}")),
                 "신호 최적화", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return;
         }
@@ -57,6 +64,7 @@ internal sealed partial class SignalWindow
     private void ApplySignalTiming(SignalInput input, SignalResult result)
     {
         crossingBaseline = null;
+        timingEntry = null;
         if (input.FiveLegGeometry is not null)
         {
             LoadInput(input, path);

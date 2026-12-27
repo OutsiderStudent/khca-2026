@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace Khcm.Desktop;
 
 // Keep the native editor and the approach model in sync before focus or ownership changes.
@@ -18,6 +20,20 @@ internal class VolumeEntryGrid : DataGridView
     private readonly List<TabControl> parents = [];
     private bool ending;
     internal bool IsVolumeEntry { get; set; }
+
+    internal static string? Problem(string? text) => string.IsNullOrWhiteSpace(text) ||
+        double.TryParse(text, NumberStyles.Float | NumberStyles.AllowThousands, CultureInfo.CurrentCulture, out var volume) &&
+        double.IsFinite(volume) && volume >= 0 ? null : "0 이상의 숫자를 입력하세요.";
+
+    protected virtual bool ChecksVolume(DataGridViewCell cell) => !cell.ReadOnly;
+
+    // Mark a value that cannot be a volume where it was typed. The analysis refuses it with the approach and movement.
+    protected override void OnCellValueChanged(DataGridViewCellEventArgs e)
+    {
+        if (IsVolumeEntry && e.RowIndex >= 0 && e.ColumnIndex >= 0 && this[e.ColumnIndex, e.RowIndex] is var cell && ChecksVolume(cell))
+            cell.ErrorText = Problem(Convert.ToString(cell.Value)) ?? "";
+        base.OnCellValueChanged(e);
+    }
 
     internal bool FinishVolume()
     {

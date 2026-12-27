@@ -193,6 +193,19 @@ internal static class SectionTableChecks
             targets.All(r=>r.Text(Heavy)=="2" && !r.ContainsKey(Obstacle)) &&
             edits.Restore(targets,false,out _) && targets.All(r=>!r.ContainsKey(Heavy)) &&
             edits.Restore(targets,true,out _) && targets.All(r=>r.Text(Heavy)=="2"),"체크한 구간별 상세값 적용과 취소");
+        // The cursor returns to the undone edit, and a started row without a volume is an open input.
+        edits.Record(targets,0,2);
+        targets[1][Daily]="31000";
+        edits.Record(targets,1,12);
+        assert(edits.Restore(targets,false,out int undone,out int column) && undone==1 && column==12 &&
+            edits.Restore(targets,true,out undone,out column) && undone==1 && column==12 &&
+            edits.Restore(targets,false,out _),"취소와 복원 뒤 고친 칸으로 이동");
+        var open=new SectionAnalysis(new SectionRow { [Middle]="8" });
+        assert(open.Missing.SequenceEqual([Daily]) && open.Invalid && !new SectionAnalysis(new SectionRow { [Segment]="A" }).Invalid,
+            "교통량을 비운 행 표시");
+        var cells=new List<(int Row,SectionField Field)>();
+        assert(SectionClipboard.Paste([new(),new()],[(0,12)],"100\nabc",null,[],layout,null,cells)==1 &&
+            cells.SequenceEqual([(1,Daily)]),"붙여넣지 못한 칸의 위치");
         for(int i=1;i<=50;i++) { targets[0][Daily]=i.ToString(); edits.Record(targets,0); }
         for(int i=50;i>0;i--) assert(edits.Restore(targets,false,out _) &&
             targets[0].Value(Daily)==(i==1 ? 28000 : i-1),"50단계 실행 취소 "+i);

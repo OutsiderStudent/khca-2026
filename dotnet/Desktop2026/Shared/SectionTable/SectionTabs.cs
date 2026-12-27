@@ -4,10 +4,33 @@ namespace Khcm.Desktop;
 // On the sheet, the first page covers the native tab strip, including its hit targets.
 internal sealed class SectionTabs : TabControl
 {
-    internal bool OnSheet => SelectedIndex == 0;
+    private TabPage? sheet;
+    internal bool OnSheet => sheet != null && SelectedTab == sheet;
     public override Rectangle DisplayRectangle => OnSheet ? ClientRectangle : base.DisplayRectangle;
 
     internal SectionTabs() => TabStop = false;
+
+    internal void AddPages(TabPage table, params TabPage[] detail)
+    {
+        sheet = table;
+        TabPages.AddRange([table, ..detail]);
+    }
+
+    // A document that only the detail page can hold has no table to go back to, so its table tab is left out.
+    internal void Present(TabPage page)
+    {
+        if (sheet is null) return;
+        if (page == sheet && !TabPages.Contains(sheet))
+        {
+            SelectedIndex = -1;
+            TabPages.Insert(0, sheet);
+        }
+        SelectedTab = page;
+        if (page == sheet || !TabPages.Contains(sheet)) return;
+        TabPages.Remove(sheet);
+        SelectedTab = page;
+        Invalidate();
+    }
 
     protected override void OnSelectedIndexChanged(EventArgs e)
     {
@@ -22,7 +45,7 @@ internal sealed class SectionTabs : TabControl
     {
         if (keyData.HasFlag(Keys.Control) && (keyData & Keys.KeyCode) is Keys.Tab or Keys.PageUp or Keys.PageDown)
         {
-            if (!OnSheet) SelectedIndex = SelectedIndex == 1 ? 2 : 1;
+            if (!OnSheet && TabCount > 1) SelectedIndex = SelectedIndex == TabCount - 1 ? TabCount - 2 : TabCount - 1;
             return true;
         }
         return base.ProcessCmdKey(ref msg, keyData);

@@ -96,6 +96,8 @@ internal sealed partial class SignalWindow
         phaseCards.ReadPedestrianWarning = () => PhasePedestrianWarning(false);
         phaseCards.PedestrianEdgeAt = (index, box, position) => PhasePedestrianEdgeAt(index, box, position, false);
         phaseCards.PhaseSelected += SelectPhase;
+        phaseCards.TimeEntryStarted += BeginTimingEntry;
+        phaseCards.TimeEntryEnded += () => timingEntry = null;
         phaseCards.AddRequested += () => Guard(AddPhase);
         phaseCards.RemoveRequested += index => Guard(() => RemovePhase(index));
         phaseCards.MoveRequested += (from, to) => Guard(() => MovePhase(from, to));

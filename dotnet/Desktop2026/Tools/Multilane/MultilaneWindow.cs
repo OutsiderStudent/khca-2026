@@ -123,7 +123,7 @@ internal sealed class MultilaneWindow : Form, IAnalysisDocument, IAnalysisSheetS
         sections.Mount(tablePage);
         sections.Edited += () => { dirty = true; SetStatus("분석표 변경"); };
         sections.Status += SetStatus;
-        tabs.TabPages.AddRange([tablePage, inputPage, outputPage]);
+        tabs.AddPages(tablePage, inputPage, outputPage);
         tabs.SelectedIndexChanged += (_,_) =>
         {
             export.Available=ActiveTable==null;
@@ -326,7 +326,7 @@ internal sealed class MultilaneWindow : Form, IAnalysisDocument, IAnalysisSheetS
         dirty = false;
         ClearResults();
         RefreshInputs();
-        tabs.SelectedTab = showTable ? tablePage : inputPage;
+        tabs.Present(showTable ? tablePage : inputPage);
         FacilityDetails.AfterLoad(this, file is not null);
         SetStatus(file is null ? "분석 조건을 입력하세요."
             : model is { Mode: MultilaneMode.Operation, DesignSpeed: 70, SignalDensity: 0, KhcsRepresentative: not null } &&

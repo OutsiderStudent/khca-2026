@@ -35,17 +35,34 @@ internal static partial class UiSnapshot
         }
 
         CheckCommands(6);
+        var fixedCommands = commands.Controls.OfType<Button>().Where(c => c.Visible).ToDictionary(c => c, c => c.Left);
         var sample = Enumerable.Range(1, 45).Select(i => new SectionRow { [Segment] = $"구간 {i}" }).ToArray();
         try
         {
             table.LoadRows(sample);
             table.CheckRows([0, 1, 2]);
+            if (fixedCommands.Any(item => item.Key.Left != item.Value) && commands.Controls.OfType<Button>().All(c => c.Text == c.AccessibleName))
+                throw new InvalidOperationException($"{form.Text} · 구간을 체크해도 복사·삭제 버튼 위치 유지");
             foreach (int width in new[] { 1024, 1280, 1600 })
             {
                 bounds.Resize(new Size(width, 900));
                 await Task.Delay(180);
                 CheckCommands(8);
             }
+            bounds.Resize(new Size(1024, 900));
+            await Task.Delay(180);
+            var expand = Member<Button>(table, "expand");
+            if (expand.Visible)
+            {
+                expand.PerformClick();
+                await Task.Delay(180);
+                var details = Member<Panel>(table, "detailPanel");
+                if (details.Height < DesktopTheme.Px(table, 160) || details.HorizontalScroll.Visible)
+                    throw new InvalidOperationException($"{form.Text} · 펼친 선택 구간 결과 {details.Size} · 가로 막대 {details.HorizontalScroll.Visible}");
+                expand.PerformClick();
+            }
+            bounds.Resize(new Size(1600, 900));
+            await Task.Delay(180);
             for (int i = 0; i < 3; i++) table.ToggleOptions(i);
             grid.FirstDisplayedScrollingRowIndex = 25;
             await Task.Delay(120);

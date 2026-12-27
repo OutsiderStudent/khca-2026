@@ -75,6 +75,7 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
 
     internal event Action<int>? PhaseSelected;
     internal event Action? AddRequested;
+    internal event Action? TimeEntryStarted, TimeEntryEnded;
     internal event Action<int>? RemoveRequested;
     internal event Action<int, int>? MoveRequested;
 
@@ -590,8 +591,8 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
                     strip.writeTime(Index, column, times[column].Text);
                 };
                 times[field].Enter += (_, _) => { if (strip.selected() != Index) strip.PhaseSelected?.Invoke(Index); };
-                times[field].GotFocus += (_, _) => Invalidate();
-                times[field].LostFocus += (_, _) => { MotionToolTip.HideShown(); Invalidate(); };
+                times[field].GotFocus += (_, _) => { strip.TimeEntryStarted?.Invoke(); Invalidate(); };
+                times[field].LostFocus += (_, _) => { strip.TimeEntryEnded?.Invoke(); MotionToolTip.HideShown(); Invalidate(); };
                 Controls.Add(captions[field]);
                 Controls.Add(times[field]);
                 strip.Forward(captions[field]);
@@ -658,7 +659,7 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
             if (times.Any(box => box is null) || captions.Any(caption => caption is null)) return;
             // One box per time under the diagram, in the rows of the legend, behind a small lamp of its colour.
             var pad = LogicalToDeviceUnits(8);
-            var lamp = LogicalToDeviceUnits(12); // grid-exempt: 현시 아이콘·테두리 및 표시선
+            var lamp = LogicalToDeviceUnits(16); // grid-exempt: 현시 아이콘·테두리 및 표시선
             for (var field = 0; field < times.Length; field++)
             {
                 captions[field].Visible = false;

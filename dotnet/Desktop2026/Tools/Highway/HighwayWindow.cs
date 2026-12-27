@@ -158,7 +158,7 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
             return output;
         }, detail, forecast);
         resultPage.Controls.Add(resultView);
-        tabs.TabPages.AddRange([tablePage, inputPage, resultPage]);
+        tabs.AddPages(tablePage, inputPage, resultPage);
         tabs.SelectedIndexChanged += (_,_) =>
         {
             export.Available=ActiveTable==null;
@@ -327,7 +327,7 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         path = destination;
         dirty = false;
         ClearResults();
-        tabs.SelectedTab = showTable ? tablePage : inputPage;
+        tabs.Present(showTable ? tablePage : inputPage);
         RefreshFields();
         FacilityDetails.AfterLoad(this, destination is not null);
         UpdateTitle(destination is null ? "분석 조건을 입력하세요." : "파일 열기 완료 · 입력값을 확인하세요.");

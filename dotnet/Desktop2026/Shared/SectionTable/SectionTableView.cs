@@ -93,7 +93,7 @@ internal sealed partial class SectionTableView : UserControl
         AllowUserToResizeRows = false, AllowUserToResizeColumns = false, SelectionMode = DataGridViewSelectionMode.CellSelect,
         BackgroundColor = DesktopTheme.Surface, BorderStyle = BorderStyle.None, GridColor = DesktopTheme.Divider,
         EnableHeadersVisualStyles = false, ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.DisableResizing,
-        AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.None, EditMode = DataGridViewEditMode.EditOnKeystrokeOrF2
+        AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.None, ShowCellToolTips = false, EditMode = DataGridViewEditMode.EditOnKeystrokeOrF2
     };
     private readonly SectionHistory history=new();
     private readonly List<SectionRow> rows = [];
@@ -154,6 +154,7 @@ internal sealed partial class SectionTableView : UserControl
             commands.Controls.Add(button);
         }
         InitRows();
+        InitRefusals();
         commands.Controls.AddRange([download,upload]);
         foreach(var button in commands.Controls.OfType<Button>())
         {
@@ -196,6 +197,7 @@ internal sealed partial class SectionTableView : UserControl
             grid.InvalidateRow(Current);
             RefreshDetails();
         };
+        grid.CellBeginEdit += (_,_) => ClearRefusals();
         grid.CellBeginEdit += (_,e) => e.Cancel = e.ColumnIndex==DetailColumn || analyses[e.RowIndex].Applied.Unused(schema.Fields[e.ColumnIndex]);
         grid.CellEndEdit += (_,e) =>
         {
@@ -208,7 +210,7 @@ internal sealed partial class SectionTableView : UserControl
             if (!Set(i,f,value))
             {
                 grid[e.ColumnIndex,i].Value = rows[i].Text(f);
-                Status?.Invoke($"{i+1}행 · {SectionRow.Labels[(int)f]} 입력값을 확인하세요.");
+                Refuse(i,f,value);
                 return;
             }
             UpdateRows([i]);
@@ -233,12 +235,13 @@ internal sealed partial class SectionTableView : UserControl
         grid.ClipboardCopyMode=DataGridViewClipboardCopyMode.Disable;
         grid.KeyDown += GridKey;
         InitFooter();
-        Disposed += (_,_) => { choices.Dispose(); italic?.Dispose(); detailPanel.Dispose(); };
+        Disposed += (_,_) => { choices.Dispose(); italic?.Dispose(); AutoHideScroll.LayoutHost(detailPanel).Dispose(); };
         LoadRows([]);
     }
 
     internal void LoadRows(IEnumerable<SectionRow> source)
     {
+        ClearRefusals();
         syncing=true;
         grid.CancelEdit();
         checkedRows.Clear();
@@ -275,7 +278,6 @@ internal sealed partial class SectionTableView : UserControl
             var cell=grid[c,i];
             string value=rows[i].Text(schema.Fields[c]);
             if(cell.Value as string!=value) cell.Value=value;
-            if(schema.Fields[c] is Route or Segment) cell.ToolTipText=rows[i].Text(schema.Fields[c]);
             cell.ReadOnly=analysis.Applied.Unused(schema.Fields[c]);
         }
         grid.InvalidateRow(i);
@@ -283,6 +285,7 @@ internal sealed partial class SectionTableView : UserControl
 
     private void UpdateRows(HashSet<int> edits)
     {
+        ClearRefusals();
         syncing=true;
         EnsureBlank();
         if (grid.RowCount!=rows.Count) grid.RowCount=rows.Count;
@@ -295,7 +298,7 @@ internal sealed partial class SectionTableView : UserControl
             propagate=old==null || SectionRow.Inherited.Any(f=>old.Text(f)!=analyses[i].Applied.Text(f));
         }
         syncing=false;
-        history.Record(rows,Current);
+        history.Record(rows,Current,Math.Max(1,grid.CurrentCell?.ColumnIndex ?? 1));
         Edited?.Invoke();
         RefreshSummary();
     }
@@ -397,9 +400,11 @@ internal sealed partial class SectionTableView : UserControl
         {
             if(grid.IsCurrentCellInEditMode || strips.Values.Any(s=>s.Editing))
                 return base.ProcessCmdKey(ref msg,keyData);
-            if(history.Restore(rows,keyData==(Keys.Control|Keys.Y),out int focus))
+            if(history.Restore(rows,keyData==(Keys.Control|Keys.Y),out int focus,out int column))
             {
+                ClearRefusals();
                 Rebuild(focus);
+                if(column<grid.ColumnCount) grid.CurrentCell=grid[column,Current];
                 Edited?.Invoke();
             }
             return true;
@@ -467,8 +472,9 @@ internal sealed partial class SectionTableView : UserControl
         }
         var edits=new HashSet<int>();
         string message="";
+        var refusedCells=new List<(int Row,SectionField Field)>();
         int rejected=SectionClipboard.Paste(rows,cells.Select(c=>(c.RowIndex,c.ColumnIndex)).ToArray(),
-            text ?? "",stream?.ToArray(),edits,schema,value=>message=value);
+            text ?? "",stream?.ToArray(),edits,schema,value=>message=value,refusedCells);
         if(edits.Count>0) UpdateRows(edits);
         if(editor!=null)
         {
@@ -481,7 +487,7 @@ internal sealed partial class SectionTableView : UserControl
                 grid.InvalidateCell(start);
             }));
         }
-        if(rejected>0) message+=$" {rejected}개 칸을 넣지 못했습니다. 입력 범위와 형식을 확인하세요.";
+        if(rejected>0) message+=" "+RefusedPaste(rejected,refusedCells);
         if(message.Length>0) Status?.Invoke(message.Trim());
     }
 }

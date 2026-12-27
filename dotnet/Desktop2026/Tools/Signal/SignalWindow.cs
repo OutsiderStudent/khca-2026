@@ -595,7 +595,18 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         return value == SignalAnalysis.TurnName(UTurnThrough) ? UTurnThrough :
             (SignalTurn)Math.Max(0, Array.IndexOf(TurnChoices, value));
     }
-    private static double Value(DataGridViewRow row, int column) => Parse(Cell(row, column), row.DataGridView!.Columns[column].HeaderText);
+    private static double Value(DataGridViewRow row, int column) => Parse(Cell(row, column), FieldName(row, column));
+
+    // Name the approach: every direction shares the same column titles.
+    private static string FieldName(DataGridViewRow row, int column)
+    {
+        var columns = row.DataGridView!.Columns;
+        var title = columns[column].HeaderText;
+        foreach (var (shortName, fullName) in new[] { ("좌 ", "좌회전 "), ("직 ", "직진 "), ("우 ", "우회전 ") })
+            if (title.StartsWith(shortName, StringComparison.Ordinal)) title = fullName + title[shortName.Length..];
+        return columns[0].HeaderText == "접근로" ? $"{Cell(row, 0)} {title}" : title;
+    }
+
     private static int Whole(DataGridViewRow row, int column)
     {
         var value = Value(row, column);
@@ -651,6 +662,8 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         RowHeadersVisible = false, AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill, MultiSelect = false,
         ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.AutoSize,
         ColumnHeadersDefaultCellStyle = new() { WrapMode = DataGridViewTriState.True }, BackgroundColor = SystemColors.Window,
+        // These tables hold values behind the cards. Their keyboard tooltips would appear over the visible fields.
+        ShowCellToolTips = false,
     };
     private static void Column(DataGridView table, string title, bool readOnly = false) =>
         table.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = title, ReadOnly = readOnly, SortMode = DataGridViewColumnSortMode.NotSortable });

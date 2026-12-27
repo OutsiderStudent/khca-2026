@@ -94,6 +94,7 @@ internal sealed partial class SignalWindow
         loading = true;
         loadingFile = true;
         crossingBaseline = null;
+        timingEntry = null;
         try
         {
             fiveLegTemplate = input.FiveLegGeometry is null ? null : input;

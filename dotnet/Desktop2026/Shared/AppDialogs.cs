@@ -463,7 +463,7 @@ internal static class AppMessage
     {
         private readonly MessageBoxIcon icon;
         private readonly bool customChoices;
-        private readonly Label message;
+        private readonly SpacedLabel message;
         private readonly CheckBox? remember;
         internal bool RememberChecked => remember?.Checked == true;
 
@@ -479,7 +479,7 @@ internal static class AppMessage
             // Mark and text are centred on each other (no top/bottom anchor = vertical centre of the row).
             var mark = new Panel { Size = new Size(40, 40), Margin = new Padding(0, 0, 16, 0), Anchor = AnchorStyles.Left };
             mark.Paint += PaintMark;
-            message = new Label
+            message = new SpacedLabel
             {
                 Text = text, AutoSize = true, MaximumSize = new Size(440, 0), UseMnemonic = false,
                 Margin = Padding.Empty, Anchor = AnchorStyles.Left, ForeColor = DesktopTheme.Text,
@@ -546,30 +546,9 @@ internal static class AppMessage
                 bodyWidth = Math.Max(bodyWidth, Math.Min(needed, Screen.FromControl(this).WorkingArea.Width - DesktopTheme.Px(this, 24)));
             }
             var textWidth = bodyWidth - Body.Padding.Horizontal - Padding.Horizontal - markWidth;
-            message.Text = WrapWords(message.Text, Math.Max(1, textWidth));
+            message.Text = string.Join(Environment.NewLine, SpacedText.Wrap(message.Text, message.Font, Math.Max(1, textWidth - 2)));
             message.MaximumSize = new Size(Math.Max(1, textWidth), 0);
             FitHeight(bodyWidth);
-        }
-
-        private string WrapWords(string text, int width)
-        {
-            var lines = new List<string>();
-            foreach (var paragraph in text.ReplaceLineEndings("\n").Split('\n'))
-            {
-                var line = "";
-                foreach (var word in paragraph.Split(' ', StringSplitOptions.RemoveEmptyEntries))
-                {
-                    var candidate = line.Length == 0 ? word : line + " " + word;
-                    if (line.Length > 0 && TextRenderer.MeasureText(candidate, message.Font).Width > width)
-                    {
-                        lines.Add(line);
-                        line = word;
-                    }
-                    else line = candidate;
-                }
-                lines.Add(line);
-            }
-            return string.Join(Environment.NewLine, lines);
         }
 
         private void PaintMark(object? sender, PaintEventArgs e)
@@ -587,6 +566,19 @@ internal static class AppMessage
             var circle = new Rectangle(0, 0, mark.Width - 1, mark.Height - 1);
             DesktopTheme.Round(e.Graphics, circle, circle.Width / 2, fill, fill);
             using var brush = new SolidBrush(ink);
+            if (icon == MessageBoxIcon.Question)
+            {
+                // Drawn, not typed: a stroked glyph outline closes the gap between the stem and the dot.
+                float X(double value) => (float)(circle.Width * value);
+                using var hook = new System.Drawing.Drawing2D.GraphicsPath();
+                hook.AddArc(X(.36), X(.24), X(.28), X(.28), 190, 220);
+                hook.AddBezier(X(.59), X(.487), X(.545), X(.525), X(.5), X(.525), X(.5), X(.575));
+                using var line = new Pen(ink, X(.09)) { LineJoin = System.Drawing.Drawing2D.LineJoin.Round };
+                line.StartCap = line.EndCap = System.Drawing.Drawing2D.LineCap.Round;
+                e.Graphics.DrawPath(line, hook);
+                e.Graphics.FillEllipse(brush, X(.44), X(.70), X(.12), X(.12));
+                return;
+            }
             if (glyph is null)
             {
                 var warning = icon == MessageBoxIcon.Warning;

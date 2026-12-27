@@ -39,15 +39,22 @@ internal sealed partial class SectionTableView
         expand.Width=Px(152);
         expand.Text=expanded ? "선택 구간 결과 접기" : "선택 구간 결과 펼치기";
         var destination=host ?? drawer;
-        if(detailPanel.Parent==destination) return;
-        destination.Controls.Add(detailPanel);
-        detailPanel.BringToFront();
+        // The panel moves together with the host that hides its native scroll bar.
+        var view=AutoHideScroll.LayoutHost(detailPanel);
+        if(view.Parent!=destination)
+        {
+            destination.Controls.Add(view);
+            view.Dock=DockStyle.Fill;
+            view.BringToFront();
+            AutoHideScroll.Attach(detailPanel);
+        }
+        FitDrawer();
         ResizeCards();
     }
 
     private void FitDrawer()
     {
-        if(!expanded || !drawer.Visible) return;
+        if(!expanded || !below) return;
         // Keep two complete rows above the drawer even when there are notices.
         int reserved=Padding.Vertical+commands.Height+legend.Height+grid.ColumnHeadersHeight+
             (narrow ? SystemInformation.HorizontalScrollBarHeight : 0)+2*Px(40);
@@ -87,7 +94,8 @@ internal sealed partial class SectionTableView
             var row=selected.Applied;
             // Reserve the scrollbar before showing more editors can change ClientSize.
             int inset=Px(16);
-            int viewport=detailPanel.Width-SystemInformation.VerticalScrollBarWidth;
+            // Measure the host: the panel itself is wider while its native scroll bar is hidden behind the edge.
+            int viewport=AutoHideScroll.LayoutHost(detailPanel).Width-SystemInformation.VerticalScrollBarWidth;
             int w=Math.Max(1,viewport-2*inset);
             if(w<=2*inset) return;
             int y=detailPanel.AutoScrollPosition.Y+inset;
@@ -131,7 +139,7 @@ internal sealed partial class SectionTableView
         if(card==heading)
         {
             Label("분석 결과",0,0,w,22,title,DesktopTheme.Text);
-            Label($"{previousRow+1}행 · {row.Text(Segment)}",0,22,w,18,Font,DesktopTheme.Muted);
+            Label(row.Text(Segment).Trim() is { Length:>0 } name ? $"{previousRow+1}행 · {name}" : $"{previousRow+1}행",0,22,w,18,Font,DesktopTheme.Muted);
             return;
         }
         DesktopTheme.Round(g,new Rectangle(0,0,w-1,card.Height-1),Px(10),DesktopTheme.Surface,DesktopTheme.Border);
@@ -139,8 +147,8 @@ internal sealed partial class SectionTableView
         {
             if(r==null)
             {
-                TextRenderer.DrawText(g,selected.Invalid ? selected.Message : "교통량과 도로 조건을 입력하세요.",Font,
-                    Rectangle.Inflate(card.ClientRectangle,-p,-p),DesktopTheme.Muted,TextFormatFlags.WordBreak|TextFormatFlags.VerticalCenter);
+                SpacedText.Draw(g,this,selected.Invalid ? selected.Message : "교통량과 도로 조건을 입력하세요.",Font,
+                    Rectangle.Inflate(card.ClientRectangle,-p,-p),DesktopTheme.Muted,center:true);
                 return;
             }
             bool reference=r.Reference!=null;
@@ -151,7 +159,7 @@ internal sealed partial class SectionTableView
             int x=Px(88),room=w-x-p;
             Label(reference ? "V/c 기준 참고 등급" : "서비스수준",x,16,room,20,Font,DesktopTheme.Muted);
             Label(reference ? r.Los : row.Interrupted ? "통행속도 "+r.Display[5] : "밀도 "+r.Display[4],x,36,room,24,metric,DesktopTheme.Text);
-            if(reference) TextRenderer.DrawText(g,r.Reference,Font,new Rectangle(p,Px(84),w-2*p,Px(44)),DesktopTheme.Muted,TextFormatFlags.WordBreak);
+            if(reference) SpacedText.Draw(g,this,r.Reference!,Font,new Rectangle(p,Px(84),w-2*p,Px(44)),DesktopTheme.Muted);
             else Label(row.Interrupted ? "km/h" : "pc/km/차로",x,60,room,20,Font,DesktopTheme.Muted);
         }
         else if(card==numbers && r!=null)

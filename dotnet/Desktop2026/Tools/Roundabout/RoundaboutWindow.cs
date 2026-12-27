@@ -290,6 +290,7 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnaly
         {
             geometry.Rows.Clear();
             movements.Clear();
+            invalidVolumes.Clear();
             for (var i = 0; i < input.Approaches.Count; i++)
             {
                 var approach = input.Approaches[i];
@@ -326,6 +327,7 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnaly
     private RoundaboutInput ReadInput()
     {
         if (!geometry.EndEdit() || !traffic.EndEdit() || !lanes.EndEdit()) throw new InvalidDataException("편집 중인 입력을 확인하세요.");
+        CheckVolumes();
         static string TextValue(object? value) => Convert.ToString(value) ?? "";
         static double Number(object? value, string label)
         {

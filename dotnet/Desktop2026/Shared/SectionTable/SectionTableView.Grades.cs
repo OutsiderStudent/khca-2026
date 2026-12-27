@@ -37,6 +37,8 @@ internal sealed partial class SectionTableView
             button.Invalidate();
         }
         totals.Invalidate();
+        // The bar at the left edge lies outside the area a row repaint covers.
+        if(highlighted!=null) grid.Invalidate(new Rectangle(0,0,Px(8),grid.Height));
     }
 
     private void ToggleGrade(string grade)
@@ -55,6 +57,7 @@ internal sealed partial class SectionTableView
             "E"=>Color.FromArgb(220,93,60), _=>Color.FromArgb(184,49,78)
         };
         RefreshGrades();
+        grid.Invalidate(new Rectangle(0,0,Px(8),grid.Height));
         ResizeCards();
         if(highlighted==null) return;
         int first=-1;

@@ -318,6 +318,8 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.Dock = DockStyle.Top;
         layout.AutoSize = true;
+        // One left line for the cards and the caption between them.
+        trafficCaption.Margin = new Padding(12, trafficCaption.Margin.Top, 0, trafficCaption.Margin.Bottom);
         layout.Controls.Add(top);
         layout.Controls.Add(trafficCaption);
         layout.Controls.Add(BuildApproachEditor());
@@ -343,7 +345,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
         fields.SetColumnSpan(note, fields.ColumnCount);
         return new RoundedGroupBox
         {
-            Text = "도로 제원", Dock = DockStyle.Top, AutoSize = true, Margin = new Padding(8, 0, 8, 8),
+            Text = "도로 제원", Dock = DockStyle.Top, AutoSize = true, Margin = new Padding(14, 0, 8, 8),
             Controls = { fields },
         };
 
@@ -650,7 +652,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
                 ("전체 관측 교통량 (대/시)", result.Observed.ToString("N0"))];
         resultOverview.Controls.Add(new KeyFigures(summary)
         {
-            PlainCardSpacing = true,
+            PlainCardSpacing = true, Margin = new Padding(3, 0, 3, 16),
             OpenCalculation = index => CalculationDialog.Show(this, IntersectionExplanation(input, calculation, summary[index].Label)),
         });
         var notes = new List<string> { IsStop || result.MajorShare is not null

@@ -159,7 +159,7 @@ internal sealed class LaneRoadStrip : Control
     internal int HeaderHeight => DesktopTheme.Px(this, RoadAreaHeight);
     internal int InputRowHeight => HasWidthChoice
         ? NativeChrome.ClosedComboHeight(widthChoice!) + DesktopTheme.Px(this, DesktopTheme.Space8)
-        : Math.Max(DesktopTheme.Px(this, 24), Font.Height + DesktopTheme.Px(this, DesktopTheme.Space8));
+        : Math.Max(DesktopTheme.Px(this, 28), Font.Height + DesktopTheme.Px(this, DesktopTheme.Space8));
     internal bool PlainRoad { get; init; }
     internal bool ShowsLaneInputs { get; }
     internal bool HasQueueInput => ShowsLaneInputs && (rows.Length == 0 || queueColumn >= 0);
@@ -202,7 +202,7 @@ internal sealed class LaneRoadStrip : Control
         if (editors is null || editors.Count == 0 || LaneWidth <= 0) return;
         for (var i = 0; i < editors.Count; i++)
         {
-            var inset = DesktopTheme.Px(this, 4) + DesktopTheme.Px(this, 1); // grid-exempt: 차로 입력 테두리 1px
+            var inset = DesktopTheme.Px(this, 8); // grid-exempt: 차로 입력 테두리 1px
             var left = (int)Math.Round(Road.Left + LaneWidth * i) + inset;
             var right = (int)Math.Round(Road.Left + LaneWidth * (i + 1)) - inset;
             var width = Math.Max(1, right - left);
