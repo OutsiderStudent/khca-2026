@@ -101,8 +101,8 @@ public sealed record FacilityClipboard(string Facility, int First, string?[][] C
             foreach (var column in table.Columns)
             {
                 if (!column.IsInput || column.Cell.Length == 0 || column.Shared && row % table.Lines != 0 ||
-                    Index(column.Cell) is var index && index >= lines[n].Length) continue;
-                if (!column.Normalize(lines[n][index], out var value)) { rejected++; refused?.Add((row, column.Key)); }
+                    n + column.Offset >= lines.Length || Index(column.Cell) is var index && index >= lines[n + column.Offset].Length) continue;
+                if (!column.Normalize(lines[n + column.Offset][index], out var value)) { rejected++; refused?.Add((row, column.Key)); }
                 else if (value.Length > 0) rows[row][column.Key] = value;
             }
             foreach (var (key, value) in rows[row].ToArray())

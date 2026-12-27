@@ -180,7 +180,7 @@ internal static partial class UiSnapshot
                         if (direct) inputs["dwell"].Text = 46.4.ToString(System.Globalization.CultureInfo.CurrentCulture);
                         selectedExample += direct ? " · 정차시간 46.4초 직접 지정" : " · 정류장 자료 산정 선택";
                     }
-                    tabs.SelectedIndex = active is ISectionDocument ? tabs.TabCount - 2 : 0;
+                    tabs.SelectedIndex = active is ITableDocument ? tabs.TabCount - 2 : 0;
                     await Task.Delay(540);
                     CheckApprovedFacilityTabs(active, key, mode, log);
                     if (key == "pedestrian" && mode == "walkway-operation")
@@ -332,7 +332,7 @@ internal static partial class UiSnapshot
                         throw new FacilityReviewFailure($"{key}/{mode}/{variant} · 분석지 {error.Message}");
                     }
 
-                    tabs.SelectedIndex = active is ISectionDocument ? tabs.TabCount - 2 : 0;
+                    tabs.SelectedIndex = active is ITableDocument ? tabs.TabCount - 2 : 0;
                     await Task.Delay(520);
                     var transitDoor = key == "transit" ? Member<Dictionary<string, Control>>(active, "values")["door"] : null;
                     var transitDetails = transitDoor?.Parent?.Parent as FacilityDetails;

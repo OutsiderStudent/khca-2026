@@ -172,7 +172,7 @@ internal static class TablePaint
         Item("0.95", small ? "기본값" : "비워서 적용한 기본값", DefaultInk, Color.Empty);
         Item("", "안 쓰는 칸", DesktopTheme.DisabledFill, DesktopTheme.Divider);
         if (!small && details) Item("＋•", "상세값을 넣은 행", DesktopTheme.Accent, Color.Empty);
-        if (!small && grip)
+        if (!small && grip && x + Px(36) + TextRenderer.MeasureText("끌어서 순서 바꾸기", font).Width <= panel.Width)
         {
             DrawGrip(g, panel, new Rectangle(x, 0, Px(16), height));
             x += Px(20);

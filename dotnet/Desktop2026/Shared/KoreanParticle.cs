@@ -2,6 +2,9 @@ namespace Khcm.Desktop;
 
 internal static class KoreanParticle
 {
+    // 을 after a final consonant, 를 after a vowel.
+    internal static string Object(string name) => name + (name.Length > 0 && name[^1] is >= '가' and <= '힣' and var last && (last - '가') % 28 != 0 ? "을" : "를");
+
     internal static string Direction(string name)
     {
         var end = name.TrimEnd();
