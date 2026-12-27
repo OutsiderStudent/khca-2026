@@ -6,7 +6,24 @@ namespace Khcm.Desktop;
 internal sealed partial class SectionTableView
 {
     private readonly Dictionary<SectionRow,OptionStrip> strips=[];
-    private bool placing;
+    private static readonly Color OptionFill=Color.FromArgb(249,248,255);
+    private bool placing, pinQueued;
+
+    // Scrolling and restoring a cached tool can finish moving child windows after Scroll.
+    private void QueuePin()
+    {
+        if(pinQueued || strips.Count==0 || !grid.IsHandleCreated || grid.IsDisposed) return;
+        pinQueued=true;
+        grid.BeginInvoke((Action)(()=>
+        {
+            pinQueued=false;
+            if(grid.IsDisposed || !grid.Visible) return;
+            PinOptions();
+            foreach(var strip in strips.Values)
+                if(strip.Visible) strip.Invalidate(true);
+        }));
+    }
+
     private int DetailColumn=>schema.Fields.Count;
     private int StripWidth=>Math.Max(1,grid.ClientSize.Width-SystemInformation.VerticalScrollBarWidth);
 
@@ -61,6 +78,7 @@ internal sealed partial class SectionTableView
                 if(line.DefaultCellStyle.Padding!=padding) line.DefaultCellStyle.Padding=padding;
             }
             PinOptions();
+            QueuePin();
         }
         finally { placing=false; }
     }
@@ -120,7 +138,7 @@ internal sealed partial class SectionTableView
             table=owner;
             source=row;
             DoubleBuffered=true;
-            BackColor=Color.FromArgb(249,248,255);
+            BackColor=OptionFill;
             foreach(var (field,name,_) in Fields)
             {
                 if(!table.schema.Accepts(field)) continue;

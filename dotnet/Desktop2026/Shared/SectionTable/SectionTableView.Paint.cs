@@ -193,7 +193,16 @@ internal sealed partial class SectionTableView
         var rect=e.CellBounds;
         bool detail=c==DetailColumn;
         var field=detail ? Number : schema.Fields[c];
-        if(i>=0) rect.Height=Px(40);
+        if(i>=0)
+        {
+            int height=Px(40);
+            if(rect.Height>height)
+            {
+                using var background=new SolidBrush(OptionFill);
+                g.FillRectangle(background,rect.X,rect.Y+height,rect.Width,rect.Height-height);
+            }
+            rect.Height=height;
+        }
         var a=i<0 ? null : analyses[i];
         bool missing=a?.Missing.Contains(field)==true;
         bool inherited=i>=0 && SectionRow.Inherited.Contains(field) && !rows[i].ContainsKey(field);

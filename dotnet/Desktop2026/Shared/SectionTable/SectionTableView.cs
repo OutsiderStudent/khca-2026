@@ -173,9 +173,11 @@ internal sealed partial class SectionTableView : UserControl
         grid.Scroll += (_,e) =>
         {
             PinOptions();
+            QueuePin();
             if(e.ScrollOrientation==ScrollOrientation.HorizontalScroll)
                 grid.Invalidate(new Rectangle(0,0,grid.Width,grid.ColumnHeadersHeight));
         };
+        grid.HandleDestroyed+=(_,_)=>pinQueued=false;
         grid.HandleCreated += (_,_) => Fit();
         grid.VisibleChanged += (_,_) => { if(grid.Visible) Fit(); };
         grid.SizeChanged += (_,_) => Fit();
