@@ -35,11 +35,11 @@ internal static partial class UiSnapshot
         }
 
         CheckCommands(6);
-        var fixedCommands = commands.Controls.OfType<Button>().Where(c => c.Visible).ToDictionary(c => c, c => c.Left);
         var sample = Enumerable.Range(1, 45).Select(i => new SectionRow { [Segment] = $"구간 {i}" }).ToArray();
         try
         {
             table.LoadRows(sample);
+            var fixedCommands = commands.Controls.OfType<Button>().Where(c => c.Visible).ToDictionary(c => c, c => c.Left);
             table.CheckRows([0, 1, 2]);
             if (fixedCommands.Any(item => item.Key.Left != item.Value) && commands.Controls.OfType<Button>().All(c => c.Text == c.AccessibleName))
                 throw new InvalidOperationException($"{form.Text} · 구간을 체크해도 복사·삭제 버튼 위치 유지");

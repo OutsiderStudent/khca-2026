@@ -660,7 +660,7 @@ internal static class SignalPhaseCheck
             for (var phase = 0; phase < phases.Rows.Count; phase++)
             {
                 var name = $"{phase + 1}현시 녹색 (초)";
-                var box = Descendants(phasePage).OfType<TextBox>().Single(editor => editor.AccessibleName == name);
+                var box = Descendants(Field<PhaseCardStrip>("phaseCards")).OfType<TextBox>().Single(editor => editor.AccessibleName == name);
                 var green = box.Text;
                 typeof(SignalWindow).GetMethod("BeginTimingEntry", Private)!.Invoke(window, null);
                 box.Text = green[..1];
