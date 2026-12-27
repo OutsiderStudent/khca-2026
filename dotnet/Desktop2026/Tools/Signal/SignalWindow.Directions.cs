@@ -233,7 +233,7 @@ internal sealed partial class SignalWindow
             note.Height = height;
             // The page is often being laid out right now and ignores the change. It would keep the scroll range of the old height.
             if (note.IsHandleCreated)
-                note.BeginInvoke(() => { if (!note.IsDisposed) note.Parent?.PerformLayout(); });
+                note.BeginInvoke(() => { if (!note.IsDisposed && note.Parent is ScrollTable page) page.PerformLayout(); });
         }
         note.SizeChanged += (_, _) => Fit();
         note.FontChanged += (_, _) => Fit();
