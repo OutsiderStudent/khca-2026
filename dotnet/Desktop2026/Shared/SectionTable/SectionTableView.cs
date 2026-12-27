@@ -390,7 +390,7 @@ internal sealed partial class SectionTableView : UserControl
         }
         if(keyData is (Keys.Control|Keys.Z) or (Keys.Control|Keys.Y))
         {
-            if(grid.IsCurrentCellInEditMode || strips.Values.Any(s=>s.Controls.OfType<TextBox>().Any(t=>t.Focused)))
+            if(grid.IsCurrentCellInEditMode || strips.Values.Any(s=>s.Editing))
                 return base.ProcessCmdKey(ref msg,keyData);
             if(history.Restore(rows,keyData==(Keys.Control|Keys.Y),out int focus))
             {
