@@ -490,7 +490,7 @@ internal sealed partial class SignalWindow
         };
         if (turn == SignalTurn.Right && exists && Choice(target) is { } rightChoice)
         {
-            var menu = new ContextMenuStrip();
+            var menu = MenuRenderer.Context();
             var item = new ToolStripMenuItem(allowed ? "우회전 녹색 해제" : "우회전 녹색 지정");
             item.Click += (_, _) => { if (phases.EndEdit()) cell.Value = rightChoice; };
             menu.Items.Add(item);
@@ -499,7 +499,7 @@ internal sealed partial class SignalWindow
         }
         if (leftModeEditable)
         {
-            var menu = new ContextMenuStrip();
+            var menu = MenuRenderer.Context();
             foreach (var mode in new[] { ProtectedLeft, PermissiveLeft, CombinedLeft })
             {
                 var item = new ToolStripMenuItem(mode == ProtectedLeft ? "보호 좌회전" : mode == PermissiveLeft ? "비보호 좌회전" : "보호·비보호 겸용")

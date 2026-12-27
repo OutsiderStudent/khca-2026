@@ -91,7 +91,7 @@ internal sealed class IntersectionPlan : IntersectionDrawing
         {
             if (e.KeyCode is not (Keys.Enter or Keys.Space or Keys.Apps)) return;
             e.SuppressKeyPress = true;
-            var menu = new ContextMenuStrip();
+            var menu = MenuRenderer.Context();
             if (stopped())
             {
                 menu.Items.Add(new ToolStripMenuItem("주도로 · 동서축", null,

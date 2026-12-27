@@ -9,6 +9,26 @@ internal sealed class SectionTabs : TabControl
 
     internal SectionTabs() => TabStop = false;
 
+    internal Control WithLoadButton(Control host,SectionTableView table)
+    {
+        var load=new RoundedButton { Text="선택한 구간 불러오기",TabIndex=0 };
+        host.Controls.Add(load);
+        load.Click+=(_,_)=>table.LoadCurrentDetail();
+        void Fit()
+        {
+            load.Visible=SelectedIndex==1;
+            int width=DesktopTheme.Px(this,168);
+            load.SetBounds(host.ClientSize.Width-width-DesktopTheme.Px(this,8),DesktopTheme.Px(this,4),
+                width,DesktopTheme.Px(this,32));
+        }
+        load.BringToFront();
+        host.SizeChanged+=(_,_)=>Fit();
+        SelectedIndexChanged+=(_,_)=>Fit();
+        DpiChangedAfterParent+=(_,_)=>Fit();
+        Fit();
+        return host;
+    }
+
     protected override void OnSelectedIndexChanged(EventArgs e)
     {
         TabStop = !OnSheet;

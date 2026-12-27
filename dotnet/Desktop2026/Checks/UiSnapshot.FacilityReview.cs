@@ -86,7 +86,7 @@ internal static partial class UiSnapshot
             {
                 var name = $"{selectedMode}-{++sequence:00}-{kind}-{variant}.png";
                 Cursor.Position = new Point(workspace.Right + 20, workspace.Bottom + 20);
-                (dialog ?? workspace).Activate();
+                if(kind!="sections-area") (dialog ?? workspace).Activate();
                 (dialog ?? workspace).Refresh();
                 Application.DoEvents();
                 var bounds = workspace.Bounds;

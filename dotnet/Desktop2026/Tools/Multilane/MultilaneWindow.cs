@@ -106,8 +106,8 @@ internal sealed class MultilaneWindow : Form, IAnalysisDocument, IAnalysisSheetS
             Command("파일 열기", () => Open()), Command("저장", () => Save()), Command("다른 이름으로 저장", () => Save(true)),
             Command(Program.ConvertKhcsCommand, () => Guard(() =>
             {
-                if (ActiveTable != null) throw new InvalidDataException(DetailRequired);
-                var input = ReadInput();
+                var input = ActiveTable==null ? ReadInput() : SectionForExport();
+                if(input==null) return;
                 if (Program.ExportKhcs(this, path, file => MultilaneFiles.WriteOfficial(file, input)))
                     SetStatus(input is { Mode: MultilaneMode.Operation, DesignSpeed: 70, SignalDensity: 0 } && input.Segments.All(part => part.Signals == 0)
                         ? "KHCS 저장 완료 · 베타는 무신호 70km/h를 밀도 기준으로 평가합니다." : "KHCS 파일 변환 완료");
@@ -121,15 +121,15 @@ internal sealed class MultilaneWindow : Form, IAnalysisDocument, IAnalysisSheetS
         resultView = new FacilityResultView(BuildOutput, notes, output);
         outputPage.Controls.Add(resultView);
         tablePage.Padding = new Padding(16);
-        tablePage.Controls.Add(sections);
+        sections.Mount(tablePage);
         sections.Edited += () => { dirty = true; SetStatus("분석표 변경"); };
         sections.Status += SetStatus;
-        sections.OpenDetail += CopySection;
+        sections.OpenDetail += item => Guard(() => CopySection(item));
         tabs.TabPages.AddRange([tablePage, inputPage, outputPage]);
         tabs.SelectedIndexChanged += (_,_) => export.Enabled = ActiveTable != null || result != null;
         var bar = new StatusStrip();
         bar.Items.Add(status);
-        Controls.Add(FacilityInputLayout.View("다차로도로", 6, resultView.WithTabCommand(tabs)));
+        Controls.Add(FacilityInputLayout.View("다차로도로", 6, tabs.WithLoadButton(resultView.WithTabCommand(tabs),sections)));
         Controls.Add(toolbar);
         Controls.Add(bar);
 
@@ -159,15 +159,40 @@ internal sealed class MultilaneWindow : Form, IAnalysisDocument, IAnalysisSheetS
         tabs.SelectedTab = tablePage;
     }
 
+    void ISectionDocument.ShowDesign() => tabs.SelectedTab=inputPage;
+
+    AnalysisSheet? ISectionDocument.SectionSheet()
+    {
+        var input=SectionForExport();
+        return input==null ? null : GeneralRoadReports.Multilane(MultilaneAnalysis.Calculate(input)).Sheet();
+    }
+
+    private MultilaneInput? SectionForExport()
+    {
+        var item=sections.CurrentAnalysis;
+        if(item.Result==null) throw SectionTableView.MissingInput(item);
+        var warnings=new List<string>();
+        var input=ConvertSection(item,warnings);
+        return SectionTableView.ConfirmConversion(this,warnings) ? input : null;
+    }
+
     private void CopySection(SectionAnalysis item)
     {
-        if (item.Result is not { } evaluated) { tabs.SelectedTab = inputPage; return; }
-        if (item.Volume is not { } volume) return;
-        var row = item.Applied;
-        decimal N(SectionField f) => row.Value(f);
-        var warnings = new List<string>();
+        if(item.Result==null) throw SectionTableView.MissingInput(item);
+        var warnings=new List<string>();
+        var input=ConvertSection(item,warnings);
         if (detailChanged && AppMessage.Show(this, "저장하지 않은 상세 입력을 덮어쓸까요?", "상세 입력 열기",
             MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+        LoadInput(input,path);
+        Changed();
+        if(warnings.Count>0) AppMessage.Show(this,string.Join("\n",warnings),"상세 입력 적용",MessageBoxButtons.OK,MessageBoxIcon.Information);
+    }
+
+    private MultilaneInput ConvertSection(SectionAnalysis item,List<string> warnings)
+    {
+        if(item.Result is not { } evaluated || item.Volume is not { } volume) throw SectionTableView.MissingInput(item);
+        var row = item.Applied;
+        decimal N(SectionField f) => row.Value(f);
         decimal Supported(SectionField f, decimal fallback, params decimal[] allowed)
         {
             if (allowed.Contains(N(f))) return N(f);
@@ -181,24 +206,20 @@ internal sealed class MultilaneWindow : Form, IAnalysisDocument, IAnalysisSheetS
         decimal length = row.Interrupted ? N(SectionField.Length) : 0;
         if (length is <= 0 or > 200) { length=1; warnings.Add("상세 구간 길이 1km 적용"); }
         if (volume > 100000 || evaluated.GreenRatio < .60m)
-        {
-            AppMessage.Show(this, "상세 입력은 교통량 100,000 이하, 신호가 있으면 g/C 0.60 이상만 지원합니다.",
-                "상세 입력 열기", MessageBoxButtons.OK, MessageBoxIcon.Information);
-            return;
-        }
+            throw new InvalidDataException("상세 입력은 교통량 100,000 이하, 신호가 있으면 g/C 0.60 이상만 지원합니다.");
         var segment = new MultilaneSegment(row.Text(SectionField.Segment),length,(int)N(SectionField.Lanes)/2,volume,
             row.Interrupted ? (int)N(SectionField.Access) : 0,row.Interrupted ? N(SectionField.Bend) : 0,
             row.Interrupted ? N(SectionField.Hill) : 0,row.Interrupted ? (int)N(SectionField.Signals) : 0,
             evaluated.GreenRatio ?? 1,row.Interrupted ? N(SectionField.Cycle) : 0,
             row.Interrupted && row.ContainsKey(SectionField.Maximum) ? N(SectionField.Maximum) : null,N(SectionField.Tunnel));
-        var input = new MultilaneInput { Name = string.Join(" ",row.Text(SectionField.Route),segment.Name).Trim(),
+        var input = new MultilaneInput { Name = string.Join(" ",sections.SelectedRoute,segment.Name).Trim(),
             DesignSpeed=speedClass, LimitSpeed=speedClass==100 ? 90 : speedClass, Phf=N(SectionField.Phf), Heavy=N(SectionField.Middle),
             LaneWidth=Supported(SectionField.Width,3.5m,3m,3.25m,3.5m), Shoulder=Supported(SectionField.Clearance,1.5m,0,.5m,1,1.5m),
             Segments=[segment] };
         if (evaluated.Reference!=null) warnings.Add(evaluated.Reference);
-        LoadInput(input,path);
-        Changed();
-        if (warnings.Count>0) AppMessage.Show(this,string.Join("\n",warnings),"상세 입력 적용",MessageBoxButtons.OK,MessageBoxIcon.Information);
+        if(row.Text(SectionField.Obstacle)=="한쪽") warnings.Add("장애물 한쪽 조건 제외");
+        input.Validate();
+        return input;
     }
 
     private Control BuildInput()

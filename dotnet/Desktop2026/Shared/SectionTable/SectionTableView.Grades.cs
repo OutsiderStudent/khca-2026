@@ -28,6 +28,7 @@ internal sealed partial class SectionTableView
         foreach(var button in gradeButtons)
         {
             int n=analyses.Count(a=>a.Result is { Reference:null } result && result.Los==button.Grade);
+            if(button.Count==n && button.Active==(highlighted==button.Grade)) continue;
             button.Count=n;
             button.Visible=n>0;
             button.AccessibleName=$"서비스수준 {button.Grade} {n}개 구간 표시";
@@ -35,12 +36,16 @@ internal sealed partial class SectionTableView
             button.Active=highlighted==button.Grade;
             button.Invalidate();
         }
-        grid.Invalidate();
+        totals.Invalidate();
     }
 
     private void ToggleGrade(string grade)
     {
+        string? before=highlighted;
         highlighted=highlighted==grade ? null : grade;
+        for(int i=0;i<analyses.Count;i++)
+            if(analyses[i].Result is { Reference:null } result && (result.Los==before || result.Los==highlighted))
+                grid.InvalidateRow(i);
         var color=DesktopTheme.GradeColor(grade) ?? DesktopTheme.HeaderFill;
         highlightFill=DesktopTheme.Blend(Color.White,color,.36);
         highlightBar=grade switch
@@ -64,11 +69,11 @@ internal sealed partial class SectionTableView
 
     private int LayoutGrades(int width)
     {
-        int available=width-Px(32),gap=Px(8);
+        int available=width-Px(32),gap=Px(6);
         int visible=gradeButtons.Count(b=>b.Count>0);
-        int minimum=Px(56);
+        int minimum=Px(52);
         foreach(var button in gradeButtons.Where(b=>b.Count>0))
-            minimum=Math.Max(minimum,Px(40)+TextRenderer.MeasureText(button.Count.ToString(),button.Font).Width);
+            minimum=Math.Max(minimum,Px(40)+TextRenderer.MeasureText(button.Count.ToString(),button.Font,Size.Empty,TextFormatFlags.NoPadding).Width);
         int columns=Math.Max(1,Math.Min(visible,(available+gap)/(minimum+gap)));
         int step=Math.Min(Px(96),(available+gap)/columns);
         int index=0;

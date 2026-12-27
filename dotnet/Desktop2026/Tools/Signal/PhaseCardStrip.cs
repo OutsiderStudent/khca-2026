@@ -611,7 +611,7 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
             strip.Forward(this);
             // 5·6-leg phases have no minimum green of their own.
             times[3].Visible = strip.minimumGreen;
-            var menu = new ContextMenuStrip();
+            var menu = MenuRenderer.Context();
             menu.Items.Add($"{index + 1}현시 삭제", null, (_, _) => strip.RemoveRequested?.Invoke(Index));
             menu.Opening += (_, e) => menu.Items[0].Enabled = strip.count() > 1;
             DesktopTheme.Apply(menu);

@@ -12,6 +12,26 @@ internal static partial class UiSnapshot
         tabs.SelectedIndex=0;
         var table=window.ActiveTable!;
         var saved=table.Snapshot();
+        async Task CaptureEditing(DataGridView view,bool highway)
+        {
+            table.ToggleOptions(2);
+            await Task.Delay(200);
+            capture("sections-options","분석표 · 3행 상세값 펼침");
+            table.ToggleOptions(2);
+            table.CheckRows(highway ? [0,1,2] : [5,8,9]);
+            await Task.Delay(200);
+            capture("sections-checked","분석표 · 3개 구간 체크");
+            table.CheckRows([]);
+            view.CurrentCell=view[nameof(Area),2];
+            table.ShowChoices(view.CurrentCell.ColumnIndex,2);
+            try
+            {
+                await Task.Delay(220);
+                capture("sections-area","분석표 · 지역 선택");
+            }
+            finally { Member<ContextMenuStrip>(table,"choices").Close(); }
+        }
+
         try
         {
             if(window is HighwayWindow)
@@ -24,6 +44,7 @@ internal static partial class UiSnapshot
                 highwayGrid.CurrentCell=highwayGrid[nameof(Daily),2];
                 await Task.Delay(250);
                 capture("sections","고속도로 기본구간 · 분석표 7개 구간");
+                await CaptureEditing(highwayGrid,true);
                 return;
             }
             table.LoadRows(SectionSamples.Multilane());
@@ -57,6 +78,7 @@ internal static partial class UiSnapshot
                 }
                 await Task.Delay(250);
                 capture(i==2 ? "sections" : "sections-interrupted", $"분석표 11개 구간 · {i+1}행 선택");
+                if(i==2) await CaptureEditing(grid,false);
             }
             tabs.SelectedIndex=1;
             await Task.Delay(250);
