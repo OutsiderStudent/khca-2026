@@ -52,7 +52,7 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
     private string? path;
     private string? importedTitle;
 
-    void ISectionDocument.MarkImported(string title)
+    void ITableDocument.MarkImported(string title)
     {
         path = null;
         importedTitle = title;
@@ -219,7 +219,7 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         if(notice.Length>0) UpdateTitle(notice);
     }
 
-    AnalysisSheet? ISectionDocument.SectionSheet()
+    AnalysisSheet? ITableDocument.SectionSheet()
     {
         var item=sections.CurrentAnalysis;
         if(item.Result==null) throw SectionTableView.MissingInput(item);

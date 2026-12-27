@@ -49,7 +49,7 @@ internal sealed partial class WorkspaceWindow
         foreach(var form in pending)
         {
             openSources.Remove(form);
-            ((ISectionDocument)form).MarkImported(title);
+            ((ITableDocument)form).MarkImported(title);
         }
         if(pending.Count>0)
         {

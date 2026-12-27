@@ -1,0 +1,108 @@
+namespace Khcm.Desktop;
+
+// The rows to look at again, listed under a table. A click goes to the row.
+internal sealed class TableNotices : Panel
+{
+    internal sealed record Notice(string Place, string Text, Color Fill);
+
+    private static readonly Color NoticeFill = Color.FromArgb(255, 251, 244);
+    private readonly Panel card = new() { BackColor = DesktopTheme.Background, Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
+    private readonly ListBox list = new() { IntegralHeight = false, BorderStyle = BorderStyle.None, DrawMode = DrawMode.OwnerDrawFixed, BackColor = NoticeFill };
+    private Notice[] notices = [];
+    private string title = "";
+    private int hovered = -1;
+    private Font? bold;
+
+    internal event Action<int>? Activated;
+    internal int Count => notices.Length;
+
+    internal TableNotices()
+    {
+        Dock = DockStyle.Bottom;
+        Visible = false;
+        BackColor = DesktopTheme.Background;
+        Controls.Add(card);
+        card.Controls.Add(list);
+        card.Paint += (_, e) =>
+        {
+            if (card.Width < 4 || card.Height < 4) return;
+            var box = card.ClientRectangle;
+            DesktopTheme.Round(e.Graphics, box, Px(10), NoticeFill, TablePaint.MissingEdge);
+            TablePaint.DrawText(e.Graphics, title, new Rectangle(Px(16), 0, box.Width - Px(32), Px(36)),
+                Color.FromArgb(148, 75, 9), DesktopTheme.Bold(this), TextFormatFlags.Left);
+        };
+        card.SizeChanged += (_, _) => card.Invalidate();
+        list.DrawItem += DrawNotice;
+        list.MouseMove += (_, e) =>
+        {
+            var next = list.IndexFromPoint(e.Location);
+            if (next == hovered) return;
+            hovered = next;
+            list.Invalidate();
+        };
+        list.MouseLeave += (_, _) => { hovered = -1; list.Invalidate(); };
+        list.MouseClick += (_, e) => Activate(list.IndexFromPoint(e.Location));
+        list.KeyDown += (_, e) =>
+        {
+            if (e.KeyCode is not (Keys.Enter or Keys.Space)) return;
+            e.SuppressKeyPress = true;
+            Activate(Math.Max(0, list.SelectedIndex));
+        };
+        list.FontChanged += (_, _) => { bold?.Dispose(); bold = null; };
+        Disposed += (_, _) => bold?.Dispose();
+    }
+
+    private int Px(int value) => DesktopTheme.Px(this, value);
+    private int CardHeight => Px(44) + list.ItemHeight * Math.Min(2, notices.Length);
+
+    private void Activate(int index)
+    {
+        if (index >= 0 && index < notices.Length) Activated?.Invoke(index);
+    }
+
+    internal void Present(string heading, IReadOnlyList<Notice> items)
+    {
+        title = heading;
+        var changed = !notices.SequenceEqual(items);
+        notices = [.. items];
+        if (changed)
+        {
+            list.BeginUpdate();
+            list.Items.Clear();
+            foreach (var item in notices) list.Items.Add($"{item.Place} · {item.Text}");
+            list.EndUpdate();
+        }
+        Fit();
+    }
+
+    internal void Fit()
+    {
+        if (IsDisposed || list.IsDisposed || card.IsDisposed) return;
+        list.ItemHeight = Px(24);
+        card.Visible = notices.Length > 0;
+        // Set the reservation before making a previously empty docked footer visible.
+        var required = CardHeight + Px(16);
+        MinimumSize = new Size(0, required);
+        Height = required;
+        card.SetBounds(0, Px(16), ClientSize.Width, CardHeight);
+        Visible = notices.Length > 0;
+        list.SetBounds(Px(8), Px(36), Math.Max(1, card.Width - Px(16)), Math.Max(1, CardHeight - Px(44)));
+        list.Invalidate();
+        card.Invalidate();
+    }
+
+    private void DrawNotice(object? sender, DrawItemEventArgs e)
+    {
+        if (e.Index < 0 || e.Index >= notices.Length) return;
+        var item = notices[e.Index];
+        bold ??= new Font(list.Font, FontStyle.Bold);
+        var box = e.Bounds;
+        using var brush = new SolidBrush(hovered == e.Index || list.Focused && e.Index == list.SelectedIndex ? DesktopTheme.Hover : NoticeFill);
+        e.Graphics.FillRectangle(brush, box);
+        var chip = new Rectangle(Px(4), box.Y + (box.Height - Px(20)) / 2, Px(44), Px(20));
+        DesktopTheme.Round(e.Graphics, chip, Px(6), item.Fill, item.Fill);
+        TablePaint.DrawText(e.Graphics, item.Place, chip, DesktopTheme.Text, bold, TextFormatFlags.HorizontalCenter);
+        SpacedText.Draw(e.Graphics, this, item.Text, Font, new Rectangle(Px(56), box.Y, Math.Max(1, box.Width - Px(60)), box.Height),
+            DesktopTheme.Text, center: true);
+    }
+}

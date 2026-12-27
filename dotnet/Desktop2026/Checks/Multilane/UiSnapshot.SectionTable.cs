@@ -153,8 +153,7 @@ internal static partial class UiSnapshot
                 }
                 if(i==3)
                 {
-                    var messages=Member<ListBox>(table,"notices");
-                    if(messages.Items.Count==1) table.ActivateNotice(0);
+                    if(Member<TableNotices>(table,"notices").Count==1) table.ActivateNotice(0);
                     if(grid.Visible) grid.FirstDisplayedScrollingRowIndex=Math.Max(0,11-Math.Max(1,grid.DisplayedRowCount(false)));
                 }
                 await Task.Delay(250);

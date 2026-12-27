@@ -173,7 +173,7 @@ internal sealed partial class WorkspaceWindow
 
     internal AnalysisSheet? AnalyzeForExport(Form analysis, bool quiet = false)
     {
-        if (analysis is ISectionDocument { ActiveTable: not null } document)
+        if (analysis is ITableDocument { ResultTable: not null } document)
         {
             try { return document.SectionSheet(); }
             catch (ArgumentException error) { throw new InvalidDataException(error.Message,error); }

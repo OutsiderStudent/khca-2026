@@ -52,7 +52,7 @@ internal sealed class MultilaneWindow : Form, IAnalysisDocument, IAnalysisSheetS
     private string? path;
     private string? importedTitle;
 
-    void ISectionDocument.MarkImported(string title)
+    void ITableDocument.MarkImported(string title)
     {
         path = null;
         importedTitle = title;
@@ -172,7 +172,7 @@ internal sealed class MultilaneWindow : Form, IAnalysisDocument, IAnalysisSheetS
         if(notice.Length>0) SetStatus(notice);
     }
 
-    AnalysisSheet? ISectionDocument.SectionSheet()
+    AnalysisSheet? ITableDocument.SectionSheet()
     {
         var item=sections.CurrentAnalysis;
         if(item.Result==null) throw SectionTableView.MissingInput(item);
