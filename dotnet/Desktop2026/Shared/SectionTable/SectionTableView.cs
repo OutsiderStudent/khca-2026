@@ -175,7 +175,7 @@ internal sealed partial class SectionTableView : UserControl
             PinOptions();
             QueuePin();
             if(e.ScrollOrientation==ScrollOrientation.HorizontalScroll)
-                grid.Invalidate(new Rectangle(0,0,grid.Width,grid.ColumnHeadersHeight));
+                grid.Invalidate(); // discard divider pixels copied by native horizontal scrolling
         };
         grid.HandleDestroyed+=(_,_)=>pinQueued=false;
         grid.HandleCreated += (_,_) => Fit();

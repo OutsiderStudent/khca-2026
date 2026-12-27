@@ -156,24 +156,38 @@ internal sealed partial class SectionTableView
     private void PaintGroups(object? sender, PaintEventArgs e)
     {
         var groups=schema.IsFreeway ? FreewayGroups : Groups;
-        var visible=grid.Columns.Cast<DataGridViewColumn>().Where(c=>c.Displayed)
-            .OrderBy(c=>c.DisplayIndex)
-            .Select(c=>(Index:GroupIndex(c.Index),Box:grid.GetCellDisplayRectangle(c.Index,-1,true)))
-            .Where(item=>item.Box.Width>0).ToArray();
+        var columns=grid.Columns.Cast<DataGridViewColumn>().Where(c=>c.Visible)
+            .OrderBy(c=>c.DisplayIndex).ToArray();
+        if(columns.Length==0) return;
         int last=grid.Rows.GetLastRow(DataGridViewElementStates.Displayed);
         int bottom=last<0 ? grid.ColumnHeadersHeight : grid.GetRowDisplayRectangle(last,true).Bottom;
+        int x=grid.GetCellDisplayRectangle(columns[0].Index,-1,false).Left;
+        int pinned=x+columns.Where(c=>c.Frozen).Sum(c=>c.Width);
+        int offset=grid.HorizontalScrollingOffset;
         using var divider=new SolidBrush(Color.FromArgb(140,116,224));
-        foreach(var group in visible.GroupBy(item=>item.Index))
+        // Lay out complete groups in document coordinates. Only the viewport clips the title.
+        foreach(var group in columns.GroupBy(c=>GroupIndex(c.Index)))
         {
-            var box=Rectangle.Union(group.First().Box,group.Last().Box);
-            box.Height=Px(28);
+            int width=group.Sum(c=>c.Width);
+            bool anchored=group.First().Frozen;
+            int left=x-(anchored ? 0 : offset);
+            int right=Math.Max(pinned,x+width-offset);
+            int start=anchored ? x : Math.Max(left,pinned);
+            x+=width;
+            if(right<=start || start>=grid.ClientSize.Width) continue;
             bool dark=group.Key%2==1;
             using var brush=new SolidBrush(dark ? Color.FromArgb(216,205,250) : Color.FromArgb(239,234,253));
-            e.Graphics.FillRectangle(brush,box);
+            var band=new Rectangle(start,0,right-start,Px(28));
+            e.Graphics.FillRectangle(brush,band);
             var ink=dark ? Color.FromArgb(56,33,143) : Color.FromArgb(75,47,184);
-            DrawText(e.Graphics,groups[group.Key].Label,box,ink,DesktopTheme.Bold(grid),TextFormatFlags.HorizontalCenter);
-            if(group.Key!=visible[0].Index)
-                e.Graphics.FillRectangle(divider,box.Left-1,box.Top,Px(2),bottom-box.Top);
+            var saved=e.Graphics.Save();
+            e.Graphics.SetClip(band,System.Drawing.Drawing2D.CombineMode.Intersect);
+            TextRenderer.DrawText(e.Graphics,groups[group.Key].Label,DesktopTheme.Bold(grid),
+                new Rectangle(left,0,width,band.Height),ink,TextFormatFlags.NoPadding|TextFormatFlags.SingleLine|
+                TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.PreserveGraphicsClipping);
+            e.Graphics.Restore(saved);
+            if(group.Key!=0 && left>=pinned)
+                e.Graphics.FillRectangle(divider,left-1,0,Px(2),bottom);
         }
         if(gap>=0 && dragging!=null)
         {
