@@ -605,6 +605,9 @@ internal static class SignalPhaseCheck
             tabs.SelectedTab = Field<TabPage>("lanePage");
             Pump();
             Save(window, folder, "phase-0-lanes-tab-1280");
+            var laneBody = Field<TableLayoutPanel>("laneEditor");
+            log.WriteLine($"  접근로 편집 영역 {laneBody.ClientSize} · 표시 {laneBody.DisplayRectangle} · 스크롤 {laneBody.VerticalScroll.Visible} {laneBody.VerticalScroll.Maximum} · 여백 {laneBody.AutoScrollMargin} {laneBody.AutoScrollMinSize} {laneBody.Padding} · " +
+                string.Join(" | ", laneBody.Controls.Cast<Control>().Select(item => $"{item.GetType().Name} {item.Text[..Math.Min(6, item.Text.Length)]} {item.Visible} {item.Bounds} {item.Margin}")));
             // Narrow window: plan still on the left, and the selected approach page shows its editor.
             window.Width = 980;
             Pump();

@@ -114,7 +114,9 @@ internal sealed partial class SectionTableView
                 g.SmoothingMode=smoothing;
             }
         }
-        var label=Rectangle.FromLTRB(box.Left+Px(34),box.Top,box.Right-1,box.Bottom);
+        // One step lower for the row number: its line then matches the values of the row.
+        int lower=header ? 0 : Px(1);
+        var label=Rectangle.FromLTRB(box.Left+Px(34),box.Top+lower,box.Right-1,box.Bottom+lower);
         DrawText(g,header ? "선택" : (i+1).ToString(),label,i==Current ? DesktopTheme.AccentText : DesktopTheme.Muted,
             grid.Font,TextFormatFlags.HorizontalCenter);
     }
