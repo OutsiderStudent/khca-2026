@@ -174,10 +174,12 @@ internal sealed class MultilaneWindow : Form, IAnalysisDocument, IAnalysisSheetS
 
     AnalysisSheet? ISectionDocument.SectionSheet()
     {
-        var input=SectionForExport();
-        return input==null ? null : GeneralRoadReports.Multilane(MultilaneAnalysis.Calculate(input)).Sheet();
+        var item=sections.CurrentAnalysis;
+        if(item.Result==null) throw SectionTableView.MissingInput(item);
+        return GeneralRoadReports.Multilane(SectionReport.Multilane(item,sections.SelectedRoute)).Sheet();
     }
 
+    // KHCS has no field for some table conditions, so its export still lists what it leaves out.
     private MultilaneInput? SectionForExport()
     {
         var item=sections.CurrentAnalysis;
@@ -187,7 +189,7 @@ internal sealed class MultilaneWindow : Form, IAnalysisDocument, IAnalysisSheetS
         return SectionTableView.ConfirmConversion(this,warnings) ? input : null;
     }
 
-    internal const string LengthWarning = "상세 구간 길이 1km 적용", ObstacleWarning = "장애물 한쪽 조건 제외";
+    internal const string LengthWarning = "상세 구간 길이 1km 적용";
 
     internal static MultilaneInput ConvertSection(SectionAnalysis item,string route,List<string> warnings)
     {
@@ -218,7 +220,7 @@ internal sealed class MultilaneWindow : Form, IAnalysisDocument, IAnalysisSheetS
             LaneWidth=Supported(SectionField.Width,3.5m,3m,3.25m,3.5m), Shoulder=Supported(SectionField.Clearance,1.5m,0,.5m,1,1.5m),
             Segments=[segment] };
         if (evaluated.Reference!=null) warnings.Add(evaluated.Reference);
-        if(row.Text(SectionField.Obstacle)=="한쪽") warnings.Add(ObstacleWarning);
+        if(!row.Interrupted && row.Text(SectionField.Obstacle)=="양쪽") warnings.Add("장애물 양쪽 → 한쪽");
         input.Validate();
         return input;
     }

@@ -221,8 +221,9 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
 
     AnalysisSheet? ISectionDocument.SectionSheet()
     {
-        var input=SectionForExport();
-        return input==null ? null : HighwayReports.Basic(HighwayAnalysis.Calculate(input)).Sheet();
+        var item=sections.CurrentAnalysis;
+        if(item.Result==null) throw SectionTableView.MissingInput(item);
+        return HighwayReports.Basic(SectionReport.Freeway(item,sections.SelectedRoute)).Sheet();
     }
 
     private HighwayInput? SectionForExport()
@@ -239,7 +240,7 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         var input = FreewaySectionProject.ToDetail(item, sections.SelectedRoute);
         var design = item.Applied.Value(SectionField.Design);
         if (design != input.DesignSpeed) warnings.Add($"설계속도 {design}→{input.DesignSpeed} 적용");
-        if (item.Applied.Value(SectionField.Other) != 1) warnings.Add("기타 보정계수는 상세 입력에서 제외합니다.");
+        if (item.Applied.Value(SectionField.Other) != 1) warnings.Add("기타 보정계수 제외");
         return input;
     }
 

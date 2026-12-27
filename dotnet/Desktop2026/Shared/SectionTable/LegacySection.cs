@@ -87,7 +87,7 @@ internal static class LegacySection
             if(analysis.Result is not { Reference:null } result) return null;
             var warnings=new List<string>();
             var restored=MultilaneWindow.ConvertSection(analysis,row.Text(Route),warnings);
-            if(!interrupted) warnings.RemoveAll(w=>w is MultilaneWindow.LengthWarning or MultilaneWindow.ObstacleWarning);
+            if(!interrupted) warnings.Remove(MultilaneWindow.LengthWarning);
             var expected=interrupted ? input : WithoutUnusedTypeI(input,part,restored.LimitSpeed);
             if(warnings.Count!=0 || !expected.Segments.SequenceEqual(restored.Segments) ||
                 expected!=(restored with { Segments=expected.Segments })) return null;

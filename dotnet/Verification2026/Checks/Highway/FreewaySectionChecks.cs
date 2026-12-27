@@ -44,6 +44,7 @@ internal static class FreewaySectionChecks
     {
         var rows=SectionSamples.Highway();
         SectionWorkbookChecks.RoundTrip(folder,rows,Freeway);
+        SectionReportChecks.Run(Freeway,folder);
         string[] expected=[
             "3458|3640|4150|0.88|22.5|E", "4186|4407|4150|1.07|–|F",
             "4758|5009|5756|0.88|22.2|E", "4732|5144|6478|0.80|18.0|D",

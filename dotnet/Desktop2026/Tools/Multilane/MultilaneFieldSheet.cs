@@ -93,18 +93,39 @@ internal static class MultilaneFieldSheet
             Fields("설계속도", $"{input.DesignSpeed} km/시", "차로수(일방향)", $"{row.Segment.Lanes} 차로");
             Fields("차로폭 · 측방여유폭", width, "PHF", Number((double)input.Phf, "0.00", FieldSheetStyle.FieldHundredths));
             Fields("첨두시간대 교통량(일방향)", Volume((double)row.Segment.Volume), "중형 중차량", heavy);
+            if (input.Table is { } terms)
+            {
+                Fields("장애물 위치 〈표 2-1〉", terms.Obstacle == HighwayObstacle.Both ? "양쪽" : "한쪽",
+                    "소형 · 대형 중차량", $"{Value((double)terms.Light, "0.##")} % · {Value((double)terms.Heavy, "0.##")} %");
+                if (terms.Slope > 0 || terms.Other != 1)
+                    Fields("종단경사 · 경사 길이", $"{Value((double)terms.Slope, "0.##")} % · {Value((double)terms.SlopeLength, "0")} m",
+                        "기타 보정계수 (직접 입력)", Value((double)terms.Other, "0.0##"));
+            }
             Line("(가정) 포장·기후 양호, 신호교차로 없는 유형 I 로 가정", FieldSheetStyle.Note);
             Heading("4. 보정계수 산정");
-            Fields("차로폭·측방여유폭 f_{W}", $"{Value(row.WidthFactor)}   〈표 2-1〉", "중형 중차량 승용차 환산계수 E_{HVM}", "1.5   〈표 2-2〉");
-            Line("f_{HV} = 1 / (1 + P_{HVM}·(E_{HVM} − 1))");
-            Line($"     = 1 / (1 + {Value((double)(input.Heavy / 100), "0.###")}·(1.5 − 1)) = {Value(row.HeavyVehicleFactor, "0.000")}   〈식2-3〉");
+            if (input.Table is { } mix && (mix.Light > 0 || mix.Heavy > 0 || mix.Slope >= 2))
+            {
+                var (_, light, middle, large) = HighwayAnalysis.HeavyVehicles(mix.Slope, mix.SlopeLength, mix.Light, input.Heavy, mix.Heavy);
+                Fields("차로폭·측방여유폭 f_{W}", $"{Value(row.WidthFactor)}   〈표 2-1〉", "승용차 환산계수 소형·중형·대형",
+                    $"{Value(light)} · {Value(middle)} · {Value(large)}   〈표 2-2~2-5〉");
+                Line("f_{HV} = 1 / (1 + Σ P·(E − 1))");
+                Line($"     = 1 / (1 + {Share(mix.Light)}·({Value(light)} − 1) + {Share(input.Heavy)}·({Value(middle)} − 1)" +
+                    $" + {Share(mix.Heavy)}·({Value(large)} − 1)) = {Value(row.HeavyVehicleFactor, "0.000")}   〈식2-3〉");
+            }
+            else
+            {
+                Fields("차로폭·측방여유폭 f_{W}", $"{Value(row.WidthFactor)}   〈표 2-1〉", "중형 중차량 승용차 환산계수 E_{HVM}", "1.5   〈표 2-2〉");
+                Line("f_{HV} = 1 / (1 + P_{HVM}·(E_{HVM} − 1))");
+                Line($"     = 1 / (1 + {Value((double)(input.Heavy / 100), "0.###")}·(1.5 − 1)) = {Value(row.HeavyVehicleFactor, "0.000")}   〈식2-3〉");
+            }
             Heading("5. 용량 및 서비스수준 분석");
             Line($"V_{{P}} = V / PHF = {Value((double)row.Segment.Volume, "0")} / {phf} = {Volume(row.Peak)}   〈식2-5〉");
             if (row.UnadjustedLaneCapacity is { } basic)
             {
-                Line("c = c_{j} × N × f_{W} × f_{HV}");
+                var other = input.Table is { } extra && extra.Other != 1 ? (double)extra.Other : (double?)null;
+                Line("c = c_{j} × N × f_{W} × f_{HV}" + (other.HasValue ? " × 기타 보정" : ""));
                 Line($"  = {Value(basic, "0")} × {row.Segment.Lanes} × {Value(row.WidthFactor, "0.###")}" +
-                    $" × {Value(row.HeavyVehicleFactor, "0.000")} = {Supply(row.Capacity)}   〈표2-7·식2-1〉");
+                    $" × {Value(row.HeavyVehicleFactor, "0.000")}{(other.HasValue ? $" × {Value(other, "0.0##")}" : "")} = {Supply(row.Capacity)}   〈표2-7·식2-1〉");
             }
             else
             {
@@ -127,6 +148,8 @@ internal static class MultilaneFieldSheet
             Fields("설계속도", $"{input.DesignSpeed} km/시", "차로폭 · 측방여유폭", width);
             var basic = input.DesignSpeed switch { 70 => 70, 100 => 97, _ => 87 };
             Fields("기본 조건 최대 통행속도 B_{SP}", $"{basic} km/시", "PHF · 중형 중차량", $"{phf} · {heavy}");
+            if (input.Table is { } mix && (mix.Light > 0 || mix.Heavy > 0))
+                Fields("소형 중차량", $"{Value((double)mix.Light, "0.##")} %", "대형 중차량", $"{Value((double)mix.Heavy, "0.##")} %");
             grid.Add([Cell("소구간 수", FieldSheetStyle.Label), Cell($"{input.Segments.Length} 개", FieldSheetStyle.Value, 3)]);
             fields.Add(("소구간 수", $"{input.Segments.Length} 개"));
             Table([
@@ -148,7 +171,7 @@ internal static class MultilaneFieldSheet
                     $"{basic} − {Loss(geometry.Width)} − {geometry.Bend} − {geometry.CarHill} − {geometry.Access} = {Speed(row.MaxCar)}");
             }
             Heading("5. 구간별 평균 통행속도 S 산출  〈표 6-6〉 · 〈표 6-7〉 · 〈식 6-5〉 ~ 〈식 6-10〉");
-            var heavyShare = (double)(input.Heavy / 100);
+            var heavyShare = (double)((input.Heavy + (input.Table?.Heavy ?? 0)) / 100);
             foreach (var (row, index) in result.Rows.Select((row, index) => (row, index)))
             {
                 var laneDemand = row.Peak / (row.Segment.WorkOpenLanes > 0 ? row.Segment.WorkOpenLanes : row.Segment.Lanes);
@@ -239,6 +262,8 @@ internal static class MultilaneFieldSheet
         }
         static string Density(double? value) => value.HasValue ? $"{Measure(value, 1, ResultMeasure.LowerInclusive)} {densityUnit}" : "—";
     }
+
+    private static string Share(decimal percent) => Value((double)(percent / 100), "0.###");
 
     private static string Name(MultilaneSegment segment, int index) => segment.Name.Length > 0 ? segment.Name : $"구간 {index + 1}";
     private static string Volume(double? value) => value.HasValue ? $"{Value(value, "0")} 대/시" : "—";

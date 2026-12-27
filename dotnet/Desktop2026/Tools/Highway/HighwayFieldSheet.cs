@@ -64,6 +64,7 @@ internal static class HighwayFieldSheet
         Line("▪ 승용차 환산계수   〈표 2-2~2-5〉", FieldSheetStyle.Subheading);
         Line($"- 소형 {Value(result.LightPce, "0.0#")}    - 중형 {Value(result.MiddlePce)}    - 대형 {Value(result.HeavyPce)}", FieldSheetStyle.IndentedNote);
         Line("※ 계산은 반올림 없이(full precision) 수행하고 표기만 편람 자리수에서 LOS 기준에 맞춰 올리거나 버립니다.", FieldSheetStyle.Note);
+        if (input.OtherFactor != 1) Single("기타 보정계수 (직접 입력)", Value((double)input.OtherFactor, "0.0##"));
         if (input.Weather != HighwayWeather.Clear || input.Night)
             Fields("기상 보정 (표 2-20)", Value(result.WeatherFactor, "0.000"), "야간 보정 (표 2-20)", Value(result.NightFactor, "0.000"));
 
@@ -213,10 +214,12 @@ internal static class HighwayFieldSheet
 
         string BaseProduct(double lanes) => $"{Value(result.BaseCapacity, "0")} × {Value(lanes, "0")} × {Value(result.WidthFactor, "0.00")} × {Value(result.HeavyVehicleFactor, "0.00")}";
 
-        string EnvironmentSymbols() => (input.Weather == HighwayWeather.Clear ? "" : " × 기상 보정") + (input.Night ? " × 야간 보정" : "");
+        string EnvironmentSymbols() => (input.Weather == HighwayWeather.Clear ? "" : " × 기상 보정") + (input.Night ? " × 야간 보정" : "") +
+            (input.OtherFactor == 1 ? "" : " × 기타 보정");
 
         string EnvironmentValues() => (input.Weather == HighwayWeather.Clear ? "" : $" × {Value(result.WeatherFactor, "0.000")}") +
-            (input.Night ? $" × {Value(result.NightFactor, "0.000")}" : "");
+            (input.Night ? $" × {Value(result.NightFactor, "0.000")}" : "") +
+            (input.OtherFactor == 1 ? "" : $" × {Value((double)input.OtherFactor, "0.0##")}");
     }
 
     private static string Percent(decimal value) => $"{Value((double)value, "0.##")} %";
