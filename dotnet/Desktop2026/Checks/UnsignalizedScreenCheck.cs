@@ -236,6 +236,7 @@ internal static class UnsignalizedScreenCheck
                     $"예제 {i + 1} PDF 페이지 구성과 텍스트 인코딩");
             }
 
+            SectionTabs.DetailForCheck = true;
             context.ShowBicycle();
             var bicycle = (BicycleWindow)workspace.ActiveAnalysis!;
             var bikeExamples = workspace.SnapshotToolbar()!.Items.OfType<ToolStripDropDownButton>()

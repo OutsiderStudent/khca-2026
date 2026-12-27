@@ -17,7 +17,9 @@ internal sealed class SectionTabs : TabControl
         TabPages.AddRange([table, ..detail]);
     }
 
-    internal void Present(bool table) => Present((table ? sheet : detail)!);
+    // Checks of the detail pages open every document there.
+    internal static bool DetailForCheck { get; set; }
+    internal void Present(bool table) => Present((table && !DetailForCheck ? sheet : detail)!);
 
     // A document that only the detail page can hold has no table to go back to, so its table tab is left out.
     internal void Present(TabPage page)

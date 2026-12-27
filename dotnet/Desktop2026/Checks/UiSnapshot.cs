@@ -53,6 +53,7 @@ internal static partial class UiSnapshot
         using var closer = new System.Windows.Forms.Timer { Interval = 250 };
         closer.Tick += (_, _) => CloseDialogs(log);
         var review = tool == "facility-review";
+        SectionTabs.DetailForCheck = tool is "motion-review" or "numeric-inputs" or "repeat-analysis" or "dpi-layout" or "dpi-probe";
         if (!review && tool != "repeat-analysis") closer.Start();
         var workspace = (WorkspaceWindow)windows.MainForm!;
         workspace.Shown += async (_, _) =>
@@ -503,7 +504,7 @@ internal static partial class UiSnapshot
                     }
                     if (active is ITableDocument { ResultTable: not null })
                     {
-                        var pages = Member<TabControl>(active, "tabs");
+                        var pages = DesktopTheme.Descendants(active).OfType<SectionTabs>().Single();
                         pages.SelectedTab = pages.TabPages.Cast<TabPage>().Single(page => page.Text == "상세 입력");
                         await ClickAnalysisCommand(workspace.SnapshotCommand("분석 실행")!);
                         await Task.Delay(300);

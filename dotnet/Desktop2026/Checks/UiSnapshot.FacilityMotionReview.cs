@@ -179,7 +179,7 @@ internal static partial class UiSnapshot
             var transitTabs = Member<TabControl>(transit, "tabs");
             await CheckRows("transit-stops", Member<BufferedInputGrid>(transit, "stops"), "합성 정류장", () =>
             {
-                loadTransit.Invoke(transit, [TransitExamples.Load(), null]);
+                loadTransit.Invoke(transit, [TransitExamples.Load(), null, false]);
                 transitTabs.SelectedIndex = 1;
             });
 
@@ -189,7 +189,7 @@ internal static partial class UiSnapshot
             var bicycleTabs = Member<TabControl>(bicycle, "tabs");
             await CheckRows("bicycle-segments", Member<BufferedInputGrid>(bicycle, "segments"), "0.2", () =>
             {
-                loadBicycle.Invoke(bicycle, [BicycleExamples.Load(6), null]);
+                loadBicycle.Invoke(bicycle, [BicycleExamples.Load(6), null, false]);
                 bicycleTabs.SelectedTab = Member<TabPage>(bicycle, "urbanPage");
             });
             log.AppendLine("통과 · 기본 표 편집으로 정류장·자전거 부분 구간 추가·삭제 시 데이터와 즉시 표시 확인");

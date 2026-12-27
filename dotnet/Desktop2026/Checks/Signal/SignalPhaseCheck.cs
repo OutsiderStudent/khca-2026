@@ -2877,6 +2877,7 @@ internal static class SignalPhaseCheck
                 check(focused && exportRequests == 1, "결과 패널의 Tab과 Enter로 분석지 내보내기 요청");
             }
 
+            SectionTabs.DetailForCheck = true;
             context.ShowPedestrian();
             var pedestrian = workspace.ActiveAnalysis!;
             var document = (IAnalysisDocument)pedestrian;
