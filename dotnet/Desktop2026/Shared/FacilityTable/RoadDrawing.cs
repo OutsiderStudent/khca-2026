@@ -20,6 +20,8 @@ internal abstract class RoadDrawing : Control
     protected readonly List<(RectangleF Bounds, Action Clicked)> Areas = [];
     private readonly TextBox editor = new() { BorderStyle = BorderStyle.None, TextAlign = HorizontalAlignment.Center, Visible = false };
     private Box? editing;
+    // The drawing as it was last painted. Coming back to the tool shows it again without drawing the roads.
+    private Bitmap? picture;
     private bool closing;
 
     // A lower form for a page without much height.
@@ -58,6 +60,13 @@ internal abstract class RoadDrawing : Control
         Boxes.Clear();
         Areas.Clear();
         Arrange();
+        Redraw();
+    }
+
+    private void Redraw()
+    {
+        picture?.Dispose();
+        picture = null;
         Invalidate();
     }
 
@@ -81,7 +90,20 @@ internal abstract class RoadDrawing : Control
 
     protected override void OnPaint(PaintEventArgs e)
     {
-        var g = e.Graphics;
+        if (Width <= 0 || Height <= 0) return;
+        if (picture is null || picture.Size != Size)
+        {
+            picture?.Dispose();
+            // GDI text needs a picture without transparency.
+            picture = new Bitmap(Width, Height, System.Drawing.Imaging.PixelFormat.Format32bppRgb);
+            using var canvas = Graphics.FromImage(picture);
+            Render(canvas);
+        }
+        e.Graphics.DrawImageUnscaled(picture, 0, 0);
+    }
+
+    private void Render(Graphics g)
+    {
         g.Clear(Ground);
         var saved = g.Save();
         g.SmoothingMode = SmoothingMode.AntiAlias;
@@ -155,7 +177,7 @@ internal abstract class RoadDrawing : Control
         editor.SetBounds(bounds.X + (int)(8 * Scaling), bounds.Y + (bounds.Height - editor.PreferredHeight) / 2, bounds.Width - (int)(16 * Scaling), editor.PreferredHeight);
         editor.AccessibleName = View.Table.Column(key).Label;
         editor.Visible = true;
-        Invalidate(bounds);
+        Redraw();
         editor.Focus();
         editor.SelectAll();
     }
@@ -170,7 +192,7 @@ internal abstract class RoadDrawing : Control
             var text = editor.Text;
             var focused = editor.Focused;
             editor.Visible = false;
-            Invalidate(Device(box.Bounds));
+            Redraw();
             if (keep) View.Type(box.Row, box.Key, text);
             if (focused) View.Focus();
         }
@@ -190,7 +212,11 @@ internal abstract class RoadDrawing : Control
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing) View.Shown -= Rebuild;
+        if (disposing)
+        {
+            View.Shown -= Rebuild;
+            picture?.Dispose();
+        }
         base.Dispose(disposing);
     }
 }
