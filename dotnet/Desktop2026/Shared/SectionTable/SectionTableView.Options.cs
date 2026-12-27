@@ -323,7 +323,7 @@ internal sealed partial class SectionTableView
             int resetWidth=Math.Max(P(88),Measure(reset.Text)+P(28));
             limit=width-applyWidth-resetWidth-P(20);
             int height=P(44);
-            int shift=SpacedText.DigitShift(this,Font);
+            int shift=P(2); // the digits of the program font are drawn 2px above the middle of their line
             int FieldWidth(SectionField f,string unit)
             {
                 if(f==Obstacle) return Measure("양쪽 ▾")+P(24);
@@ -379,7 +379,7 @@ internal sealed partial class SectionTableView
         {
             var g=e.Graphics;
             using var line=new Pen(DesktopTheme.Divider);
-            int shift=SpacedText.DigitShift(this,Font);
+            int shift=P(2);
             Rectangle Lower(Rectangle box)=>new(box.X,box.Y+shift,box.Width,box.Height);
             foreach(var item in labels)
             {

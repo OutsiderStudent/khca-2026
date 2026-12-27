@@ -174,6 +174,8 @@ internal sealed partial class SectionTableView : UserControl
             SortMode=DataGridViewColumnSortMode.NotSortable });
         grid.Columns[DetailColumn].DisplayIndex=Array.IndexOf(schema.Fields.ToArray(),Design)+1;
         Controls.AddRange([grid,legend,commands]);
+        OutlineOn(commands);
+        OutlineOn(legend);
         InitPanel();
         grid.CellPainting += PaintCell;
         grid.Paint += PaintGroups;

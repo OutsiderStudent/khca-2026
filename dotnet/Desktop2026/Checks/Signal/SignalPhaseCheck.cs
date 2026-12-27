@@ -605,6 +605,16 @@ internal static class SignalPhaseCheck
             tabs.SelectedTab = Field<TabPage>("lanePage");
             Pump();
             Save(window, folder, "phase-0-lanes-tab-1280");
+            // The help text gets shorter in a wider window. The page then ends where the text ends.
+            foreach (var width in new[] { 980, 1600, 1280 })
+            {
+                window.Width = width;
+                Pump();
+            }
+            var laneBody = Field<TableLayoutPanel>("laneEditor");
+            var laneEnd = laneBody.Controls.Cast<Control>().Where(item => item.Visible).Max(item => item.Bottom) - laneBody.AutoScrollPosition.Y;
+            Check(!laneBody.VerticalScroll.Visible || laneBody.VerticalScroll.Maximum + 1 <= laneEnd + 8,
+                $"접근로·차로 편집 영역은 도움말 끝까지만 스크롤 · 끝 {laneEnd} · 스크롤 {laneBody.VerticalScroll.Maximum + 1}");
             // Narrow window: plan still on the left, and the selected approach page shows its editor.
             window.Width = 980;
             Pump();

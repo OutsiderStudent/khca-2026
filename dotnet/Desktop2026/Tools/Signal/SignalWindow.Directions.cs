@@ -228,7 +228,12 @@ internal sealed partial class SignalWindow
             var key = (note.Width, note.Font, note.Text, note.DeviceDpi);
             if (last == key) return;
             last = key;
-            note.Height = note.HeightFor(note.Width);
+            var height = note.HeightFor(note.Width);
+            if (note.Height == height) return;
+            note.Height = height;
+            // The page is often being laid out right now and ignores the change. It would keep the scroll range of the old height.
+            if (note.IsHandleCreated)
+                note.BeginInvoke(() => { if (!note.IsDisposed && note.Parent is ScrollTable page) page.PerformLayout(); });
         }
         note.SizeChanged += (_, _) => Fit();
         note.FontChanged += (_, _) => Fit();

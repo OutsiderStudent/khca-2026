@@ -50,6 +50,19 @@ internal sealed partial class SectionTableView
         DesktopTheme.Round(e.Graphics,new Rectangle(0,0,Width-1,Height-1),Px(10),DesktopTheme.Surface,DesktopTheme.Divider);
     }
 
+    // The bars at the top and bottom of the card lie over its rounded corners, so they draw that part of the outline.
+    private void OutlineOn(Panel bar)
+    {
+        bar.Paint+=(_,e)=>
+        {
+            var state=e.Graphics.Save();
+            e.Graphics.TranslateTransform(-bar.Left,-bar.Top);
+            DesktopTheme.Round(e.Graphics,new Rectangle(0,0,Width-1,Height-1),Px(10),DesktopTheme.Surface,DesktopTheme.Divider);
+            e.Graphics.Restore(state);
+        };
+        bar.SizeChanged+=(_,_)=>bar.Invalidate();
+    }
+
     private int Px(int value) => DesktopTheme.Px(this,value);
 
     private void Fit()
@@ -73,7 +86,7 @@ internal sealed partial class SectionTableView
             int original=schema.Fields.Sum(field=>Widths[(int)field]);
             int minimum=Px(original-(schema.IsFreeway ? 40 : 56));
             int width=available<minimum ? Px(original) : available;
-            int basis=schema.IsFreeway ? Px(original) : Math.Max(Px(original),width);
+            int basis=Math.Max(Px(original),width);
             // Reserve the whole unit first, before distributing space to the two text columns.
             int title=TextRenderer.MeasureText(Titles[(int)Density].Split('\n')[1],grid.Font,
                 Size.Empty,TextFormatFlags.NoPadding|TextFormatFlags.NoPrefix).Width;
