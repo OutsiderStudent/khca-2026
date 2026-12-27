@@ -10,33 +10,6 @@ internal static class SpacedText
     internal static int LineHeight(Control control, Font font) =>
         Math.Max(font.Height, (int)Math.Round(font.SizeInPoints / 72 * control.DeviceDpi * 1.55));
 
-    // The digits of the program font sit above the middle of their line. How far to lower a line of this font so
-    // that its digits are centred, measured on the glyph as Windows draws it at the current scale.
-    private static readonly Dictionary<(string Family, float Size, FontStyle Style, int Dpi), int> digitShifts = [];
-
-    internal static int DigitShift(Control control, Font font)
-    {
-        var key = (font.FontFamily.Name, font.SizeInPoints, font.Style, control.DeviceDpi);
-        if (digitShifts.TryGetValue(key, out var shift)) return shift;
-        var height = font.Height * 3;
-        using var bitmap = new Bitmap(font.Height * 2, height);
-        using (var graphics = Graphics.FromImage(bitmap))
-        {
-            graphics.Clear(Color.White);
-            TextRenderer.DrawText(graphics, "0", font, new Rectangle(0, 0, bitmap.Width, height), Color.Black, Flags);
-        }
-        double ink = 0, sum = 0;
-        for (var y = 0; y < height; y++)
-            for (var x = 0; x < bitmap.Width; x++)
-            {
-                var dark = 255 - bitmap.GetPixel(x, y).G;
-                ink += dark;
-                sum += dark * (y + .5);
-            }
-        shift = ink > 0 ? Math.Clamp((int)Math.Round(height / 2d - sum / ink), 0, font.Height / 3) : 0;
-        return digitShifts[key] = shift;
-    }
-
     internal static int Width(string text, Font font) => TextRenderer.MeasureText(text, font, Size.Empty, Flags).Width;
 
     // Break at spaces; a single word wider than the line breaks where it must.
