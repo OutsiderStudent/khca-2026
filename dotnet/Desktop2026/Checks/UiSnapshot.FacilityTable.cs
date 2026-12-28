@@ -84,9 +84,9 @@ internal static partial class UiSnapshot
             ],
             CorridorTable =>
             [
-                "route=가나선 가방향;name=나JC 앞;type=기본구간;region=지방;length=3000;speed=100;lanes=3;main=5050;middle=6;phf=0.95", "name=나JC 유입;type=합류;rampLanes=1;rampSpeed=60;aux=250;entry=380",
+                "route=가나선;direction=상행;name=나JC 앞;type=기본구간;region=지방;length=3000;speed=100;lanes=3;main=5050;middle=6;phf=0.95", "name=나JC 유입;type=합류;rampLanes=1;rampSpeed=60;aux=250;entry=380",
                 "name=나JC~가IC;type=기본구간;length=1500", "name=가IC 유출;type=분류;aux=250;exit=390", "name=가IC 안;type=기본구간;length=700", "name=가IC 유입;type=합류;aux=180;entry=1150", "name=가IC 뒤;type=기본구간;length=3000",
-                "route=가나선 나방향;name=가IC 앞;type=기본구간;region=지방;length=2400;speed=100;lanes=3;main=4150;middle=9", "name=가IC 유출;type=분류;rampLanes=1;rampSpeed=50;aux=180;exit=420",
+                "route=가나선;direction=하행;name=가IC 앞;type=기본구간;region=지방;length=2400;speed=100;lanes=3;main=4150;middle=9", "name=가IC 유출;type=분류;rampLanes=1;rampSpeed=50;aux=180;exit=420",
                 "name=가IC 안;type=기본구간;length=650", "name=가IC 유입;type=합류;aux=250;entry=760", "name=가IC~나JC;type=기본구간;length=1800", "name=나JC 엇갈림;type=엇갈림;length=520;rampLanes=1;entry=210;exit=640", "name=나JC 뒤;type=기본구간;length=2100",
             ],
             _ => [],

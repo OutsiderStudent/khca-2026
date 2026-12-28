@@ -12,7 +12,8 @@ internal sealed class CorridorBuildDialog : ThemedDialog
     private readonly HashSet<string> taken;
     private readonly List<TableRow> chosen = [];
     private readonly CorridorTable table = new();
-    private readonly TextBox name = new() { MaxLength = 60, AccessibleName = "만들 노선·방향" };
+    private readonly TextBox name = new() { MaxLength = 60, AccessibleName = "만들 노선" };
+    private readonly ComboBox way = new() { DropDownStyle = ComboBoxStyle.DropDownList, AccessibleName = "방향" };
     private readonly BufferedInputGrid found = Grid("분석한 구간"), route = Grid("노선 순서");
     private readonly RoundedButton add = DialogButton("노선에 추가", DialogResult.None), all = DialogButton("모두 추가", DialogResult.None);
     private readonly RoundedButton up = DialogButton("위로", DialogResult.None), down = DialogButton("아래로", DialogResult.None), remove = DialogButton("빼기", DialogResult.None);
@@ -21,7 +22,7 @@ internal sealed class CorridorBuildDialog : ThemedDialog
     private bool filling;
 
     internal TableRow[] Rows { get; private set; } = [];
-    internal string RouteName => name.Text.Trim();
+    internal string RouteName => name.Text.Trim() is { Length: > 0 } road ? $"{road} {way.Text}" : "";
 
     internal CorridorBuildDialog(CorridorSource[] sources, HashSet<string> taken, string suggested) : base("분석한 구간으로 노선 만들기")
     {
@@ -35,7 +36,14 @@ internal sealed class CorridorBuildDialog : ThemedDialog
         Body.RowStyles.Add(new RowStyle(SizeType.Absolute, 32));
         Body.RowStyles.Add(new RowStyle(SizeType.Absolute, 32));
         Body.Controls.Add(Line("다른 탭에서 따로 분석한 구간을 한 방향의 주행 순서로 이어 붙여 노선 전체의 서비스수준을 구합니다."), 0, 0);
-        Body.Controls.Add(new ReferenceField("만들 노선·방향", name, 0), 0, 1);
+        way.Items.AddRange([CorridorTable.Downward, CorridorTable.Upward]);
+        way.SelectedIndex = 0;
+        var fields = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 2, RowCount = 1, Margin = Padding.Empty };
+        fields.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 75));
+        fields.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25));
+        fields.Controls.Add(new ReferenceField("만들 노선", name, 0), 0, 0);
+        fields.Controls.Add(new ReferenceField("방향", way, 1), 1, 0);
+        Body.Controls.Add(fields, 0, 1);
 
         Column(found, "유형", 70); Column(found, "분석한 구간", 150); Column(found, "LOS", 40);
         Column(route, "순서", 38); Column(route, "유형", 66); Column(route, "소구간", 100); Column(route, "길이 (m)", 62, false);
@@ -84,6 +92,7 @@ internal sealed class CorridorBuildDialog : ThemedDialog
         };
         route.CellEndEdit += (_, e) => EndLength(e.RowIndex);
         name.TextChanged += (_, _) => Update(Current);
+        way.SelectedIndexChanged += (_, _) => Update(Current);
         accept.Click += (_, _) => Finish();
         Update(-1);
         ActiveControl = sources.Length > 0 ? found : cancel;
@@ -162,7 +171,7 @@ internal sealed class CorridorBuildDialog : ThemedDialog
     {
         Rows = chosen.Select(row => new TableRow(row)).ToArray();
         foreach (var row in Rows) row.Remove("route");
-        if (Rows.Length > 0 && RouteName.Length > 0) Rows[0]["route"] = RouteName;
+        if (Rows.Length > 0 && RouteName.Length > 0) (Rows[0]["route"], Rows[0]["direction"]) = (name.Text.Trim(), way.Text);
         Rows = CorridorTable.Continue([], Rows);
         var lines = table.Analyze(Rows);
         filling = true;
@@ -200,8 +209,8 @@ internal sealed class CorridorBuildDialog : ThemedDialog
         var worst = lines.Where(line => line.Calculated).Select(line => line.Results["los"]).Max();
         verdict.Text = held >= 0 ? $"노선 서비스수준 보류 · {held + 1}번 {lines[held].Error}"
             : $"노선 서비스수준 {worst} · 가장 낮은 소구간 {Array.FindIndex(lines, line => line.Results["los"] == worst) + 1}번 · 길이 {lines.Where(line => line.T("type") != CorridorTable.Side).Sum(line => line.N("length")) / 1000:0.00#}km";
-        if (RouteName.Length == 0) { Say("만들 노선·방향의 이름을 넣으세요.", true); return; }
-        if (taken.Contains(RouteName)) { Say("표에 같은 이름의 노선이 있습니다. 다른 이름을 넣으세요.", true); return; }
+        if (RouteName.Length == 0) { Say("만들 노선의 이름을 넣으세요.", true); return; }
+        if (taken.Contains(RouteName)) { Say("표에 같은 이름의 노선이 있습니다. 이름이나 방향을 바꾸세요.", true); return; }
         var broken = Array.FindIndex(lines, line => line.Note.Contains("앞 소구간에서 나오는", StringComparison.Ordinal));
         if (broken >= 0) Say($"{broken + 1}번의 본선 교통량이 앞 소구간에서 나오는 교통량과 다릅니다. 순서를 확인하세요.", true);
         else if (held >= 0) Say("빠진 값은 여기서 길이를 넣거나, 노선을 만든 뒤 표에서 넣을 수 있습니다.");

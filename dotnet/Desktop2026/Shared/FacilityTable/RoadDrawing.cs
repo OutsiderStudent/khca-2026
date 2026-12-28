@@ -100,7 +100,13 @@ internal abstract class RoadDrawing : Control
             Render(canvas);
         }
         e.Graphics.DrawImageUnscaled(picture, 0, 0);
+        DrawOver(e.Graphics);
     }
+
+    // What moves with the pointer, over the picture.
+    protected virtual void DrawOver(Graphics g) { }
+    protected PointF Logical(Point point) => new(point.X / Scaling, point.Y / Scaling);
+    protected bool OnValue(Point point) => Boxes.Any(box => box.Row >= 0 && Device(box.Bounds).Contains(point));
 
     private void Render(Graphics g)
     {

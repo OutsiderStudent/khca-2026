@@ -37,6 +37,7 @@ internal static partial class FacilityTableChecks
             CheckEditing(Corridor, rows);
             CheckSources(rows);
             CheckRoute(rows);
+            CheckArrange(rows);
             var project = Path.Combine(folder.FullName, "corridor.khca26");
             FacilityTableProject.Save(project, (Corridor, rows));
             Require(FacilityTableProject.IsTable(project, Corridor) && CorridorFiles.IsCorridor(project) &&
@@ -109,6 +110,42 @@ internal static partial class FacilityTableChecks
         points[0]["main"] = "3900";
         var broken = CorridorTable.Continue([], [basic, .. CorridorTable.FromPoints(new ConnectorTable().Analyze(points))]);
         Require(broken[1].Text("main") == "3900" && Corridor.Analyze(broken)[1].Note.Contains("앞 소구간에서 나오는 4,150대/시", StringComparison.Ordinal), Corridor, "이어지지 않는 교통량");
+    }
+
+    // Blocks on the drawing: every order keeps the roads of the sections and carries the volume from the start of the route.
+    private static void CheckArrange(TableRow[] source)
+    {
+        var route = Enumerable.Range(0, 7).ToArray();
+        var before = Corridor.Analyze(source);
+        for (var from = 0; from < 7; from++)
+            for (var gap = 0; gap <= 7; gap++)
+            {
+                var rows = CorridorTable.Arrange(source, route, from, "", gap);
+                var lines = Corridor.Analyze(rows);
+                var order = route.Where(i => i != from).ToList();
+                order.Insert(gap > from ? gap - 1 : gap, from);
+                Corridor.Validate(rows);
+                Require(rows.Length == source.Length && rows[7].SequenceEqual(source[7]) && lines.Take(7).All(line => line.Name == before[0].Name), Corridor, $"블록 {from + 1}→{gap} 노선");
+                var volume = 4150d;
+                for (var i = 0; i < 7; i++)
+                {
+                    var (line, old) = (lines[i], before[order[i]]);
+                    Require(new[] { "type", "length", "region", "speed", "lanes", "rampLanes", "rampSpeed", "aux", "entry", "exit", "middle", "phf" }.All(key =>
+                        line.Unused.Contains(key) || line.T(key) == old.T(key)) && Math.Abs(line.N("main") - volume) < .01, Corridor, $"블록 {from + 1}→{gap} 뒤 {i + 1}번 {line.T("main")}/{volume}");
+                    volume += (line.Unused.Contains("entry") ? 0 : line.N("entry")) - (line.Unused.Contains("exit") ? 0 : line.N("exit"));
+                }
+            }
+        for (var gap = 0; gap <= 7; gap++)
+        {
+            var rows = CorridorTable.Arrange(source, route, -1, CorridorTable.Basic, gap);
+            var lines = Corridor.Analyze(rows);
+            Require(rows.Length == source.Length + 1 && lines.Take(8).All(line => line.Name == before[0].Name) && lines[8].Name == before[7].Name && lines[gap].T("type") == CorridorTable.Basic &&
+                lines[gap].Needed.SetEquals(["length"]) && lines[0].T("main") == "4150" && rows.Count(row => row.Has("main")) == 2, Corridor, $"새 블록 {gap}");
+        }
+        Require(CorridorTable.Arrange([new()], [], -1, CorridorTable.Merge, 0) is [var only] && only.Text("type") == CorridorTable.Merge, Corridor, "첫 블록");
+        // The same road in the other direction is another route.
+        var ways = Corridor.Analyze(CorridorRows("route=가선;direction=상행;type=기본구간", "type=기본구간", "direction=하행;type=기본구간", "route=나선;type=기본구간"));
+        Require(string.Join("|", ways.Select(line => line.Name)) == "가선 상행|가선 상행|가선 하행|나선", Corridor, "상행과 하행 " + string.Join("|", ways.Select(line => line.Name)));
     }
 
     private static void CheckRoute(TableRow[] source)

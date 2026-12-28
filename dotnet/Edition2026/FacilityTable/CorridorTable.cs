@@ -10,6 +10,7 @@ namespace Khcm.Edition2026;
 public sealed class CorridorTable : FacilityTable
 {
     public const string Basic = "기본구간", Merge = "합류", Diverge = "분류", Weaving = "엇갈림", Side = "측도 엇갈림";
+    public const string Downward = "하행", Upward = "상행";
     private const string Skip = "안 함", Unnamed = "이름 없는 노선";
     // 5.2: from 100 m before the nose of an entrance to 400 m after it, and the reverse for an exit.
     private const double Influence = 500, ShortSide = .2, AdjacentLimit = 500;
@@ -25,13 +26,14 @@ public sealed class CorridorTable : FacilityTable
     public override string Sheet => "";
     public override int FirstRow => 0;
     public override IReadOnlyList<(string, string)> Marks => [];
-    public override IReadOnlyList<string> RouteColumns { get; } = ["route"];
-    public override IReadOnlyList<(string, int)> Groups { get; } = [("소구간", 5), ("① 도로 조건", 5), ("② 교통량", 5), ("③ 개별 분석", 3), ("④ 혼잡 반영 (첨두 15분)", 3)];
+    public override IReadOnlyList<string> RouteColumns { get; } = ["route", "direction"];
+    public override IReadOnlyList<(string, int)> Groups { get; } = [("소구간", 6), ("① 도로 조건", 5), ("② 교통량", 5), ("③ 개별 분석", 3), ("④ 혼잡 반영 (첨두 15분)", 3)];
     public override IReadOnlyList<TableColumn> Columns { get; } =
     [
-        Text("route", "노선·방향", 88, ""),
-        Text("name", "소구간", 88, ""),
-        Choice("type", "유형", 76, "", Basic, Merge, Diverge, Weaving, Side),
+        Text("route", "노선", 64, ""),
+        Choice("direction", "방향", 44, "", Downward, Upward),
+        Text("name", "소구간", 80, ""),
+        Choice("type", "유형", 64, "", Basic, Merge, Diverge, Weaving, Side),
         Choice("region", "지역", 44, "", "도시", "지방", "관광"),
         Number("length", "길이\n(m)", 52, "", 1, 100000),
         Number("speed", "설계속도\n(km/h)", 58, "", 80, 120),
@@ -75,21 +77,28 @@ public sealed class CorridorTable : FacilityTable
 
     protected override void Resolve(TableLine[] lines)
     {
-        var names = Routes(lines, "route", 1);
+        // A route is a road in one direction. Another direction under it starts a route of the same road.
+        string[] roads = Routes(lines, "route", 1), names = new string[lines.Length], ways = new string[lines.Length];
+        for (var i = 0; i < lines.Length; i++)
+        {
+            ways[i] = lines[i].T("direction") is { Length: > 0 } way ? way : i > 0 && !lines[i].Has("route") ? ways[i - 1] : "";
+            names[i] = string.Join(" ", new[] { roads[i].Length > 0 || ways[i].Length == 0 ? roads[i] : Unnamed, ways[i] }.Where(text => text.Length > 0));
+        }
         foreach (var route in Enumerable.Range(0, lines.Length).Where(i => lines[i].Applied.Count > 0)
             .GroupBy(i => names[i], StringComparer.OrdinalIgnoreCase))
-            Resolve(route.Key.Length > 0 ? route.Key : Unnamed, route.Select(i => lines[i]).ToArray(), route.Select(i => i + 1).ToArray());
+            Resolve(route.Key.Length > 0 ? route.Key : Unnamed, roads[route.First()], ways[route.First()], route.Select(i => lines[i]).ToArray(), route.Select(i => i + 1).ToArray());
     }
 
     // The numbers are those of the rows in the table.
-    private static void Resolve(string name, TableLine[] route, int[] numbers)
+    private static void Resolve(string name, string road, string way, TableLine[] route, int[] numbers)
     {
         var main = new List<TableLine>();
         TableLine? above = null, ramp = null;
         for (var i = 0; i < route.Length; i++)
         {
             var line = route[i];
-            line.Inherit("route", name == Unnamed ? "" : name);
+            line.Inherit("route", road);
+            line.Inherit("direction", way);
             line.Name = line.Group = name;
             if (i > 0) line.Unused.UnionWith(["link", "drop", "jam"]);
             foreach (var key in new[] { "region", "phf", "middle", "light", "heavy" })
@@ -524,19 +533,73 @@ public sealed class CorridorTable : FacilityTable
         return row;
     }
 
+    private static readonly string[] Continued = ["region", "speed", "lanes", "rampLanes", "rampSpeed", "main", "phf", "middle", "light", "heavy"];
+
+    // Moves a section of a route to a gap between the others, or puts a new one there, and lets the volumes run on along the new order.
+    // Every section keeps its own road. The volume at the start of the route stays at the start.
+    internal static TableRow[] Arrange(IReadOnlyList<TableRow> source, int[] route, int from, string type, int gap)
+    {
+        var rows = source.Select(row => new TableRow(row)).ToList();
+        if (route.Length == 0) return [new() { ["type"] = type }, .. rows.Where(row => row.Count > 0)];
+        var before = new CorridorTable().Analyze(source);
+        var start = Array.FindIndex(route, i => before[i].Has("main") && Type(before[i]) != Side);
+        var volume = start < 0 ? "" : before[route[start]].T("main");
+        var order = new List<(TableRow Row, TableLine? Old)>();
+        for (var i = 0; i < route.Length; i++)
+        {
+            var (row, old) = (rows[route[i]], before[route[i]]);
+            row.Remove("route");
+            row.Remove("direction");
+            if (i == start) row.Remove("main");
+            foreach (var key in Continued)
+                if (key != "main" && old.Inherited.Contains(key) && !old.Unused.Contains(key)) row[key] = old.T(key);
+            order.Add((row, old));
+        }
+        // What belongs to the route stays with its first section.
+        var settings = new[] { "link", "drop", "jam" }.Select(key => (Key: key, Value: order[0].Row.Remove(key, out var value) ? value : "")).Where(item => item.Value.Length > 0).ToArray();
+        if (from >= 0)
+        {
+            var moved = order[from];
+            order.RemoveAt(from);
+            order.Insert(gap > from ? gap - 1 : gap, moved);
+        }
+        else
+        {
+            order.Insert(gap, (new TableRow { ["type"] = type }, null));
+            var place = gap < route.Length ? route[gap] : route[^1] + 1;
+            rows.Insert(place, []);
+            route = [.. route.Take(gap), place, .. route.Skip(gap).Select(i => i + 1)];
+        }
+        var head = order[0].Row;
+        if (order[0].Old is null)
+            foreach (var key in new[] { "region", "speed", "lanes", "phf", "middle", "light", "heavy" })
+                if (before[route[1] - 1] is var next && next.Has(key) && !next.Defaults.Contains(key) && !next.Unused.Contains(key)) head[key] = next.T(key);
+        var named = before[from < 0 && gap == 0 ? route[1] - 1 : route[0]];
+        foreach (var key in new[] { "route", "direction" }) if (named.Has(key)) head[key] = named.T(key);
+        foreach (var (key, value) in settings) head[key] = value;
+        if (volume.Length > 0) order.First(item => item.Row.Text("type") != Side).Row["main"] = volume;
+        for (var i = 0; i < route.Length; i++) rows[route[i]] = order[i].Row;
+        LeaveOut(rows, route);
+        return rows.ToArray();
+    }
+
     // Leaves out what the sections above give, so that a later change above is followed.
     internal static TableRow[] Continue(IReadOnlyList<TableRow> above, IReadOnlyList<TableRow> added)
     {
-        var table = new CorridorTable();
         var rows = above.Concat(added).Select(row => new TableRow(row)).ToList();
-        string[] keys = ["region", "speed", "lanes", "rampLanes", "rampSpeed", "main", "phf", "middle", "light", "heavy"];
-        for (var i = above.Count; i < rows.Count; i++)
+        LeaveOut(rows, Enumerable.Range(above.Count, added.Count));
+        return rows.Skip(above.Count).ToArray();
+    }
+
+    private static void LeaveOut(List<TableRow> rows, IEnumerable<int> places)
+    {
+        var table = new CorridorTable();
+        foreach (var i in places)
         {
-            var own = keys.Where(rows[i].ContainsKey).Select(key => (Key: key, Value: rows[i][key])).ToArray();
+            var own = Continued.Where(rows[i].ContainsKey).Select(key => (Key: key, Value: rows[i][key])).ToArray();
             foreach (var (key, _) in own) rows[i].Remove(key);
             var line = table.Analyze(rows.GetRange(0, i + 1))[i];
             foreach (var (key, value) in own) if (!line.Inherited.Contains(key) || line.T(key) != value) rows[i][key] = value;
         }
-        return rows.Skip(above.Count).ToArray();
     }
 }

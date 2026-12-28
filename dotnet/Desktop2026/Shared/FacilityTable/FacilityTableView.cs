@@ -439,6 +439,17 @@ internal sealed partial class FacilityTableView : UserControl, IResultTable
         return count;
     }
 
+    // The lines in the order of the drawing, as one step to undo.
+    internal void Rearrange(IReadOnlyList<TableRow> source, int select)
+    {
+        if (source.Count > table.Limit * Span) { Status?.Invoke($"{table.Unit}은 {table.Limit}개까지입니다."); return; }
+        checkedRows.Clear();
+        rows.Clear();
+        rows.AddRange(source);
+        Accept();
+        Go(select);
+    }
+
     // A new line at a place among the others, as one step to undo. It goes last when it would change what another line continues.
     internal void Insert(int row, params (string Key, string Text)[] values)
     {

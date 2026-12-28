@@ -7,7 +7,7 @@ internal sealed partial class CorridorWindow
 {
     private readonly FacilityTableHost tables = new(("고속도로 종합분석", new CorridorTable()));
     private string? TableTitle => tables.Active is null ? null : tables.ImportedTitle ??
-        string.Join("·", tables[0].Lines.Select(line => line.T("route")).Where(name => name.Length > 0).Distinct().Take(2));
+        string.Join("·", tables[0].Lines.Select(line => line.Name).Where(name => name.Length > 0).Distinct().Take(2));
 
     IResultTable? ITableDocument.ResultTable => tables.Active;
     FacilityTableHost IFacilityTableDocument.Tables => tables;
@@ -95,7 +95,7 @@ internal sealed partial class CorridorWindow
         var above = table.Snapshot();
         var names = table.Lines.Select(line => line.Name).Where(name => name.Length > 0).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var number = 1;
-        while (names.Contains($"노선 {number}")) number++;
+        while (names.Any(name => name == $"노선 {number}" || name.StartsWith($"노선 {number} ", StringComparison.Ordinal))) number++;
         using var dialog = new CorridorBuildDialog(Sources(), names, $"노선 {number}");
         if (dialog.ShowDialog(TopLevelControl) != DialogResult.OK) return;
         var rows = CorridorTable.Continue(above, dialog.Rows);
