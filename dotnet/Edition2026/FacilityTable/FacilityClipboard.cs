@@ -65,7 +65,7 @@ public sealed record FacilityClipboard(string Facility, int First, string?[][] C
         }
         int start = targets.Min(cell => cell.Row), left = targets.Min(cell => cell.Column);
         var lines = clip?.Cells ?? text.Split('\n').Select(line => line.Split('\t')).ToArray();
-        if (clip is null && left == 0 && table.SheetRows == table.Lines && SheetWidth(table) is var width && lines.All(line => line.Length >= width))
+        if (clip is null && left == 0 && table.Form.Length > 0 && table.SheetRows == table.Lines && SheetWidth(table) is var width && lines.All(line => line.Length >= width))
             return PasteSheet(table, rows, lines!, start - start % table.Lines, edits, refused);
         for (var n = 0; n < lines.Length; n++)
         {

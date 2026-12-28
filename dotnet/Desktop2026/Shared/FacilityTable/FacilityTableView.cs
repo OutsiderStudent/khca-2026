@@ -147,6 +147,7 @@ internal sealed partial class FacilityTableView : UserControl, IResultTable
         commands.ClearRequested += () => CheckSections([]);
         commands.Download.Click += async (_, _) => await TransferAsync(false);
         commands.Upload.Click += async (_, _) => await TransferAsync(true);
+        if (table.Form.Length == 0) commands.LeaveOutExcel();
         notices.Activated += index => { if (index < targets.Count) Go(targets[index]); };
         notices.ActionRequested += index => { if (index < targets.Count) NoticeActivated?.Invoke(targets[index]); };
         InitRows();
@@ -421,6 +422,21 @@ internal sealed partial class FacilityTableView : UserControl, IResultTable
         foreach (var (key, text) in values) if (table.Column(key).Normalize(text, out var value) && value.Length > 0) rows[row][key] = value;
         Accept();
         Go(row);
+    }
+
+    // New lines after the last one, as one step to undo. Returns how many the table had room for.
+    internal int Append(IReadOnlyList<(string Key, string Text)[]> added)
+    {
+        var first = Snapshot().Length;
+        var count = Math.Min(added.Count, table.Limit - first / Span);
+        if (count <= 0) return 0;
+        while (rows.Count < first + count * Span) rows.AddRange(FacilityRows.Blank(table));
+        for (var i = 0; i < count; i++)
+            foreach (var (key, text) in added[i])
+                if (table.Column(key).Normalize(text, out var value) && value.Length > 0) rows[first + i * Span][key] = value;
+        Accept();
+        Go(first);
+        return count;
     }
 
     // A new line at a place among the others, as one step to undo. It goes last when it would change what another line continues.

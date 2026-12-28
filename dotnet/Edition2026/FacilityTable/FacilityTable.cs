@@ -108,6 +108,9 @@ public sealed class TableLine
     public IReadOnlyList<(string Label, string Value)> Metrics { get; internal set; } = [];
     // The first figures are enough for a line that is not selected.
     public int KeyMetrics { get; internal set; } = 2;
+    // The ramp beside this one along a freeway, and the share of the section that a queue fills.
+    internal TableLine? Neighbour { get; set; }
+    internal double Queue { get; set; }
 
     internal bool Has(string key) => Applied.Has(key);
     internal double N(string key) => Applied.Value(key);
@@ -173,6 +176,10 @@ public abstract class FacilityTable
         catch (Exception error) when (error is InvalidDataException or ArgumentException) { return null; }
     }
 
+    // Columns that say the same on every line of a route, which a sheet of the route gives once.
+    public virtual IReadOnlyList<string> RouteColumns => ["route", "routeSpeed", "los"];
+
+    // Empty when the table has no Excel form.
     public abstract string Form { get; }
     public abstract string Sheet { get; }
     public abstract int FirstRow { get; }

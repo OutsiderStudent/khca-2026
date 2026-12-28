@@ -192,7 +192,7 @@ public sealed record FacilityTableProject(Dictionary<string, TableRow[]> Tables)
     {
         TwoLaneTable.Name => TwoLaneFiles.Facility, ArterialTable.Name => ArterialFiles.Facility, PedestrianTable.Name => PedestrianFiles.Facility,
         BicycleTable.Name => BicycleFiles.Facility, TransitTable.Name => TransitFiles.Facility, ConnectorTable.Name => ConnectorFiles.Facility,
-        WeavingTable.Name => WeavingFiles.Facility, _ => facility,
+        WeavingTable.Name => WeavingFiles.Facility, CorridorTable.Name => CorridorFiles.Facility, _ => facility,
     };
 
     public static bool IsTable(string path, FacilityTable table) =>

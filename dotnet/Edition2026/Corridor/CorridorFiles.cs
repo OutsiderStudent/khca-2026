@@ -18,7 +18,7 @@ public static class CorridorFiles
 
     public static bool IsCorridor(string path)
     {
-        if (HighwayFiles.IsProjectPath(path)) return FacilityProject.IsFacility(path, Facility);
+        if (HighwayFiles.IsProjectPath(path)) return FacilityProject.ReadFacility(path) is Facility or CorridorTable.Name;
         return false;
     }
 

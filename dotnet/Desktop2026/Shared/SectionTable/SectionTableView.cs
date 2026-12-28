@@ -123,6 +123,7 @@ internal sealed partial class SectionTableView : UserControl, IResultTable
         strips.Values.FirstOrDefault(strip=>strip.ContainsFocus)?.Commit();
     }
 
+    internal IReadOnlyList<SectionAnalysis> Analyses() { FinishInput(); return analyses; }
     internal SectionRow[] Snapshot() { FinishInput(); return rows.Take(rows.FindLastIndex(r=>r.Count>0)+1).ToArray(); }
 
     internal SectionTableView(SectionLayout schema)

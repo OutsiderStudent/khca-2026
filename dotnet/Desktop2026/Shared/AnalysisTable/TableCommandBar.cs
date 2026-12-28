@@ -57,6 +57,15 @@ internal sealed class TableCommandBar : Panel
         return button;
     }
 
+    // A table without an Excel form.
+    internal void LeaveOutExcel()
+    {
+        Controls.Remove(Download);
+        Controls.Remove(Upload);
+        Disposed += (_, _) => { Download.Dispose(); Upload.Dispose(); };
+        Fit();
+    }
+
     internal void Show(string total)
     {
         count.Text = total;
