@@ -83,6 +83,17 @@ internal static partial class VerificationRunner
             }
         using (var service = Service(_ => (HttpStatusCode.OK, """{"response":{"header":{"resultCode":"03","resultMsg":"NODATA_ERROR"}}}""")))
             Check(Wait(service.Routes(day, province, default)).Length == 0, "자료 없음");
+        // The real service answered with 200 on 2026-12-28.
+        using (var service = Service(_ => (HttpStatusCode.OK, Page("""{"item":[{"rte_id":"R1","rte_no":"342"}]}""", 1).Replace("\"00\"", "\"200\""))))
+            Check(Wait(service.Routes(day, province, default)).Single().Number == "342", "정상 응답 코드 200");
+        foreach (var text in new[] { """{"response":{"header":{"resultCode":"200"},"data":[]}}""", Page("""{"item":[{"routeId":"R1"}]}""", 1) })
+            using (var service = Service(_ => (HttpStatusCode.OK, text)))
+            {
+                var said = "";
+                try { Wait(service.Routes(day, province, default)); }
+                catch (TransitCardException error) { said = error.Message; }
+                Check(said.Contains(text.Contains("routeId") ? "routeId" : "data"), $"다른 응답 형식 안내: {said}");
+            }
     }
 
     private sealed class CardAnswer(Func<Uri, (HttpStatusCode Status, string Text)> answer) : HttpMessageHandler
