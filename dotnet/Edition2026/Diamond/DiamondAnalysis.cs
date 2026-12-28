@@ -172,9 +172,6 @@ public static class DiamondAnalysis
     public static IReadOnlyList<DiamondGroup> LaneGroups(DiamondInput input) =>
         LaneGroups(ResolveOriginDestination(input), betaComparison: false);
 
-    public static IReadOnlyList<DiamondGroup> BetaComparisonLaneGroups(DiamondInput input) =>
-        LaneGroups(PrepareBetaInput(ResolveOriginDestination(input)), betaComparison: true);
-
     private static IReadOnlyList<DiamondGroup> LaneGroups(DiamondInput input, bool betaComparison)
     {
         Validate(input);

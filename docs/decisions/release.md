@@ -10,11 +10,11 @@
 
 | 날짜 | 결정 | 근거 |
 | --- | --- | --- |
-| 2026-12-07 | 릴리스는 GitHub 배포와 앱 업데이트를 뜻한다. 공개 베타의 정식판 전환은 별도 결정이다. | [#109](https://github.com/OutsiderStudent/khca-2026/pull/109) · [beta.55](../release-notes/0.1.0-beta.55.md) · [배포 절차](../RELEASING.md) |
+| 2026-12-07 | 릴리스는 GitHub 배포와 앱 업데이트를 뜻한다. 공개 베타의 정식판 전환은 별도 결정이다. | [#109](https://github.com/OutsiderStudent/khca-2026/pull/109) · [beta.55](../archive/release-notes/0.1.0-beta.55.md) · [배포 절차](../RELEASING.md) |
 | 2026-12-07 | 검사 코드·입력 오류는 PR에 원인을 기록하고 수정 후 진행한다. 프로그램 결함, 계산·파일 왕복 차이, 배포 절차 실패, 판단이 필요한 사양 문제는 중단하고 보고한다. | [#103](https://github.com/OutsiderStudent/khca-2026/pull/103) · [#105](https://github.com/OutsiderStudent/khca-2026/pull/105) · [#107](https://github.com/OutsiderStudent/khca-2026/pull/107) |
-| 2026-12-07 | beta.55는 저장소 정리, 파일 분리, CI 조정, 공통 기반을 순서대로 병합한 뒤 한 번 배포한다. | [#105](https://github.com/OutsiderStudent/khca-2026/pull/105)~[#109](https://github.com/OutsiderStudent/khca-2026/pull/109) · [beta.55](../release-notes/0.1.0-beta.55.md) |
-| 2026-12-07 | PR에서는 바뀐 화면만 캡처하고 전체 세트는 배포 때 게시한다. 무거운 화면 검사는 관련 경로가 바뀐 PR과 배포 후보에서 실행한다. | [#107](https://github.com/OutsiderStudent/khca-2026/pull/107) · [beta.55](../release-notes/0.1.0-beta.55.md) |
-| 2026-12-07 | 실제 Windows 125%·150% 화면과 Microsoft Excel 인쇄는 전체 도구의 최종 검증 단계로 이관한다. | [#104](https://github.com/OutsiderStudent/khca-2026/pull/104) · [beta.54](../release-notes/0.1.0-beta.54.md) |
+| 2026-12-07 | beta.55는 저장소 정리, 파일 분리, CI 조정, 공통 기반을 순서대로 병합한 뒤 한 번 배포한다. | [#105](https://github.com/OutsiderStudent/khca-2026/pull/105)~[#109](https://github.com/OutsiderStudent/khca-2026/pull/109) · [beta.55](../archive/release-notes/0.1.0-beta.55.md) |
+| 2026-12-07 | PR에서는 바뀐 화면만 캡처하고 전체 세트는 배포 때 게시한다. 무거운 화면 검사는 관련 경로가 바뀐 PR과 배포 후보에서 실행한다. | [#107](https://github.com/OutsiderStudent/khca-2026/pull/107) · [beta.55](../archive/release-notes/0.1.0-beta.55.md) |
+| 2026-12-07 | 실제 Windows 125%·150% 화면과 Microsoft Excel 인쇄는 전체 도구의 최종 검증 단계로 이관한다. | [#104](https://github.com/OutsiderStudent/khca-2026/pull/104) · [beta.54](../archive/release-notes/0.1.0-beta.54.md) |
 
 ### 작업 중 만들어진 추가 원격 브랜치
 
@@ -24,7 +24,7 @@
 
 ### beta.60 배포 범위 확정 (2026-12-12)
 
-beta.60에는 P1~P6, 시설 분석지 Excel 동일화, Excel 인쇄 PDF와 자체 PDF 대체, 신호 KHCS 가져오기 수정을 포함합니다. 신호·비신호·회전교차로의 분석지 동일화는 beta.61로 이관합니다. 시설 Excel 대조에서 고속도로의 LOS 표시 설명과 대중교통의 실제 정류장별 결과 안내는 참조와 같은 셀에 유지하며 의도된 문구 차이로 기록합니다. [시설 대조](../KHCS-COMPARISON.md#beta60-엄격-동일화-점검) · [beta.61 인계](../HANDOFF-REPORTS.md)
+beta.60에는 P1~P6, 시설 분석지 Excel 동일화, Excel 인쇄 PDF와 자체 PDF 대체, 신호 KHCS 가져오기 수정을 포함합니다. 신호·비신호·회전교차로의 분석지 동일화는 beta.61로 이관합니다. 시설 Excel 대조에서 고속도로의 LOS 표시 설명과 대중교통의 실제 정류장별 결과 안내는 참조와 같은 셀에 유지하며 의도된 문구 차이로 기록합니다. [시설 대조](../KHCS-COMPARISON.md#beta60-엄격-동일화-점검) · [beta.61 인계](../archive/HANDOFF-REPORTS.md)
 
 
 ### beta.62 네이티브 ARM64 자산

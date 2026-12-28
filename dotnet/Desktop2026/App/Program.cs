@@ -14,7 +14,6 @@ internal static partial class Program
     // If it cannot be loaded, an installed Korean font is used as before.
     private static readonly PrivateFontCollection BundledFonts = new();
     internal static FontFamily? UiFontFamily { get; } = LoadBundledFont() ?? FindKoreanFont();
-    internal static string? KoreanFontFamily => UiFontFamily?.Name;
 
     // Program icon (design-references/icon). Null if the resource is missing, so windows keep the default icon.
     internal static Icon? AppIcon { get; } = LoadIcon();

@@ -953,12 +953,6 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
         button.Click += (_, _) => action();
         return button;
     }
-    private static ComboBox Select(params string[] options)
-    {
-        var box = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 160 };
-        box.Items.AddRange(options);
-        return box;
-    }
     private static Label Caption(string text) => new() { Text = text, AutoSize = true, Padding = new Padding(0, 4, 4, 4) };
     private static TableLayoutPanel Stack() => new() { Dock = DockStyle.Fill, ColumnCount = 1, GrowStyle = TableLayoutPanelGrowStyle.AddRows };
     private static PresentationGrid Grid(bool readOnly = true) => new()

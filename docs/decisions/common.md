@@ -34,16 +34,16 @@ Surface x64 에뮬레이션의 지연을 고려해 144 DPI에서 도구별 첫 �
 
 | 날짜 | 결정 | 근거 |
 | --- | --- | --- |
-| 2026-12-02 | 문서 탭 이동은 Ctrl+Page Up/Down으로 하고, 분석 결과 카드에는 교통량·지체·서비스수준을 표시한다. | [#18](https://github.com/OutsiderStudent/khca-2026/pull/18) · [beta.14](../release-notes/0.1.0-beta.14.md) |
-| 2026-12-02 | 5·6지 신호교차로는 접근로별 보호 이동과 편집한 유도선을 자체 형식으로 저장한다. | [beta.15](../release-notes/0.1.0-beta.15.md) |
-| 2026-12-03 | 신호교차로 분석지는 계산 과정과 중간값을 검증할 수 있는 시트로 제공한다. | [#22](https://github.com/OutsiderStudent/khca-2026/pull/22) · [#23](https://github.com/OutsiderStudent/khca-2026/pull/23) · [beta.19](../release-notes/0.1.0-beta.19.md) |
-| 2026-12-04 | 현시에서 지정한 보행녹색은 신호 분석 입력으로 반영하고 그 선택을 화면에 표시한다. | [#37](https://github.com/OutsiderStudent/khca-2026/pull/37) · [#38](https://github.com/OutsiderStudent/khca-2026/pull/38) · [beta.24](../release-notes/0.1.0-beta.24.md) |
+| 2026-12-02 | 문서 탭 이동은 Ctrl+Page Up/Down으로 하고, 분석 결과 카드에는 교통량·지체·서비스수준을 표시한다. | [#18](https://github.com/OutsiderStudent/khca-2026/pull/18) · [beta.14](../archive/release-notes/0.1.0-beta.14.md) |
+| 2026-12-02 | 5·6지 신호교차로는 접근로별 보호 이동과 편집한 유도선을 자체 형식으로 저장한다. | [beta.15](../archive/release-notes/0.1.0-beta.15.md) |
+| 2026-12-03 | 신호교차로 분석지는 계산 과정과 중간값을 검증할 수 있는 시트로 제공한다. | [#22](https://github.com/OutsiderStudent/khca-2026/pull/22) · [#23](https://github.com/OutsiderStudent/khca-2026/pull/23) · [beta.19](../archive/release-notes/0.1.0-beta.19.md) |
+| 2026-12-04 | 현시에서 지정한 보행녹색은 신호 분석 입력으로 반영하고 그 선택을 화면에 표시한다. | [#37](https://github.com/OutsiderStudent/khca-2026/pull/37) · [#38](https://github.com/OutsiderStudent/khca-2026/pull/38) · [beta.24](../archive/release-notes/0.1.0-beta.24.md) |
 
 ## 2026-12-05
 
 | 날짜 | 결정 | 근거 |
 | --- | --- | --- |
-| 2026-12-05 | 비신호교차로의 실무 배포를 승인한다. 사용자 Windows 실기, KHCS 자체 파일 재열기와 신규 20건 대조는 별도 검증으로 남긴다. | [#67](https://github.com/OutsiderStudent/khca-2026/pull/67) · [beta.44](../release-notes/0.1.0-beta.44.md) · [비신호교차로 정책](../UNSIGNALIZED-ANALYSIS-POLICY.md) |
+| 2026-12-05 | 비신호교차로의 실무 배포를 승인한다. 사용자 Windows 실기, KHCS 자체 파일 재열기와 신규 20건 대조는 별도 검증으로 남긴다. | [#67](https://github.com/OutsiderStudent/khca-2026/pull/67) · [beta.44](../archive/release-notes/0.1.0-beta.44.md) · [비신호교차로 정책](../UNSIGNALIZED-ANALYSIS-POLICY.md) |
 
 ## 2026-12-06
 
@@ -51,9 +51,9 @@ Surface x64 에뮬레이션의 지연을 고려해 144 DPI에서 도구별 첫 �
 
 | 날짜 | 결정 | 근거 |
 | --- | --- | --- |
-| 2026-12-06 | 회전교차로를 실무 배포로 전환하고 도구 목록과 열기의 검증 전 표시를 제거한다. | [#85](https://github.com/OutsiderStudent/khca-2026/pull/85) · [beta.49](../release-notes/0.1.0-beta.49.md) |
-| 2026-12-06 | 회전교차로는 8방위 도면과 최대 6개 갈래를 지원한다. 5·6지 적용 근거는 정책 문서에만 두고 화면·분석지·일괄 분석 결과에는 5·6지 안내를 표시하지 않는다. | [#85](https://github.com/OutsiderStudent/khca-2026/pull/85) · [beta.49](../release-notes/0.1.0-beta.49.md) · [회전교차로 정책](../ROUNDABOUT-ANALYSIS-POLICY.md) |
-| 2026-12-06 | 모든 분석 도구에서 방위는 SB·WB 등 영문 약어로 표시한다. 회전교차로 분석지는 KHCS 양식에 맞춰 AP 번호를 유지한다. | [#85](https://github.com/OutsiderStudent/khca-2026/pull/85) · [beta.49](../release-notes/0.1.0-beta.49.md) |
+| 2026-12-06 | 회전교차로를 실무 배포로 전환하고 도구 목록과 열기의 검증 전 표시를 제거한다. | [#85](https://github.com/OutsiderStudent/khca-2026/pull/85) · [beta.49](../archive/release-notes/0.1.0-beta.49.md) |
+| 2026-12-06 | 회전교차로는 8방위 도면과 최대 6개 갈래를 지원한다. 5·6지 적용 근거는 정책 문서에만 두고 화면·분석지·일괄 분석 결과에는 5·6지 안내를 표시하지 않는다. | [#85](https://github.com/OutsiderStudent/khca-2026/pull/85) · [beta.49](../archive/release-notes/0.1.0-beta.49.md) · [회전교차로 정책](../ROUNDABOUT-ANALYSIS-POLICY.md) |
+| 2026-12-06 | 모든 분석 도구에서 방위는 SB·WB 등 영문 약어로 표시한다. 회전교차로 분석지는 KHCS 양식에 맞춰 AP 번호를 유지한다. | [#85](https://github.com/OutsiderStudent/khca-2026/pull/85) · [beta.49](../archive/release-notes/0.1.0-beta.49.md) |
 
 ## 2026-12-07
 
@@ -61,7 +61,7 @@ Surface x64 에뮬레이션의 지연을 고려해 144 DPI에서 도구별 첫 �
 
 | 날짜 | 결정 | 근거 |
 | --- | --- | --- |
-| 2026-12-07 | 세 교차로의 도면은 벡터 노면표시를 쓰고 차로 구성 카드·노면표시 선택창은 beta.48 그림을 유지한다. 회전교차로 선택창의 유턴 조합은 확장하지 않는다. | [#86](https://github.com/OutsiderStudent/khca-2026/pull/86) · [#92](https://github.com/OutsiderStudent/khca-2026/pull/92) · [beta.50](../release-notes/0.1.0-beta.50.md) |
+| 2026-12-07 | 세 교차로의 도면은 벡터 노면표시를 쓰고 차로 구성 카드·노면표시 선택창은 beta.48 그림을 유지한다. 회전교차로 선택창의 유턴 조합은 확장하지 않는다. | [#86](https://github.com/OutsiderStudent/khca-2026/pull/86) · [#92](https://github.com/OutsiderStudent/khca-2026/pull/92) · [beta.50](../archive/release-notes/0.1.0-beta.50.md) |
 
 ### KHCS 1.1 교환과 용어
 
@@ -179,7 +179,7 @@ beta.60 검토에 신호·비신호·회전교차로의 Excel을 포함합니다
 
 참조에 원래 있는 로그, 설명 문구와 회귀식·계수 부록을 동일한 위치와 자료형으로 복원합니다. KHCA에서 덧붙인 안내는 화면과 계산 과정에 유지합니다. 참조 프로그램명, 버전·빌드·경로 자리는 공란으로 둡니다.
 
-신호 KHCS 원본에 명시된 공란은 자체 파일의 조사일 공란 표식과 빈 조사시간·도로 문자열로 보존합니다. 3지 RTOR 구간과 그 파생값은 표 8-46(402쪽)의 기존 처리를 유지합니다. KHCS가 수치를 적은 8개 슬롯에 KHCA 구간이 없어 자료형과 숫자 서식이 미달입니다. 재현은 3지 참조에서 2.2, 4.1, 4.2의 동·북향 우회전 슬롯을 대조합니다. 현재 계산에 없는 녹색·적색 구간을 추가하려면 전용 우회전 계산 경로 검토가 필요합니다. [대조 결과](../KHCS-COMPARISON.md#로그부록-포함-기준-확정-후-최종-대조) · [재현과 다음 작업](../HANDOFF-REPORTS.md)
+신호 KHCS 원본에 명시된 공란은 자체 파일의 조사일 공란 표식과 빈 조사시간·도로 문자열로 보존합니다. 3지 RTOR 구간과 그 파생값은 표 8-46(402쪽)의 기존 처리를 유지합니다. KHCS가 수치를 적은 8개 슬롯에 KHCA 구간이 없어 자료형과 숫자 서식이 미달입니다. 재현은 3지 참조에서 2.2, 4.1, 4.2의 동·북향 우회전 슬롯을 대조합니다. 현재 계산에 없는 녹색·적색 구간을 추가하려면 전용 우회전 계산 경로 검토가 필요합니다. [대조 결과](../KHCS-COMPARISON.md#로그부록-포함-기준-확정-후-최종-대조) · [재현과 다음 작업](../archive/HANDOFF-REPORTS.md)
 
 ## 최근 저장 경로 초기화 기준 (beta.61)
 

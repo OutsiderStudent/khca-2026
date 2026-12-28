@@ -19,11 +19,11 @@
 | 자전거 · 도시가로 | **확인** · 제14장 2.2.3·3.3·4.4절, 식 14-27, 표 14-23~25 | **6 통과** 부분 구간과 신호지체를 합산한 11.3km/h B |
 
 계산 구현과 예제 검사
-[TransitAnalysis](../dotnet/Edition2026/Transit/TransitAnalysis.cs) · [RunTransitHandbookChecks](../dotnet/Verification2026/Checks/Transit/TransitHandbookChecks.cs) · [PedestrianAnalysis](../dotnet/Edition2026/Pedestrian/PedestrianFacility.cs) · [RunPedestrianChecks](../dotnet/Verification2026/Checks/Pedestrian/PedestrianHandbookRunner.cs) · [BicycleAnalysis](../dotnet/Edition2026/Bicycle/BicycleAnalysis.cs) · [RunBicycleHandbookChecks](../dotnet/Verification2026/Checks/Bicycle/BicycleHandbookChecks.cs)
+[TransitAnalysis](../../dotnet/Edition2026/Transit/TransitAnalysis.cs) · [RunTransitHandbookChecks](../../dotnet/Verification2026/Checks/Transit/TransitHandbookChecks.cs) · [PedestrianAnalysis](../../dotnet/Edition2026/Pedestrian/PedestrianFacility.cs) · [RunPedestrianChecks](../../dotnet/Verification2026/Checks/Pedestrian/PedestrianHandbookRunner.cs) · [BicycleAnalysis](../../dotnet/Edition2026/Bicycle/BicycleAnalysis.cs) · [RunBicycleHandbookChecks](../../dotnet/Verification2026/Checks/Bicycle/BicycleHandbookChecks.cs)
 
 ### KHCS 비교와 파일
 
-세 도구 모두 **KHCS 1.1 직접 대조 없음(미실행)**이다. 확인한 2026-12-03 공지 요약에는 세 도구의 변경이 열거되어 있지 않다. 베타 비교 경로가 보관 수치를 재현한 건수와 KHCA 기본 분석의 동등성은 구분했다. [공지 확인 범위](KHCS-1.1-REVIEW.md)
+세 도구 모두 **KHCS 1.1 직접 대조 없음(미실행)**이다. 확인한 2026-12-03 공지 요약에는 세 도구의 변경이 열거되어 있지 않다. 베타 비교 경로가 보관 수치를 재현한 건수와 KHCA 기본 분석의 동등성은 구분했다. [공지 확인 범위](../KHCS-1.1-REVIEW.md)
 
 | 도구·시설 | 보관 KHCS 베타 비교와 남은 차이 | .khcm26 / .khcs |
 | --- | --- | --- |
@@ -36,7 +36,7 @@
 | 자전거 · 도시가로 | **부분** · 27건·교차로 60곳, 기본 분석 LOS 차이 3건(12 및 6km/h 밀착 경계와 거의 전주기 녹색). 복합 구간 4건과 신호유형 20건 추가 대조 | **확인** · 자체 저장·열기, KHCS BIKE v2 읽기·쓰기와 부분 구간·신호 순서·단위 왕복. KHCS가 표현하지 못하는 기본값 조합은 내보내기 제한 |
 
 보행 세 시설 공통으로 15분 환산 후 KHCS 정수 표현 여부를 확인한다. 설계 경계 28건 전체에서 올림 규칙 차이 5건과 베타 재저장 설계폭 변경 2건이 검출됐다. 운영 대조 24건·수치 240개와 LOS 경계 30건도 별도로 통과했다.
-[TransitChecks](../dotnet/Verification2026/Checks/Transit/TransitChecks.cs) · [TransitFiles](../dotnet/Edition2026/Transit/TransitFiles.cs) · [PedestrianChecks](../dotnet/Verification2026/Checks/Pedestrian/PedestrianChecks.cs) · [FacilityExchangeChecks](../dotnet/Verification2026/Checks/Pedestrian/FacilityExchangeChecks.cs) · [PedestrianFiles](../dotnet/Edition2026/Pedestrian/PedestrianFacility.cs) · [BicycleBasicChecks](../dotnet/Verification2026/Checks/Bicycle/BicycleBasicChecks.cs) · [BicycleSignalChecks](../dotnet/Verification2026/Checks/Bicycle/BicycleSignalChecks.cs) · [BicycleFiles](../dotnet/Edition2026/Bicycle/BicycleFiles.cs)
+[TransitChecks](../../dotnet/Verification2026/Checks/Transit/TransitChecks.cs) · [TransitFiles](../../dotnet/Edition2026/Transit/TransitFiles.cs) · [PedestrianChecks](../../dotnet/Verification2026/Checks/Pedestrian/PedestrianChecks.cs) · [FacilityExchangeChecks](../../dotnet/Verification2026/Checks/Pedestrian/FacilityExchangeChecks.cs) · [PedestrianFiles](../../dotnet/Edition2026/Pedestrian/PedestrianFacility.cs) · [BicycleBasicChecks](../../dotnet/Verification2026/Checks/Bicycle/BicycleBasicChecks.cs) · [BicycleSignalChecks](../../dotnet/Verification2026/Checks/Bicycle/BicycleSignalChecks.cs) · [BicycleFiles](../../dotnet/Edition2026/Bicycle/BicycleFiles.cs)
 
 ### 결과 화면·분석지·화면 검사
 
@@ -52,9 +52,9 @@
 | 자전거 · 신호교차로 | **부분** · 유효녹색·지체 결과와 계산 근거 텍스트. 신호유형별 입력 보정 설명 없음 | **부분** · 범용 xlsx/PDF. 신호유형, 유효녹색 및 지체 지표의 KHCS 형식 미대조 | **없음** · 유형별 넓은·좁은 창, Tab·모션 줄이기 미실행 |
 | 자전거 · 도시가로 | **부분** · 평균속도·교차로별 지체 및 계산 근거 텍스트. 부분 구간 통행시간 합산 설명 없음 | **부분** · 범용 xlsx/PDF. 부분 구간과 교차로별 집계를 어떤 열에 넣는지 미대조 | **없음** · 유형별 넓은·좁은 창, Tab·모션 줄이기 미실행 |
 
-교차로 기준은 `KeyFigures`, `AnalysisResultTable`, `CalculationDialog`다. [공통 기반](SHARED-FOUNDATION.md) · [TransitWindow](../dotnet/Desktop2026/Tools/Transit/TransitWindow.cs) · [PedestrianWindow](../dotnet/Desktop2026/Tools/Pedestrian/PedestrianWindow.cs) · [BicycleWindow](../dotnet/Desktop2026/Tools/Bicycle/BicycleWindow.cs) · [Worksheet 작성 경로](../dotnet/Desktop2026/Shared/Sheets/AnalysisSheet.cs) · [보행 전용 시트](../dotnet/Desktop2026/Shared/Sheets/FacilityAnalysisSheets.cs) · [범용 시트](../dotnet/Desktop2026/Shared/Sheets/GenericAnalysisSheet.cs)
+교차로 기준은 `KeyFigures`, `AnalysisResultTable`, `CalculationDialog`다. [공통 기반](../SHARED-FOUNDATION.md) · [TransitWindow](../../dotnet/Desktop2026/Tools/Transit/TransitWindow.cs) · [PedestrianWindow](../../dotnet/Desktop2026/Tools/Pedestrian/PedestrianWindow.cs) · [BicycleWindow](../../dotnet/Desktop2026/Tools/Bicycle/BicycleWindow.cs) · [Worksheet 작성 경로](../../dotnet/Desktop2026/Shared/Sheets/AnalysisSheet.cs) · [보행 전용 시트](../../dotnet/Desktop2026/Shared/Sheets/FacilityAnalysisSheets.cs) · [범용 시트](../../dotnet/Desktop2026/Shared/Sheets/GenericAnalysisSheet.cs)
 
-Windows 대표 확인은 `UiSnapshot`의 기본 시작 화면과 첫 편람 예제 입력·분석 결과 범위다. 보행 문서의 수정 후 닫기·취소와 자전거 기본구간 결과의 표시 정밀도·탭 복귀를 확인하는 별도 검사도 있다. 도구별 전체 키보드 접근이나 모션 줄이기 통과로 집계하지 않았다. [UiSnapshot](../dotnet/Desktop2026/Checks/UiSnapshot.cs) · [SignalPhaseCheck](../dotnet/Desktop2026/Checks/Signal/SignalPhaseCheck.cs) · [UnsignalizedScreenCheck](../dotnet/Desktop2026/Checks/UnsignalizedScreenCheck.cs) · [beta.56 Windows 캡처](https://github.com/OutsiderStudent/khca-2026/tree/release-screens/v0.1.0-beta.56/windows-desktop)
+Windows 대표 확인은 `UiSnapshot`의 기본 시작 화면과 첫 편람 예제 입력·분석 결과 범위다. 보행 문서의 수정 후 닫기·취소와 자전거 기본구간 결과의 표시 정밀도·탭 복귀를 확인하는 별도 검사도 있다. 도구별 전체 키보드 접근이나 모션 줄이기 통과로 집계하지 않았다. [UiSnapshot](../../dotnet/Desktop2026/Checks/UiSnapshot.cs) · [SignalPhaseCheck](../../dotnet/Desktop2026/Checks/Signal/SignalPhaseCheck.cs) · [UnsignalizedScreenCheck](../../dotnet/Desktop2026/Checks/UnsignalizedScreenCheck.cs) · [beta.56 Windows 캡처](https://github.com/OutsiderStudent/khca-2026/tree/release-screens/v0.1.0-beta.56/windows-desktop)
 
 ## 2. 실무 배포 전 작업
 
@@ -86,7 +86,7 @@ Windows 대표 확인은 `UiSnapshot`의 기본 시작 화면과 첫 편람 예�
 | 자전거 · 도시가로 | 2 | **B4** 제14장 4.4절 예제(앱 6), 부분 구간과 신호 포함, 11.3km/h B. **B5** 부분 구간 0.15km와 0.60km 모두 12km/h, 차량 직진신호 두 곳 녹색/주기 100/100초와 120/120초, 폭 2.5/1.5m. 기본 폭 1.5m, 교통 250/70대/시. 12km/h A/B 경계와 지체 0 여부 확인 |
 
 경계 입력의 근거
-[대중교통 길이 경계](../dotnet/Verification2026/Fixtures/Transit/beta-berth-length.csv) · [보도 실측 방해폭](../dotnet/Verification2026/Fixtures/Pedestrian/DesignBoundaries/obstacle-up.khcs) · [계단 손잡이](../dotnet/Verification2026/Fixtures/Pedestrian/DesignBoundaries/handrail-close.khcs) · [자전거 기본구간](../dotnet/Verification2026/Fixtures/Bicycle/BasicMatrix/constant-slow-bicycle-one.khcs) · [자전거 도시가로](../dotnet/Verification2026/Fixtures/Bicycle/UrbanMatrix/los-12-at.khcs)
+[대중교통 길이 경계](../../dotnet/Verification2026/Fixtures/Transit/beta-berth-length.csv) · [보도 실측 방해폭](../../dotnet/Verification2026/Fixtures/Pedestrian/DesignBoundaries/obstacle-up.khcs) · [계단 손잡이](../../dotnet/Verification2026/Fixtures/Pedestrian/DesignBoundaries/handrail-close.khcs) · [자전거 기본구간](../../dotnet/Verification2026/Fixtures/Bicycle/BasicMatrix/constant-slow-bicycle-one.khcs) · [자전거 도시가로](../../dotnet/Verification2026/Fixtures/Bicycle/UrbanMatrix/los-12-at.khcs)
 
 ## 4. 검증 기록
 
@@ -100,7 +100,7 @@ Windows 대표 확인은 `UiSnapshot`의 기본 시작 화면과 첫 편람 예�
 
 | 예제 | 중간값과 최종값 비교 | 판정·처음 차이가 보이는 단계 |
 | --- | --- | --- |
-| 버스 1 | 첫 정류장 19.7 / 19.70 / 미수록. 제7·8·9·10·12 정류장 인쇄값 49.76·36.40·33.06·56.44·21.00 / KHCA 63.76·46.40·42.06·72.44·25.50초 / 미수록 | 유지 · 편람 811~812쪽 본문, 표 15-7 및 부록 A의 입석 할증·개폐 포함 방식을 적용한다. KHCS 정류장별 결과 미확보. [사용자 결정](DECISIONS.md#대중교통-정차시간) |
+| 버스 1 | 첫 정류장 19.7 / 19.70 / 미수록. 제7·8·9·10·12 정류장 인쇄값 49.76·36.40·33.06·56.44·21.00 / KHCA 63.76·46.40·42.06·72.44·25.50초 / 미수록 | 유지 · 편람 811~812쪽 본문, 표 15-7 및 부록 A의 입석 할증·개폐 포함 방식을 적용한다. KHCS 정류장별 결과 미확보. [사용자 결정](../DECISIONS.md#대중교통-정차시간) |
 | 버스 2 | 최대부하 10번, 63인. 점유 0.42 / 0.418571 / 0.42㎡/인, F/F/F | 일치 · 표 15-3·4, 813~814쪽 |
 | 버스 3 | 배차 3.33 / 3.333333 / 3.33분 B, 운행 17시간 50분 / 17.833333시간 / 17.83시간 C | 일치 · 표 15-5·6, 814~815쪽 |
 | 버스 4 | 정차 43.4(인쇄 대입) / 46.40 / 46.4초. 정차면 용량 45 / 43.395954 / 43대/시 | 유지 · 편람 예제의 대입에서 개폐 3초가 빠진다. 식 15-2 및 부록 A 정의에 따른 KHCA와 KHCS가 일치 |

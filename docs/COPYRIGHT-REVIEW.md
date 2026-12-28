@@ -61,7 +61,7 @@ beta.50의 차로 구성 카드와 선택창에는 도로교통법 시행규칙 
 
 ### 로컬 분석지 대조
 
-KHCS 분석지의 Excel 인쇄 설정은 openpyxl로 비교해 확인한 속성값을 KHCA 작성기에 직접 작성했다. 외부 분석지·로고·PDF·겹침 이미지는 저장소에 포함하지 않는다. 수치 표시와 표 본문은 KHCA의 계산과 기존 표시 규칙을 쓴다. [대조 실행 방법](OVERNIGHT-REPORT-AUDIT.md)
+KHCS 분석지의 Excel 인쇄 설정은 openpyxl로 비교해 확인한 속성값을 KHCA 작성기에 직접 작성했다. 외부 분석지·로고·PDF·겹침 이미지는 저장소에 포함하지 않는다. 수치 표시와 표 본문은 KHCA의 계산과 기존 표시 규칙을 쓴다. [대조 실행 방법](archive/OVERNIGHT-REPORT-AUDIT.md)
 
 ### beta.60 시설 분석지 서식
 

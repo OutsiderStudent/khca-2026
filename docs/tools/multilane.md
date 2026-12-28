@@ -3,7 +3,7 @@
 - 화면 `dotnet/Desktop2026/Tools/Multilane/`
 - 계산 `dotnet/Edition2026/Multilane/`
 - 검증 `dotnet/Verification2026/Checks/Multilane/`
-- 편람 근거 제6장. 적용한 표·식과 현재 제약은 [검증 기록](../OTHER-TOOLS-READINESS.md)을 참고합니다.
+- 편람 근거 제6장. 적용한 표·식과 현재 제약은 [검증 기록](../archive/OTHER-TOOLS-READINESS.md)을 참고합니다.
 - [도구 결정](../decisions/multilane.md) · [공통 결정](../decisions/common.md)
 
 ```sh

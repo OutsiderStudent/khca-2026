@@ -575,7 +575,6 @@ internal sealed class MultilaneWindow : Form, IAnalysisDocument, IAnalysisSheetS
 
     private static string Display(double? n) => n is { } v
         ? (Math.Floor(Math.Round(v * 10, 9)) / 10).ToString("N1", CultureInfo.CurrentCulture) : "—";
-    private static string Factor(double n) => n.ToString("0.000", CultureInfo.CurrentCulture);
     private static NumericUpDown Num(decimal max, int digits = 2, bool compact = false) => new FacilityNumberInput(compact) { Maximum = max, DecimalPlaces = digits,
         Increment = max <= 1 ? .01m : 1m, ThousandsSeparator = max >= 1000 };
     private static ComboBox Choose(params string[] items)

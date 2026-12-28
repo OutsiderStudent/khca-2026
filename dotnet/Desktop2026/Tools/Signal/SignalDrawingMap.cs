@@ -6,18 +6,6 @@ namespace Khcm.Desktop;
 // and the 2026 signal model; the drawing (SignalPlanSketch) reads only these tables.
 internal static class SignalDrawingMap
 {
-    // 2013 approach index i is the leg whose outward bearing is i × 45° clockwise from north
-    // (SignalTopology.Directions: SB, SWB, WB, NWB, NB, NEB, EB, SEB, named by travel direction).
-    // 2026 legs sit on clock positions (30° steps; SignalFiveLegGeometry.DirectionAt). Only the four
-    // cardinal 2013 legs have an exact 2026 counterpart; the 45° diagonals have none.
-    internal static readonly IReadOnlyDictionary<int, SignalDirection> Approach2013 = new Dictionary<int, SignalDirection>
-    {
-        [0] = SignalDirection.Southbound, // SB: leg at 12 o'clock (north), traffic heading south
-        [2] = SignalDirection.Westbound,  // WB: leg at 3 o'clock (east)
-        [4] = SignalDirection.Northbound, // NB: leg at 6 o'clock (south)
-        [6] = SignalDirection.Eastbound,  // EB: leg at 9 o'clock (west)
-    };
-
     // Direction names on screen and in the plans (user request 2026-11-30): SB, NB, EB, WB. The calculation
     // engine and the KHCS exchange files keep their Korean names (SignalAnalysis.DirectionName).
     internal static string DirectionLabel(SignalDirection direction) => direction switch

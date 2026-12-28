@@ -5,7 +5,7 @@
 ## beta.61 게시 확인
 
 - #139를 병합 커밋 `b5d50acc`로 main에 반영했습니다. 작업 브랜치 `codex/b61`을 보존했고 beta.60 변경을 beta.61에 합쳤습니다. [병합 PR](https://github.com/OutsiderStudent/khca-2026/pull/139) · [릴리스](https://github.com/OutsiderStudent/khca-2026/releases/tag/v0.1.0-beta.61)
-- Linux Verification2026 1,726줄이 기준과 순서까지 같습니다. 참조 54건을 다시 내보내 13개 도구의 Excel 차이 0건을 확인했습니다. [엄격 대조표](KHCS-COMPARISON.md#beta60-최종-판정)
+- Linux Verification2026 1,726줄이 기준과 순서까지 같습니다. 참조 54건을 다시 내보내 13개 도구의 Excel 차이 0건을 확인했습니다. [엄격 대조표](../KHCS-COMPARISON.md#beta60-최종-판정)
 - Windows에서 사용자 전용 설치, 바로가기 선택, 세 파일 형식 연결, 덮어 설치·제거와 사용자 데이터 보존을 확인했습니다. 최근 저장 폴더는 별도의 휘발성 HKCU 키를 사용합니다. [비게시 전체 패키지 검사](https://github.com/OutsiderStudent/khca-2026/actions/runs/48975061195) · [태그 빌드와 패키지 검사](https://github.com/OutsiderStudent/khca-2026/actions/runs/48976463996)
 - 공개 설치 파일·ZIP의 SHA-256이 목록과 일치했습니다. beta.59의 시작과 도움말 메뉴가 beta.61을 인식했습니다. [공개 다운로드와 업데이트 확인](https://github.com/OutsiderStudent/khca-2026/actions/runs/48977855213) · [Windows 캡처](https://github.com/OutsiderStudent/khca-2026/tree/bdbbf07fa00068346137b0c37faa0b8aeed44fe4/v0.1.0-beta.61)
 - Windows CI에서 각각 5회 실행해 시작부터 작업 창까지의 중앙값이 3,029.3ms에서 3,064.0ms로 34.7ms 증가했습니다. [성능 검사](https://github.com/OutsiderStudent/khca-2026/actions/runs/48975067654)
@@ -16,15 +16,15 @@
 #133은 병합 커밋 `4b86547f`로 main에 반영했습니다. 해당 변경은 beta.61에 포함합니다. [통합 병합](https://github.com/OutsiderStudent/khca-2026/pull/133)
 
 - 포함 범위는 P1~P6의 화면·기능, 시설 10개와 교차로 3종의 Excel 동일화, 대중교통 정류장별 별도 출력, Excel 인쇄 PDF와 자체 PDF 대체, 신호 KHCS 가져오기 수정입니다. [검증 상태와 재현 명령](HANDOFF-REPORTS.md)
-- 시설 참조 Excel 43건으로 대상 10개 도구를 대조했습니다. 미해결 수정 대상은 0개이며, 고속도로 종합분석은 KHCA 전용입니다. [의도된 차이](KHCS-COMPARISON.md#beta60-엄격-동일화-점검)
-- 신호 예제 2·3-1·3-2는 두 파일 형식 왕복에 성공했고 모든 지체가 KHCS 인쇄값과 0.05초/대 미만 차이입니다. LOS는 모두 일치했습니다. Linux Verification2026 1,726줄은 기존 기준과 순서까지 같습니다. [수치와 이전 버전 호환성](SIGNAL-VERIFICATION.md)
+- 시설 참조 Excel 43건으로 대상 10개 도구를 대조했습니다. 미해결 수정 대상은 0개이며, 고속도로 종합분석은 KHCA 전용입니다. [의도된 차이](../KHCS-COMPARISON.md#beta60-엄격-동일화-점검)
+- 신호 예제 2·3-1·3-2는 두 파일 형식 왕복에 성공했고 모든 지체가 KHCS 인쇄값과 0.05초/대 미만 차이입니다. LOS는 모두 일치했습니다. Linux Verification2026 1,726줄은 기존 기준과 순서까지 같습니다. [수치와 이전 버전 호환성](../SIGNAL-VERIFICATION.md)
 - 실제 PC의 Microsoft Excel 인쇄와 125%·150% 배율은 미실행입니다. Excel 없는 Windows 환경에서 자체 PDF 저장·안내와 취소를 확인했습니다. [PDF 대체 경로](https://github.com/OutsiderStudent/khca-2026/actions/runs/48929685420)
 - 배포 ZIP 검사에서 Windows 기본 해상도가 회전교차로 레이아웃 검사의 전제에 맞지 않아, 검사 도구가 화면 해상도를 설정하는 순서를 바로잡았습니다. 재실행에서 회전교차로 Excel과 자동 보행녹색을 통과했습니다. [배포 ZIP 검사](https://github.com/OutsiderStudent/khca-2026/actions/runs/48932734575) · [검토용 ZIP과 SHA-256](https://github.com/OutsiderStudent/khca-2026/actions/runs/48932734575/artifacts/16598736800)
 - 교차로 작업 전 후보 `cc9fc61f`의 CI 7종이 통과했습니다. ZIP 검사는 해상도 설정 순서만 바꾼 `da5fba01`에서 통과했습니다. [정리 검사](https://github.com/OutsiderStudent/khca-2026/actions/runs/48932412040) · [빌드·Verification](https://github.com/OutsiderStudent/khca-2026/actions/runs/48932411954) · [현시](https://github.com/OutsiderStudent/khca-2026/actions/runs/48932411959) · [도면](https://github.com/OutsiderStudent/khca-2026/actions/runs/48932411983) · [시설](https://github.com/OutsiderStudent/khca-2026/actions/runs/48932412028) · [통합 화면](https://github.com/OutsiderStudent/khca-2026/actions/runs/48932412012) · [성능](https://github.com/OutsiderStudent/khca-2026/actions/runs/48932411958)
 
 ### 최종 Excel 판정
 
-교차로 11건과 시설 43건을 모두 다시 생성했습니다. 네 가지 허용 차이를 적용해 13/13 도구가 동일 기준을 충족했습니다. 신호 3지의 숫자 공란 8개는 합성 예제로 자료형과 서식을 확인했습니다. 고속도로 표시 규칙 설명 6건, 엇갈림 채택 길이 설명 1건, 대중교통 정류장별 파일 안내 3곳을 반영했습니다. [최종 대조표](KHCS-COMPARISON.md#beta60-최종-판정)
+교차로 11건과 시설 43건을 모두 다시 생성했습니다. 네 가지 허용 차이를 적용해 13/13 도구가 동일 기준을 충족했습니다. 신호 3지의 숫자 공란 8개는 합성 예제로 자료형과 서식을 확인했습니다. 고속도로 표시 규칙 설명 6건, 엇갈림 채택 길이 설명 1건, 대중교통 정류장별 파일 안내 3곳을 반영했습니다. [최종 대조표](../KHCS-COMPARISON.md#beta60-최종-판정)
 
 ### 최종 확인
 
@@ -38,7 +38,7 @@ Windows에서 대중교통 예제의 화면 값과 정류장별 XLSX를 대조�
 
 ### 이전 교차로 Excel 재검사
 
-확정된 참조 범위에 따라 비신호 로그와 회전 부록을 복원했습니다. 비신호 3/3, 회전 2/2가 동일합니다. 신호 6건 중 5건이 동일하며, 3지 예시에서 존재하지 않는 RTOR/RTOG 구간의 자료형·숫자 서식 16건이 남았습니다. 신호 예제 1의 공용차로 출력과 6개 신호 참조의 공란 왕복을 확인했습니다. 교차로 Excel 11건의 프로그램 표시·주석·추가 요소 검사는 0건입니다. [도구별 대조](KHCS-COMPARISON.md#로그부록-포함-기준-확정-후-최종-대조)
+확정된 참조 범위에 따라 비신호 로그와 회전 부록을 복원했습니다. 비신호 3/3, 회전 2/2가 동일합니다. 신호 6건 중 5건이 동일하며, 3지 예시에서 존재하지 않는 RTOR/RTOG 구간의 자료형·숫자 서식 16건이 남았습니다. 신호 예제 1의 공용차로 출력과 6개 신호 참조의 공란 왕복을 확인했습니다. 교차로 Excel 11건의 프로그램 표시·주석·추가 요소 검사는 0건입니다. [도구별 대조](../KHCS-COMPARISON.md#로그부록-포함-기준-확정-후-최종-대조)
 
 Linux Verification2026은 1,726줄이 기준과 바이트 단위로 같습니다. 시설 86/86, 교차로 22/22가 왕복했습니다. 당시 세 가지 예외만 적용한 엄격 비교에서는 전체 9/13 도구가 동일했습니다.
 
@@ -93,9 +93,9 @@ Windows Server 2025, 96 DPI, 1280×800·1024×720에서 캡처했습니다. PNG 
 
 ## 분석지 검증 상태
 
-이 보고서의 초기 측정은 통합 17f3153b에 해당합니다. 12월 12일 지시에 따른 분석지 검증은 세 가지 허용 차이만 적용하며, 기존 양식 집계는 기준 기록으로 남깁니다. [결정](DECISIONS.md#2026-12-12-beta60-분석지-판정) · [비교](KHCS-COMPARISON.md)
+이 보고서의 초기 측정은 통합 17f3153b에 해당합니다. 12월 12일 지시에 따른 분석지 검증은 세 가지 허용 차이만 적용하며, 기존 양식 집계는 기준 기록으로 남깁니다. [결정](../DECISIONS.md#2026-12-12-beta60-분석지-판정) · [비교](../KHCS-COMPARISON.md)
 
-12월 12일 엄격 기준으로 Excel과 PDF 모두 동일 판정까지 끝난 도구는 0개입니다. 고속도로 종합분석은 KHCA 전용이며 회전교차로는 KHCS 참조 파일이 없어 직접 대조를 미실행으로 기록합니다. 시설 예제 43건과 첨부 교차로 4건은 Linux 자체 형식과 KHCS 형식 저장·재열기에서 입력과 계산 결과가 유지됐습니다. KHCS의 방향별 배열 순서를 정렬해 비교했고 신호 1건의 교차로 지체에 약 7.1×10⁻¹⁵초의 부동소수점 차이가 있었습니다. 접근로별 계산값과 LOS는 그대로였습니다. 신호 좌·우 공용 두 사례의 Excel은 참조와 207행 및 병합 237개가 일치합니다. 신호·비신호의 글자 단위 서식 차이는 0개입니다. 나머지 Excel 검토 대상은 신호 103개와 후보에만 값이 있는 속성 7개, 비신호 2개입니다. [대조 집계](KHCS-COMPARISON.md#beta60-엄격-동일화-점검)
+12월 12일 엄격 기준으로 Excel과 PDF 모두 동일 판정까지 끝난 도구는 0개입니다. 고속도로 종합분석은 KHCA 전용이며 회전교차로는 KHCS 참조 파일이 없어 직접 대조를 미실행으로 기록합니다. 시설 예제 43건과 첨부 교차로 4건은 Linux 자체 형식과 KHCS 형식 저장·재열기에서 입력과 계산 결과가 유지됐습니다. KHCS의 방향별 배열 순서를 정렬해 비교했고 신호 1건의 교차로 지체에 약 7.1×10⁻¹⁵초의 부동소수점 차이가 있었습니다. 접근로별 계산값과 LOS는 그대로였습니다. 신호 좌·우 공용 두 사례의 Excel은 참조와 207행 및 병합 237개가 일치합니다. 신호·비신호의 글자 단위 서식 차이는 0개입니다. 나머지 Excel 검토 대상은 신호 103개와 후보에만 값이 있는 속성 7개, 비신호 2개입니다. [대조 집계](../KHCS-COMPARISON.md#beta60-엄격-동일화-점검)
 
 회전교차로 우회로 합산 사유는 계산 과정과 일괄 분석 요약에서 확인합니다. 교통량 0과 우회로·회전부의 동일 진출 안내는 결과 화면의 계산 조건에 있습니다. 비신호교차로의 진출로 누락 안내는 입력 검증·결과 상태에 남겼으며, 신호교차로 보행녹색 출처는 현시 카드에서 확인합니다. 엇갈림의 용량 초과 후보와 권장 길이 판단은 결과 화면과 계산 과정에 있습니다. 시설 도구의 기본값 변경 상태는 입력 카드의 세부 조건에 남겼습니다.
 
