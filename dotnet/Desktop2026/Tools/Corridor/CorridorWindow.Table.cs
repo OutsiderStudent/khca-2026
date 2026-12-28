@@ -67,26 +67,14 @@ internal sealed partial class CorridorWindow
     // The sections that the other open freeway tools have analysed.
     private CorridorSource[] Sources()
     {
-        var workspace = TopLevelControl as WorkspaceWindow;
-        var found = new List<CorridorSource>();
-        static string Join(params string[] parts) => string.Join(" ", parts.Where(part => part.Length > 0));
-        static string Named(string name) => name.Length > 0 ? name : "이름 없는 구간";
-        foreach (var form in workspace?.Open<HighwayWindow>() ?? [])
-            foreach (var section in ((ISectionDocument)form).ActiveTable?.Analyses() ?? [])
-                if (section.Result is { } result)
-                    found.Add(new("기본구간", Named(Join(section.Applied.Text(SectionField.Route), section.Applied.Text(SectionField.Segment))), result.Los, [CorridorTable.FromSection(section)]));
-        foreach (var form in workspace?.Open<ConnectorWindow>() ?? [])
-        {
-            var (table, rows) = ((IFacilityTableDocument)form).Tables.Contents[0];
-            foreach (var points in table.Analyze(rows).Where(line => line.Has("type") && line.Calculated).GroupBy(line => (Ic: line.T("ic"), Direction: line.T("direction"))))
-                found.Add(new(string.Join("·", points.Select(point => point.T("type") == ConnectorTable.Merge ? CorridorTable.Merge : CorridorTable.Diverge)),
-                    Named(Join(points.Key.Ic, points.Key.Direction)), points.Max(point => point.Grade) ?? "", CorridorTable.FromPoints(points.ToArray())));
-        }
-        foreach (var form in workspace?.Open<WeavingWindow>() ?? [])
-            foreach (var line in ((IFacilityTableDocument)form).Tables[0].Lines.Where(line => line.Calculated))
-                found.Add(new(line.T("shape") == WeavingTable.RampRamp ? CorridorTable.Side : CorridorTable.Weaving,
-                    Named(Join(CorridorTable.Place(line.T("ic"), line.T("point")), line.T("direction"))), line.Grade ?? "", [CorridorTable.FromWeaving(line)]));
-        return found.ToArray();
+        if (TopLevelControl is not WorkspaceWindow workspace) return [];
+        return
+        [
+            .. workspace.Open<HighwayWindow>().SelectMany(form => CorridorSource.Sections(((ISectionDocument)form).ActiveTable?.Analyses() ?? [], CorridorSource.Tab)),
+            .. workspace.Open<ConnectorWindow>().SelectMany(form => ((IFacilityTableDocument)form).Tables.Contents[0] is var (table, rows)
+                ? CorridorSource.Points(table.Analyze(rows), CorridorSource.Tab) : []),
+            .. workspace.Open<WeavingWindow>().SelectMany(form => CorridorSource.Weaving(((IFacilityTableDocument)form).Tables[0].Lines, CorridorSource.Tab)),
+        ];
     }
 
     private void BuildRoute()

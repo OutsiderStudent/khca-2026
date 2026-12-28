@@ -2,20 +2,18 @@ using Khcm.Edition2026;
 
 namespace Khcm.Desktop;
 
-// Sections of one analysis in another tab. An interchange gives the points of one direction together.
-internal sealed record CorridorSource(string Kind, string Name, string Los, TableRow[] Rows);
-
 // Puts sections that are already analysed in the order of travel and shows the level of the route while it is built.
 internal sealed class CorridorBuildDialog : ThemedDialog
 {
-    private readonly CorridorSource[] sources;
+    private readonly List<CorridorSource> sources = [];
+    private readonly HashSet<string> read = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> taken;
     private readonly List<TableRow> chosen = [];
     private readonly CorridorTable table = new();
     private readonly TextBox name = new() { MaxLength = 60, AccessibleName = "만들 노선" };
     private readonly ComboBox way = new() { DropDownStyle = ComboBoxStyle.DropDownList, AccessibleName = "방향" };
     private readonly BufferedInputGrid found = Grid("분석한 구간"), route = Grid("노선 순서");
-    private readonly RoundedButton add = DialogButton("노선에 추가", DialogResult.None), all = DialogButton("모두 추가", DialogResult.None);
+    private readonly RoundedButton add = DialogButton("노선에 추가", DialogResult.None), all = DialogButton("모두 추가", DialogResult.None), browse = DialogButton("파일 불러오기", DialogResult.None);
     private readonly RoundedButton up = DialogButton("위로", DialogResult.None), down = DialogButton("아래로", DialogResult.None), remove = DialogButton("빼기", DialogResult.None);
     private readonly RoundedButton accept = DialogButton("노선 만들기", DialogResult.None, main: true), cancel = DialogButton("취소", DialogResult.Cancel);
     private readonly Label message = Line(""), verdict = Line("");
@@ -24,9 +22,9 @@ internal sealed class CorridorBuildDialog : ThemedDialog
     internal TableRow[] Rows { get; private set; } = [];
     internal string RouteName => name.Text.Trim() is { Length: > 0 } road ? $"{road} {way.Text}" : "";
 
-    internal CorridorBuildDialog(CorridorSource[] sources, HashSet<string> taken, string suggested) : base("분석한 구간으로 노선 만들기")
+    internal CorridorBuildDialog(CorridorSource[] opened, HashSet<string> taken, string suggested) : base("분석한 구간으로 노선 만들기")
     {
-        (this.sources, this.taken) = (sources, taken);
+        this.taken = taken;
         ShowClose = true;
         name.Text = suggested;
         Body.AutoSize = false;
@@ -35,7 +33,7 @@ internal sealed class CorridorBuildDialog : ThemedDialog
         Body.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         Body.RowStyles.Add(new RowStyle(SizeType.Absolute, 32));
         Body.RowStyles.Add(new RowStyle(SizeType.Absolute, 32));
-        Body.Controls.Add(Line("다른 탭에서 따로 분석한 구간을 한 방향의 주행 순서로 이어 붙여 노선 전체의 서비스수준을 구합니다."), 0, 0);
+        Body.Controls.Add(Line("따로 분석한 구간을 한 방향의 주행 순서로 이어 붙여 노선 전체의 서비스수준을 구합니다."), 0, 0);
         way.Items.AddRange([CorridorTable.Downward, CorridorTable.Upward]);
         way.SelectedIndex = 0;
         var fields = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 2, RowCount = 1, Margin = Padding.Empty };
@@ -45,22 +43,22 @@ internal sealed class CorridorBuildDialog : ThemedDialog
         fields.Controls.Add(new ReferenceField("방향", way, 1), 1, 0);
         Body.Controls.Add(fields, 0, 1);
 
-        Column(found, "유형", 70); Column(found, "분석한 구간", 150); Column(found, "LOS", 40);
+        Column(found, "유형", 70); Column(found, "분석한 구간", 130); Column(found, "LOS", 36); Column(found, "가져온 곳", 74);
         Column(route, "순서", 38); Column(route, "유형", 66); Column(route, "소구간", 100); Column(route, "길이 (m)", 62, false);
         Column(route, "본선 (대/시)", 80); Column(route, "LOS", 40);
         var lists = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 3, Margin = Padding.Empty };
-        lists.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 42));
-        lists.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 58));
+        lists.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 46));
+        lists.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 54));
         lists.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         lists.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         lists.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         found.Margin = new Padding(0, 4, 8, 4);
         route.Margin = new Padding(8, 4, 0, 4);
-        lists.Controls.Add(Head("1. 분석한 구간을 고르세요", 0), 0, 0);
+        lists.Controls.Add(Head("1. 분석한 구간을 고르거나 파일을 끌어 놓으세요", 0), 0, 0);
         lists.Controls.Add(Head("2. 주행 순서를 맞추세요 (위가 상류)", 8), 1, 0);
         lists.Controls.Add(found, 0, 1);
         lists.Controls.Add(route, 1, 1);
-        lists.Controls.Add(Row(0, add, all), 0, 2);
+        lists.Controls.Add(Row(0, add, all, browse), 0, 2);
         lists.Controls.Add(Row(8, up, down, remove), 1, 2);
         Body.Controls.Add(lists, 0, 2);
         Body.Controls.Add(verdict, 0, 3);
@@ -68,10 +66,13 @@ internal sealed class CorridorBuildDialog : ThemedDialog
         Buttons.Controls.AddRange([accept, cancel]);
         CancelButton = cancel;
 
-        foreach (var source in sources) found.Rows.Add(source.Kind, source.Name, source.Los);
-        add.Enabled = all.Enabled = sources.Length > 0;
+        List(opened);
+        browse.Click += (_, _) => Browse();
+        AllowDrop = true;
+        DragEnter += (_, e) => e.Effect = Dropped(e.Data).Length > 0 ? DragDropEffects.Copy : DragDropEffects.None;
+        DragDrop += (_, e) => ReadFiles(Dropped(e.Data));
         add.Click += (_, _) => { if (found.CurrentRow is { } row) Append(sources[row.Index]); };
-        all.Click += (_, _) => Append(sources);
+        all.Click += (_, _) => Append(sources.ToArray());
         found.CellDoubleClick += (_, e) => { if (e.RowIndex >= 0) Append(sources[e.RowIndex]); };
         found.KeyDown += (_, e) =>
         {
@@ -95,7 +96,7 @@ internal sealed class CorridorBuildDialog : ThemedDialog
         way.SelectedIndexChanged += (_, _) => Update(Current);
         accept.Click += (_, _) => Finish();
         Update(-1);
-        ActiveControl = sources.Length > 0 ? found : cancel;
+        ActiveControl = sources.Count > 0 ? found : browse;
     }
 
     private static Label Line(string text) => new() { Text = text, AutoSize = false, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, UseMnemonic = false, AutoEllipsis = true };
@@ -130,6 +131,50 @@ internal sealed class CorridorBuildDialog : ThemedDialog
         var screen = Screen.FromControl(Owner ?? this).WorkingArea.Size;
         var margin = DesktopTheme.Px(this, 32);
         ClientSize = new Size(Math.Min(DesktopTheme.Px(this, 980), screen.Width - margin), Math.Min(DesktopTheme.Px(this, 660), screen.Height - margin));
+    }
+
+    private void List(IReadOnlyCollection<CorridorSource> added)
+    {
+        foreach (var source in added)
+        {
+            sources.Add(source);
+            found.Rows.Add(source.Kind, source.Name, source.Los, source.From);
+        }
+        add.Enabled = all.Enabled = sources.Count > 0;
+    }
+
+    private static string[] Dropped(IDataObject? data) => data?.GetData(DataFormats.FileDrop) is string[] paths ? CorridorSource.Files(paths) : [];
+
+    private void Browse()
+    {
+        using var dialog = new OpenFileDialog { Filter = "분석 파일|*.khca26;*.khcm26;*.khcs", Multiselect = true };
+        if (dialog.ShowDialog(this) == DialogResult.OK) ReadFiles(CorridorSource.Files(dialog.FileNames));
+    }
+
+    // Dropped files go to the list of analysed sections. The user still chooses the order of the route.
+    internal void ReadFiles(string[] files)
+    {
+        var first = sources.Count;
+        var problems = new List<string>();
+        var again = 0;
+        UseWaitCursor = true;
+        try
+        {
+            foreach (var file in files)
+            {
+                if (read.Contains(file)) { again++; continue; }
+                var (sections, problem) = CorridorSource.Read(file);
+                if (problem.Length > 0) { problems.Add($"{Path.GetFileName(file)}: {problem}"); continue; }
+                read.Add(file);
+                List(sections);
+            }
+        }
+        finally { UseWaitCursor = false; }
+        if (sources.Count > first) found.CurrentCell = found[0, first];
+        var text = sources.Count > first ? $"구간 {sources.Count - first}개를 목록에 넣었습니다. " : "";
+        if (again > 0) text += $"이미 불러온 파일 {again}개는 건너뛰었습니다. ";
+        if (problems.Count > 0) text += problems[0] + (problems.Count > 1 ? $" 외 {problems.Count - 1}개" : "") + ".";
+        if (text.Length > 0) Say(text.Trim(), problems.Count > 0);
     }
 
     private int Current => route.CurrentRow?.Index ?? -1;
@@ -201,8 +246,8 @@ internal sealed class CorridorBuildDialog : ThemedDialog
         if (lines.Length == 0)
         {
             verdict.Text = "";
-            Say(sources.Length > 0 ? "맨 상류 구간부터 고르고 '노선에 추가'를 누르세요."
-                : "분석을 마친 구간이 없습니다. 고속도로 기본구간, 연결로 접속부, 엇갈림구간을 다른 탭에서 먼저 분석하세요.", sources.Length == 0);
+            Say(sources.Count > 0 ? "맨 상류 구간부터 고르고 '노선에 추가'를 누르세요."
+                : "폴더에서 기본구간·연결로 접속부·엇갈림구간 분석 파일을 이 창으로 끌어 놓으세요. 여러 파일이나 폴더도 됩니다.");
             return;
         }
         var held = Array.FindIndex(lines, line => !line.Calculated);
