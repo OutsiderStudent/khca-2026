@@ -160,7 +160,7 @@ internal sealed class MenuRenderer(bool overflow = false) : ToolStripProfessiona
             bounds.Width = Math.Max(0, e.Item.Width - textLeft - OverflowRightInset(strip, e.Item));
             var ink = e.Item.Enabled ? DesktopTheme.Text : DesktopTheme.DisabledText;
             OverflowTextPosition?.Invoke(e.Item, e.Item.Bounds.Left + bounds.Left);
-            TextRenderer.DrawText(e.Graphics, e.Text, e.TextFont, bounds, ink,
+            CenteredText.Draw(e.Graphics, e.Text, e.TextFont, bounds, ink,
                 (e.TextFormat & ~(TextFormatFlags.HorizontalCenter | TextFormatFlags.Right)) | TextFormatFlags.Left);
             return;
         }

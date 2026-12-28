@@ -750,7 +750,7 @@ internal sealed partial class SignalWindow
                 // DrawMove reaches its radius on both sides of the centre: keep the arrow above the name.
                 SignalWindow.DrawMove(graphics, new PointF(Width / 2f, 4 + art / 2f), art * 0.47f, source, turn, ink,
                     dashed: state is State.Permissive or State.Combined or State.WithThrough or State.OnRed);
-            TextRenderer.DrawText(graphics, name, Font, new Rectangle(2, Height - textHeight - 3, Width - 4, textHeight), ink,
+            CenteredText.Draw(graphics, name, Font, new Rectangle(2, Height - textHeight - 3, Width - 4, textHeight), ink,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
             if (prohibited)
             {

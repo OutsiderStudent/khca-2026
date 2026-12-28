@@ -183,7 +183,7 @@ internal abstract class RoadDrawing : Control
         var bounds = Device(box.Bounds);
         editor.Text = View.RowAt(row).Text(key);
         editor.PlaceholderText = View.Lines[row].T(key);
-        editor.SetBounds(bounds.X + (int)(8 * Scaling), bounds.Y + (bounds.Height - editor.PreferredHeight) / 2, bounds.Width - (int)(16 * Scaling), editor.PreferredHeight);
+        editor.SetBounds(bounds.X + (int)(8 * Scaling), bounds.Y + (bounds.Height - editor.PreferredHeight) / 2 + DesktopTheme.Px(this, 1), bounds.Width - (int)(16 * Scaling), editor.PreferredHeight);
         editor.AccessibleName = View.Table.Column(key).Label;
         editor.Visible = true;
         Redraw();

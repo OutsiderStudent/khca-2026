@@ -1016,7 +1016,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
             {
                 var suffixBounds = new Rectangle(textBounds.X, bounds.Top + bounds.Height / 2,
                     textBounds.Width, bounds.Height - bounds.Height / 2);
-                TextRenderer.DrawText(e.Graphics, ValidationSuffix, navigationGroup ?? navigation.Font,
+                CenteredText.Draw(e.Graphics, ValidationSuffix, navigationGroup ?? navigation.Font,
                     suffixBounds, DesktopTheme.Muted, flags | TextFormatFlags.SingleLine);
                 textBounds.Height /= 2;
             }
@@ -1024,7 +1024,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         if (!DrawCompactNavigation)
         {
             var ink = group ? DesktopTheme.Muted : selected ? DesktopTheme.AccentText : DesktopTheme.Text;
-            TextRenderer.DrawText(e.Graphics, text, font ?? navigation.Font, textBounds,
+            CenteredText.Draw(e.Graphics, text, font ?? navigation.Font, textBounds,
                 ink, flags);
         }
         if (!group && navigation.Focused && navigation.KeyboardCues && node == navigation.SelectedNode)

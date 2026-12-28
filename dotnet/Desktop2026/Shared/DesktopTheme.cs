@@ -173,7 +173,7 @@ internal static class DesktopTheme
         var text = Rectangle.FromLTRB(button.Padding.Left + bounds.Height / 4, button.Padding.Top,
             button.Width - button.Padding.Right - bounds.Height / 4, button.Height - button.Padding.Bottom);
         var horizontal = button.TextAlign == ContentAlignment.MiddleLeft ? TextFormatFlags.Left : TextFormatFlags.HorizontalCenter;
-        TextRenderer.DrawText(e.Graphics, button.Text, button.Font, text, !enabled ? DisabledText : main ? Color.White : Text,
+        CenteredText.Draw(e.Graphics, button.Text, button.Font, text, !enabled ? DisabledText : main ? Color.White : Text,
             // No automatic wrapping ("결과 CSV 내보내기" broke into two lines); explicit line breaks still apply.
             TextFormatFlags.VerticalCenter | horizontal |
             (button.ShowKeyboardCues() ? 0 : TextFormatFlags.HidePrefix));
@@ -212,7 +212,7 @@ internal static class DesktopTheme
         var titleHeight = group.Font.Height + 2;
         var top = GroupTitleTop(group);
         var title = new Rectangle(inset, top, Math.Max(1, group.Width - 2 * inset), titleHeight);
-        TextRenderer.DrawText(graphics, group.Text, group.Font, title, enabled ? AccentText : DisabledText,
+        CenteredText.Draw(graphics, group.Text, group.Font, title, enabled ? AccentText : DisabledText,
             TextFormatFlags.Left | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
     }
 
@@ -478,7 +478,7 @@ internal static class DesktopTheme
             Round(graphics, bounds, bounds.Height / 2, fill, border);
             if (enabled && button.Focused && button.ShowKeyboardCues())
                 FocusRing(graphics, button, bounds, main ? Color.White : null);
-            TextRenderer.DrawText(graphics, button.Text, button.Font, bounds, !enabled ? DisabledText : main ? Color.White : Text,
+            CenteredText.Draw(graphics, button.Text, button.Font, bounds, !enabled ? DisabledText : main ? Color.White : Text,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine |
                 (button.ShowKeyboardCues() ? 0 : TextFormatFlags.HidePrefix));
         };
@@ -763,14 +763,14 @@ internal static class DesktopTheme
                 foreach (var line in lines)
                 {
                     if (y + font.Height > box.Bottom) break;
-                    TextRenderer.DrawText(e.Graphics, line, font, new Rectangle(box.Left, y, box.Width, font.Height), Muted, HeaderLineFlags | alignment);
+                    CenteredText.Draw(e.Graphics, line, font, new Rectangle(box.Left, y, box.Width, font.Height), Muted, HeaderLineFlags | alignment);
                     y += font.Height;
                 }
             }
             else if (!header)
             {
                 var text = e.FormattedValue?.ToString() ?? grid.Rows[e.RowIndex].HeaderCell.Value?.ToString() ?? "";
-                TextRenderer.DrawText(e.Graphics, text, font, box, current ? AccentText : Muted, HeaderLineFlags | alignment);
+                CenteredText.Draw(e.Graphics, text, font, box, current ? AccentText : Muted, HeaderLineFlags | alignment);
             }
             e.Handled = true;
             return;
@@ -793,7 +793,7 @@ internal static class DesktopTheme
             var textBox = Rectangle.FromLTRB(bounds.Left + Px(grid, 4), bounds.Top, bounds.Right - Px(grid, 24), bounds.Bottom - 1);
             var align = style?.Alignment is DataGridViewContentAlignment.MiddleLeft or DataGridViewContentAlignment.TopLeft or DataGridViewContentAlignment.BottomLeft
                 ? TextFormatFlags.Left : TextFormatFlags.HorizontalCenter;
-            TextRenderer.DrawText(e.Graphics, e.FormattedValue?.ToString() ?? "", style?.Font ?? grid.Font, textBox,
+            CenteredText.Draw(e.Graphics, e.FormattedValue?.ToString() ?? "", style?.Font ?? grid.Font, textBox,
                 selected ? style?.SelectionForeColor ?? AccentText : style?.ForeColor ?? Text,
                 align | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
             var half = Px(grid, 4);

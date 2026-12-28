@@ -142,7 +142,7 @@ internal sealed partial class WorkspaceWindow
             var rect = new Rectangle((Width - size.Width)/2, (Height - size.Height)/2, size.Width, size.Height);
             rect.Inflate(DesktopTheme.Px(this, 20), DesktopTheme.Px(this, 10));
             DesktopTheme.Round(e.Graphics, rect, DesktopTheme.Px(this, 8), DesktopTheme.Surface, DesktopTheme.Border);
-            TextRenderer.DrawText(e.Graphics, message, Font, rect, DesktopTheme.Text,
+            CenteredText.Draw(e.Graphics, message, Font, rect, DesktopTheme.Text,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
         }
 
