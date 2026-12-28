@@ -43,12 +43,29 @@ internal sealed class DiamondPairCanvas : Control
         Disposed += (_, _) => italic?.Dispose();
     }
 
+    private bool tight;
+    private float Row => tight ? 25 : 30;
+    private float VolumeRow => tight ? 34 : 42;
+
     internal void Fit()
     {
         if (IsDisposed || view.ClientSize.Width <= 0) return;
-        items.Clear();
         var width = view.ClientSize.Width;
-        var height = (int)Math.Ceiling(Compose(width / Scaling) * Scaling) + 1;
+        // A window that is a little too low for the page takes lower rows and cards, so that nothing has to be scrolled.
+        int Tall() { items.Clear(); return (int)Math.Ceiling(Compose(width / Scaling) * Scaling) + 1; }
+        tight = false;
+        var height = Tall();
+        if (height > view.ClientSize.Height)
+        {
+            tight = true;
+            var lower = Tall();
+            if (lower <= view.ClientSize.Height) height = lower;
+            else
+            {
+                tight = false;
+                height = Tall();
+            }
+        }
         if (Size != new Size(width, height)) Size = new(width, height);
         if (Location.X != 0) Left = 0;
         Invalidate();
@@ -117,7 +134,7 @@ internal sealed class DiamondPairCanvas : Control
         Write($"{number}", 16, y + 6, 24, 24, Color.White, TextFormatFlags.HorizontalCenter, bold: true);
         var end = Write(title, 50, y, Wide(title, true) + 4, 36, DesktopTheme.AccentText, bold: true) + 10;
         if (width - right - end - 16 > Math.Min(280, Wide(note))) Write(note, end, y, width - right - end - 16, 36, DesktopTheme.Muted);
-        return y + 36;
+        return y + (tight ? 32 : 36);
     }
 
     private float Compose(float width)
@@ -144,7 +161,7 @@ internal sealed class DiamondPairCanvas : Control
 
     private float Junctions(float y, float width)
     {
-        const float height = 176;
+        var height = tight ? 172f : 176f;
         float first = width * .35f, second = width * .65f, middle = width / 2, box = Math.Min(330, width * .26f);
         if (g is not null)
         {
@@ -226,23 +243,23 @@ internal sealed class DiamondPairCanvas : Control
         {
             Rule(y, width);
             var forward = link.Entered == DiamondLeg.EastLink;
-            Write(forward ? $"{view.Forward} 1 → 2" : $"{view.Back} 2 → 1", 16, y, 108, 42, DesktopTheme.Text, bold: true);
+            Write(forward ? $"{view.Forward} 1 → 2" : $"{view.Back} 2 → 1", 16, y, 108, VolumeRow, DesktopTheme.Text, bold: true);
             Sum(link.Parts[0], link.Parts[1], link.Leaving, "연결로 좌회전", 126, y, false);
-            if (!narrow) Write("→", 490, y, 24, 42, DesktopTheme.Text, TextFormatFlags.HorizontalCenter);
-            else Write("→", 98, y + 42, 24, 42, DesktopTheme.Text, TextFormatFlags.HorizontalCenter);
-            Sum(link.Parts[2], link.Parts[3], link.Entering, "좌회전", narrow ? 126 : 522, narrow ? y + 42 : y, !link.Matches);
-            if (link.Matches) Write("✓ 같음", width - 116, y, 100, 42, Good, TextFormatFlags.Right, bold: true);
-            var rows = narrow ? 84f : 42f;
+            if (!narrow) Write("→", 490, y, 24, VolumeRow, DesktopTheme.Text, TextFormatFlags.HorizontalCenter);
+            else Write("→", 98, y + VolumeRow, 24, VolumeRow, DesktopTheme.Text, TextFormatFlags.HorizontalCenter);
+            Sum(link.Parts[2], link.Parts[3], link.Entering, "좌회전", narrow ? 126 : 522, narrow ? y + VolumeRow : y, !link.Matches);
+            if (link.Matches) Write("✓ 같음", width - 116, y, 100, VolumeRow, Good, TextFormatFlags.Right, bold: true);
+            var rows = narrow ? 2 * VolumeRow : VolumeRow;
             if (!link.Matches)
             {
                 var line = inline ? y : y + rows - 4;
-                Write($"{Show(Math.Abs(link.Leaving - link.Entering))}대/시 다름", inline ? 862 : 126, line, inline ? width - 862 - 288 : 120, 42, Differs, inline ? TextFormatFlags.Right : TextFormatFlags.Left, bold: true);
+                Write($"{Show(Math.Abs(link.Leaving - link.Entering))}대/시 다름", inline ? 862 : 126, line, inline ? width - 862 - 288 : 120, VolumeRow, Differs, inline ? TextFormatFlags.Right : TextFormatFlags.Left, bold: true);
                 for (var side = 0; side < 2; side++)
                 {
                     // Junction 1 leaves eastbound and is entered westbound.
                     var keepLeaving = (side == 0) == forward;
                     var place = inline ? width - 280 + side * 134 : 252 + side * 138;
-                    Press($"fit{link.Entered}{side}", new(place, line + 7, 128, 28), $"교차로 {side + 1}에 맞추기", () => view.Change(DiamondPair.Balance(Input, link, keepLeaving)), accent: true);
+                    Press($"fit{link.Entered}{side}", new(place, line + (VolumeRow - 28) / 2, 128, 28), $"교차로 {side + 1}에 맞추기", () => view.Change(DiamondPair.Balance(Input, link, keepLeaving)), accent: true);
                 }
                 if (!inline) rows += 38;
             }
@@ -252,16 +269,16 @@ internal sealed class DiamondPairCanvas : Control
 
         void Sum((DiamondLeg Leg, SignalTurn Turn, double Volume) through, (DiamondLeg Leg, SignalTurn Turn, double Volume) left, double total, string turn, float x, float top, bool alert)
         {
-            x = Write("직진", x, top, Wide("직진") + 6, 42, DesktopTheme.Text);
+            x = Write("직진", x, top, Wide("직진") + 6, VolumeRow, DesktopTheme.Text);
             Volume(through, "직진", x, 72, alert, null);
-            x = Write("+", x + 72, top, 20, 42, DesktopTheme.Muted, TextFormatFlags.HorizontalCenter);
-            x = Write(turn, x, top, Wide(turn) + 6, 42, DesktopTheme.Text);
+            x = Write("+", x + 72, top, 20, VolumeRow, DesktopTheme.Muted, TextFormatFlags.HorizontalCenter);
+            x = Write(turn, x, top, Wide(turn) + 6, VolumeRow, DesktopTheme.Text);
             Volume(left, turn, x, 64, false, turn.Length > 3 ? RampInk : LeftInk);
-            x = Write("=", x + 64, top, 20, 42, DesktopTheme.Muted, TextFormatFlags.HorizontalCenter);
-            Write(Show(total), x, top, 64, 42, DesktopTheme.Text, bold: true);
+            x = Write("=", x + 64, top, 20, VolumeRow, DesktopTheme.Muted, TextFormatFlags.HorizontalCenter);
+            Write(Show(total), x, top, 64, VolumeRow, DesktopTheme.Text, bold: true);
 
             void Volume((DiamondLeg Leg, SignalTurn Turn, double Volume) part, string name, float at, float size, bool missing, Color? ink) =>
-                Box($"volume{part.Leg}{part.Turn}", new(at, top + 6, size, 30), $"교차로 {(DiamondPair.AtFirst(part.Leg) ? 1 : 2)} {name} 교통량", Show(part.Volume), Show(part.Volume, "0.##"), text =>
+                Box($"volume{part.Leg}{part.Turn}", new(at, top + (VolumeRow - 30) / 2, size, 30), $"교차로 {(DiamondPair.AtFirst(part.Leg) ? 1 : 2)} {name} 교통량", Show(part.Volume), Show(part.Volume, "0.##"), text =>
                 {
                     // An empty box goes back to the junction.
                     if (text.Trim().Length > 0 && (!Read(text, out var value) || value > 20000)) return "교통량은 0~20,000대/시로 넣으세요. 비우면 신호교차로의 값으로 돌아갑니다.";
@@ -289,13 +306,14 @@ internal sealed class DiamondPairCanvas : Control
             return null;
         });
         Write(late, x - 72 - Wide(late), y, Wide(late), 36, DesktopTheme.Text);
-        y += 36;
+        y += tight ? 34 : 36;
         y = Cards(y, width);
         var both = width >= 1180;
         var each = both ? (width - 48) / 2 : width - 32;
-        var first = Table(16, y + 10, each, 0);
-        var second = both ? Table(32 + each, y + 10, each, 1) : Table(16, first + 12, each, 1);
-        y = Math.Max(first, second) + 6;
+        var top = y + (tight ? 6 : 10);
+        var first = Table(16, top, each, 0);
+        var second = both ? Table(32 + each, top, each, 1) : Table(16, first + 12, each, 1);
+        y = Math.Max(first, second) + (tight ? 2 : 6);
         var note = SpacedText.Wrap("서 있는 차: 녹색이 켜질 때 두 교차로 사이에 서 있는 차의 평균 대수(현장 조사값) · 빈 녹색: 녹색인데 앞 교차로가 막혀 들어오는 차가 없는 시간 · 차로이용률: 기울인 숫자는 차로 수와 교통량으로 정한 기본값", Font, Px(width - 32));
         var line = SpacedText.LineHeight(this, Font) / Scaling;
         for (var i = 0; i < note.Count; i++) Write(note[i], 16, y + 4 + i * line, width - 32, line, DesktopTheme.Muted);
@@ -304,7 +322,8 @@ internal sealed class DiamondPairCanvas : Control
 
     private float Cards(float y, float width)
     {
-        const float gap = 12, height = 204;
+        const float gap = 12;
+        float plan = tight ? 104 : 134, height = plan + 70;
         var count = Result.Phases.Count;
         var across = Math.Clamp((int)((width - 32 + gap) / (252 + gap)), 1, Math.Max(1, Math.Min(count, 6)));
         // Six cards stand better as three and three than as five and one.
@@ -320,11 +339,11 @@ internal sealed class DiamondPairCanvas : Control
             Fill(box, Color.White, DesktopTheme.Border, 10);
             Write($"{i + 1}현시", box.X + 10, box.Y + 6, 80, 24, DesktopTheme.Text, bold: true);
             Write($"{Show(phase.Start)}~{Show(phase.End)}초", box.Right - 130, box.Y + 6, 120, 24, DesktopTheme.AccentText, TextFormatFlags.Right, bold: true);
-            Plan(new(box.X + 10, box.Y + 32, box.Width - 20, 134), phase);
+            Plan(new(box.X + 10, box.Y + 32, box.Width - 20, plan), phase);
             if (phase.Empty.Count == 0) continue;
             var names = string.Join("·", phase.Empty.Select(leg => (leg == DiamondLeg.EastLink ? view.Forward : view.Back) + " 직진"));
-            Fill(new(box.X + 10, box.Y + 170, box.Width - 20, 26), Alarm, radius: 6);
-            Write(size < 330 ? $"{names} 빈 녹색" : $"{names}: 녹색이지만 들어오는 차 없음", box.X + 14, box.Y + 170, box.Width - 28, 26, AlarmInk, TextFormatFlags.HorizontalCenter);
+            Fill(new(box.X + 10, box.Y + plan + 36, box.Width - 20, 26), Alarm, radius: 6);
+            Write(size < 330 ? $"{names} 빈 녹색" : $"{names}: 녹색이지만 들어오는 차 없음", box.X + 14, box.Y + plan + 36, box.Width - 28, 26, AlarmInk, TextFormatFlags.HorizontalCenter);
         }
         return y + rows * (height + gap) + 8;
     }
@@ -387,21 +406,21 @@ internal sealed class DiamondPairCanvas : Control
         string[] titles = [$"교차로 {side + 1}", "켜지는 시간", "녹색 (초)", "서 있는 차 (대)", "빈 녹색 (초)", "쓰는 녹색 (초)", "차로이용률"];
         float[] parts = [.18f, .17f, .11f, .15f, .13f, .14f, .12f];
         var rows = Result.Greens.Where(row => DiamondPair.AtFirst(row.Leg) == (side == 0)).ToArray();
-        var height = 30f * (rows.Length + 1);
+        var height = Row * (rows.Length + 1);
         Fill(new(x, y, width, height), Color.White, DesktopTheme.Divider, 10);
         var edges = new float[8];
         for (var i = 0; i < 7; i++) edges[i + 1] = edges[i] + parts[i] * width;
-        for (var i = 0; i < 7; i++) Write(titles[i], x + edges[i] + 4, y, parts[i] * width - 8, 30, DesktopTheme.Muted, TextFormatFlags.HorizontalCenter, bold: i == 0);
+        for (var i = 0; i < 7; i++) Write(titles[i], x + edges[i] + 4, y, parts[i] * width - 8, Row, DesktopTheme.Muted, TextFormatFlags.HorizontalCenter, bold: i == 0);
         var counted = DiamondPair.Counted(Input);
         for (var r = 0; r < rows.Length; r++)
         {
             var row = rows[r];
-            var top = y + 30 * (r + 1);
-            RectangleF Cell(int i) => new(x + edges[i], top, parts[i] * width, 30);
-            void Text(int i, string text, bool bold = false) => Write(text, x + edges[i] + 4, top, parts[i] * width - 8, 30, DesktopTheme.Text, TextFormatFlags.HorizontalCenter, bold);
+            var top = y + Row * (r + 1);
+            RectangleF Cell(int i) => new(x + edges[i], top, parts[i] * width, Row);
+            void Text(int i, string text, bool bold = false) => Write(text, x + edges[i] + 4, top, parts[i] * width - 8, Row, DesktopTheme.Text, TextFormatFlags.HorizontalCenter, bold);
             Fill(new(x + 1, top, width - 2, 1), DesktopTheme.Divider);
-            if (view.Marked(row)) Fill(new(x + 1, top + 1, width - 2, 28), DesktopTheme.AccentTint);
-            Write(row.Movement, x + 10, top, edges[1] - 12, 30, DesktopTheme.Text);
+            if (view.Marked(row)) Fill(new(x + 1, top + 1, width - 2, Row - 2), DesktopTheme.AccentTint);
+            Write(row.Movement, x + 10, top, edges[1] - 12, Row, DesktopTheme.Text);
             Text(1, $"{Show(row.Start)}~{Show(row.End)}초", true);
             Text(2, Show(row.Green));
             var used = row.Counts && row.Volume > 0;
@@ -412,7 +431,7 @@ internal sealed class DiamondPairCanvas : Control
                     view.Change(DiamondPair.Count(Input, row.Leg, row.Turn, text.Trim().Length == 0 || !Read(text, out var typed) ? null : typed));
                     return null;
                 }, missing: !counted || row.Standing is null, derived: !counted, cell: true);
-            else Fill(new(x + edges[3] + 1, top + 1, parts[3] * width - 1, 29), DesktopTheme.DisabledFill);
+            else Fill(new(x + edges[3] + 1, top + 1, parts[3] * width - 1, Row - 1), DesktopTheme.DisabledFill);
             Text(4, row.Empty > 0 ? Show(row.Empty) : "–");
             Text(5, row.Used is { } green ? ResultNumber.Format(green, 1, ResultMeasure.Supply) : "–");
             if (row.Volume > 0)
