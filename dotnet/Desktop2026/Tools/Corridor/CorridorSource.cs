@@ -7,7 +7,7 @@ namespace Khcm.Desktop;
 internal sealed record CorridorSource(string Kind, string Name, string Los, TableRow[] Rows, string From)
 {
     internal const string Tab = "열린 탭";
-    private static readonly string[] Extensions = [".khca26", ".khcm26", ".khcs"];
+    private static readonly string[] Extensions = [".khca26", ".khcs"];
 
     private static string Join(params string[] parts) => string.Join(" ", parts.Where(part => part.Length > 0));
     private static string Named(string name) => name.Length > 0 ? name : "이름 없는 구간";

@@ -147,7 +147,7 @@ internal sealed class CorridorBuildDialog : ThemedDialog
 
     private void Browse()
     {
-        using var dialog = new OpenFileDialog { Filter = "분석 파일|*.khca26;*.khcm26;*.khcs", Multiselect = true };
+        using var dialog = new OpenFileDialog { Filter = "분석 파일|*.khca26;*.khcs", Multiselect = true };
         if (dialog.ShowDialog(this) == DialogResult.OK) ReadFiles(CorridorSource.Files(dialog.FileNames));
     }
 
