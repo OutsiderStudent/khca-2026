@@ -58,7 +58,7 @@ internal static class CenteredText
             int top = -1, bottom = -1;
             for (var y = 0; y < sample.Height; y++)
                 for (var x = 0; x < sample.Width; x++)
-                    if (sample.GetPixel(x, y).G < 128) { if (top < 0) top = y; bottom = y; break; }
+                    if (sample.GetPixel(x, y).G < 224) { if (top < 0) top = y; bottom = y; break; }
             if (top >= 0) middles.Add((top + bottom + 1) / 2.0);
         }
         // Letters, digits and Hangul share one place, so the texts of a row stay on one line.
