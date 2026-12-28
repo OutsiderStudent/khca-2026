@@ -489,7 +489,7 @@ internal sealed class DiamondPairCanvas : Control
         var bounds = Device(item.Bounds);
         editor.Text = typed ?? item.Edit;
         editor.AccessibleName = item.Name;
-        editor.SetBounds(bounds.X + Px(6), bounds.Y + (bounds.Height - editor.PreferredHeight) / 2, bounds.Width - Px(12), editor.PreferredHeight);
+        editor.SetBounds(bounds.X + Px(6), bounds.Y + (bounds.Height - editor.PreferredHeight) / 2 + CenteredText.EditShift(this), bounds.Width - Px(12), editor.PreferredHeight);
         editor.Visible = true;
         editor.Focus();
         if (typed is null) editor.SelectAll(); else editor.SelectionStart = editor.TextLength;

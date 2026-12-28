@@ -91,7 +91,7 @@ internal static partial class NativeChrome
         {
             var spare = Math.Max(0, FacilityInputLayout.FieldSize(input).Height - input.Height);
             // Typed text sits slightly above the middle of its line box.
-            var nudge = facilityRow ? 0 : DesktopTheme.Px(input, 2); // grid-exempt: 네이티브 편집 영역 보정
+            var nudge = facilityRow && input is DateTimePicker ? 0 : CenteredText.EditShift(input);
             var top = Math.Min(spare, spare / 2 + nudge);
             return (top, spare - top);
         }
@@ -101,7 +101,8 @@ internal static partial class NativeChrome
         if (!stretched) input.Width = Math.Max(DesktopTheme.Px(input, 24), input.Width - 2 * across);
         var margin = input.Margin;
         // The facility table already budgets the full painted height via the label.
-        input.Margin = new Padding(margin.Left + across, margin.Top + (facilityRow ? 0 : top),
+        var lower = facilityRow && input is not DateTimePicker ? 2 * CenteredText.EditShift(input) : 0; // centred in the row: half of it shows
+        input.Margin = new Padding(margin.Left + across, margin.Top + (facilityRow ? lower : top),
             margin.Right + across, margin.Bottom + (facilityRow ? 0 : bottom));
         Pilled.Add(input, input);
         MotionClock? focusMotion = null;

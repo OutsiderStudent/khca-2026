@@ -37,6 +37,16 @@ internal static class CenteredText
         return (int)Math.Round(height / 2.0 - top - (lines - 1) * line / 2.0 - middle, MidpointRounding.AwayFromZero);
     }
 
+    // The same for text that a toolbar, menu or status bar draws itself.
+    internal static void Lower(ToolStripItemTextRenderEventArgs e)
+    {
+        if (e.TextFont is not { } font || e.TextRectangle.Height <= 0) return;
+        e.TextRectangle = e.TextRectangle with { Y = e.TextRectangle.Y + Shift(e.Graphics, font, e.TextRectangle.Height) };
+    }
+
+    // A native text box shows its text at the top of its line; the box itself goes down by this much.
+    internal static int EditShift(Control box) => DesktopTheme.Px(box, 2); // grid-exempt: 네이티브 편집 영역 보정
+
     private static (int Line, double Middle) Measure(IDeviceContext target, Font font)
     {
         var dpi = target is Graphics graphics ? (int)Math.Round(graphics.DpiY) : 96;

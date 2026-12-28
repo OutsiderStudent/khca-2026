@@ -483,6 +483,12 @@ internal sealed partial class SignalWindow
     // "+ 대각선" on a 5-leg plan: a sixth leg (user decision 2026-12-01: up to 6 legs on the eight bearings). The
     // legs keep their lanes, volumes and right-turn data; the phases start again as one phase per approach.
     private SignalInput? fourLegBeforeDiagonal;
+    // The five-leg entry right after the leg was added. While it is unchanged, removing the leg gives back the
+    // 4-leg input as it was, with the shared lanes and right turns that five legs cannot hold.
+    private byte[]? untouchedDiagonal;
+
+    private byte[] DiagonalDraft() =>
+        System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(ReadFiveLegDraft(allowUnmarked: true), SignalSnapshotOptions);
 
     private bool CanRemoveFiveApproach(SignalDirection direction)
     {
@@ -500,6 +506,16 @@ internal sealed partial class SignalWindow
         if (!CanRemoveFiveApproach(direction) || fiveVolumeMatrix?.EndEdit() == false) return;
         var current = ReadFiveLegDraft(allowUnmarked: true);
         if (current.FiveLegGeometry is null) return;
+        if (fourLegBeforeDiagonal is { } original && untouchedDiagonal is { } added && current.FiveLegGeometry.Legs.Count == 5 &&
+            current.FiveLegGeometry.Legs.FirstOrDefault(leg => leg.Direction == direction) is { } mistaken && DiagonalDraft().AsSpan().SequenceEqual(added))
+        {
+            LoadTopology(original, mistaken.Clock, added: false);
+            fourLegBeforeDiagonal = null;
+            untouchedDiagonal = null;
+            Changed();
+            SetStatus($"{SignalPlanSketch.DiagonalLabel(mistaken.Clock)} 접근로 삭제 · 추가하기 전 입력으로 돌아갔습니다.");
+            return;
+        }
         var (cleared, lost) = ClearFiveVolumesForRemoval(current, direction);
         if (lost.Length > 0 && AppMessage.Show(this,
             $"{SignalDrawingMap.LegDirectionLabel(FiveSketchClock(direction))} 접근로를 삭제하면 다음 교통량을 0으로 바꿉니다.\n{string.Join(", ", lost)}",

@@ -109,7 +109,7 @@ internal sealed partial class SignalWindow
 
     private Form BuildTimingComparison(SignalInput input, SignalTimingResult timing)
     {
-        var dialog = OptimizationForm("신호 최적화 · 현시 비교", new Size(872, 568), new Size(744, 536));
+        var dialog = OptimizationForm("신호 최적화 · 현시 비교", new Size(872, 608), new Size(744, 536));
         var content = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, Padding = new Padding(16) };
         content.ColumnStyles.Add(new(SizeType.Percent, 100));
         content.RowStyles.Add(new(SizeType.AutoSize));

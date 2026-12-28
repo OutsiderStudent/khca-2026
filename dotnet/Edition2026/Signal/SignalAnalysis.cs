@@ -3580,7 +3580,13 @@ public static partial class SignalAnalysis
     }
 
     private static (SignalInput Input, SignalResult Result)? TryResizeValidCycle(SignalInput input, SignalResult original,
-        double desired, double[] minimumGreen, CancellationToken cancellationToken)
+        double desired, double[] minimumGreen, CancellationToken cancellationToken) =>
+        // A phase stopped by a pedestrian green gets a whole second when the plan allows it, not the last decimals of the search.
+        TryResizeValidCycle(input, original, desired, minimumGreen, wholeSeconds: true, cancellationToken) ??
+        TryResizeValidCycle(input, original, desired, minimumGreen, wholeSeconds: false, cancellationToken);
+
+    private static (SignalInput Input, SignalResult Result)? TryResizeValidCycle(SignalInput input, SignalResult original,
+        double desired, double[] minimumGreen, bool wholeSeconds, CancellationToken cancellationToken)
     {
         const double tolerance = 1e-8;
         var direction = Math.Sign(desired - input.Cycle);
@@ -3605,6 +3611,11 @@ public static partial class SignalAnalysis
                 var size = (low + high) / 2;
                 if (TryMove(size)) low = size;
                 else high = size;
+            }
+            if (wholeSeconds)
+            {
+                var whole = Math.Floor(low + 1e-6);
+                if (!TryMove(whole) && (whole < 1 || !TryMove(whole - 1))) return null;
             }
 
             bool TryMove(double size)

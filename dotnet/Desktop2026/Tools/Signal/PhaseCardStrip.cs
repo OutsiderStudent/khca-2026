@@ -664,7 +664,7 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
             {
                 captions[field].Visible = false;
                 var height = times[field].PreferredHeight;
-                var top = RowTop(this, field) + (RowHeight(this) - LogicalToDeviceUnits(4) - height) / 2;
+                var top = RowTop(this, field) + (RowHeight(this) - LogicalToDeviceUnits(4) - height) / 2 + CenteredText.EditShift(this);
                 var fieldWidth = Width - 2 * pad - lamp;
                 times[field].SetBounds(pad + lamp, top, fieldWidth, height);
             }
@@ -687,7 +687,8 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
 
         private Rectangle TimeFrameBounds(TextBox editor)
         {
-            var bounds = editor.Bounds;
+            // The frame stays in the row; only the box inside it goes down.
+            var bounds = editor.Bounds with { Y = editor.Top - CenteredText.EditShift(this) };
             return Rectangle.Inflate(bounds, LogicalToDeviceUnits(3), LogicalToDeviceUnits(3)); // grid-exempt: 현시 아이콘·테두리 및 표시선
         }
 

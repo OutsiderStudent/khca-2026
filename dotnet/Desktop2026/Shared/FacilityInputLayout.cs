@@ -132,7 +132,8 @@ internal static class FacilityInputLayout
                 if (item is not FieldLabel { Visible: true, Editor: { Visible: true } editor } label ||
                     editor.Parent != this) continue;
                 // A native editor can snap to its final height after the table measures its cell.
-                var top = editor.Top + editor.Height / 2 - label.Height / 2;
+                var shift = editor is TextBox or UpDownBase && DesktopTheme.CustomColors ? CenteredText.EditShift(editor) : 0;
+                var top = editor.Top - shift + editor.Height / 2 - label.Height / 2;
                 if (Math.Abs(label.Top - top) > 1) label.Top = top;
             }
         }

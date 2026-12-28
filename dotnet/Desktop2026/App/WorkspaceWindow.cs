@@ -479,8 +479,8 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
                 .Where(value => !string.IsNullOrEmpty(value)));
             var button = new RecentFileButton
             {
-                Text = caption,
-                AutoEllipsis = true, UseMnemonic = false, TextAlign = ContentAlignment.MiddleLeft,
+                Caption = caption,
+                UseMnemonic = false,
                 Dock = DockStyle.Top, Height = DesktopTheme.Px(this, 32), Width = 1,
                 Margin = new Padding(0, 0, 0, 4), TabIndex = i,
                 AccessibleName = $"최근 파일 {Path.GetFileName(file)}",

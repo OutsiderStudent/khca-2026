@@ -262,7 +262,8 @@ internal sealed partial class DiamondWindow : Form, IAnalysisDocument, IAnalysis
             trafficStack.SuspendLayout();
             try
             {
-                var card = GridSection("교통량 및 보정계수", traffic, 265);
+                traffic.Dock = DockStyle.Fill;
+                var card = GridSection("교통량 및 보정계수", traffic, 280);
                 DesktopTheme.Apply(card);
                 trafficStack.Controls.Add(card);
                 trafficStack.Controls.SetChildIndex(card, index);
@@ -270,7 +271,7 @@ internal sealed partial class DiamondWindow : Form, IAnalysisDocument, IAnalysis
             }
             finally { trafficStack.ResumeLayout(performLayout: true); }
         };
-        var signalTab = InputPage("신호조건", operationCard, GridSection("차로군 신호조건", timings, 300));
+        var signalTab = InputPage("신호조건", operationCard, GridSection("차로군 신호조건", timings, 472));
         tabs.TabPages.AddRange([InputPage("기본·연결", FacilityInputLayout.DiagramCard(linkDiagram), basicCards, independentInputs), geometryTab, trafficTab, signalTab, resultPage]);
         tabs.Selecting += (_, e) =>
         {

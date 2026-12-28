@@ -185,7 +185,7 @@ internal sealed class LaneRoadStrip : Control
             void PlaceInput(TextBox editor, int row)
             {
                 var height = editor.PreferredHeight;
-                editor.SetBounds(left, RowTop(row) + (InputRowHeight - height) / 2, width, height);
+                editor.SetBounds(left, RowTop(row) + (InputRowHeight - height) / 2 + CenteredText.EditShift(this), width, height);
             }
         }
     }

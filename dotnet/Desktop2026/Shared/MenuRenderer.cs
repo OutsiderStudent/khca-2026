@@ -171,6 +171,7 @@ internal sealed class MenuRenderer(bool overflow = false) : ToolStripProfessiona
             e.TextFormat = e.TextFormat & ~TextFormatFlags.Bottom | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine;
         }
         if (e.Item.Enabled) e.TextColor = e.Item.Selected || e.Item.Pressed ? DesktopTheme.AccentText : DesktopTheme.Text;
+        CenteredText.Lower(e);
         base.OnRenderItemText(e);
     }
 
