@@ -136,7 +136,7 @@ internal sealed class SignalTimeline : Control
         using var compact = new Font(Font.FontFamily, Math.Max(7, Font.Size - 1), FontStyle.Regular, Font.Unit);
         if (!valid || stages.Count == 0 || boundaries[^1] <= 0)
         {
-            TextRenderer.DrawText(g, "현시 시간(녹색·황색·전적색)을 확인하세요.", labelFont,
+            CenteredText.Draw(g, "현시 시간(녹색·황색·전적색)을 확인하세요.", labelFont,
                 new Rectangle(12, 10, ClientSize.Width - 24, Font.Height), ink, TextFormatFlags.SingleLine);
             return;
         }
@@ -159,7 +159,7 @@ internal sealed class SignalTimeline : Control
                 if (to > from)
                     g.FillRectangle(fills[indication], X(from), y, Math.Max(1, X(to) - X(from)), height);
             }
-            TextRenderer.DrawText(g, AxisCaption, labelFont, new Rectangle(10, 6, left - 12, Font.Height), ink,
+            CenteredText.Draw(g, AxisCaption, labelFont, new Rectangle(10, 6, left - 12, Font.Height), ink,
                 TextFormatFlags.SingleLine | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
             for (var i = 0; i < stages.Count; i++)
             {
@@ -171,17 +171,17 @@ internal sealed class SignalTimeline : Control
                 PaintSpan(yellowEnd, boundaries[i + 1], 22, 5, Indication.AllRed);
                 var phaseWidth = Math.Max(1, X(boundaries[i + 1]) - X(start));
                 var title = phaseWidth > 38 ? $"{i + 1}현시" : $"{i + 1}";
-                TextRenderer.DrawText(g, title, i == selected ? labelFont : compact,
+                CenteredText.Draw(g, title, i == selected ? labelFont : compact,
                     new Rectangle(X(start), 4, phaseWidth, 18), ink, TextFormatFlags.HorizontalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
             }
             var targetStep = axisCycle / Math.Max(2, width / 65);
             var magnitude = Math.Pow(10, Math.Floor(Math.Log10(targetStep)));
             var step = new[] { 1d, 2, 5, 10 }.First(n => n * magnitude >= targetStep) * magnitude;
             for (var tick = 0d; tick < axisCycle - step * .55; tick += step)
-                TextRenderer.DrawText(g, tick.ToString("0.##"), compact,
+                CenteredText.Draw(g, tick.ToString("0.##"), compact,
                     new Rectangle(X(tick), 29, 60, compact.Height), ink, TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
             var endLabel = axisCycle.ToString("0.##");
-            TextRenderer.DrawText(g, endLabel, compact, new Rectangle(X(axisCycle) - 64, 29, 64, compact.Height), ink,
+            CenteredText.Draw(g, endLabel, compact, new Rectangle(X(axisCycle) - 64, 29, 64, compact.Height), ink,
                 TextFormatFlags.Right | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
 
             for (var i = 0; i < movements.Count; i++)
@@ -192,10 +192,10 @@ internal sealed class SignalTimeline : Control
                 if (firstOfApproach)
                 {
                     if (i > 0) g.DrawLine(divider, 9, y, X(cycle), y);
-                    TextRenderer.DrawText(g, SignalDrawingMap.DirectionLabel(row.Approach), rowHeight < Font.Height ? compact : labelFont,
+                    CenteredText.Draw(g, SignalDrawingMap.DirectionLabel(row.Approach), rowHeight < Font.Height ? compact : labelFont,
                         new Rectangle(10, y, left - 49, rowHeight), ink, TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
                 }
-                TextRenderer.DrawText(g, SignalAnalysis.TurnName(row.Turn), rowHeight < Font.Height ? compact : labelFont,
+                CenteredText.Draw(g, SignalAnalysis.TurnName(row.Turn), rowHeight < Font.Height ? compact : labelFont,
                     new Rectangle(left - 43, y, 35, rowHeight), ink, TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
                 var height = Math.Max(4, rowHeight - 5);
                 g.FillRectangle(neutral, left, y + 2, X(cycle) - left, height);
@@ -219,7 +219,7 @@ internal sealed class SignalTimeline : Control
                 var y = Math.Min(rowBottom + 6, ClientSize.Height - Font.Height - 3);
                 var labelWidth = TextRenderer.MeasureText(label, compact).Width + 6;
                 g.FillRectangle(fills[kind], legendX, y + 3, 10, 8);
-                TextRenderer.DrawText(g, label, compact, new Rectangle(legendX + 14, y, labelWidth, compact.Height), ink,
+                CenteredText.Draw(g, label, compact, new Rectangle(legendX + 14, y, labelWidth, compact.Height), ink,
                     TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
                 legendX += labelWidth + 18;
             }

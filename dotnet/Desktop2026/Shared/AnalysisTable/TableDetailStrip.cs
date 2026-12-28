@@ -55,7 +55,7 @@ internal sealed class TableDetailStrip : Panel
             base.WndProc(ref m);
             if (m.Msg != 0x000F || !Focused || TextLength > 0 || PlaceholderText.Length == 0) return;
             using var g = Graphics.FromHwnd(Handle);
-            TextRenderer.DrawText(g, PlaceholderText, Font, ClientRectangle, DesktopTheme.Muted, BackColor,
+            CenteredText.Draw(g, PlaceholderText, Font, ClientRectangle, DesktopTheme.Muted, BackColor,
                 TextFormatFlags.Right | TextFormatFlags.NoPadding | TextFormatFlags.SingleLine);
         }
     }
@@ -227,7 +227,7 @@ internal sealed class TableDetailStrip : Panel
         var extraWidth = more is null ? 0 : Measure(more.Text) + P(36);
         limit = width - applyWidth - resetWidth - extraWidth - P(20);
         var height = P(44);
-        var shift = P(2); // the digits of the program font are drawn 2px above the middle of their line
+        var shift = P(2); // a typed value stands where the painted ones do
         int FieldWidth(DetailField field)
         {
             if (field.Choices.Length > 0) return field.Choices.Max(choice => Measure(choice + field.Unit + " ▾")) + P(24);
@@ -284,12 +284,10 @@ internal sealed class TableDetailStrip : Panel
     {
         var g = e.Graphics;
         using var rule = new Pen(DesktopTheme.Divider);
-        var shift = P(2);
-        Rectangle Lower(Rectangle box) => new(box.X, box.Y + shift, box.Width, box.Height);
         foreach (var item in labels)
         {
             if (item.Field.Rule) g.DrawLine(rule, item.Caption.Left - P(3), item.Frame.Top, item.Caption.Left - P(3), item.Frame.Bottom);
-            TablePaint.DrawText(g, item.Field.Name, Lower(item.Caption), DesktopTheme.Muted, Font, TextFormatFlags.Left);
+            TablePaint.DrawText(g, item.Field.Name, item.Caption, DesktopTheme.Muted, Font, TextFormatFlags.Left);
             // A choice button draws its own outline.
             if (item.Field.Choices.Length == 0)
                 DesktopTheme.Round(g, item.Frame, P(6), Color.White, item.Direct ? DesktopTheme.Accent : DesktopTheme.InputBorder);

@@ -174,13 +174,13 @@ internal sealed class KeyFigures : Control
             {
                 var top = new Rectangle(bounds.X + inset, bounds.Y + DesktopTheme.Px(this, 8), bounds.Width - inset * 2, Font.Height + 2);
                 var labelBox = WithGlyph(e.Graphics, label, top, DesktopTheme.Accent);
-                TextRenderer.DrawText(e.Graphics, caption, Font, labelBox, muted, Flags);
+                CenteredText.Draw(e.Graphics, caption, Font, labelBox, muted, Flags);
                 var line = new Rectangle(top.X, top.Bottom + DesktopTheme.Px(this, 4), top.Width, bounds.Bottom - top.Bottom - DesktopTheme.Px(this, 8));
                 DrawValue(e.Graphics, value, unit, grade, valueFont, line, false, ink, muted, radius);
                 if (!PlainCardSpacing && i < figures.Length - 1)
                 {
                     var gapBox = new Rectangle(bounds.Right, bounds.Y, CardGap, bounds.Height);
-                    TextRenderer.DrawText(e.Graphics, "→", Font, gapBox, muted,
+                    CenteredText.Draw(e.Graphics, "→", Font, gapBox, muted,
                         TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
                 }
             }
@@ -188,7 +188,7 @@ internal sealed class KeyFigures : Control
             {
                 var text = new Rectangle(bounds.X + inset, bounds.Y, bounds.Width - inset * 2, bounds.Height);
                 var labelBox = WithGlyph(e.Graphics, label, text, DesktopTheme.Accent);
-                TextRenderer.DrawText(e.Graphics, $"{i + 1}. {caption}", Font, labelBox, muted, Flags | TextFormatFlags.VerticalCenter);
+                CenteredText.Draw(e.Graphics, $"{i + 1}. {caption}", Font, labelBox, muted, Flags | TextFormatFlags.VerticalCenter);
                 DrawValue(e.Graphics, value, unit, grade, rowValueFont, text, true, ink, muted, radius);
             }
         }
@@ -226,6 +226,7 @@ internal sealed class KeyFigures : Control
         // Emphasised values use the accent; a grade on its colour keeps the dark ink.
         var valueInk = PreviousResult ? DesktopTheme.CustomColors ? DesktopTheme.DisabledText : SystemColors.GrayText
             : grade is null && DesktopTheme.CustomColors ? DesktopTheme.AccentText : ink;
+        y += CenteredText.Shift(graphics, font, valueSize.Height);
         TextRenderer.DrawText(graphics, value, font, new Point(x + pad, y), valueInk, plain);
         if (unit.Length > 0)
             TextRenderer.DrawText(graphics, unit, unitFont,

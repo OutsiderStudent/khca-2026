@@ -467,7 +467,7 @@ internal sealed partial class SignalWindow
                     flags |= TextFormatFlags.Left | TextFormatFlags.EndEllipsis;
                 }
                 else flags |= TextFormatFlags.HorizontalCenter;
-                TextRenderer.DrawText(g, lines[i], font, line, ink, flags);
+                CenteredText.Draw(g, lines[i], font, line, ink, flags);
             }
             e.Handled = true;
         };

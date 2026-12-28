@@ -108,7 +108,7 @@ internal sealed class DisclosureHeader : Control
         e.Graphics.Restore(state);
         if (Summary is { } summary) summary.BackColor = fill;
         var label = Rectangle.FromLTRB(DesktopTheme.Px(this, 24), 0, Summary?.Left ?? Width - 2, Height);
-        TextRenderer.DrawText(e.Graphics, Text, Font, label, ink, TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+        CenteredText.Draw(e.Graphics, Text, Font, label, ink, TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
     }
 
     protected override void Dispose(bool disposing)

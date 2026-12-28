@@ -320,7 +320,7 @@ internal sealed class LaneRoadStrip : Control
             }
             var caption = new Rectangle((int)box.Left, (int)road.Bottom + DesktopTheme.Px(this, 3), (int)box.Width, Font.Height + 4); // grid-exempt: 선·글리프 내부 및 그림자
             var detailed = i < Details.Count && Details[i] is not null;
-            TextRenderer.DrawText(graphics, detailed ? $"{i + 1}차로 · 상세" : $"{i + 1}차로", Font, caption,
+            CenteredText.Draw(graphics, detailed ? $"{i + 1}차로 · 상세" : $"{i + 1}차로", Font, caption,
                 i == highlight ? DesktopTheme.Accent : DesktopTheme.Muted,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.Top | TextFormatFlags.NoPadding);
             if (i >= editors.Count) continue;

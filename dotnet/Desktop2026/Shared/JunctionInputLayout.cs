@@ -64,7 +64,7 @@ internal static class JunctionInputLayout
                 Checked ? DesktopTheme.AccentTint : hover ? DesktopTheme.Hover : DesktopTheme.Surface;
             DesktopTheme.Round(e.Graphics, bounds, DesktopTheme.Px(this, 4), fill,
                 Checked && Enabled ? DesktopTheme.Accent : DesktopTheme.InputBorder);
-            TextRenderer.DrawText(e.Graphics, Text, Font, bounds, Enabled ? ForeColor : SystemColors.GrayText,
+            CenteredText.Draw(e.Graphics, Text, Font, bounds, Enabled ? ForeColor : SystemColors.GrayText,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine |
                 TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
             if (Focused && ShowFocusCues) DesktopTheme.FocusRing(e.Graphics, this, bounds);

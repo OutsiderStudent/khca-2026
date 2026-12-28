@@ -717,7 +717,7 @@ internal sealed class TwoLaneSketch : Control
         g.DrawLine(arrow, middle + 36, top + lane / 2, middle - 36, top + lane / 2);
         g.DrawLine(arrow, middle - 36, top + 3 * lane / 2, middle + 36, top + 3 * lane / 2);
         var label = string.IsNullOrWhiteSpace(direction()) ? "분석 방향 →" : $"분석 방향 → {direction()}";
-        TextRenderer.DrawText(g, label, Font, new Rectangle(left, top + 2 * lane + 2, span, Font.Height + 4), ink.Color,
+        CenteredText.Draw(g, label, Font, new Rectangle(left, top + 2 * lane + 2, span, Font.Height + 4), ink.Color,
             TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
     }
 }

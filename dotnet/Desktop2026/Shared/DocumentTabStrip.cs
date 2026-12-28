@@ -302,10 +302,10 @@ internal sealed class DocumentTabStrip : Control
                 var labelWidth = TextRenderer.MeasureText(g, label, Font, Size.Empty, TabTextFlags).Width;
                 var mark = new Rectangle(text.Left + labelWidth - markWidth, text.Top, markWidth, text.Height);
                 var markBackground = overPill ? accent : i == hover ? DesktopTheme.Hover : background;
-                TextRenderer.DrawText(g, label[..^2], Font, text, ink, TabTextFlags | TextFormatFlags.EndEllipsis);
-                TextRenderer.DrawText(g, "*", Font, mark, DesktopTheme.Blend(markBackground, ink, markOpacity), TabTextFlags);
+                CenteredText.Draw(g, label[..^2], Font, text, ink, TabTextFlags | TextFormatFlags.EndEllipsis);
+                CenteredText.Draw(g, "*", Font, mark, DesktopTheme.Blend(markBackground, ink, markOpacity), TabTextFlags);
             }
-            else TextRenderer.DrawText(g, label, Font, text, ink, TabTextFlags | TextFormatFlags.EndEllipsis);
+            else CenteredText.Draw(g, label, Font, text, ink, TabTextFlags | TextFormatFlags.EndEllipsis);
             if (i == hoverClose)
                 DesktopTheme.Round(g, close, DesktopTheme.Px(this, 4), DesktopTheme.CustomColors ? DesktopTheme.Hover : SystemColors.ControlLight,
                     DesktopTheme.CustomColors ? DesktopTheme.Hover : SystemColors.ControlLight);

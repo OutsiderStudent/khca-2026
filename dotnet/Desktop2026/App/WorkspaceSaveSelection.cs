@@ -130,7 +130,7 @@ internal sealed class WorkspaceSaveSelection : ThemedDialog
             DesktopTheme.PaintCheckBox(e.Graphics, this, glyph, GetItemCheckState(e.Index), selected);
 
             var textBounds = Rectangle.FromLTRB(glyph.Right + gap, e.Bounds.Top, e.Bounds.Right, e.Bounds.Bottom);
-            TextRenderer.DrawText(e.Graphics, GetItemText(Items[e.Index]), e.Font, textBounds,
+            CenteredText.Draw(e.Graphics, GetItemText(Items[e.Index]), e.Font, textBounds,
                 DesktopTheme.Text, TextFormatFlags.NoPrefix | TextFormatFlags.VerticalCenter |
                 TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
             if (ShowFocusCues) e.DrawFocusRectangle();

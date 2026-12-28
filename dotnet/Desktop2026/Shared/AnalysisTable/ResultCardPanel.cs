@@ -271,8 +271,8 @@ internal sealed class ResultCardPanel : Panel
             var color = DesktopTheme.GradeColor(Grade) ?? DesktopTheme.HeaderFill;
             DesktopTheme.Round(e.Graphics, chip, Px(6), color, color);
             const TextFormatFlags flags = TextFormatFlags.NoPadding | TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter;
-            TextRenderer.DrawText(e.Graphics, Grade, DesktopTheme.Bold(this), chip, DesktopTheme.Text, flags);
-            TextRenderer.DrawText(e.Graphics, Count.ToString(), Font, Rectangle.FromLTRB(chip.Right, 0, Width - Px(2), Height), DesktopTheme.Text, flags);
+            CenteredText.Draw(e.Graphics, Grade, DesktopTheme.Bold(this), chip, DesktopTheme.Text, flags);
+            CenteredText.Draw(e.Graphics, Count.ToString(), Font, Rectangle.FromLTRB(chip.Right, 0, Width - Px(2), Height), DesktopTheme.Text, flags);
             if (Focused && ShowFocusCues) ControlPaint.DrawFocusRectangle(e.Graphics, Rectangle.Inflate(box, -Px(4), -Px(4)));
         }
     }

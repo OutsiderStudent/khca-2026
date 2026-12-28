@@ -126,7 +126,7 @@ internal sealed class FacilityDiagram(Graphics drawing, Size size, Font font, in
     }
 
     private void Caption(string text, int left, int top, int right) =>
-        TextRenderer.DrawText(drawing, text, font, new Rectangle(left, top, Math.Max(1, right - left), Px(20)), // grid-exempt: 시설 도면 내부
+        CenteredText.Draw(drawing, text, font, new Rectangle(left, top, Math.Max(1, right - left), Px(20)), // grid-exempt: 시설 도면 내부
             SystemInformation.HighContrast ? SystemColors.WindowText : DesktopTheme.Text,
             TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis |
             TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);

@@ -179,7 +179,7 @@ internal sealed class TableCommandBar : Panel
             if (Focused && ShowFocusCues)
                 DesktopTheme.Round(g, Rectangle.Inflate(box, -Px(3), -Px(3)), Height / 2, Color.Transparent, Color.White);
             var x = Text.Length == 0 ? (Width - Px(16)) / 2 : (Width - TextWidth - Px(24)) / 2;
-            TextRenderer.DrawText(g, Text, DesktopTheme.Bold(this), new Rectangle(x + Px(24), 0, TextWidth, Height),
+            CenteredText.Draw(g, Text, DesktopTheme.Bold(this), new Rectangle(x + Px(24), 0, TextWidth, Height),
                 Color.White, TextFormatFlags.NoPadding | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter);
             var state = g.Save();
             g.SmoothingMode = SmoothingMode.AntiAlias;

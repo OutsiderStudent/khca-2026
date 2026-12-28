@@ -897,7 +897,7 @@ internal sealed partial class SignalWindow
                 if (!Enabled)
                 {
                     var textArea = Rectangle.Inflate(Frame.ClientRectangle, -DesktopTheme.Px(Frame, 8), 0);
-                    TextRenderer.DrawText(e.Graphics, Text, Font, textArea, DesktopTheme.DisabledText,
+                    CenteredText.Draw(e.Graphics, Text, Font, textArea, DesktopTheme.DisabledText,
                         TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix |
                         TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
                 }

@@ -123,9 +123,7 @@ internal sealed partial class WorkspaceWindow
         if (scale >= .35)
         {
             using var animatedFont = Math.Abs(scale - 1) > .015 ? new Font(font.FontFamily, font.Size * (float)scale, font.Style) : null;
-            // The digits of the program font are drawn above the middle of their line.
-            var digits = badge with { Y = badge.Y + (int)Math.Round(DesktopTheme.Px(navigation, 2) * scale) }; // grid-exempt: 배지 내부 그리기
-            TextRenderer.DrawText(graphics, label, animatedFont ?? font, digits, ink,
+            CenteredText.Draw(graphics, label, animatedFont ?? font, badge, ink,
                 TextFormatFlags.NoPadding | TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
         }
         if (!DrawCompactNavigation) title.Width = Math.Max(1, bounds.Left - title.X - DesktopTheme.Px(navigation, 4));

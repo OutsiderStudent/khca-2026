@@ -82,7 +82,7 @@ internal class RoundedButton : Button
         {
             var bounds = Rectangle.FromLTRB(Padding.Left, Padding.Top, Width - Padding.Right, Height - Padding.Bottom);
             var vertical = TextAlign == ContentAlignment.BottomCenter ? TextFormatFlags.Bottom : TextFormatFlags.VerticalCenter;
-            TextRenderer.DrawText(e.Graphics, Text, Font, bounds, Enabled ? ForeColor : SystemColors.GrayText,
+            CenteredText.Draw(e.Graphics, Text, Font, bounds, Enabled ? ForeColor : SystemColors.GrayText,
                 vertical | TextFormatFlags.HorizontalCenter | TextFormatFlags.WordBreak |
                 (ShowKeyboardCues ? 0 : TextFormatFlags.HidePrefix));
         }
@@ -209,6 +209,6 @@ internal sealed class RoundedGroupBox : GroupBox
         var outline = Rectangle.FromLTRB(0, Font.Height / 2, Width, Height);
         RoundedChrome.Draw(e.Graphics, outline, DeviceDpi, BackColor, Color.FromArgb(201, 211, 221));
         var title = new Rectangle(LogicalToDeviceUnits(16), 0, TitleWidth, Font.Height + ExtraHeight());
-        TextRenderer.DrawText(e.Graphics, Text, Font, title, ForeColor, BackColor, TitleFlags);
+        CenteredText.Draw(e.Graphics, Text, Font, title, ForeColor, BackColor, TitleFlags);
     }
 }
