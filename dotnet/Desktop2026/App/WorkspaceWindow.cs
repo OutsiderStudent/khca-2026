@@ -732,7 +732,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
     private void ShowFocusedToolTip()
     {
         if (!compactNavigation || !navigation.Focused || navigation.SelectedNode is not ToolNode item) return;
-        workspaceTips.Show(item.Label, navigation, new Point(navigation.ClientSize.Width, item.Bounds.Bottom + DesktopTheme.Px(navigation, 8)), 2400);
+        workspaceTips.Show(item.Title, navigation, new Point(navigation.ClientSize.Width, item.Bounds.Bottom + DesktopTheme.Px(navigation, 8)), 2400);
     }
 
     private static void EnsureMenuChild(ToolStripMenuItem menu)
@@ -865,7 +865,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         hovered = node;
         HideNavigationHint();
         if (compactNavigation && node is ToolNode item)
-            workspaceTips.Show(item.Label, navigation, new Point(navigation.ClientSize.Width, node.Bounds.Bottom + DesktopTheme.Px(navigation, 8)), 2400);
+            workspaceTips.Show(item.Title, navigation, new Point(navigation.ClientSize.Width, node.Bounds.Bottom + DesktopTheme.Px(navigation, 8)), 2400);
         navigationHover.Start(MotionClock.Short);
         RefreshNavigationHover();
     }
@@ -887,8 +887,8 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
     // Used only by UiSnapshot (CI screen check).
     internal IEnumerable<(string Title, string Name, Action Open)> SnapshotTargets() =>
         navigation.Nodes.Cast<TreeNode>().SelectMany(group => group.Nodes.Cast<TreeNode>())
-            .Where(node => node.Tag is Action).Select(node => (((ToolNode)node).Label, node.Name, (Action)node.Tag!)).ToArray();
-    internal static string ToolSelectionLabel(TreeNode node) => node is ToolNode tool ? tool.Label : node.Text;
+            .Where(node => node.Tag is Action).Select(node => (((ToolNode)node).Title, node.Name, (Action)node.Tag!)).ToArray();
+    internal static string ToolSelectionLabel(TreeNode node) => node is ToolNode tool ? tool.Title : node.Text;
     internal bool SnapshotCompactNavigation => compactNavigation;
     internal Rectangle SnapshotNavigationSelectionBounds => navigationSelection.Bounds;
     internal int SnapshotNavigationHeight => Height + ExpandedNavigationHeight - layout.ClientSize.Height;
@@ -908,34 +908,13 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
     internal ToolStripItem? SnapshotCommand(string text) => FindCommand(text);
     internal ToolStrip? SnapshotToolbar() => ActiveAnalysis is { } active ? chrome[active].Toolbar : idleTools;
 
-    private const string ValidationSuffix = "(검증 전)";
-
-    private sealed class ToolNode(string title, bool verified) : TreeNode(verified ? title : title + ValidationSuffix)
+    private sealed class ToolNode(string title) : TreeNode(title)
     {
         internal string Title { get; } = title;
-        internal bool Verified { get; } = verified;
-        internal string Label => Verified ? Title : Title + ValidationSuffix;
     }
 
-    private static TreeNode Item<T>(string title, Action select) where T : Form
-    {
-        var tool = typeof(T);
-        var verified = tool != typeof(DiamondWindow) && tool != typeof(CorridorWindow);
-        var node = new ToolNode(title, verified) { Name = tool.Name, Tag = select };
-        node.ToolTipText = node.Text;
-        return node;
-    }
-
-    private readonly HashSet<Type> acknowledgedTools = [];
-
-    internal void ShowValidationNotice(Type tool)
-    {
-        if (navigation.Nodes.Find(tool.Name, searchAllChildren: true).FirstOrDefault() is not ToolNode { Verified: false } node) return;
-        if (!acknowledgedTools.Add(tool)) return;
-        Update();
-        AppMessage.Show(this, "이 분석 도구는 아직 완성 및 검증이 끝나지 않았습니다. 결과는 기능 확인에만 사용해 주세요.",
-            node.Label, MessageBoxButtons.OK, MessageBoxIcon.Information);
-    }
+    private static TreeNode Item<T>(string title, Action select) where T : Form =>
+        new ToolNode(title) { Name = typeof(T).Name, Tag = select, ToolTipText = title };
 
     private void AddGroup(string title, params TreeNode[] items)
     {
@@ -1009,18 +988,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
             flags = (flags & ~TextFormatFlags.VerticalCenter) | TextFormatFlags.Bottom;
         }
         var font = group ? navigationGroup : selected ? navigationBold : null;
-        if (node is ToolNode item)
-        {
-            DrawNavigationBadge(e.Graphics, item, bounds, ref textBounds);
-            if (!DrawCompactNavigation && !item.Verified)
-            {
-                var suffixBounds = new Rectangle(textBounds.X, bounds.Top + bounds.Height / 2,
-                    textBounds.Width, bounds.Height - bounds.Height / 2);
-                CenteredText.Draw(e.Graphics, ValidationSuffix, navigationGroup ?? navigation.Font,
-                    suffixBounds, DesktopTheme.Muted, flags | TextFormatFlags.SingleLine);
-                textBounds.Height /= 2;
-            }
-        }
+        if (node is ToolNode item) DrawNavigationBadge(e.Graphics, item, bounds, ref textBounds);
         if (!DrawCompactNavigation)
         {
             var ink = group ? DesktopTheme.Muted : selected ? DesktopTheme.AccentText : DesktopTheme.Text;
@@ -1144,7 +1112,6 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         finally { analysis.ResumeLayout(false); }
         ShowAnalysis(analysis, started, cover);
         cover?.Hide();
-        ShowValidationNotice(analysis.GetType());
     }
 
     // "파일 열기": the file opens in a new tab of its own tool, see AnalysisWindows.Start.

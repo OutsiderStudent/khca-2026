@@ -395,18 +395,13 @@ internal sealed partial class AnalysisWindows : ApplicationContext
         }
     }
 
-    private void ShowAnalysis<T>(Func<T> create, Action<T, string> open, string? path,
-        bool showValidationNotice = true) where T : Form
+    private void ShowAnalysis<T>(Func<T> create, Action<T, string> open, string? path) where T : Form
     {
         var workspace = EnsureWorkspace();
         if (path is not null && workspace.FindDocument(path) is { } already)
         {
             SaveLocation.RememberFile(path);
-            if (!workspace.OpenInBackground)
-            {
-                workspace.ShowAnalysis(already);
-                if (showValidationNotice) workspace.ShowValidationNotice(typeof(T));
-            }
+            if (!workspace.OpenInBackground) workspace.ShowAnalysis(already);
             return;
         }
         var started = Environment.TickCount64;
@@ -414,7 +409,6 @@ internal sealed partial class AnalysisWindows : ApplicationContext
         var analysis = workspace.GetAnalysis(create, path is null ? WorkspaceWindow.DocumentReuse.Current : WorkspaceWindow.DocumentReuse.Fresh);
         if (!workspace.OpenInBackground) workspace.ShowAnalysis(analysis, started, cover);
         cover?.Hide();
-        if (showValidationNotice && !workspace.OpenInBackground) workspace.ShowValidationNotice(typeof(T));
         if (path is null) return;
         void Remember(string recentPath)
         {

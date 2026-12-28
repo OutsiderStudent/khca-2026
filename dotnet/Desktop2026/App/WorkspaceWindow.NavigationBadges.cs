@@ -55,8 +55,8 @@ internal sealed partial class WorkspaceWindow
             badgeCountMotions.Add(node, countMotion);
         }
         countMotion.SetCount(count);
-        node.Text = count == 0 ? node.Label : $"{node.Label}, 열린 탭 {count}개";
-        node.ToolTipText = node.Label;
+        node.Text = count == 0 ? node.Title : $"{node.Title}, 열린 탭 {count}개";
+        node.ToolTipText = node.Title;
         UpdateBadgeTimer();
         InvalidateNode(node);
     }
