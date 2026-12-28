@@ -71,12 +71,16 @@ internal sealed partial class DiamondWindow : Form, IAnalysisDocument, IAnalysis
         Command("차로군 갱신", () => { if (!mainTabs!.OnSheet) RefreshTimings(); });
         toolbar.Items.Add(calculate);
         var examples = AnalysisToolbarRenderer.HandbookExamples();
-        examples.DropDownItems.Add("예제 1 · 오공구 다이아몬드형", null, (_, _) => Guard(() => LoadInput(DiamondExamples.Load(1))));
-        examples.DropDownItems.Add("예제 2 · 사이육 다이아몬드형", null, (_, _) => Guard(() => LoadInput(DiamondExamples.Load(2))));
         for (var number = 1; number <= 2; number++)
         {
             var example = number;
-            examples.DropDownItems.Add($"예제 {number} · 신호교차로 두 개로", null, (_, _) => Guard(() => ShowPair(DiamondPairExamples.Load(example), null)));
+            examples.DropDownItems.Add($"예제 {number} · {(number == 1 ? "오공구" : "사이육")} 다이아몬드형", null, (_, _) => Guard(() => ShowPair(DiamondPairExamples.Load(example), null)));
+        }
+        examples.DropDownItems.Add(new ToolStripSeparator());
+        for (var number = 1; number <= 2; number++)
+        {
+            var example = number;
+            examples.DropDownItems.Add($"예제 {number} · 차로군 직접 입력", null, (_, _) => Guard(() => LoadInput(DiamondExamples.Load(example))));
         }
         toolbar.Items.Add(examples);
         Command("1점 교차형 · 신호교차로", () => windows.ShowSignal());
