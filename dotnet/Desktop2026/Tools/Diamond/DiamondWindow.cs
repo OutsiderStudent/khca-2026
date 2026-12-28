@@ -284,7 +284,7 @@ internal sealed partial class DiamondWindow : Form, IAnalysisDocument, IAnalysis
         Controls.Add(toolbar);
         Controls.Add(strip);
         edits.Attach(this, () => Guard(Save), [name, geometry, traffic, originDestination, details, timings, useOriginDestination, .. fields.Values]);
-        LoadInput(DiamondExamples.Blank());
+        LoadInput(DiamondExamples.Blank(), pairs: true);
         var phf = fields["phf"];
         DefaultHints.RecordField(phf);
         flow.Controls.Add(DefaultHints.TextReset(phf, phf.Text), 2, flow.GetRow(phf));
@@ -327,7 +327,7 @@ internal sealed partial class DiamondWindow : Form, IAnalysisDocument, IAnalysis
         return total;
     }
 
-    private void LoadInput(DiamondInput input, string? source = null)
+    private void LoadInput(DiamondInput input, string? source = null, bool pairs = false)
     {
         linkLaneMotion.Reset();
         _ = DiamondAnalysis.LaneGroups(input);
@@ -383,7 +383,8 @@ internal sealed partial class DiamondWindow : Form, IAnalysisDocument, IAnalysis
         resultReport = null;
         routes.Rows.Clear();
         resultSummary.Text = "";
-        mainTabs.Present(false);
+        // The page of the two junctions stays in place while its own input loads.
+        if (!pairs) mainTabs.Present(false);
         tabs.SelectedIndex = 0;
         status.Text = source is null ? "기본 조건과 접근로 교통량을 입력하세요." : $"{Path.GetFileName(source)} 열기 완료";
         FacilityDetails.AfterLoad(this, source is not null);

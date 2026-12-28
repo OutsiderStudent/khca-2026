@@ -323,7 +323,7 @@ internal sealed class DiamondPairCanvas : Control
     private float Cards(float y, float width)
     {
         const float gap = 12;
-        float plan = tight ? 104 : 134, height = plan + 70;
+        float plan = tight ? 100 : 134, height = plan + 70;
         var count = Result.Phases.Count;
         var across = Math.Clamp((int)((width - 32 + gap) / (252 + gap)), 1, Math.Max(1, Math.Min(count, 6)));
         // Six cards stand better as three and three than as five and one.

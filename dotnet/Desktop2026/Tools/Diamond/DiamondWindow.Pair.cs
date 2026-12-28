@@ -25,7 +25,7 @@ internal sealed partial class DiamondWindow
 
     internal void ShowPair(DiamondPairInput input, string? file)
     {
-        LoadInput(DiamondExamples.Blank(), file);
+        LoadInput(DiamondExamples.Blank(), file, pairs: true);
         pair.LoadInput(input);
         mainTabs.Present(true);
         status.Text = file is not null ? $"{Path.GetFileName(file)} 열기 완료" : input.First is null ? "교차로 두 개를 고르세요." : "편람 예제를 열었습니다.";
