@@ -284,7 +284,7 @@ internal sealed partial class DiamondWindow : Form, IAnalysisDocument, IAnalysis
         Controls.Add(toolbar);
         Controls.Add(strip);
         edits.Attach(this, () => Guard(Save), [name, geometry, traffic, originDestination, details, timings, useOriginDestination, .. fields.Values]);
-        LoadInput(DiamondExamples.Blank(), pairs: true);
+        FillDetail(DiamondExamples.Blank(), null, true);
         var phf = fields["phf"];
         DefaultHints.RecordField(phf);
         flow.Controls.Add(DefaultHints.TextReset(phf, phf.Text), 2, flow.GetRow(phf));
@@ -327,7 +327,9 @@ internal sealed partial class DiamondWindow : Form, IAnalysisDocument, IAnalysis
         return total;
     }
 
-    private void LoadInput(DiamondInput input, string? source = null, bool pairs = false)
+    private void LoadInput(DiamondInput input, string? source = null) => FillDetail(input, source, false);
+
+    private void FillDetail(DiamondInput input, string? source, bool pairs)
     {
         linkLaneMotion.Reset();
         _ = DiamondAnalysis.LaneGroups(input);
