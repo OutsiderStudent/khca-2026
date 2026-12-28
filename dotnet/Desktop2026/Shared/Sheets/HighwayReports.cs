@@ -82,11 +82,11 @@ internal static class HighwayReports
         return report;
     }
 
-    internal static FacilityReport Diamond(DiamondInput input, DiamondResult value, DateTime? analyzedAt = null)
+    internal static FacilityReport Diamond(DiamondInput input, DiamondResult value, DateTime? analyzedAt = null, DiamondPairResult? pair = null)
     {
         var report = new FacilityReport("연결로–일반도로 결합부 서비스수준", input.Name);
         report.UseLandscape();
-        report.SheetLayout = () => DiamondFieldSheet.Build(input, value, analyzedAt);
+        report.SheetLayout = () => DiamondFieldSheet.Build(input, value, analyzedAt, pair);
         report.Table("차로군 용량 및 제어지체", [
             new SheetCell[] { "차로군", "교통량 (대/시)", "유효녹색 (초)", "용량 (대/시)", "포화도", "균일지체", "증분지체", "초기대기지체", "지체 (초/대)" },
             ..value.Groups.Select(group => (IReadOnlyList<SheetCell>)[$"{DiamondAnalysis.LegName(group.Group.Leg)}-{group.Group.Code}",
