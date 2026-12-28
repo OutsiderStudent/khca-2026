@@ -291,7 +291,7 @@ internal sealed class TableDetailStrip : Panel
             // A choice button draws its own outline.
             if (item.Field.Choices.Length == 0)
                 DesktopTheme.Round(g, item.Frame, P(6), Color.White, item.Direct ? DesktopTheme.Accent : DesktopTheme.InputBorder);
-            TablePaint.DrawText(g, item.Field.Unit, Lower(Rectangle.Inflate(item.Frame, -P(4), 0)), DesktopTheme.Muted, Font, TextFormatFlags.Right);
+            TablePaint.DrawText(g, item.Field.Unit, Rectangle.Inflate(item.Frame, -P(4), 0), DesktopTheme.Muted, Font, TextFormatFlags.Right);
         }
     }
 }
