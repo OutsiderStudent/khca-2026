@@ -4,7 +4,7 @@ namespace Khcm.Desktop;
 
 // Sections of one analysis, from an open tab or from a file. An interchange gives the points of one direction together.
 // A problem says why the table of the route cannot hold them with the same result.
-internal sealed record CorridorSource(string Kind, string Name, string Los, CorridorTable.Import Import, string From)
+internal sealed record CorridorSource(string Kind, string Name, string Los, CorridorTable.Import Import, string From, string Road = "")
 {
     internal TableRow[] Rows => Import.Rows;
     internal string Problem => Import.Problem;
@@ -16,7 +16,7 @@ internal sealed record CorridorSource(string Kind, string Name, string Los, Corr
 
     internal static IEnumerable<CorridorSource> Sections(IEnumerable<SectionAnalysis> sections, string from) =>
         sections.Where(section => section.Result is not null).Select(section => new CorridorSource(CorridorTable.Basic,
-            Named(Join(section.Applied.Text(SectionField.Route), section.Applied.Text(SectionField.Segment))), section.Result!.Los, CorridorTable.FromSection(section), from));
+            Named(Join(section.Applied.Text(SectionField.Route), section.Applied.Text(SectionField.Segment))), section.Result!.Los, CorridorTable.FromSection(section), from, section.Applied.Text(SectionField.Route)));
 
     internal static IEnumerable<CorridorSource> Points(IEnumerable<TableLine> lines, string from) =>
         lines.Where(line => line.Has("type") && line.Calculated).GroupBy(line => (Ic: line.T("ic"), Direction: line.T("direction"))).Select(points =>
