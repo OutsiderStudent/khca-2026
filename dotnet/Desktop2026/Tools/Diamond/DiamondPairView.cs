@@ -171,7 +171,9 @@ internal sealed class DiamondPairView : Panel, IResultTable
             var before = stale[side];
             stale[side] = sources[side] is { } source && source.TryGetTarget(out var form) && !form.IsDisposed && Junction(side) is { } taken &&
                 form.TryReadForPair() is { } now && !DiamondPairFiles.Same(now, taken);
-            if (before != stale[side]) canvas.Invalidate();
+            if (before == stale[side]) continue;
+            canvas.Fit(); // the link to take it again is a new place to press
+            canvas.Invalidate();
         }
     }
 
