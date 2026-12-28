@@ -3814,11 +3814,28 @@ public static partial class SignalAnalysis
         if (Math.Abs(difference) < 1e-8) return input;
         var rooms = input.Stages.Select((stage, i) => difference > 0 ? 600 - stage.Green : stage.Green - lower[i]).ToArray();
         var totalRoom = rooms.Sum();
-        var stages = input.Stages.Select((stage, i) => stage with
+        var greens = input.Stages.Select((stage, i) => Math.Clamp(stage.Green + difference * rooms[i] / totalRoom, lower[i], 600)).ToArray();
+        WholeSeconds(greens, lower);
+        return WithOptimizationStages(input, input.Stages.Select((stage, i) => stage with { Green = greens[i] }).ToArray());
+    }
+
+    // Signal controllers take whole seconds. The shares keep their total; the seconds left over go to the largest fractions,
+    // and only a total that is not whole leaves a fraction, on the longest green.
+    private static void WholeSeconds(double[] greens, double[] lower)
+    {
+        var whole = greens.Select((green, i) => Math.Max(Math.Floor(green + 1e-9), Math.Ceiling(lower[i] - 1e-9))).ToArray();
+        var left = greens.Sum() - whole.Sum();
+        if (left < -1e-9) return;
+        foreach (var index in Enumerable.Range(0, greens.Length).OrderByDescending(i => greens[i] - whole[i]).ToArray())
         {
-            Green = Math.Clamp(stage.Green + difference * rooms[i] / totalRoom, lower[i], 600),
-        }).ToArray();
-        return WithOptimizationStages(input, stages);
+            if (left < 1 - 1e-9) break;
+            whole[index]++;
+            left--;
+        }
+        left = Math.Round(left, 6);
+        if (left >= 1 || whole.Any(green => green > 599)) return;
+        whole[Array.IndexOf(whole, whole.Max())] += left;
+        whole.CopyTo(greens, 0);
     }
 
     public static string Los(double delay) => ResultNumber.Judgment(delay) switch
