@@ -35,6 +35,7 @@ public sealed class TransitCardService(string key, HttpMessageHandler handler) :
     public async Task<TransitCardRoute[]> Routes(DateOnly date, TransitCardProvince province, CancellationToken token)
     {
         var rows = await Read("BusRoute/getBusRoute", "버스노선", $"opr_ymd={date:yyyyMMdd}&ctpv_cd={province.Code}", null, token);
+        if (rows.Count > 0 && rows.All(row => Text(row, "rte_id").Length == 0)) throw Unknown(rows[0]);
         return rows.Select(row => new TransitCardRoute(Text(row, "rte_id"),
                 Text(row, "rte_no") is { Length: > 0 } number ? number : Text(row, "rte_nm"), Text(row, "dptre_sttn_nm"), Text(row, "arvl_sttn_nm")))
             .Where(route => route.Id.Length > 0).DistinctBy(route => route.Id).ToArray();
@@ -60,7 +61,9 @@ public sealed class TransitCardService(string key, HttpMessageHandler handler) :
         }
 
         var onboard = new Dictionary<(int Order, string Name), Dictionary<int, decimal>>();
-        foreach (var row in await All("NumberofOnBoardPassengersbyRoute/getNumberofOnBoardPassengersbyRoute", "노선별 차내 재차인원"))
+        var riding = await All("NumberofOnBoardPassengersbyRoute/getNumberofOnBoardPassengersbyRoute", "노선별 차내 재차인원");
+        if (riding.Count > 0 && riding.All(row => Hour(row) is null || Part(row, "avg_scdtm_nope") is null)) throw Unknown(riding[0]);
+        foreach (var row in riding)
         {
             // A service that ignores the route would mix the stops of others.
             if (Other(row, route) || Hour(row) is not { } hour || Value(row, "avg_scdtm_nope") is not { } value) continue;
@@ -148,6 +151,7 @@ public sealed class TransitCardService(string key, HttpMessageHandler handler) :
         return value.TrimStart('0') switch
         {
             "3" => null, // No data.
+            "200" => null, // These services answer with the number of a successful web request.
             "20" or "30" or "31" or "32" => Refused(title),
             "22" => Limit(),
             "" when text.TrimStart().StartsWith('{') => null,
@@ -164,7 +168,13 @@ public sealed class TransitCardService(string key, HttpMessageHandler handler) :
             using var document = JsonDocument.Parse(text);
             var root = document.RootElement;
             if (Part(root, "response") is { } inner) root = inner;
-            if (Part(root, "body") is not { } body) return ([], 0);
+            if (Part(root, "body") is not { } body)
+            {
+                // An answer without data has only its header.
+                var header = Part(root, "header") ?? root;
+                if (Text(header, "resultCode").TrimStart('0') != "200") return ([], 0);
+                throw Unknown(root);
+            }
             var items = Part(body, "items") ?? default;
             if (items.ValueKind == JsonValueKind.Object) items = Part(items, "item") ?? default;
             JsonElement[] rows = items.ValueKind switch
@@ -178,8 +188,18 @@ public sealed class TransitCardService(string key, HttpMessageHandler handler) :
         catch (JsonException) { throw new TransitCardException("공공데이터포털의 응답을 읽지 못했습니다. 잠시 뒤 다시 하세요."); }
     }
 
-    private static JsonElement? Part(JsonElement owner, string name) =>
-        owner.ValueKind == JsonValueKind.Object && owner.TryGetProperty(name, out var value) ? value : null;
+    // The names of the parts, without their values, tell how the answer differs from the published form.
+    private static TransitCardException Unknown(JsonElement part) =>
+        new($"공공데이터포털의 응답 형식이 예상과 다릅니다(항목: {string.Join(", ", part.EnumerateObject().Take(12).Select(item => item.Name))}). 이 문구를 제작자에게 알려 주세요.");
+
+    private static JsonElement? Part(JsonElement owner, string name)
+    {
+        if (owner.ValueKind != JsonValueKind.Object) return null;
+        if (owner.TryGetProperty(name, out var value)) return value;
+        foreach (var item in owner.EnumerateObject())
+            if (item.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) return item.Value;
+        return null;
+    }
     private static string Text(JsonElement row, string name) => Part(row, name) switch
     {
         { ValueKind: JsonValueKind.String } value => value.GetString()!.Trim(),

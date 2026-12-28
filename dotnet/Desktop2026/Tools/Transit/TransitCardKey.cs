@@ -33,7 +33,7 @@ internal sealed class TransitCardKeyDialog : ThemedDialog
     {
         ShowClose = true;
         key.Text = TransitCardKey.Read();
-        foreach (var text in new[] { "공공데이터포털(data.go.kr)에 로그인해 아래 세 자료를 각각 활용신청한 뒤", "마이페이지의 일반 인증키를 넣으세요. 무료이며 자동으로 승인됩니다." })
+        foreach (var text in new[] { "공공데이터포털(data.go.kr)에 로그인해 아래 세 자료를 각각 활용신청하세요.", "인증키는 세 자료에 같은 것 하나만 넣습니다(마이페이지의 일반 인증키)." })
             Body.Controls.Add(new Label { AutoSize = true, UseMnemonic = false, Margin = new Padding(0, 0, 0, 8), Text = text });
         foreach (var (name, page) in Services)
         {
