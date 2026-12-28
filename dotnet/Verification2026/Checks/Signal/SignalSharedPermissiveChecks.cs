@@ -22,7 +22,7 @@ internal static class SignalSharedPermissiveChecks
                     north.LaneAllocation is { } lanes && Math.Abs(lanes.Sum(l => l.Through) - 305 / .87) < 1e-9 &&
                     double.IsFinite(result.Delay.GetValueOrDefault(double.NaN)), $"{layout} 좌·직 배정과 대향 직진량");
 
-                var native = Path.Combine(folder.FullName, layout + ".khcm26");
+                var native = Path.Combine(folder.FullName, layout + ".khca26");
                 SignalFiles.Write(native, input);
                 var official = Path.Combine(folder.FullName, layout + ".khcs");
                 SignalFiles.WriteOfficial(official, input);

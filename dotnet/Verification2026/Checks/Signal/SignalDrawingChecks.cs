@@ -12,11 +12,11 @@ internal static class SignalDrawingChecks
         try
         {
             var input = SignalFiles.Read(fixture);
-            var plain = Path.Combine(folder.FullName, "plain.khcm26");
+            var plain = Path.Combine(folder.FullName, "plain.khca26");
             SignalFiles.Write(plain, input);
             if (File.ReadAllText(plain).Contains("\"drawing\"", StringComparison.Ordinal))
                 throw new InvalidOperationException("평면도 정보가 없는 파일에 drawing 항목이 생김");
-            var again = Path.Combine(folder.FullName, "again.khcm26");
+            var again = Path.Combine(folder.FullName, "again.khca26");
             SignalFiles.Write(again, SignalFiles.Read(plain));
             if (!File.ReadAllBytes(plain).AsSpan().SequenceEqual(File.ReadAllBytes(again)))
                 throw new InvalidOperationException("평면도 정보가 없는 파일의 저장·재열기 결과가 달라짐");
@@ -24,7 +24,7 @@ internal static class SignalDrawingChecks
             var drawings = new[] { new SignalApproachDrawing(true, 0), new SignalApproachDrawing(false, 60), new SignalApproachDrawing(true, 45.5),
                 new SignalApproachDrawing(false, 0, 40) };
             // A drawing without a deceleration lane writes no decelerationMetres (files saved before keep their bytes).
-            var withoutDeceleration = Path.Combine(folder.FullName, "acceleration-only.khcm26");
+            var withoutDeceleration = Path.Combine(folder.FullName, "acceleration-only.khca26");
             SignalFiles.Write(withoutDeceleration, input with { Approaches = input.Approaches.Select(a => a with { Drawing = new(false, 60) }).ToArray() });
             if (File.ReadAllText(withoutDeceleration).Contains("decelerationMetres", StringComparison.Ordinal))
                 throw new InvalidOperationException("감속차로가 없는 평면도 정보에 decelerationMetres 항목이 생김");
@@ -32,7 +32,7 @@ internal static class SignalDrawingChecks
             {
                 Approaches = input.Approaches.Select((approach, i) => approach with { Drawing = drawings[i % drawings.Length] }).ToArray(),
             };
-            var withDrawing = Path.Combine(folder.FullName, "drawing.khcm26");
+            var withDrawing = Path.Combine(folder.FullName, "drawing.khca26");
             SignalFiles.Write(withDrawing, drawn);
             var reopened = SignalFiles.Read(withDrawing);
             for (var i = 0; i < drawn.Approaches.Count; i++)
@@ -50,7 +50,7 @@ internal static class SignalDrawingChecks
     private static void VerifyRightBay()
     {
         var folder = Path.Combine(AppContext.BaseDirectory, "Fixtures", "SignalRightBay");
-        SignalResult Calculate(string name) => SignalAnalysis.Calculate(SignalFiles.Read(Path.Combine(folder, name + ".khcm26")));
+        SignalResult Calculate(string name) => SignalAnalysis.Calculate(SignalFiles.Read(Path.Combine(folder, name + ".khca26")));
         var exclusive = Calculate("4-exclusive-0-off");
         foreach (var variant in new[] { "4-exclusive-0-off", "4-exclusive-0-on", "4-exclusive-85-off", "4-exclusive-85-on" })
         {

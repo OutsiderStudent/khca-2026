@@ -22,7 +22,7 @@ internal static class TablePaint
         font = small ?? font;
         var height = box.Height / lines.Length;
         for (var i = 0; i < lines.Length; i++)
-            TextRenderer.DrawText(graphics, lines[i], font, new Rectangle(box.X, box.Y + i * height, box.Width, height), ink,
+            CenteredText.Draw(graphics, lines[i], font, new Rectangle(box.X, box.Y + i * height, box.Width, height), ink,
                 flags | align | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter);
     }
 
@@ -35,8 +35,8 @@ internal static class TablePaint
         var flags = TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter |
             TextFormatFlags.EndEllipsis | TextFormatFlags.PreserveGraphicsClipping;
         var y = box.Y + (box.Height - 2 * line) / 2;
-        TextRenderer.DrawText(g, lines[0], font, new Rectangle(box.X, y, box.Width, line), ink, flags);
-        TextRenderer.DrawText(g, string.Join(" ", lines.Skip(1)), font, new Rectangle(box.X, y + line, box.Width, line), ink, flags);
+        CenteredText.Draw(g, lines[0], font, new Rectangle(box.X, y, box.Width, line), ink, flags);
+        CenteredText.Draw(g, string.Join(" ", lines.Skip(1)), font, new Rectangle(box.X, y + line, box.Width, line), ink, flags);
     }
 
     internal static void DrawGrip(Graphics g, Control owner, Rectangle box)
@@ -95,7 +95,7 @@ internal static class TablePaint
             // A partly scrolled group keeps its title centred in the visible part while it fits there.
             var visible = Math.Min(right, grid.ClientSize.Width) - start;
             var needed = TextRenderer.MeasureText(title(group.Key), DesktopTheme.Bold(grid), Size.Empty, TextFormatFlags.NoPadding).Width + Px(8);
-            if (visible >= Math.Min(width, needed)) TextRenderer.DrawText(g, title(group.Key), DesktopTheme.Bold(grid),
+            if (visible >= Math.Min(width, needed)) CenteredText.Draw(g, title(group.Key), DesktopTheme.Bold(grid),
                 new Rectangle(start, 0, visible, band.Height), ink, TextFormatFlags.NoPadding | TextFormatFlags.SingleLine |
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.PreserveGraphicsClipping);
             g.Restore(saved);

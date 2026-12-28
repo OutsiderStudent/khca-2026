@@ -5,7 +5,7 @@ namespace Khcm.Desktop;
 // and to ask before closing an edited document.
 internal interface IAnalysisDocument
 {
-    // The .khcm26 file the analysis was opened from or saved to; null for a new analysis or an imported file.
+    // The .khca26 file the analysis was opened from or saved to; null for a new analysis or an imported file.
     string? DocumentPath { get; }
 
     // Changed since it was opened or saved.

@@ -109,7 +109,7 @@ internal sealed partial class SignalWindow
 
     private Form BuildTimingComparison(SignalInput input, SignalTimingResult timing)
     {
-        var dialog = OptimizationForm("신호 최적화 · 현시 비교", new Size(872, 568), new Size(744, 536));
+        var dialog = OptimizationForm("신호 최적화 · 현시 비교", new Size(872, 608), new Size(744, 536));
         var content = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, Padding = new Padding(16) };
         content.ColumnStyles.Add(new(SizeType.Percent, 100));
         content.RowStyles.Add(new(SizeType.AutoSize));
@@ -897,7 +897,7 @@ internal sealed partial class SignalWindow
                 if (!Enabled)
                 {
                     var textArea = Rectangle.Inflate(Frame.ClientRectangle, -DesktopTheme.Px(Frame, 8), 0);
-                    TextRenderer.DrawText(e.Graphics, Text, Font, textArea, DesktopTheme.DisabledText,
+                    CenteredText.Draw(e.Graphics, Text, Font, textArea, DesktopTheme.DisabledText,
                         TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix |
                         TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
                 }

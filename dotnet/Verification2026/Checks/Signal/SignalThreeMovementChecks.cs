@@ -18,7 +18,7 @@ internal static class SignalThreeMovementChecks
                 var fields = row.Split(',');
                 var label = fields[0];
                 var input = SignalFiles.Read(Path.Combine(fixtures, label));
-                var project = Path.Combine(folder.FullName, "shared.khcm26");
+                var project = Path.Combine(folder.FullName, "shared.khca26");
                 var exchange = Path.ChangeExtension(project, "khcs");
                 SignalFiles.Write(project, input);
                 SignalFiles.WriteOfficial(exchange, input);
@@ -49,7 +49,7 @@ internal static class SignalThreeMovementChecks
                 var fields = row.Split(',');
                 var name = fields[0];
                 var input = SignalFiles.Read(Path.Combine(fixtures, name));
-                var project = Path.Combine(folder.FullName, "shared-red.khcm26");
+                var project = Path.Combine(folder.FullName, "shared-red.khca26");
                 var exchange = Path.ChangeExtension(project, "khcs");
                 SignalFiles.Write(project, input);
                 SignalFiles.WriteOfficial(exchange, input);

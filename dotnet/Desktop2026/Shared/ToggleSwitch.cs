@@ -93,7 +93,7 @@ internal sealed class ToggleSwitch : CheckBox
 
         var caption = Rectangle.FromLTRB(DesktopTheme.Px(this, DesktopTheme.Space32 + DesktopTheme.Space8 + DesktopTheme.Space4) + padding, 0, Math.Max(0, Width - padding), Height);
         var ink = Enabled ? (custom ? DesktopTheme.Text : SystemColors.WindowText) : SystemColors.GrayText;
-        TextRenderer.DrawText(e.Graphics, Text, Font, caption, ink, CaptionFlags);
+        CenteredText.Draw(e.Graphics, Text, Font, caption, ink, CaptionFlags);
         if (Focused && ShowFocusCues)
             DesktopTheme.FocusRing(e.Graphics, this, ClientRectangle);
     }

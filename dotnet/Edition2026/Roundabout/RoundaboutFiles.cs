@@ -109,7 +109,7 @@ public static class RoundaboutFiles
         if (input.Name != input.Name.Trim() || input.Approaches.Any(approach =>
             approach.Name != approach.Name.TrimEnd() || approach.FromName != approach.FromName.Trim() ||
             approach.ToName != approach.ToName.Trim()))
-            return "KHCS 베타에서 재저장하면 명칭의 가장자리 공백 일부가 제거됩니다. 원래 명칭은 .khcm26에 저장할 수 있습니다.";
+            return "KHCS 베타에서 재저장하면 명칭의 가장자리 공백 일부가 제거됩니다. 원래 명칭은 .khca26에 저장할 수 있습니다.";
         return null;
     }
 
@@ -131,7 +131,7 @@ public static class RoundaboutFiles
         }
         return changes.Count == 0 ? null :
             "KHCS에서 다시 저장하면 다음 차로폭이 소수 첫째 자리로 바뀔 수 있습니다. " +
-            "기존 정밀도는 KHCA(.khcm26) 파일에 보존할 수 있습니다.\n" + string.Join("\n", changes);
+            "기존 정밀도는 KHCA(.khca26) 파일에 보존할 수 있습니다.\n" + string.Join("\n", changes);
     }
 
     public static IReadOnlyList<RoundaboutLane> DefaultLanes(int index, int count, RoundaboutApproach approach)

@@ -256,7 +256,7 @@ internal static class SignalPlanMeasure
         yield return new("signal", "signal-five", Path.Combine(fixtures, "FiveLeg", "beta-timed-five.khcs"));
         yield return new("signal", "signal-six", Path.Combine(fixtures, "FiveLeg", "six.khcs"));
         var bayFolder = Path.Combine(fixtures, "SignalRightBay");
-        var widened = SignalFiles.Read(Path.Combine(bayFolder, "4-exclusive-85-off.khcm26"));
+        var widened = SignalFiles.Read(Path.Combine(bayFolder, "4-exclusive-85-off.khca26"));
         var widenedFile = Path.Combine(output, "signal-shoulder-widened" + HighwayFiles.ProjectExtension);
         SignalFiles.Write(widenedFile, widened with
         {
@@ -265,7 +265,7 @@ internal static class SignalPlanMeasure
                 ? approach with { Drawing = new SignalApproachDrawing(false, 60, 85) } : approach).ToArray(),
         });
         yield return new("signal", "signal-shoulder-widened", widenedFile);
-        foreach (var file in Directory.EnumerateFiles(bayFolder, "*.khcm26").Order())
+        foreach (var file in Directory.EnumerateFiles(bayFolder, "*.khca26").Order())
             yield return new("signal", Path.GetFileNameWithoutExtension(file), file);
         foreach (var number in Enumerable.Range(1, 3))
         {

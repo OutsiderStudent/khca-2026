@@ -36,7 +36,7 @@ internal static partial class VerificationRunner
             RunSignalLeftRightExchange();
             RunSignalExclusiveRightQueue();
         }
-        if (Include("diamond")) RunDiamondHandbookChecks(args);
+        if (Include("diamond")) { RunDiamondHandbookChecks(args); DiamondPairChecks.Run(); }
         if (Include("arterial")) RunArterialHandbookChecks(args);
         var pedestrianCases = Include("pedestrian") ? RunPedestrianChecks(args) : null;
         if (Include("pedestrian") || Include("bicycle") || Include("arterial")) RunFacilityExchange(selected, pedestrianCases, args);
@@ -47,7 +47,7 @@ internal static partial class VerificationRunner
         if (Include("highway")) RunHighwayHandbookChecks(args);
         if (Include("connector")) RunConnectorHandbookChecks(args);
         if (Include("weaving")) RunWeavingHandbookChecks(args);
-        if (Include("corridor")) RunHighwayCorridorChecks(args);
+        if (Include("corridor")) { RunHighwayCorridorChecks(args); FacilityTableChecks.RunCorridor(); }
         if (Include("multilane")) RunMultilaneHandbookChecks(args);
         if (Include("two-lane")) RunTwoLaneHandbookChecks(args);
         if (Include("signal"))

@@ -192,7 +192,7 @@ internal sealed class RoundaboutPlan : IntersectionDrawing
             : PlanHint;
         var textBounds = new Rectangle(DesktopTheme.Px(this, 8), DesktopTheme.Px(this, 4),
             Math.Max(0, ClientSize.Width - DesktopTheme.Px(this, 16)), Font.Height + 2);
-        TextRenderer.DrawText(graphics, hint, Font, textBounds, ink, TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
+        CenteredText.Draw(graphics, hint, Font, textBounds, ink, TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
         if (Focused && ShowFocusCues) ControlPaint.DrawFocusRectangle(graphics, ClientRectangle);
         arms = [];
         bypassPaths.Clear();

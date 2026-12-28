@@ -25,7 +25,7 @@ internal static class FacilityTableReport
         else
         {
             // One row for each section of the route. Columns that no section uses are left out.
-            var shown = table.Columns.Where(column => !column.Detail && !column.Hidden && column.Key is not ("route" or "routeSpeed" or "los") &&
+            var shown = table.Columns.Where(column => !column.Detail && !column.Hidden && !table.RouteColumns.Contains(column.Key) &&
                 column.Kind != TableCell.Fixed && group.Any(other => Value(other, column).Length > 0)).ToArray();
             report.UseLandscape();
             report.Table("구간별 조건과 결과", [shown.Select(column => (SheetCell)column.Label).ToArray(),

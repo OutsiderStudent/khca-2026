@@ -19,8 +19,6 @@ internal sealed class LaneRoadStrip : Control
     private int queueColumn, widthColumn, throughColumn;
     private bool syncing;
     private bool hasThrough;
-    private ComboBox? widthChoice;
-    private Label? widthChoiceLabel;
     internal RoadMarkingStyle MarkingStyle { get; init; }
     internal IReadOnlyList<string?> Details { get; private set; } = [];
     private readonly MotionToolTip detailTip = new();
@@ -50,16 +48,6 @@ internal sealed class LaneRoadStrip : Control
         FitSize();
         PerformLayout();
         Invalidate();
-    }
-
-    internal void AttachWidthChoice(ComboBox choice, string label)
-    {
-        widthChoice = choice;
-        // The strip owns the editor width. Keep the theme from widening an anchored field.
-        choice.Anchor = AnchorStyles.Left | AnchorStyles.Right;
-        widthChoiceLabel = new Label { Text = label, AutoSize = true, TabStop = false };
-        Controls.AddRange([widthChoiceLabel, choice]);
-        FitSize();
     }
 
     internal void SetMarkings(SignalTurn[] markings, string approach) =>
@@ -106,7 +94,6 @@ internal sealed class LaneRoadStrip : Control
                 editor.Through.Visible = hasThrough && !rows[i].Cells[through].ReadOnly;
                 if (hasThrough) Read(editor.Through, rows[i].Cells[through], $"{i + 1}차로 직진 초기대기차량 (대)");
             }
-            if (widthChoice is { } choice) choice.TabIndex = rows.Length * 3;
             FitSize();
             AccessibleName = $"{approach} 접근로 · 차로 {markings.Length}개";
             AccessibleDescription = string.Join(", ", markings.Select((turns, i) => $"{i + 1}차로 {MovementName(turns)}"));
@@ -157,25 +144,18 @@ internal sealed class LaneRoadStrip : Control
     }
 
     internal int HeaderHeight => DesktopTheme.Px(this, RoadAreaHeight);
-    internal int InputRowHeight => HasWidthChoice
-        ? NativeChrome.ClosedComboHeight(widthChoice!) + DesktopTheme.Px(this, DesktopTheme.Space8)
-        : Math.Max(DesktopTheme.Px(this, 28), Font.Height + DesktopTheme.Px(this, DesktopTheme.Space8));
+    internal int InputRowHeight => 
+        Math.Max(DesktopTheme.Px(this, 28), Font.Height + DesktopTheme.Px(this, DesktopTheme.Space8));
     internal bool PlainRoad { get; init; }
     internal bool ShowsLaneInputs { get; }
     internal bool HasQueueInput => ShowsLaneInputs && (rows.Length == 0 || queueColumn >= 0);
     internal bool HasThroughInput => hasThrough;
-    internal bool HasWidthChoice => widthChoice is not null;
-    private int ChoiceWidth => DesktopTheme.Px(this, 96);
-    private int ChoiceGap => DesktopTheme.Px(this, 8);
-    private int ChoiceSlotWidth => widthChoiceLabel is { } label
-        ? label.PreferredWidth + ChoiceGap + ChoiceWidth
-        : 0;
 
     private int RowTop(int row) => HeaderHeight + row * InputRowHeight;
 
     private void FitSize()
     {
-        var minimumWidth = !ShowsLaneInputs || HasWidthChoice ? 0 : 55 * lanes.Length + 16;
+        var minimumWidth = !ShowsLaneInputs ? 0 : 55 * lanes.Length + 16;
         MinimumSize = new Size(DesktopTheme.Px(this, minimumWidth), 0);
         var height = RowTop(ShowsLaneInputs ? 1 + (HasQueueInput ? 1 : 0) + (hasThrough ? 1 : 0) : 0);
         if (Height != height) Height = height;
@@ -190,15 +170,6 @@ internal sealed class LaneRoadStrip : Control
     protected override void OnLayout(LayoutEventArgs e)
     {
         base.OnLayout(e);
-        if (widthChoice is { } choice && widthChoiceLabel is { } label)
-        {
-            var center = RowTop(HasQueueInput ? 1 : 0) + InputRowHeight / 2;
-            var choiceLeft = Math.Max(0, Width - ChoiceGap - ChoiceWidth);
-            var height = DesktopTheme.CustomColors ? NativeChrome.ClosedComboHeight(choice) : choice.Height;
-            choice.SetBounds(choiceLeft, center - height / 2, Math.Min(ChoiceWidth, Width), height);
-            label.Location = new Point(Math.Max(0, choiceLeft - ChoiceGap - label.PreferredWidth),
-                center - label.PreferredHeight / 2);
-        }
         if (editors is null || editors.Count == 0 || LaneWidth <= 0) return;
         for (var i = 0; i < editors.Count; i++)
         {
@@ -214,7 +185,7 @@ internal sealed class LaneRoadStrip : Control
             void PlaceInput(TextBox editor, int row)
             {
                 var height = editor.PreferredHeight;
-                editor.SetBounds(left, RowTop(row) + (InputRowHeight - height) / 2, width, height);
+                editor.SetBounds(left, RowTop(row) + (InputRowHeight - height) / 2 + CenteredText.EditShift(this), width, height);
             }
         }
     }
@@ -227,7 +198,7 @@ internal sealed class LaneRoadStrip : Control
         get
         {
             if (lanes.Length == 0) return 0;
-            var space = Width - DesktopTheme.Px(this, HasWidthChoice ? 24 : 16) - ChoiceSlotWidth;
+            var space = Width - DesktopTheme.Px(this, 16);
             return Math.Max(1, Math.Min(DesktopTheme.Px(this, 74), space / (float)lanes.Length)); // grid-exempt: 선·글리프 내부 및 그림자
         }
     }
@@ -320,7 +291,7 @@ internal sealed class LaneRoadStrip : Control
             }
             var caption = new Rectangle((int)box.Left, (int)road.Bottom + DesktopTheme.Px(this, 3), (int)box.Width, Font.Height + 4); // grid-exempt: 선·글리프 내부 및 그림자
             var detailed = i < Details.Count && Details[i] is not null;
-            TextRenderer.DrawText(graphics, detailed ? $"{i + 1}차로 · 상세" : $"{i + 1}차로", Font, caption,
+            CenteredText.Draw(graphics, detailed ? $"{i + 1}차로 · 상세" : $"{i + 1}차로", Font, caption,
                 i == highlight ? DesktopTheme.Accent : DesktopTheme.Muted,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.Top | TextFormatFlags.NoPadding);
             if (i >= editors.Count) continue;
@@ -332,12 +303,6 @@ internal sealed class LaneRoadStrip : Control
             void DrawInput(TextBox editor)
             {
                 var boxBounds = Rectangle.Inflate(editor.Bounds, DesktopTheme.Px(this, ShowsLaneInputs ? DesktopTheme.Space4 : 1), DesktopTheme.Px(this, 3)); // grid-exempt: 선·글리프 내부 및 그림자
-                if (ReferenceEquals(editor, width) && widthChoice is { } choice)
-                {
-                    var height = NativeChrome.ClosedComboHeight(choice);
-                    var top = RowTop(HasQueueInput ? 1 : 0) + (InputRowHeight - height) / 2;
-                    boxBounds = new Rectangle(boxBounds.X, top, boxBounds.Width, height);
-                }
                 var border = DesktopTheme.CustomColors ? (editor.Focused ? DesktopTheme.Accent : DesktopTheme.InputBorder) : SystemColors.WindowText;
                 DesktopTheme.Round(graphics, boxBounds, DesktopTheme.Px(this, DesktopTheme.Radius), editor.BackColor, border);
             }

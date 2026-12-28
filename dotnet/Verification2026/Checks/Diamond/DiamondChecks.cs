@@ -14,7 +14,7 @@ internal static class DiamondChecks
         try
         {
             var exchange = Path.Combine(work.FullName, "diamond.khcs");
-            var project = Path.Combine(work.FullName, "diamond.khcm26");
+            var project = Path.Combine(work.FullName, "diamond.khca26");
             foreach (var row in cases)
             {
                 var name = row[0];
@@ -119,7 +119,7 @@ internal static class DiamondChecks
             var source = Path.Combine(draftFolder.FullName, "single-point.khcs");
             File.Copy(singlePoint, source);
             var sourceBytes = File.ReadAllBytes(source);
-            var destination = Path.Combine(draftFolder.FullName, "signal-draft.khcm26");
+            var destination = Path.Combine(draftFolder.FullName, "signal-draft.khca26");
             SignalFiles.Write(destination, DiamondFiles.ReadSinglePointSignalDraft(source)!);
             var reopened = SignalFiles.Read(destination);
             Check(reopened.Name == signalDraft!.Name && reopened.Stages.Count == 0 && reopened.Approaches.Count == 0 &&
@@ -206,7 +206,7 @@ internal static class DiamondChecks
         var routeCount = 0;
         try
         {
-            var project = Path.Combine(work.FullName, "diamond.khcm26");
+            var project = Path.Combine(work.FullName, "diamond.khca26");
             var exchange = Path.Combine(work.FullName, "diamond.khcs");
             foreach (var sample in cases)
             {
@@ -291,7 +291,7 @@ internal static class DiamondChecks
         string[] residuals = ["E", "H", "I", "J"];
         try
         {
-            var project = Path.Combine(work.FullName, "diamond.khcm26");
+            var project = Path.Combine(work.FullName, "diamond.khca26");
             var exchange = Path.Combine(work.FullName, "diamond.khcs");
             foreach (var sample in cases)
             {
@@ -370,7 +370,7 @@ internal static class DiamondChecks
         var work = Directory.CreateTempSubdirectory("khcm26-diamond-od-");
         try
         {
-            var project = Path.Combine(work.FullName, "od.khcm26");
+            var project = Path.Combine(work.FullName, "od.khca26");
             var exchange = Path.Combine(work.FullName, "od.khcs");
             foreach (var (name, demand) in cases)
             {
@@ -431,7 +431,7 @@ internal static class DiamondChecks
         var scratch = Directory.CreateTempSubdirectory("khcm-diamond-input-");
         try
         {
-            var project = Path.Combine(scratch.FullName, "diamond.khcm26");
+            var project = Path.Combine(scratch.FullName, "diamond.khca26");
             var exchange = Path.Combine(scratch.FullName, "diamond.khcs");
             foreach (var sample in cases)
             {
@@ -481,7 +481,7 @@ internal static class DiamondChecks
         var scratch = Directory.CreateTempSubdirectory("khcm-diamond-single-point-");
         try
         {
-            var project = Path.Combine(scratch.FullName, "draft.khcm26");
+            var project = Path.Combine(scratch.FullName, "draft.khca26");
             var exchange = Path.Combine(scratch.FullName, "completed.khcs");
             var chapter8 = Rows(folder, "chapter8-results.csv").ToDictionary(row => row[0]);
             foreach (var row in native)
@@ -578,7 +578,7 @@ internal static class DiamondChecks
         var folder = Directory.CreateTempSubdirectory("khcm26-diamond-independent-");
         try
         {
-            var project = Path.Combine(folder.FullName, "pair.khcm26");
+            var project = Path.Combine(folder.FullName, "pair.khca26");
             DiamondFiles.Write(project, input);
             var reopened = DiamondAnalysis.CalculateIndependent(DiamondFiles.Read(project));
             Compare(reopened[0], SignalAnalysis.Calculate(west));
@@ -586,7 +586,7 @@ internal static class DiamondChecks
             var official = Path.Combine(folder.FullName, "unlinked.khcs");
             DiamondFiles.WriteOfficial(official, DiamondExamples.Load(1));
             var original = File.ReadAllBytes(official);
-            Reject(() => DiamondFiles.WriteOfficial(official, input), ".khcm26");
+            Reject(() => DiamondFiles.WriteOfficial(official, input), ".khca26");
             Check(original.SequenceEqual(File.ReadAllBytes(official)), "개별 교차로를 보존할 수 없는 내보내기 차단");
         }
         finally { folder.Delete(true); }

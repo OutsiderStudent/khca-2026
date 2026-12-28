@@ -8,13 +8,12 @@ namespace Khcm.Desktop;
 internal static partial class Program
 {
     internal const string ConvertKhcsCommand = "KHCS 파일로 변환하기";
-    internal const string OpenProjectFilter = "모든 분석 파일|*.khca26;*.khcm26;*.khcs|KHCA 분석 파일 (*.khca26;*.khcm26)|*.khca26;*.khcm26|KHCS 분석 파일 (*.khcs)|*.khcs";
+    internal const string OpenProjectFilter = "모든 분석 파일|*.khca26;*.khcs|KHCA 분석 파일 (*.khca26)|*.khca26|KHCS 분석 파일 (*.khcs)|*.khcs";
     internal const string SaveProjectFilter = ProductName + " 분석 프로젝트|*.khca26";
     // Program font (user decision 2026-11-29): NAVER NanumSquare, bundled as "KHCA Square" (Fonts/README.md).
     // If it cannot be loaded, an installed Korean font is used as before.
     private static readonly PrivateFontCollection BundledFonts = new();
     internal static FontFamily? UiFontFamily { get; } = LoadBundledFont() ?? FindKoreanFont();
-    internal static string? KoreanFontFamily => UiFontFamily?.Name;
 
     // Program icon (design-references/icon). Null if the resource is missing, so windows keep the default icon.
     internal static Icon? AppIcon { get; } = LoadIcon();
@@ -234,7 +233,7 @@ internal static partial class Program
             return;
         }
         var files = new List<string>();
-        foreach (var path in args.Where(path => Path.GetExtension(path).ToLowerInvariant() is ".khca26" or ".khcm26" or ".khcs"))
+        foreach (var path in args.Where(path => Path.GetExtension(path).ToLowerInvariant() is ".khca26" or ".khcs"))
         {
             try { files.Add(Path.GetFullPath(path)); }
             catch (Exception error) when (error is ArgumentException or NotSupportedException or IOException)
@@ -297,6 +296,7 @@ internal sealed partial class AnalysisWindows : ApplicationContext
                 var facility = FacilityProject.ReadFacility(path);
                 if (facility == SectionProject.Facility) facility = MultilaneFiles.Facility;
                 if (facility == FreewaySectionProject.Facility) facility = HighwayFiles.Facility;
+                if (facility == DiamondPairFiles.Facility) facility = DiamondFiles.Facility;
                 facility = FacilityTableProject.Tool(facility);
                 return facility == RetiredFacility ? RetiredProject : FileTools.FirstOrDefault(tool => tool.Facility == facility);
             }
@@ -394,18 +394,13 @@ internal sealed partial class AnalysisWindows : ApplicationContext
         }
     }
 
-    private void ShowAnalysis<T>(Func<T> create, Action<T, string> open, string? path,
-        bool showValidationNotice = true) where T : Form
+    private void ShowAnalysis<T>(Func<T> create, Action<T, string> open, string? path) where T : Form
     {
         var workspace = EnsureWorkspace();
         if (path is not null && workspace.FindDocument(path) is { } already)
         {
             SaveLocation.RememberFile(path);
-            if (!workspace.OpenInBackground)
-            {
-                workspace.ShowAnalysis(already);
-                if (showValidationNotice) workspace.ShowValidationNotice(typeof(T));
-            }
+            if (!workspace.OpenInBackground) workspace.ShowAnalysis(already);
             return;
         }
         var started = Environment.TickCount64;
@@ -413,7 +408,6 @@ internal sealed partial class AnalysisWindows : ApplicationContext
         var analysis = workspace.GetAnalysis(create, path is null ? WorkspaceWindow.DocumentReuse.Current : WorkspaceWindow.DocumentReuse.Fresh);
         if (!workspace.OpenInBackground) workspace.ShowAnalysis(analysis, started, cover);
         cover?.Hide();
-        if (showValidationNotice && !workspace.OpenInBackground) workspace.ShowValidationNotice(typeof(T));
         if (path is null) return;
         void Remember(string recentPath)
         {

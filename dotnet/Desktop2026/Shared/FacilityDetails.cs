@@ -206,7 +206,7 @@ internal sealed class FacilityDetails : TableLayoutPanel
             var progress = pulse?.At(MotionClock.Short, 0, MotionClock.InOut) ?? 1;
             if (changes == 0 || progress is <= 0 or >= 1)
             {
-                TextRenderer.DrawText(e.Graphics, Text, Font, ClientRectangle, ForeColor,
+                CenteredText.Draw(e.Graphics, Text, Font, ClientRectangle, ForeColor,
                     TextFormatFlags.NoPrefix | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
                 return;
             }
@@ -219,17 +219,17 @@ internal sealed class FacilityDetails : TableLayoutPanel
             var countWidth = TextRenderer.MeasureText(e.Graphics, count, Font, Size.Empty, common).Width + 2;
             if (Width <= prefixWidth + countWidth || !Text.StartsWith(prefix + count, StringComparison.Ordinal))
             {
-                TextRenderer.DrawText(e.Graphics, Text, Font, ClientRectangle, ForeColor,
+                CenteredText.Draw(e.Graphics, Text, Font, ClientRectangle, ForeColor,
                     TextFormatFlags.NoPrefix | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
                 return;
             }
 
             using var enlarged = new Font(Font.FontFamily, Font.SizeInPoints * (1 + .15f * (float)Math.Sin(Math.PI * progress)),
                 Font.Style, GraphicsUnit.Point);
-            TextRenderer.DrawText(e.Graphics, prefix, Font, new Rectangle(0, 0, prefixWidth, Height), ForeColor, common);
-            TextRenderer.DrawText(e.Graphics, count, enlarged, new Rectangle(prefixWidth, 0, countWidth, Height),
+            CenteredText.Draw(e.Graphics, prefix, Font, new Rectangle(0, 0, prefixWidth, Height), ForeColor, common);
+            CenteredText.Draw(e.Graphics, count, enlarged, new Rectangle(prefixWidth, 0, countWidth, Height),
                 ForeColor, common | TextFormatFlags.HorizontalCenter);
-            TextRenderer.DrawText(e.Graphics, Text[(prefix.Length + count.Length)..], Font,
+            CenteredText.Draw(e.Graphics, Text[(prefix.Length + count.Length)..], Font,
                 Rectangle.FromLTRB(prefixWidth + countWidth, 0, Width, Height), ForeColor, common | TextFormatFlags.EndEllipsis);
         }
 

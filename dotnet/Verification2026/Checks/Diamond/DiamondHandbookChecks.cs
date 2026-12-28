@@ -46,7 +46,7 @@ internal static partial class VerificationRunner
                     : a).ToArray(),
             };
             var official = Path.Combine(diamondExchangeFolder.FullName, "diamond-survey-export.khcs");
-            var project = Path.ChangeExtension(official, ".khcm26");
+            var project = Path.ChangeExtension(official, ".khca26");
             DiamondFiles.WriteOfficial(official, diamondSurvey);
             DiamondFiles.Write(project, DiamondFiles.Read(official));
             var reopened = DiamondFiles.Read(project);
@@ -68,7 +68,7 @@ internal static partial class VerificationRunner
             Directory.CreateDirectory(args[0]);
             for (var i = 1; i <= 2; i++)
             {
-                var file = Path.Combine(args[0], $"diamond-example-{i}.khcm26");
+                var file = Path.Combine(args[0], $"diamond-example-{i}.khca26");
                 var input = DiamondExamples.Load(i);
                 DiamondFiles.Write(file, input);
                 Check(DiamondFiles.IsDiamond(file), "제9장 프로젝트 종류 확인");

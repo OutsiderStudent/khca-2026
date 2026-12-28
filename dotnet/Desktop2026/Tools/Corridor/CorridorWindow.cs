@@ -4,11 +4,11 @@ using Khcm.Edition2026;
 
 namespace Khcm.Desktop;
 
-internal sealed class CorridorWindow : Form, IAnalysisDocument, IAnalysisSheetSource
+internal sealed partial class CorridorWindow : Form, IFacilityTableDocument, IAnalysisDocument, IAnalysisSheetSource
 {
     string? IAnalysisDocument.DocumentPath => path;
-    string? IAnalysisDocument.DocumentName => name.Text;
-    bool IAnalysisDocument.IsDirty => dirty;
+    string? IAnalysisDocument.DocumentName => TableTitle ?? name.Text;
+    bool IAnalysisDocument.IsDirty => dirty || tables.Pending;
 
     internal static readonly string[] KindLabels = ["기본구간", "합류", "분류", "본선–연결로 엇갈림", "연결로–연결로 엇갈림"];
     private static readonly string[] ModeLabels = ["정상류 운영", "계획·설계 검토", "혼잡류 연계 · 첨두 15분"];
@@ -24,8 +24,8 @@ internal sealed class CorridorWindow : Form, IAnalysisDocument, IAnalysisSheetSo
     private readonly FlowLayoutPanel designSettings = Flow();
     private readonly BufferedInputGrid inputTable = Grid();
     private readonly DataGridView outputTable = AnalysisResultTable.Grid([], [], hoverOnly: true);
-    private readonly TabControl tabs = new() { Dock = DockStyle.Fill };
-    private readonly TabPage inputPage = new("입력"), resultPage = new("분석 결과");
+    private readonly SectionTabs tabs = new() { Dock = DockStyle.Fill };
+    private readonly TabPage inputPage = new("상세 입력"), resultPage = new("분석 결과");
     private readonly Label notices = new() { AutoSize = true, Padding = new Padding(6) };
     private readonly ToolStripStatusLabel status = new();
     private readonly ToolStripButton export = new("결과 CSV") { Enabled = false };
@@ -56,7 +56,7 @@ internal sealed class CorridorWindow : Form, IAnalysisDocument, IAnalysisSheetSo
         DragEnter += (_, e) =>
         {
             if (e.Data?.GetData(DataFormats.FileDrop) is string[] { Length: 1 } files &&
-                Path.GetExtension(files[0]).ToLowerInvariant() is ".khca26" or ".khcm26" or ".khcs") e.Effect = DragDropEffects.Copy;
+                Path.GetExtension(files[0]).ToLowerInvariant() is ".khca26" or ".khcs") e.Effect = DragDropEffects.Copy;
         };
         DragDrop += (_, e) =>
         {
@@ -67,11 +67,11 @@ internal sealed class CorridorWindow : Form, IAnalysisDocument, IAnalysisSheetSo
         foreach (var index in new[] { 1, 3, 2 })
         {
             var sample = CorridorExamples.Load(index);
-            examples.DropDownItems.Add(sample.Name, null, (_, _) => { if (ConfirmLeave()) { LoadInput(sample, null); } });
+            examples.DropDownItems.Add(sample.Name, null, (_, _) => { if (ConfirmLeave()) OpenDetail(sample, null); });
         }
         var toolbar = new ToolStrip { Dock = DockStyle.Fill, GripStyle = ToolStripGripStyle.Hidden };
         if (!SystemInformation.HighContrast) toolbar.Renderer = new AnalysisToolbarRenderer(run);
-        toolbar.Items.AddRange([Command("새 분석", () => { if (ConfirmLeave()) LoadInput(new(), null); }),
+        toolbar.Items.AddRange([Command("새 분석", () => { if (ConfirmLeave()) NewTable(); }),
             Command("파일 열기", () => Open()), Command("저장", () => Save()), Command("다른 이름으로 저장", () => Save(true)),
             new ToolStripSeparator(), examples, run, export]);
         export.Click += (_, _) => Export();
@@ -80,7 +80,9 @@ internal sealed class CorridorWindow : Form, IAnalysisDocument, IAnalysisSheetSo
         sketch.SegmentSelected += index => ((PresentationGrid)outputTable).RevealLinkedRow(index);
         BuildInput();
         BuildResult();
-        tabs.TabPages.AddRange([inputPage, resultPage]);
+        SectionTableView.PrepareDetailPage(inputPage);
+        tabs.AddPages(tables.Page, inputPage, resultPage);
+        InitTable();
         var statusBar = new StatusStrip();
         statusBar.Items.Add(status);
         Controls.Add(FacilityInputLayout.View("고속도로 종합분석", 5, resultView.WithTabCommand(tabs)));
@@ -93,7 +95,7 @@ internal sealed class CorridorWindow : Form, IAnalysisDocument, IAnalysisSheetSo
         drop.ValueChanged += (_, _) => Changed();
         jam.ValueChanged += (_, _) => Changed();
         quarters.TextChanged += (_, _) => Changed();
-        LoadInput(new(), null);
+        NewTable();
         if (startupPath is not null) Shown += (_, _) => Open(startupPath);
     }
 
@@ -194,7 +196,7 @@ internal sealed class CorridorWindow : Form, IAnalysisDocument, IAnalysisSheetSo
     private void ImportSegment()
     {
         if (segments.Count >= 150) return;
-        using var dialog = new OpenFileDialog { Filter = "개별 고속도로 분석|*.khca26;*.khcm26;*.khcs" };
+        using var dialog = new OpenFileDialog { Filter = "개별 고속도로 분석|*.khca26;*.khcs" };
         if (dialog.ShowDialog(this) != DialogResult.OK) return;
         Guard(() =>
         {
@@ -294,7 +296,7 @@ internal sealed class CorridorWindow : Form, IAnalysisDocument, IAnalysisSheetSo
         dirty = false;
         ClearResults();
         UpdateMode();
-        tabs.SelectedTab = inputPage;
+        tabs.Present(false);
         FacilityDetails.AfterLoad(this, destination is not null);
         SetStatus(destination is null ? "상류에서 하류 순서로 소구간을 추가하세요." : "파일 열기 완료 · 소구간을 확인하세요.");
     }
@@ -328,11 +330,16 @@ internal sealed class CorridorWindow : Form, IAnalysisDocument, IAnalysisSheetSo
         sketch.Invalidate();
     }
 
-    private void Run() => Guard(() => ShowResult(CorridorAnalysis.Calculate(ReadAnalysisInput())));
+    private void Run()
+    {
+        if (tables.Active is { } view) view.Run();
+        else Guard(() => ShowResult(CorridorAnalysis.Calculate(ReadAnalysisInput())));
+    }
 
     private Task RunInteractive(AnalysisRunButton command)
     {
         CorridorInput? input = null;
+        if (command.Enabled && tables.Active is { } view) { view.Run(); return Task.CompletedTask; }
         if (!command.Enabled || !Guard(() => input = ReadAnalysisInput()) || input is null) return Task.CompletedTask;
         var generation = analysisGeneration;
         return command.Calculate(this, () => CorridorAnalysis.Calculate(input), () => generation == analysisGeneration,
@@ -416,7 +423,10 @@ internal sealed class CorridorWindow : Form, IAnalysisDocument, IAnalysisSheetSo
         Guard(() =>
         {
             if (!CorridorFiles.IsCorridor(selected)) { windows.Start(selected); return; }
-            if (ConfirmLeave()) { LoadInput(CorridorFiles.Read(selected), selected); RecentFiles.AddOpened(selected); }
+            if (!ConfirmLeave()) return;
+            if (tables.IsTable(selected)) OpenTable(selected);
+            else OpenDetail(CorridorFiles.Read(selected), selected);
+            RecentFiles.AddOpened(selected);
         });
     }
 
@@ -432,16 +442,15 @@ internal sealed class CorridorWindow : Form, IAnalysisDocument, IAnalysisSheetSo
             chooseFolder = true;
         }
 
-        if (ProjectSavePath.Resolve(this, destination, out var migration) is not { } target) return false;
-        destination = target;
         return Guard(() =>
         {
-            CorridorFiles.Write(destination, ReadInput());
+            if (tables.Active is null) CorridorFiles.Write(destination, ReadInput());
+            else tables.Save(destination);
             path = destination;
             if (chooseFolder) SaveLocation.RememberFile(destination);
             RecentFiles.Add(destination);
             dirty = false;
-            SetStatus(migration + "저장 완료");
+            SetStatus("저장 완료");
         });
     }
 
@@ -511,7 +520,7 @@ internal sealed class CorridorWindow : Form, IAnalysisDocument, IAnalysisSheetSo
 
     private void SetStatus(string text)
     {
-        var current = path is null ? name.Text : Path.GetFileName(path);
+        var current = path is null ? TableTitle ?? name.Text : Path.GetFileName(path);
         Text = $"고속도로 종합분석 · {Program.ProductName}{(current.Length > 0 ? $" · {current}" : "")}{(dirty ? " *" : "")}";
         status.Text = text;
     }

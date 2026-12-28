@@ -87,7 +87,7 @@ internal sealed class MultilaneWindow : Form, IAnalysisDocument, IAnalysisSheetS
         DragEnter += (_, e) =>
         {
             if (e.Data?.GetData(DataFormats.FileDrop) is string[] { Length: 1 } files &&
-                Path.GetExtension(files[0]).ToLowerInvariant() is ".khca26" or ".khcm26" or ".khcs") e.Effect = DragDropEffects.Copy;
+                Path.GetExtension(files[0]).ToLowerInvariant() is ".khca26" or ".khcs") e.Effect = DragDropEffects.Copy;
         };
         DragDrop += (_, e) =>
         {
@@ -520,8 +520,6 @@ internal sealed class MultilaneWindow : Form, IAnalysisDocument, IAnalysisSheetS
             chooseFolder = true;
         }
 
-        if (ProjectSavePath.Resolve(this, destination, out var migration) is not { } target) return false;
-        destination = target;
         return Guard(() =>
         {
             new SectionProject(ReadInput(), sections.Snapshot()).Save(destination);
@@ -530,7 +528,7 @@ internal sealed class MultilaneWindow : Form, IAnalysisDocument, IAnalysisSheetS
             if (chooseFolder) SaveLocation.RememberFile(destination);
             RecentFiles.Add(destination);
             dirty = false;
-            SetStatus(migration + "저장 완료");
+            SetStatus("저장 완료");
         });
     }
 
@@ -577,7 +575,6 @@ internal sealed class MultilaneWindow : Form, IAnalysisDocument, IAnalysisSheetS
 
     private static string Display(double? n) => n is { } v
         ? (Math.Floor(Math.Round(v * 10, 9)) / 10).ToString("N1", CultureInfo.CurrentCulture) : "—";
-    private static string Factor(double n) => n.ToString("0.000", CultureInfo.CurrentCulture);
     private static NumericUpDown Num(decimal max, int digits = 2, bool compact = false) => new FacilityNumberInput(compact) { Maximum = max, DecimalPlaces = digits,
         Increment = max <= 1 ? .01m : 1m, ThousandsSeparator = max >= 1000 };
     private static ComboBox Choose(params string[] items)

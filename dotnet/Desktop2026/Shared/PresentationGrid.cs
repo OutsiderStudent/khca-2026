@@ -289,7 +289,7 @@ internal sealed class PresentationGrid : VolumeEntryGrid
                 : e.CellBounds.X + (e.CellBounds.Width - width) / 2;
             var chip = new Rectangle(left, e.CellBounds.Y + (e.CellBounds.Height - height) / 2, width, height);
             DesktopTheme.Round(graphics, chip, DesktopTheme.Px(this, DesktopTheme.Radius), color, color);
-            TextRenderer.DrawText(graphics, grade, font, chip, DesktopTheme.Text, flags);
+            CenteredText.Draw(graphics, grade, font, chip, DesktopTheme.Text, flags);
         }
         e.Handled = true;
     }

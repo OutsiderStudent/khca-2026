@@ -36,9 +36,9 @@ internal static class AnalysisResultTable
                 var y = e.CellBounds.Top + (e.CellBounds.Height - font.Height - small.Height - gap) / 2;
                 var top = new Rectangle(e.CellBounds.X + 2, y, e.CellBounds.Width - 4, font.Height);
                 var bottom = new Rectangle(top.Left, top.Bottom + gap, top.Width, small.Height);
-                TextRenderer.DrawText(e.Graphics, lines[0], font, top, selected ? e.CellStyle!.SelectionForeColor : e.CellStyle?.ForeColor ?? grid.ForeColor,
+                CenteredText.Draw(e.Graphics, lines[0], font, top, selected ? e.CellStyle!.SelectionForeColor : e.CellStyle?.ForeColor ?? grid.ForeColor,
                     TextFormatFlags.HorizontalCenter | TextFormatFlags.Bottom | TextFormatFlags.NoPrefix);
-                TextRenderer.DrawText(e.Graphics, lines[1], small, bottom, selected ? e.CellStyle!.SelectionForeColor : DesktopTheme.Muted,
+                CenteredText.Draw(e.Graphics, lines[1], small, bottom, selected ? e.CellStyle!.SelectionForeColor : DesktopTheme.Muted,
                     TextFormatFlags.HorizontalCenter | TextFormatFlags.Top | TextFormatFlags.NoPrefix);
                 e.Handled = true;
             };

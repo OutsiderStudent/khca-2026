@@ -6,6 +6,7 @@ internal static partial class VerificationRunner
     private static void RunTransitHandbookChecks(string[] args)
     {
         FacilityTableChecks.Run(new TransitTable(), new TransitStopTable());
+        RunTransitCardChecks();
         TransitChecks.Verify(Path.Combine(AppContext.BaseDirectory, "Fixtures", "Transit"));
         var busInput = TransitExamples.Load();
         var busResult = TransitAnalysis.Calculate(busInput);
@@ -79,7 +80,7 @@ internal static partial class VerificationRunner
             TransitFiles.WriteOfficial(exchange, custom);
             Check(TransitFiles.IsTransit(exchange) && File.ReadLines(exchange).Contains("DwellMode=D"), "대중교통 KHCS 분석 종류와 직접 정차시간");
             var imported = TransitFiles.Read(exchange);
-            var local = Path.ChangeExtension(exchange, ".khcm26");
+            var local = Path.ChangeExtension(exchange, ".khca26");
             TransitFiles.Write(local, imported);
             var reopened = TransitFiles.Read(local);
             Check(reopened with { Stops = custom.Stops } == custom && reopened.Stops.SequenceEqual(custom.Stops),
@@ -117,7 +118,7 @@ internal static partial class VerificationRunner
         finally { transitExchangeFolder.Delete(true); }
         if (args.Length == 1)
         {
-            var file = Path.Combine(args[0], "transit-example.khcm26");
+            var file = Path.Combine(args[0], "transit-example.khca26");
             TransitFiles.Write(file, busInput);
             Check(TransitFiles.IsTransit(file), "제15장 프로젝트 형식");
             Near(TransitAnalysis.Calculate(TransitFiles.Read(file)).PersonCapacity, busResult.PersonCapacity!.Value, 1e-9, "제15장 저장 및 재열기");

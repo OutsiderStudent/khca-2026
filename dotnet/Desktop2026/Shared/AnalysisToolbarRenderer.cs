@@ -100,6 +100,7 @@ internal sealed class AnalysisToolbarRenderer(ToolStripButton? primary = null) :
             return;
         }
         if (e.Item is ToolStripButton or ToolStripDropDownButton or ToolStripSplitButton) e.TextColor = Ink(e.Item);
+        CenteredText.Lower(e);
         base.OnRenderItemText(e);
     }
 

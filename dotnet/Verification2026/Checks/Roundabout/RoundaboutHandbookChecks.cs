@@ -184,7 +184,7 @@ internal static partial class VerificationRunner
         try
         {
             var operationsFile = Path.Combine(rotaryExchangeFolder.FullName, "operations.khcs");
-            var operationsProject = Path.ChangeExtension(operationsFile, ".khcm26");
+            var operationsProject = Path.ChangeExtension(operationsFile, ".khca26");
             RoundaboutFiles.WriteOfficial(operationsFile, oneWayRoundabout);
             RoundaboutFiles.Write(operationsProject, RoundaboutFiles.Read(operationsFile));
             var operationReopened = RoundaboutFiles.Read(operationsProject);
@@ -207,7 +207,7 @@ internal static partial class VerificationRunner
                     input = input with { Approaches = roads };
                 }
                 var exchange = Path.Combine(rotaryExchangeFolder.FullName, $"roundabout-export-{number}.khcs");
-                var project = Path.ChangeExtension(exchange, ".khcm26");
+                var project = Path.ChangeExtension(exchange, ".khca26");
                 RoundaboutFiles.WriteOfficial(exchange, input);
                 RoundaboutFiles.Write(project, RoundaboutFiles.Read(exchange));
                 var reopened = RoundaboutFiles.Read(project);
@@ -241,7 +241,7 @@ internal static partial class VerificationRunner
         if (args.Length == 1)
             for (var i = 1; i <= 2; i++)
             {
-                var file = Path.Combine(args[0], $"roundabout-example-{i}.khcm26");
+                var file = Path.Combine(args[0], $"roundabout-example-{i}.khca26");
                 RoundaboutFiles.Write(file, RoundaboutExamples.Load(i));
                 Check(RoundaboutFiles.IsRoundabout(file), "제11장 프로젝트 형식");
                 Near(RoundaboutAnalysis.Calculate(RoundaboutFiles.Read(file)).Delay, i == 1 ? rotaryOne.Delay : rotaryTwo.Delay, 1e-9,

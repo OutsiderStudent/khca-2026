@@ -46,7 +46,7 @@ internal static class SpacedText
         var shown = Math.Clamp(bounds.Height / height, 1, lines.Count);
         var y = bounds.Top + (center ? Math.Max(0, (bounds.Height - shown * height) / 2) : 0);
         for (var i = 0; i < shown; i++, y += height)
-            TextRenderer.DrawText(graphics, i == shown - 1 && shown < lines.Count ? string.Join(" ", lines.Skip(i)) : lines[i], font,
+            CenteredText.Draw(graphics, i == shown - 1 && shown < lines.Count ? string.Join(" ", lines.Skip(i)) : lines[i], font,
                 new Rectangle(bounds.Left, y, bounds.Width, height), color, Flags | TextFormatFlags.EndEllipsis);
     }
 }
@@ -87,7 +87,7 @@ internal sealed class SpacedLabel : Label
         var width = Math.Max(1, Width - Padding.Horizontal);
         foreach (var line in Lines(width))
         {
-            TextRenderer.DrawText(e.Graphics, line, Font, new Rectangle(Padding.Left, y, width, height), Enabled ? ForeColor : SystemColors.GrayText,
+            CenteredText.Draw(e.Graphics, line, Font, new Rectangle(Padding.Left, y, width, height), Enabled ? ForeColor : SystemColors.GrayText,
                 TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter);
             y += height;
         }

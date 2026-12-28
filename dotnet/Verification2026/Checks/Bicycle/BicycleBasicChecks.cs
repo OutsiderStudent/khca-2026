@@ -22,7 +22,7 @@ internal static class BicycleBasicChecks
             {
                 var source = Path.Combine(directory, sample.Key + ".khcs");
                 var input = BicycleFiles.Read(source);
-                var path = Path.Combine(folder.FullName, "basic.khcm26");
+                var path = Path.Combine(folder.FullName, "basic.khca26");
                 BicycleFiles.Write(path, input);
                 var reopened = BicycleFiles.Read(path);
                 if (reopened with { Forward = input.Forward, Reverse = input.Reverse, Signals = input.Signals, Segments = input.Segments } != input ||
@@ -85,7 +85,7 @@ internal static class BicycleBasicChecks
             var export = Path.Combine(folder.FullName, "exchange.khcs");
             ExpectInvalid(() => BicycleFiles.WriteOfficial(export, beyondBeta), "0~2m");
             var clearance = BicycleFiles.Read(Path.Combine(directory, "geometry-max-clearance.khcs")) with { LeftClearance = 2.1 };
-            var local = Path.ChangeExtension(export, ".khcm26");
+            var local = Path.ChangeExtension(export, ".khca26");
             BicycleFiles.Write(local, clearance);
             var restored = BicycleFiles.Read(local);
             if (restored.LeftClearance != 2.1 || !Close(BicycleAnalysis.Calculate(restored).Width!.Value, 3.35))
@@ -127,7 +127,7 @@ internal static class BicycleBasicChecks
         var rejected = 0;
         try
         {
-            var project = Path.Combine(work.FullName, "basic.khcm26");
+            var project = Path.Combine(work.FullName, "basic.khca26");
             var exchange = Path.Combine(work.FullName, "basic.khcs");
             foreach (var sample in cases)
             {
@@ -178,7 +178,7 @@ internal static class BicycleBasicChecks
         var compared = 0;
         try
         {
-            var project = Path.Combine(work.FullName, "basic.khcm26");
+            var project = Path.Combine(work.FullName, "basic.khca26");
             var exchange = Path.Combine(work.FullName, "basic.khcs");
             foreach (var sample in cases)
             {

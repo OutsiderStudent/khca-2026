@@ -3580,7 +3580,13 @@ public static partial class SignalAnalysis
     }
 
     private static (SignalInput Input, SignalResult Result)? TryResizeValidCycle(SignalInput input, SignalResult original,
-        double desired, double[] minimumGreen, CancellationToken cancellationToken)
+        double desired, double[] minimumGreen, CancellationToken cancellationToken) =>
+        // A phase stopped by a pedestrian green gets a whole second when the plan allows it, not the last decimals of the search.
+        TryResizeValidCycle(input, original, desired, minimumGreen, wholeSeconds: true, cancellationToken) ??
+        TryResizeValidCycle(input, original, desired, minimumGreen, wholeSeconds: false, cancellationToken);
+
+    private static (SignalInput Input, SignalResult Result)? TryResizeValidCycle(SignalInput input, SignalResult original,
+        double desired, double[] minimumGreen, bool wholeSeconds, CancellationToken cancellationToken)
     {
         const double tolerance = 1e-8;
         var direction = Math.Sign(desired - input.Cycle);
@@ -3605,6 +3611,11 @@ public static partial class SignalAnalysis
                 var size = (low + high) / 2;
                 if (TryMove(size)) low = size;
                 else high = size;
+            }
+            if (wholeSeconds)
+            {
+                var whole = Math.Floor(low + 1e-6);
+                if (!TryMove(whole) && (whole < 1 || !TryMove(whole - 1))) return null;
             }
 
             bool TryMove(double size)
@@ -3803,11 +3814,28 @@ public static partial class SignalAnalysis
         if (Math.Abs(difference) < 1e-8) return input;
         var rooms = input.Stages.Select((stage, i) => difference > 0 ? 600 - stage.Green : stage.Green - lower[i]).ToArray();
         var totalRoom = rooms.Sum();
-        var stages = input.Stages.Select((stage, i) => stage with
+        var greens = input.Stages.Select((stage, i) => Math.Clamp(stage.Green + difference * rooms[i] / totalRoom, lower[i], 600)).ToArray();
+        WholeSeconds(greens, lower);
+        return WithOptimizationStages(input, input.Stages.Select((stage, i) => stage with { Green = greens[i] }).ToArray());
+    }
+
+    // Signal controllers take whole seconds. The shares keep their total; the seconds left over go to the largest fractions,
+    // and only a total that is not whole leaves a fraction, on the longest green.
+    private static void WholeSeconds(double[] greens, double[] lower)
+    {
+        var whole = greens.Select((green, i) => Math.Max(Math.Floor(green + 1e-9), Math.Ceiling(lower[i] - 1e-9))).ToArray();
+        var left = greens.Sum() - whole.Sum();
+        if (left < -1e-9) return;
+        foreach (var index in Enumerable.Range(0, greens.Length).OrderByDescending(i => greens[i] - whole[i]).ToArray())
         {
-            Green = Math.Clamp(stage.Green + difference * rooms[i] / totalRoom, lower[i], 600),
-        }).ToArray();
-        return WithOptimizationStages(input, stages);
+            if (left < 1 - 1e-9) break;
+            whole[index]++;
+            left--;
+        }
+        left = Math.Round(left, 6);
+        if (left >= 1 || whole.Any(green => green > 599)) return;
+        whole[Array.IndexOf(whole, whole.Max())] += left;
+        whole.CopyTo(greens, 0);
     }
 
     public static string Los(double delay) => ResultNumber.Judgment(delay) switch

@@ -28,7 +28,7 @@ internal static class WeavingChecks
         var work = Directory.CreateTempSubdirectory("khcm-weaving-precision-");
         try
         {
-            var project = Path.Combine(work.FullName, "precision.khcm26");
+            var project = Path.Combine(work.FullName, "precision.khca26");
             var exchange = Path.Combine(work.FullName, "precision.khcs");
             foreach (var sample in cases)
             {
@@ -95,7 +95,7 @@ internal static class WeavingChecks
         var work = Directory.CreateTempSubdirectory("khcm-weaving-extended-phf-");
         try
         {
-            var project = Path.Combine(work.FullName, "weaving.khcm26");
+            var project = Path.Combine(work.FullName, "weaving.khca26");
             var exchange = Path.Combine(work.FullName, "weaving.khcs");
             foreach (var sample in cases)
             {
@@ -163,9 +163,9 @@ internal static class WeavingChecks
         var work = Directory.CreateTempSubdirectory("khcm-ramp-los-");
         try
         {
-            var project = Path.Combine(work.FullName, "ramp.khcm26");
+            var project = Path.Combine(work.FullName, "ramp.khca26");
             var exchange = Path.Combine(work.FullName, "ramp.khcs");
-            var corridor = Path.Combine(work.FullName, "corridor.khcm26");
+            var corridor = Path.Combine(work.FullName, "corridor.khca26");
             foreach (var sample in cases)
             {
                 var name = sample.Key;
@@ -248,7 +248,7 @@ internal static class WeavingChecks
         var work = Directory.CreateTempSubdirectory("khcm-ramp-geometry-");
         try
         {
-            var project = Path.Combine(work.FullName, "ramp.khcm26");
+            var project = Path.Combine(work.FullName, "ramp.khca26");
             var exchange = Path.Combine(work.FullName, "ramp.khcs");
             foreach (var sample in cases)
             {
@@ -316,7 +316,7 @@ internal static class WeavingChecks
         var work = Directory.CreateTempSubdirectory("khcm-weaving-scalars-");
         try
         {
-            var project = Path.Combine(work.FullName, "project.khcm26");
+            var project = Path.Combine(work.FullName, "project.khca26");
             var exchange = Path.Combine(work.FullName, "project.khcs");
             WeavingFiles.WriteOfficial(exchange, WeavingExamples.Load(1));
             foreach (var file in files)
@@ -391,7 +391,7 @@ internal static class WeavingChecks
         var work = Directory.CreateTempSubdirectory("khcm-weaving-demand-");
         try
         {
-            var project = Path.Combine(work.FullName, "weaving.khcm26");
+            var project = Path.Combine(work.FullName, "weaving.khca26");
             var exchange = Path.Combine(work.FullName, "weaving.khcs");
             foreach (var sample in cases)
             {
@@ -472,7 +472,7 @@ internal static class WeavingChecks
         var work = Directory.CreateTempSubdirectory("khcm-weaving-design-range-");
         try
         {
-            var project = Path.Combine(work.FullName, "design.khcm26");
+            var project = Path.Combine(work.FullName, "design.khca26");
             var exchange = Path.Combine(work.FullName, "design.khcs");
             WeavingFiles.WriteOfficial(exchange, WeavingExamples.Load(1));
             foreach (var sample in cases)
@@ -548,7 +548,7 @@ internal static class WeavingChecks
         var work = Directory.CreateTempSubdirectory("khcm-weaving-design-");
         try
         {
-            var project = Path.Combine(work.FullName, "weaving.khcm26");
+            var project = Path.Combine(work.FullName, "weaving.khca26");
             var exchange = Path.Combine(work.FullName, "weaving.khcs");
             foreach (var sample in cases)
             {
@@ -618,7 +618,7 @@ internal static class WeavingChecks
         var work = Directory.CreateTempSubdirectory("khcm-weaving-main-speed-");
         try
         {
-            var project = Path.Combine(work.FullName, "weaving.khcm26");
+            var project = Path.Combine(work.FullName, "weaving.khca26");
             var exchange = Path.Combine(work.FullName, "weaving.khcs");
             foreach (var sample in cases)
             {
@@ -670,7 +670,7 @@ internal static class WeavingChecks
         var maximumError = 0d;
         try
         {
-            var project = Path.Combine(work.FullName, "ramp.khcm26");
+            var project = Path.Combine(work.FullName, "ramp.khca26");
             var exchange = Path.Combine(work.FullName, "ramp.khcs");
             foreach (var sample in cases)
             {
@@ -794,7 +794,7 @@ internal static class WeavingChecks
                 (nonweavingOnly, 60d, 2200d, "C"), (weavingOnly, 35d, 900d, "B"),
             })
             {
-                var file = Path.Combine(work.FullName, "single-flow.khcm26");
+                var file = Path.Combine(work.FullName, "single-flow.khca26");
                 WeavingFiles.Write(file, input);
                 var saved = WeavingFiles.Read(file);
                 var result = WeavingAnalysis.Calculate(saved);
@@ -807,7 +807,7 @@ internal static class WeavingChecks
                     "빈 관측속도를 생성하지 않고 서비스수준 산정");
 
                 var segment = CorridorFiles.ImportSegment(file) with { IndependentDensity = null, IndependentLos = null };
-                var corridor = Path.Combine(work.FullName, "corridor.khcm26");
+                var corridor = Path.Combine(work.FullName, "corridor.khca26");
                 CorridorFiles.Write(corridor, new() { Segments = [segment] });
                 var corridorResult = CorridorAnalysis.Calculate(CorridorFiles.Read(corridor));
                 Near(corridorResult.Rows[0].Density, result.Selected.Density!.Value, "제5장 참조값 없이 동일 관측속도로 재계산");
@@ -930,7 +930,7 @@ internal static class WeavingChecks
             foreach (var setting in new[] { new WeavingKhcsSpeed(true, 31.35m), new(false, 107), new(true, 128.25m) })
             {
                 var archived = example with { MainKhcsSpeed = setting };
-                var archive = Path.Combine(work.FullName, "recorded-speed.khcm26");
+                var archive = Path.Combine(work.FullName, "recorded-speed.khca26");
                 var betaFile = Path.ChangeExtension(archive, "khcs");
                 WeavingFiles.WriteOfficial(betaFile, archived);
                 var official = WeavingFiles.Read(betaFile);
@@ -961,7 +961,7 @@ internal static class WeavingChecks
                 }
                 catch (InvalidDataException) { }
                 Check(original.SequenceEqual(File.ReadAllBytes(exchange)), "KHCS 내보내기 제한 시 기존 파일 보존");
-                var local = Path.ChangeExtension(exchange, ".khcm26");
+                var local = Path.ChangeExtension(exchange, ".khca26");
                 WeavingFiles.Write(local, extended);
                 Check(WeavingFiles.Read(local) == extended, "자체판의 설계속도·폭·관측값 보존");
             }

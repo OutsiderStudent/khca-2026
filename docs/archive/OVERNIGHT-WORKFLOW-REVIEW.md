@@ -66,7 +66,7 @@ Linux .NET 8에서 beta.56~59 태그와 기준 main `70cb3efe`의 계산 엔진�
 
 검사가 기존 수치 차이를 잡는지도 확인했습니다. 기준 신호교차로 합성 파일의 예상 결과 사본에서 지체를 1초 높인 뒤 검사했을 때 해당 결과만 실패했고 종료 코드는 1이었습니다. 실제 입력 파일과 엔진은 변경하지 않았습니다.
 
-`python scripts/check-legacy-projects.py v0.1.0-beta.56 v0.1.0-beta.57 v0.1.0-beta.58 v0.1.0-beta.59 70cb3efe`로 재현합니다. 기준 버전의 각 엔진이 저장한 예제는 임시 폴더에만 둡니다. 이 검사에서 Windows UI 이전 버전 개별 파일 열기는 실행하지 않았습니다. [검사 코드](../scripts/check-legacy-projects.py)
+`python scripts/check-legacy-projects.py v0.1.0-beta.56 v0.1.0-beta.57 v0.1.0-beta.58 v0.1.0-beta.59 70cb3efe`로 재현합니다. 기준 버전의 각 엔진이 저장한 예제는 임시 폴더에만 둡니다. 이 검사에서 Windows UI 이전 버전 개별 파일 열기는 실행하지 않았습니다. [검사 코드](../../scripts/check-legacy-projects.py)
 
 ## 신호교차로 숫자 입력 재검사
 

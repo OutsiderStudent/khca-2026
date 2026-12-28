@@ -93,7 +93,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
     private readonly ToolStripButton export = new("결과 CSV") { Enabled = false };
     // 분석지 (xlsx·pdf) in the order of the handbook's 분석 과정 (user request #33, 2026-12-01).
     private readonly ToolStripButton sheetExport = new("분석지 내보내기") { ToolTipText = "현재 입력을 분석하고 분석지를 저장합니다 (Excel·PDF)." };
-    private readonly ToolStripButton batch = new("일괄 분석") { ToolTipText = "폴더 안의 신호교차로 파일(.khca26, .khcm26, .khcs)을 모두 분석해 요약표와 분석지를 만듭니다." };
+    private readonly ToolStripButton batch = new("일괄 분석") { ToolTipText = "폴더 안의 신호교차로 파일(.khca26, .khcs)을 모두 분석해 요약표와 분석지를 만듭니다." };
     private readonly SignalPlanSketch sketch, phaseSketch;
     private string? path;
     private bool loading, dirty;
@@ -155,7 +155,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
                     Program.ConvertKhcsCommand, MessageBoxButtons.YesNo, MessageBoxIcon.Information, MessageBoxDefaultButton.Button2)
                 != DialogResult.Yes) return;
             if (omitted.Count > 0 && AppMessage.Show(this,
-                $"KHCS 사본에서 다음 항목을 제외합니다.\n\n{string.Join("\n", omitted)}\n\n입력값은 자체 프로젝트(.khcm26)에 저장할 수 있습니다. KHCS 사본을 내보낼까요?",
+                $"KHCS 사본에서 다음 항목을 제외합니다.\n\n{string.Join("\n", omitted)}\n\n입력값은 자체 프로젝트(.khca26)에 저장할 수 있습니다. KHCS 사본을 내보낼까요?",
                 Program.ConvertKhcsCommand, MessageBoxButtons.YesNo, MessageBoxIcon.Information, MessageBoxDefaultButton.Button2)
                 != DialogResult.Yes) return;
             var exchangeInput = hasGuidePaths

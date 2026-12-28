@@ -174,6 +174,7 @@ internal sealed partial class SignalWindow
         }).ToArray();
         var converted = current with { Approaches = approaches, Stages = stages, FiveLegGeometry = plan.FiveLegGeometry };
         LoadTopology(converted, clock, added: true);
+        untouchedDiagonal = DiagonalDraft();
         Changed();
         SetStatus($"{label} 접근로 추가 · 5지 교차로는 편람 5·6지 절차(접근로별 단독현시)로 분석합니다. 현시를 확인하세요. " +
             "이 접근로를 삭제하면 4지 현시로 돌아갑니다.");

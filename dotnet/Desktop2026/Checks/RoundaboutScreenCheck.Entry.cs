@@ -6,9 +6,8 @@ internal static partial class RoundaboutScreenCheck
 {
     private static void CheckVerifiedEntryPoints(string folder, Action<bool, string> require)
     {
-        const string unverified = "(검증 전)";
         var example = RoundaboutExamples.Load(1);
-        var recent = Path.Combine(folder, "verified-recent.khcm26");
+        var recent = Path.Combine(folder, "verified-recent.khca26");
         var native = Path.Combine(folder, "verified-native.khca26");
         var official = Path.Combine(folder, "verified-official.khcs");
         RoundaboutFiles.Write(recent, example);
@@ -32,10 +31,10 @@ internal static partial class RoundaboutScreenCheck
             var targets = workspace.SnapshotTargets().ToArray();
             require(targets.Single(tool => tool.Name == nameof(RoundaboutWindow)).Title == "회전교차로" &&
                 targets.Single(tool => tool.Name == nameof(HighwayWindow)).Title == "고속도로 기본구간" &&
-                targets.Single(tool => tool.Name == nameof(DiamondWindow)).Title.Contains(unverified),
-                "도구 목록의 회전교차로와 미검증 도구 표시");
+                targets.Single(tool => tool.Name == nameof(DiamondWindow)).Title == "연결로–일반도로 결합부",
+                "도구 목록의 이름");
             var recentButton = DesktopTheme.Descendants(workspace).OfType<Button>()
-                .Single(button => button.AccessibleName == "최근 파일 verified-recent.khcm26");
+                .Single(button => button.AccessibleName == "최근 파일 verified-recent.khca26");
             require(recentButton.Parent?.AccessibleName == "회전교차로", "최근 파일 목록의 회전교차로 표시");
             var area = Screen.FromControl(workspace).WorkingArea;
             var size = new Size(1024, 720);
@@ -58,20 +57,18 @@ internal static partial class RoundaboutScreenCheck
             CaptureDesktop(workspace, folder, size, "verified-entry", "03-open-khcs", capture);
 
             targets.Single(tool => tool.Name == nameof(DiamondWindow)).Open();
-            require(workspace.ActiveAnalysis is DiamondWindow && notices.Count == 1 &&
-                notices[0].Contains("검증이 끝나지", StringComparison.Ordinal), "미검증 결합부 안내 유지");
+            require(workspace.ActiveAnalysis is DiamondWindow && notices.Count == 0, "결합부를 안내 창 없이 열기");
 
             var navigation = DesktopTheme.Descendants(workspace).OfType<TreeView>()
                 .Single(tree => tree.Nodes.Find(nameof(RoundaboutWindow), searchAllChildren: true).Length == 1);
             using var chooser = new AnalysisToolDialog(navigation.Nodes);
             var choices = DesktopTheme.Descendants(chooser).OfType<AnalysisToolDialog.ToolButton>().ToArray();
             require(choices.Any(button => button.Text == "회전교차로") &&
-                choices.Any(button => button.Text.StartsWith("연결로–일반도로 결합부", StringComparison.Ordinal) &&
-                    button.Text.Contains(unverified)), "새 분석 선택의 회전교차로와 미검증 도구 표시");
+                choices.Any(button => button.Text == "연결로–일반도로 결합부"), "새 분석 선택의 도구 이름");
 
             void CheckRoundabout(string route) => require(workspace.ActiveAnalysis is RoundaboutWindow &&
-                !notices.Any(message => message.Contains("검증이 끝나지", StringComparison.Ordinal)),
-                $"회전교차로 {route} 검증 전 안내 없음");
+                notices.Count == 0,
+                $"회전교차로 {route} 안내 창 없음");
         }
         finally
         {

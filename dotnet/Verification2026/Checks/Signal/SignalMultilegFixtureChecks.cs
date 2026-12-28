@@ -15,7 +15,7 @@ internal static partial class VerificationRunner
         var compared = 0;
         try
         {
-            var project = Path.Combine(scratch.FullName, "arrival.khcm26");
+            var project = Path.Combine(scratch.FullName, "arrival.khca26");
             var exchange = Path.Combine(scratch.FullName, "arrival.khcs");
             SignalFiles.WriteOfficial(exchange, SignalFiles.Read(Path.Combine(directory, "five-unset.khcs")));
             foreach (var sample in summary)
@@ -64,7 +64,7 @@ internal static partial class VerificationRunner
         var compared = 0;
         try
         {
-            var project = Path.Combine(scratch.FullName, "precision.khcm26");
+            var project = Path.Combine(scratch.FullName, "precision.khca26");
             var exchange = Path.Combine(scratch.FullName, "precision.khcs");
             foreach (var sample in summary)
             {
@@ -107,7 +107,7 @@ internal static partial class VerificationRunner
         var compared = 0;
         try
         {
-            var project = Path.Combine(scratch.FullName, "timing.khcm26");
+            var project = Path.Combine(scratch.FullName, "timing.khca26");
             var exchange = Path.Combine(scratch.FullName, "timing.khcs");
             foreach (var sample in summary)
             {
@@ -155,7 +155,7 @@ internal static partial class VerificationRunner
         var compared = 0;
         try
         {
-            var project = Path.Combine(scratch.FullName, "clearance.khcm26");
+            var project = Path.Combine(scratch.FullName, "clearance.khca26");
             var exchange = Path.Combine(scratch.FullName, "clearance.khcs");
             foreach (var sample in summary)
             {
@@ -197,7 +197,7 @@ internal static partial class VerificationRunner
         var compared = 0;
         try
         {
-            var project = Path.Combine(scratch.FullName, "opposing.khcm26");
+            var project = Path.Combine(scratch.FullName, "opposing.khca26");
             var exchange = Path.Combine(scratch.FullName, "opposing.khcs");
             foreach (var sample in summary)
             {
@@ -242,7 +242,7 @@ internal static partial class VerificationRunner
         var compared = 0;
         try
         {
-            var project = Path.Combine(scratch.FullName, "storage.khcm26");
+            var project = Path.Combine(scratch.FullName, "storage.khca26");
             var exchange = Path.Combine(scratch.FullName, "storage.khcs");
             foreach (var sample in summary)
             {
@@ -292,7 +292,7 @@ internal static partial class VerificationRunner
         var compared = 0;
         try
         {
-            var project = Path.Combine(scratch.FullName, "shared.khcm26");
+            var project = Path.Combine(scratch.FullName, "shared.khca26");
             var exchange = Path.Combine(scratch.FullName, "shared.khcs");
             foreach (var sample in summary)
             {
@@ -436,7 +436,7 @@ internal static partial class VerificationRunner
                         Branches = geometry.Branches.Select(mark => mark.From == 1 ? mark with { Main = true } : mark).ToArray(),
                     },
                 };
-                var project = Path.Combine(scratch.FullName, legs + ".khcm26");
+                var project = Path.Combine(scratch.FullName, legs + ".khca26");
                 SignalFiles.Write(project, input);
                 var saved = SignalFiles.Read(project);
                 Check(saved.Approaches[0].Lanes.SequenceEqual(entered.Lanes) && saved.Approaches[0].BranchDemand == entered.BranchDemand &&
@@ -705,7 +705,7 @@ internal static partial class VerificationRunner
                                 new(geometry.Phases.Count + 1, 1, false, false, route)],
                         },
                     };
-                    var project = Path.Combine(scratch.FullName, legs + ".khcm26");
+                    var project = Path.Combine(scratch.FullName, legs + ".khca26");
                     SignalFiles.Write(project, input);
                     var saved = SignalFiles.Read(project);
                     var result = SignalAnalysis.Calculate(saved);
@@ -766,7 +766,7 @@ internal static partial class VerificationRunner
                         Through = rightOverride.HasValue ? new(50) : approach.Through,
                         Right = rightOverride is double right ? new(right) : approach.Right }, ..source.Approaches.Skip(1)],
                 };
-                var project = Path.Combine(scratch.FullName, "manual.khcm26");
+                var project = Path.Combine(scratch.FullName, "manual.khca26");
                 SignalFiles.Write(project, input);
                 var saved = SignalFiles.Read(project);
                 Check(saved.Approaches[0].BranchDemand == branch, file + " 분기별 직접 교통량 보존");
@@ -856,7 +856,7 @@ internal static partial class VerificationRunner
             Near(compared.Approaches.Sum(approach => approach.Demand), Number(4), 1e-9, fixture + " 교차로 보정교통량");
             CheckFiveLegMovementRows(compared, movements[expected[0]].ToArray(), fixture);
             if (args.Length != 1 || !exchangeCases.Contains(expected[0])) continue;
-            var ownProject = Path.Combine(args[0], fixture + ".khcm26");
+            var ownProject = Path.Combine(args[0], fixture + ".khca26");
             SignalFiles.Write(ownProject, project);
             var exchange = Path.Combine(args[0], fixture + "-export.khcs");
             SignalFiles.WriteOfficial(exchange, SignalFiles.Read(ownProject));

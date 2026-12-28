@@ -18,7 +18,7 @@ public static class CorridorFiles
 
     public static bool IsCorridor(string path)
     {
-        if (HighwayFiles.IsProjectPath(path)) return FacilityProject.IsFacility(path, Facility);
+        if (HighwayFiles.IsProjectPath(path)) return FacilityProject.ReadFacility(path) is Facility or CorridorTable.Name;
         return false;
     }
 
@@ -33,14 +33,14 @@ public static class CorridorFiles
                 throw new InvalidDataException("2026 고속도로 종합분석 프로젝트인지 확인하세요.");
             input = project.Input;
         }
-        else throw new InvalidDataException("고속도로 종합분석 .khcm26 파일을 선택하세요.");
+        else throw new InvalidDataException("고속도로 종합분석 .khca26 파일을 선택하세요.");
         input.Validate();
         return input;
     }
 
     public static void Write(string path, CorridorInput input)
     {
-        if (!HighwayFiles.IsProjectPath(path)) throw new InvalidDataException(".khcm26 확장자로 저장하세요.");
+        if (!HighwayFiles.IsProjectPath(path)) throw new InvalidDataException(".khca26 확장자로 저장하세요.");
         input.Validate();
         var destination = Path.GetFullPath(path);
         var temporary = Path.Combine(Path.GetDirectoryName(destination)!, $".{Guid.NewGuid():N}.tmp");

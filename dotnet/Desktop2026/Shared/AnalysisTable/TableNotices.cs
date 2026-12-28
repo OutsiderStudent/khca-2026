@@ -11,6 +11,7 @@ internal sealed class TableNotices : Panel
     private Notice[] notices = [];
     private string title = "";
     private int hovered = -1;
+    private readonly MotionToolTip full = new() { AutoPopDelay = 30000 };
     private Font? bold;
 
     internal event Action<int>? Activated;
@@ -40,6 +41,8 @@ internal sealed class TableNotices : Panel
             if (next == hovered) return;
             hovered = next;
             list.Invalidate();
+            // A long notice ends in an ellipsis. All of it is shown beside the pointer, one sentence to a line.
+            full.SetToolTip(list, next >= 0 && next < notices.Length && SpacedText.Width(notices[next].Text, Font) > TextWidth(next) ? notices[next].Text.Replace(" · ", "\n") : null);
         };
         list.MouseLeave += (_, _) => { hovered = -1; list.Invalidate(); };
         list.MouseClick += (_, e) =>
@@ -55,7 +58,7 @@ internal sealed class TableNotices : Panel
             Activate(Math.Max(0, list.SelectedIndex));
         };
         list.FontChanged += (_, _) => { bold?.Dispose(); bold = null; };
-        Disposed += (_, _) => bold?.Dispose();
+        Disposed += (_, _) => { bold?.Dispose(); full.Dispose(); };
     }
 
     private int Px(int value) => DesktopTheme.Px(this, value);
@@ -123,6 +126,8 @@ internal sealed class TableNotices : Panel
         return new(left, row.Y + Px(1), TextRenderer.MeasureText(notices[index].Action, Font).Width + Px(20), row.Height - Px(2));
     }
 
+    private int TextWidth(int index) => Math.Max(1, notices[index].Action.Length > 0 ? ActionBox(index).Left - Px(60) : list.GetItemRectangle(index).Width - Px(60));
+
     private void DrawNotice(object? sender, DrawItemEventArgs e)
     {
         if (e.Index < 0 || e.Index >= notices.Length) return;
@@ -134,7 +139,7 @@ internal sealed class TableNotices : Panel
         var chip = new Rectangle(Px(4), box.Y + (box.Height - Px(20)) / 2, Px(44), Px(20));
         DesktopTheme.Round(e.Graphics, chip, Px(6), item.Fill, item.Fill);
         TablePaint.DrawText(e.Graphics, item.Place, chip, DesktopTheme.Text, bold, TextFormatFlags.HorizontalCenter);
-        SpacedText.Draw(e.Graphics, this, item.Text, Font, new Rectangle(Px(56), box.Y, Math.Max(1, item.Action.Length > 0 ? ActionBox(e.Index).Left - Px(60) : box.Width - Px(60)), box.Height),
+        SpacedText.Draw(e.Graphics, this, item.Text, Font, new Rectangle(Px(56), box.Y, TextWidth(e.Index), box.Height),
             DesktopTheme.Text, center: true);
         if (item.Action.Length == 0) return;
         var button = ActionBox(e.Index);

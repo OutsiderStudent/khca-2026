@@ -437,7 +437,7 @@ internal sealed partial class SignalWindow
             if (Conditional) pen.DashStyle = System.Drawing.Drawing2D.DashStyle.Dash;
             graphics.DrawBezier(pen, At(start, radius), At(start, radius * .15f), At(finish, radius * .15f), At(finish, radius));
             if (prohibited) DrawRightProhibition(graphics, new PointF(Width - 9, 9), 10, ink);
-            TextRenderer.DrawText(graphics, Text, Font, new Rectangle(1, Height - height - 2, Width - 2, height), ink,
+            CenteredText.Draw(graphics, Text, Font, new Rectangle(1, Height - height - 2, Width - 2, height), ink,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
         }
     }

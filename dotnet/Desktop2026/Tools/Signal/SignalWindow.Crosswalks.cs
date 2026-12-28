@@ -133,7 +133,7 @@ internal sealed partial class SignalWindow
         var timing = new Label { AutoSize = true };
         fields.Controls.Add(new ReferenceField("보행녹색", timing, 0)
         {
-            Dock = DockStyle.None, MinimumSize = new Size(DesktopTheme.Px(fields, 200), 0), Margin = new Padding(0, 0, 8, 8),
+            Dock = DockStyle.None, MinimumSize = new Size(DesktopTheme.Px(fields, 248), 0), Margin = new Padding(0, 0, 8, 8),
         });
         present.CheckedChanged += (_, _) =>
         {
@@ -160,7 +160,9 @@ internal sealed partial class SignalWindow
         var source = UsesSurveyedPedestrianGreens || HasSurveyedCrosswalk(row) ? "조사값" : "자동 추정";
         controls.Timing.Text = !controls.Present.Checked && duration.Length == 0 || cell.Tag is false
             ? "보행녹색 차단 없음" : duration.Length == 0 ? "추정 불가" :
-                $"{source} · {start}초 시작 · {duration}초 지속";
+                $"{source} · {Tenths(start)}초 시작 · {Tenths(duration)}초 지속";
+
+        static string Tenths(string text) => double.TryParse(text, out var seconds) ? seconds.ToString("0.#") : text;
     }
 
     private void SetCrosswalk(DataGridViewCell cell, bool? signalized, string length)

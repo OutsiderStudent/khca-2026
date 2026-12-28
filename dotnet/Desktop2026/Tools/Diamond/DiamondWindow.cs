@@ -3,15 +3,15 @@ using Khcm.Edition2026;
 
 namespace Khcm.Desktop;
 
-internal sealed class DiamondWindow : Form, IAnalysisDocument, IAnalysisSheetSource
+internal sealed partial class DiamondWindow : Form, IAnalysisDocument, IAnalysisSheetSource, ITableDocument
 {
     string? IAnalysisDocument.DocumentPath => path;
-    string? IAnalysisDocument.DocumentName => name.Text;
+    string? IAnalysisDocument.DocumentName => mainTabs.OnSheet ? pair.Title : name.Text;
     bool IAnalysisDocument.IsDirty => edits.IsDirty;
     private readonly DocumentEdits edits = new();
 
     private readonly AnalysisWindows windows;
-    private readonly TabControl mainTabs;
+    private readonly SectionTabs mainTabs;
     private readonly TabControl tabs = new() { Dock = DockStyle.Fill };
     private readonly FacilityPreview linkDiagram;
     private readonly DiamondLinkMotion linkLaneMotion;
@@ -60,18 +60,24 @@ internal sealed class DiamondWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         StartPosition = FormStartPosition.CenterScreen;
         var toolbar = new ToolStrip { GripStyle = ToolStripGripStyle.Hidden };
         var calculate = AnalysisRunButton.For(this, () => edits.Revision, Guard,
-            ReadAnalysisInput, Calculate, ShowResult);
+            ReadAnalysisInput, Calculate, ShowResult, sheet: () => mainTabs!.OnSheet);
         if (!SystemInformation.HighContrast) toolbar.Renderer = new AnalysisToolbarRenderer(calculate);
         void Command(string label, Action action) => toolbar.Items.Add(label, null, (_, _) => Guard(action));
-        Command("새 분석", () => LoadInput(DiamondExamples.Blank()));
+        Command("새 분석", NewPair);
+        Command("차로군 직접 입력", () => LoadInput(DiamondExamples.Blank()));
         Command("파일 열기", () => Open());
         Command("저장", Save);
         Command(Program.ConvertKhcsCommand, ExportKhcs);
-        Command("차로군 갱신", RefreshTimings);
+        Command("차로군 갱신", () => { if (!mainTabs!.OnSheet) RefreshTimings(); });
         toolbar.Items.Add(calculate);
         var examples = AnalysisToolbarRenderer.HandbookExamples();
-        examples.DropDownItems.Add("예제 1 · 오공구 다이아몬드형", null, (_, _) => Guard(() => LoadInput(DiamondExamples.Load(1))));
-        examples.DropDownItems.Add("예제 2 · 사이육 다이아몬드형", null, (_, _) => Guard(() => LoadInput(DiamondExamples.Load(2))));
+        foreach (var pairs in new[] { false, true })
+            for (var number = 1; number <= 2; number++)
+            {
+                var example = number;
+                examples.DropDownItems.Add($"예제 {number} · {(number == 1 ? "오공구" : "사이육")} 다이아몬드형 ({(pairs ? "두 교차로" : "차로군 직접 입력")})", null,
+                    (_, _) => Guard(() => { if (pairs) ShowPair(DiamondPairExamples.Load(example), null); else LoadInput(DiamondExamples.Load(example)); }));
+            }
         toolbar.Items.Add(examples);
         Command("1점 교차형 · 신호교차로", () => windows.ShowSignal());
 
@@ -256,7 +262,8 @@ internal sealed class DiamondWindow : Form, IAnalysisDocument, IAnalysisSheetSou
             trafficStack.SuspendLayout();
             try
             {
-                var card = GridSection("교통량 및 보정계수", traffic, 265);
+                traffic.Dock = DockStyle.Fill;
+                var card = GridSection("교통량 및 보정계수", traffic, 280);
                 DesktopTheme.Apply(card);
                 trafficStack.Controls.Add(card);
                 trafficStack.Controls.SetChildIndex(card, index);
@@ -264,7 +271,7 @@ internal sealed class DiamondWindow : Form, IAnalysisDocument, IAnalysisSheetSou
             }
             finally { trafficStack.ResumeLayout(performLayout: true); }
         };
-        var signalTab = InputPage("신호조건", operationCard, GridSection("차로군 신호조건", timings, 300));
+        var signalTab = InputPage("신호조건", operationCard, GridSection("차로군 신호조건", timings, 472));
         tabs.TabPages.AddRange([InputPage("기본·연결", FacilityInputLayout.DiagramCard(linkDiagram), basicCards, independentInputs), geometryTab, trafficTab, signalTab, resultPage]);
         tabs.Selecting += (_, e) =>
         {
@@ -273,16 +280,16 @@ internal sealed class DiamondWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         };
         var strip = new StatusStrip();
         strip.Items.Add(status);
-        mainTabs = FacilityInputLayout.Pages(tabs, resultPage);
+        mainTabs = FacilityInputLayout.Pages(PairPage(), tabs, resultPage);
         Controls.Add(FacilityInputLayout.View("연결로–일반도로 결합부", 9, resultView.WithTabCommand(mainTabs)));
         Controls.Add(toolbar);
         Controls.Add(strip);
         edits.Attach(this, () => Guard(Save), [name, geometry, traffic, originDestination, details, timings, useOriginDestination, .. fields.Values]);
-        LoadInput(DiamondExamples.Blank());
+        FillDetail(DiamondExamples.Blank(), null, true);
         var phf = fields["phf"];
         DefaultHints.RecordField(phf);
         flow.Controls.Add(DefaultHints.TextReset(phf, phf.Text), 2, flow.GetRow(phf));
-        if (requested is not null) Open(requested);
+        if (requested is null) NewPair(); else Open(requested);
     }
 
     private static DataGridView Grid(params string[] headers)
@@ -321,7 +328,9 @@ internal sealed class DiamondWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         return total;
     }
 
-    private void LoadInput(DiamondInput input, string? source = null)
+    private void LoadInput(DiamondInput input, string? source = null) => FillDetail(input, source, false);
+
+    private void FillDetail(DiamondInput input, string? source, bool pairs)
     {
         linkLaneMotion.Reset();
         _ = DiamondAnalysis.LaneGroups(input);
@@ -377,7 +386,8 @@ internal sealed class DiamondWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         resultReport = null;
         routes.Rows.Clear();
         resultSummary.Text = "";
-        mainTabs.SelectedIndex = 0;
+        // The page of the two junctions stays in place while its own input loads.
+        if (!pairs) mainTabs.Present(false);
         tabs.SelectedIndex = 0;
         status.Text = source is null ? "기본 조건과 접근로 교통량을 입력하세요." : $"{Path.GetFileName(source)} 열기 완료";
         FacilityDetails.AfterLoad(this, source is not null);
@@ -567,7 +577,7 @@ internal sealed class DiamondWindow : Form, IAnalysisDocument, IAnalysisSheetSou
 
     private void ConnectSignal(int number, string? requested = null)
     {
-        using var dialog = new OpenFileDialog { Filter = "2026 신호교차로 파일|*.khca26;*.khcm26;*.khcs" };
+        using var dialog = new OpenFileDialog { Filter = "2026 신호교차로 파일|*.khca26;*.khcs" };
         if (requested is null && dialog.ShowDialog(this) != DialogResult.OK) return;
         var file = requested ?? dialog.FileName;
         SetSignal(number, SignalFiles.Read(file));
@@ -610,12 +620,14 @@ internal sealed class DiamondWindow : Form, IAnalysisDocument, IAnalysisSheetSou
             windows.ShowSignal(file);
             return;
         }
-        LoadInput(DiamondFiles.Read(file), file);
+        if (DiamondPairFiles.IsPair(file)) ShowPair(DiamondPairFiles.Read(file), file);
+        else LoadInput(DiamondFiles.Read(file), file);
         RecentFiles.AddOpened(file);
     });
 
     private void Save()
     {
+        if (mainTabs.OnSheet) pair.Finish();
         var destination = path;
         var chooseFolder = false;
         if (destination is null || !HighwayFiles.IsProjectPath(destination))
@@ -626,19 +638,18 @@ internal sealed class DiamondWindow : Form, IAnalysisDocument, IAnalysisSheetSou
             chooseFolder = true;
         }
 
-        if (ProjectSavePath.Resolve(this, destination, out var migration) is not { } target) return;
-        destination = target;
-        DiamondFiles.Write(destination, ReadInput());
+        if (mainTabs.OnSheet) DiamondPairFiles.Write(destination, pair.Input);
+        else DiamondFiles.Write(destination, ReadInput());
         path = destination;
         if (chooseFolder) SaveLocation.RememberFile(destination);
         RecentFiles.Add(destination);
-        status.Text = migration + "결합부 프로젝트 저장 완료";
+        status.Text = "결합부 프로젝트 저장 완료";
         edits.Reset();
     }
 
     private void ExportKhcs()
     {
-        var input = ReadInput();
+        var input = mainTabs.OnSheet ? PairExchange() : ReadInput();
         var changes = DiamondFiles.KhcsPrecisionChanges(input);
         var useBetaPrecision = changes.Count > 0;
         if (useBetaPrecision && AppMessage.Show(this,

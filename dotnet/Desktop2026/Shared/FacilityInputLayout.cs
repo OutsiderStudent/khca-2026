@@ -88,14 +88,20 @@ internal static class FacilityInputLayout
     // The same pages behind the analysis table of the tool.
     internal static SectionTabs Pages(FacilityTableHost table, TabControl sections, TabPage result, Control? diagram = null)
     {
+        var tabs = Pages(table.Page, sections, result, diagram);
+        table.Attach(tabs);
+        return tabs;
+    }
+
+    internal static SectionTabs Pages(TabPage sheet, TabControl sections, TabPage result, Control? diagram = null)
+    {
         sections.TabPages.Remove(result);
         sections.Multiline = true;
         var input = new TabPage("상세 입력") { Controls = { sections } };
         if (diagram is not null) input.Controls.Add(DiagramCard(diagram));
         SectionTableView.PrepareDetailPage(input);
         var tabs = new SectionTabs { Dock = DockStyle.Fill };
-        tabs.AddPages(table.Page, input, result);
-        table.Attach(tabs);
+        tabs.AddPages(sheet, input, result);
         return tabs;
     }
 
@@ -126,7 +132,8 @@ internal static class FacilityInputLayout
                 if (item is not FieldLabel { Visible: true, Editor: { Visible: true } editor } label ||
                     editor.Parent != this) continue;
                 // A native editor can snap to its final height after the table measures its cell.
-                var top = editor.Top + editor.Height / 2 - label.Height / 2;
+                var shift = editor is TextBox or UpDownBase && DesktopTheme.CustomColors ? CenteredText.EditShift(editor) : 0;
+                var top = editor.Top - shift + editor.Height / 2 - label.Height / 2;
                 if (Math.Abs(label.Top - top) > 1) label.Top = top;
             }
         }

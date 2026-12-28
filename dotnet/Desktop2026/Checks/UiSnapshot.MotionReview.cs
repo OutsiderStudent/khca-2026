@@ -838,8 +838,8 @@ internal static partial class UiSnapshot
                         await Task.Delay(210);
                         SaveFrame($"tool-picker-{mode}-end", timer, includePopups: true);
                         if (!group.Expanded || !DesktopTheme.Descendants(picker).OfType<AnalysisToolDialog.ToolButton>()
-                            .Any(button => button.Visible && button.Text.Contains("자전거도로") && !button.Text.Contains("검증 전")))
-                            throw new InvalidOperationException("분석 도구 선택에서 기타시설과 검증 상태를 열지 못했습니다.");
+                            .Any(button => button.Visible && button.Text.Contains("자전거도로")))
+                            throw new InvalidOperationException("분석 도구 선택에서 기타시설을 열지 못했습니다.");
                     }
                     catch (Exception error) { pickerError = error; }
                     finally { picker.Close(); }

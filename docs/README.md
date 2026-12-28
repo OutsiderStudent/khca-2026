@@ -16,14 +16,14 @@
 | [8-point 그리드 현황](GRID-STATUS.md) | 도구별 배치 리터럴 집계와 재실행 방법 |
 | [공통 기반](SHARED-FOUNDATION.md) | 교차로 외 11개 도구의 화면 기반과 후속 범위 |
 | [시설 도구 화면 원칙과 구성 제안](UI-PATTERNS.md) | 교차로 공용 부품과 교차로 외 11개 도구의 화면 구성 검토안 |
-| [기타 도구 실무 배포 준비](OTHER-TOOLS-READINESS.md) | 11개 도구의 KHCS 1.1 내장 예제 대조와 실무 배포 준비 |
-| [KHCS 대조 결정 목록](DECISIONS-PENDING.md) | 편람 해석과 유지·수정 범위 검토 항목 |
+| [기타 도구 실무 배포 준비](archive/OTHER-TOOLS-READINESS.md) | 11개 도구의 KHCS 1.1 내장 예제 대조와 실무 배포 준비 |
+| [KHCS 대조 결정 목록](archive/DECISIONS-PENDING.md) | 편람 해석과 유지·수정 범위 검토 항목 |
 | [지난 기록](archive/) | 과거 상태, 계획, 검증 결과, 브랜치 복원 기록 |
 
-- [분석지 대조 실행 방법](OVERNIGHT-REPORT-AUDIT.md) — 로컬 Excel·PDF 대조와 자체 형식 왕복 검사
+- [분석지 대조 실행 방법](archive/OVERNIGHT-REPORT-AUDIT.md) — 로컬 Excel·PDF 대조와 자체 형식 왕복 검사
 
-- [반복 분석 작업 흐름](OVERNIGHT-WORKFLOW-REVIEW.md) — 교통량 변경 위치와 반복 분석 단축 제안
-- [beta.60 통합 작업 보고](WORK-REPORT.md) — 통합 초안의 결과와 남은 검증
-- [분석지 동일화 인계](HANDOFF-REPORTS.md) — 도구별 잔여 차이, 대조 명령과 검증 링크
+- [반복 분석 작업 흐름](archive/OVERNIGHT-WORKFLOW-REVIEW.md) — 교통량 변경 위치와 반복 분석 단축 제안
+- [beta.60 통합 작업 보고](archive/WORK-REPORT.md) — 통합 초안의 결과와 남은 검증
+- [분석지 동일화 인계](archive/HANDOFF-REPORTS.md) — 도구별 잔여 차이, 대조 명령과 검증 링크
 
 - [입체화검토 함수 대응과 파일 제약](archive/GRADE-SEPARATION-MAP.md)

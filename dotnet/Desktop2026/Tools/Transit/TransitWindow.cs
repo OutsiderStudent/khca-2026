@@ -388,14 +388,12 @@ internal sealed partial class TransitWindow : Form, IFacilityTableDocument, IAna
             chooseFolder = true;
         }
 
-        if (ProjectSavePath.Resolve(this, file, out var migration) is not { } target) return;
-        file = target;
         if (tables.Active is null) TransitFiles.Write(file, ReadInput());
         else tables.Save(file);
         path = file;
         if (chooseFolder) SaveLocation.RememberFile(file);
         RecentFiles.Add(file);
-        status.Text = migration + "대중교통 프로젝트 저장 완료";
+        status.Text = "대중교통 프로젝트 저장 완료";
         edits.Reset();
     }
 

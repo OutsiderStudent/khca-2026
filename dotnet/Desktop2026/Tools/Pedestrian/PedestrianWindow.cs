@@ -453,14 +453,12 @@ internal sealed partial class PedestrianWindow : Form, IFacilityTableDocument, I
             chooseFolder = true;
         }
 
-        if (ProjectSavePath.Resolve(this, destination, out var migration) is not { } target) return;
-        destination = target;
         if (tables.Active is null) PedestrianFiles.Write(destination, ReadInput());
         else tables.Save(destination);
         path = destination;
         if (chooseFolder) SaveLocation.RememberFile(destination);
         RecentFiles.Add(destination);
-        status.Text = migration + "보행자시설 프로젝트 저장 완료";
+        status.Text = "보행자시설 프로젝트 저장 완료";
         edits.Reset();
     }
 

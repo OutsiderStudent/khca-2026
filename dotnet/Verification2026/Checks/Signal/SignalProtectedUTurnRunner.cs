@@ -36,7 +36,7 @@ internal static partial class VerificationRunner
         }
         if (args.Length == 1)
         {
-            var native = Path.Combine(args[0], "signal-shared-uturn.khcm26");
+            var native = Path.Combine(args[0], "signal-shared-uturn.khca26");
             SignalFiles.Write(native, uTurnPlan);
             Near(SignalAnalysis.Calculate(SignalFiles.Read(native)).Delay, uTurnResult.Delay!.Value, 1e-9, "유·좌 저장 및 다시 열기");
             var official = Path.Combine(args[0], "signal-shared-uturn-import.khcs");
@@ -143,7 +143,7 @@ internal static partial class VerificationRunner
         }
         if (args.Length == 1)
         {
-            var native = Path.Combine(args[0], "signal-exclusive-uturn.khcm26");
+            var native = Path.Combine(args[0], "signal-exclusive-uturn.khca26");
             SignalFiles.Write(native, exclusiveUPlan);
             var official = Path.Combine(args[0], "signal-exclusive-uturn-import.khcs");
             var spec = File.ReadAllText(Path.Combine(args[0], "signal-shared-uturn-import.khcs")).ReplaceLineEndings("\n")

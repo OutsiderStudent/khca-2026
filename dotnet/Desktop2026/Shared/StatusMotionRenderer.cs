@@ -50,6 +50,7 @@ internal sealed class StatusMotionRenderer : ToolStripSystemRenderer
 
     protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
     {
+        CenteredText.Lower(e);
         if (e.Item is ToolStripStatusLabel item && messages.TryGetValue(item, out var message) &&
             message.Previous is { } previous && motion?.At(MotionClock.Short, 0, MotionClock.Out) is < 1 and var progress)
         {

@@ -309,6 +309,12 @@ internal static partial class UiSnapshot
                 }
                 if (workspace.ActiveAnalysis is IFacilityTableDocument tables)
                     await CaptureTables(tables, kind => Save(workspace, folder, $"{index++:00}-{name}-{size.Width}-{kind}", log, includePopups: true));
+                if (workspace.ActiveAnalysis is DiamondWindow junctions)
+                {
+                    junctions.ShowPair(Khcm.Edition2026.DiamondPairExamples.Load(2), null);
+                    await Task.Delay(300);
+                    Save(workspace, folder, $"{index++:00}-{name}-{size.Width}-two-junctions", log);
+                }
                 // One open drop-down list per analysis at the wide size, to check the list rows.
                 if (size == sizes[0] && workspace.ActiveAnalysis is { } active &&
                     DesktopTheme.Descendants(active).OfType<ComboBox>().FirstOrDefault(box => box.Visible && box.Enabled && box.Items.Count > 1) is { } combo)

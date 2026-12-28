@@ -91,7 +91,7 @@ internal static partial class NativeChrome
         {
             var spare = Math.Max(0, FacilityInputLayout.FieldSize(input).Height - input.Height);
             // Typed text sits slightly above the middle of its line box.
-            var nudge = facilityRow ? 0 : DesktopTheme.Px(input, 2); // grid-exempt: 네이티브 편집 영역 보정
+            var nudge = facilityRow && input is DateTimePicker ? 0 : CenteredText.EditShift(input);
             var top = Math.Min(spare, spare / 2 + nudge);
             return (top, spare - top);
         }
@@ -101,7 +101,8 @@ internal static partial class NativeChrome
         if (!stretched) input.Width = Math.Max(DesktopTheme.Px(input, 24), input.Width - 2 * across);
         var margin = input.Margin;
         // The facility table already budgets the full painted height via the label.
-        input.Margin = new Padding(margin.Left + across, margin.Top + (facilityRow ? 0 : top),
+        var lower = facilityRow && input is not DateTimePicker ? 2 * CenteredText.EditShift(input) : 0; // centred in the row: half of it shows
+        input.Margin = new Padding(margin.Left + across, margin.Top + (facilityRow ? lower : top),
             margin.Right + across, margin.Bottom + (facilityRow ? 0 : bottom));
         Pilled.Add(input, input);
         MotionClock? focusMotion = null;
@@ -272,7 +273,7 @@ internal static partial class NativeChrome
             using (var brush = new SolidBrush(fill)) e.Graphics.FillRectangle(brush, e.Bounds);
             var text = combo.GetItemText(combo.Items[e.Index]);
             var bounds = Rectangle.FromLTRB(e.Bounds.Left + DesktopTheme.Px(combo, editing ? 2 : 8), e.Bounds.Top, e.Bounds.Right - 2, e.Bounds.Bottom);
-            TextRenderer.DrawText(e.Graphics, text, combo.Font, bounds,
+            CenteredText.Draw(e.Graphics, text, combo.Font, bounds,
                 !combo.Enabled ? DesktopTheme.DisabledText : highlighted ? DesktopTheme.AccentText : DesktopTheme.Text,
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
         };
@@ -509,7 +510,7 @@ internal static partial class NativeChrome
                 var fieldBounds = ReferenceField.FramedComboBounds(combo) ?? new Rectangle(0, 0, combo.Width, combo.Height);
                 var text = Rectangle.FromLTRB(inset, fieldBounds.Top, Math.Max(inset + 1, textRight - 2), fieldBounds.Bottom);
                 var compact = combo as ICompactComboLabel;
-                TextRenderer.DrawText(graphics, compact?.CompactText ?? combo.Text, combo.Font, text, ink,
+                CenteredText.Draw(graphics, compact?.CompactText ?? combo.Text, combo.Font, text, ink,
                     TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis |
                     TextFormatFlags.NoPrefix | (compact is null ? 0 : TextFormatFlags.NoPadding));
                 if (button.Width <= 0) button = Rectangle.FromLTRB(textRight, 0, combo.Width, combo.Height);
@@ -754,7 +755,7 @@ internal static partial class NativeChrome
                 var tab = all[i];
                 var selected = tabs.SelectedIndex == i;
                 var overPill = moving.Contains(tab.Left + tab.Width / 2, tab.Top + tab.Height / 2);
-                TextRenderer.DrawText(canvas, tabs.TabPages[i].Text, selected ? DesktopTheme.Bold(tabs) : tabs.Font, tab,
+                CenteredText.Draw(canvas, tabs.TabPages[i].Text, selected ? DesktopTheme.Bold(tabs) : tabs.Font, tab,
                     overPill ? Color.White : selected ? DesktopTheme.AccentText : DesktopTheme.Text,
                     TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine |
                     TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);

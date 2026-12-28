@@ -17,7 +17,7 @@ internal static partial class VerificationRunner
         if (args.Length == 1)
             for (var i = 1; i <= 6; i++)
             {
-                var file = Path.Combine(args[0], $"bicycle-example-{i}.khcm26");
+                var file = Path.Combine(args[0], $"bicycle-example-{i}.khca26");
                 BicycleFiles.Write(file, BicycleExamples.Load(i));
                 Check(BicycleFiles.IsBicycle(file) && BicycleAnalysis.Calculate(BicycleFiles.Read(file)).Los == bicycleCases[i - 1].Los,
                     "제14장 프로젝트 저장 및 재열기");
@@ -107,7 +107,7 @@ internal static partial class VerificationRunner
             try { BicycleFiles.WriteOfficial(bikeSignalPath, extendedGreen); }
             catch (InvalidDataException) { accepted = false; }
             Check(!accepted && BicycleFiles.Read(bikeSignalPath).Signals.Single().Green == 100, "제14장 KHCS 녹색시간 상한 초과 시 기존 파일 보존");
-            var bikeProjectPath = Path.ChangeExtension(bikeSignalPath, ".khcm26");
+            var bikeProjectPath = Path.ChangeExtension(bikeSignalPath, ".khca26");
             BicycleFiles.Write(bikeProjectPath, extendedGreen);
             var savedGreen = BicycleFiles.Read(bikeProjectPath);
             Check(savedGreen.Signals.Single().Green == 111, "제14장 자체 프로젝트 녹색시간 111초 보존");

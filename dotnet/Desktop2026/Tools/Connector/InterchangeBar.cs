@@ -157,7 +157,7 @@ internal sealed class InterchangeBar : Panel
             {
                 // The name is typed in a box in place of the tab.
                 renameFrame = new(x, 0, width - 1, Height - 1);
-                rename.SetBounds(x + P(12), (Height - rename.PreferredHeight) / 2 + P(1), width - P(24), rename.PreferredHeight);
+                rename.SetBounds(x + P(12), (Height - rename.PreferredHeight) / 2 + CenteredText.EditShift(this), width - P(24), rename.PreferredHeight);
             }
             x += width + P(8);
         }
@@ -169,7 +169,7 @@ internal sealed class InterchangeBar : Panel
         region.SetBounds(regionLabel.Right + P(8), 0, P(72), Height);
         speedLabel = new(region.Right + P(16), 0, Measure("본선 속도"), Height);
         speedFrame = new(speedLabel.Right + P(8), 0, P(64), Height - 1);
-        speed.SetBounds(speedFrame.X + P(8), (Height - speed.PreferredHeight) / 2 + P(1), speedFrame.Width - P(16), speed.PreferredHeight);
+        speed.SetBounds(speedFrame.X + P(8), (Height - speed.PreferredHeight) / 2 + CenteredText.EditShift(this), speedFrame.Width - P(16), speed.PreferredHeight);
         unitLabel = new(speedFrame.Right + P(8), 0, Measure("km/h"), Height);
     }
 

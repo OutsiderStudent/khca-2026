@@ -69,7 +69,7 @@ internal static partial class VerificationRunner
         var appliedFolder = Directory.CreateTempSubdirectory("khcm26-applied-right-");
         try
         {
-            var projectFile = Path.Combine(appliedFolder.FullName, "applied.khcm26");
+            var projectFile = Path.Combine(appliedFolder.FullName, "applied.khca26");
             var officialFile = Path.Combine(appliedFolder.FullName, "applied.khcs");
             SignalFiles.Write(projectFile, appliedTiming);
             SignalFiles.WriteOfficial(officialFile, SignalFiles.Read(projectFile));
@@ -184,7 +184,7 @@ internal static partial class VerificationRunner
                             CheckFiveLegMovementRows(expected, selectedMovements, label + " 선택 후보 베타 이동류");
                         if (verifyExchange && applied.FiveLegGeometry is { } geometry)
                         {
-                            var local = Path.ChangeExtension(exchange, "khcm26");
+                            var local = Path.ChangeExtension(exchange, "khca26");
                             SignalFiles.Write(local, applied);
                             foreach (var roundTrip in new[] { restored, SignalFiles.Read(local) })
                             {
@@ -244,7 +244,7 @@ internal static partial class VerificationRunner
         var unservedExchange = Directory.CreateTempSubdirectory("khca26-unserved-");
         try
         {
-            var local = Path.Combine(unservedExchange.FullName, "unserved.khcm26");
+            var local = Path.Combine(unservedExchange.FullName, "unserved.khca26");
             var exchange = Path.ChangeExtension(local, "khcs");
             foreach (var row in File.ReadLines(Path.Combine(unservedFixtures, "five-unserved-branch-summary.csv")).Skip(1))
             {

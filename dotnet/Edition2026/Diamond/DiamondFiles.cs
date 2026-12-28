@@ -16,7 +16,7 @@ public static class DiamondFiles
             using var reader = File.OpenText(path);
             return reader.ReadLine()?.Trim() == OfficialHeader;
         }
-        return FacilityProject.IsFacility(path, Facility);
+        return FacilityProject.ReadFacility(path) is Facility or DiamondPairFiles.Facility;
     }
 
     public static SignalInput? ReadSinglePointSignalDraft(string path)
@@ -202,7 +202,7 @@ public static class DiamondFiles
         if (!string.Equals(Path.GetExtension(path), ".khcs", StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("KHCS 파일은 .khcs 확장자로 저장하세요.");
         if (input.WestSignal is not null || input.EastSignal is not null)
-            throw new InvalidDataException("연결된 개별 교차로의 입력을 보존하려면 .khcm26으로 저장하세요.");
+            throw new InvalidDataException("연결된 개별 교차로의 입력을 보존하려면 .khca26으로 저장하세요.");
         input = DiamondAnalysis.ResolveOriginDestination(input);
         var normalized = DiamondAnalysis.PrepareBetaInput(input);
         if (useBetaPrecision)
@@ -210,10 +210,10 @@ public static class DiamondFiles
         else
         {
             if (input.LinkLength != normalized.LinkLength)
-                throw new InvalidDataException("KHCS 베타는 내부링크 길이를 0.1m 단위로 저장합니다. 더 정밀한 소수 길이를 보존하려면 .khcm26으로 저장하세요.");
+                throw new InvalidDataException("KHCS 베타는 내부링크 길이를 0.1m 단위로 저장합니다. 더 정밀한 소수 길이를 보존하려면 .khca26으로 저장하세요.");
             var precisionChanges = DiamondAnalysis.BetaPrecisionChanges(input, normalized);
             if (precisionChanges.Count > 0)
-                throw new InvalidDataException($"KHCS 베타에서 다시 열면 {string.Join(", ", precisionChanges)}의 소수 입력이 바뀝니다. 원래 정밀도를 보존하려면 .khcm26으로 저장하세요.");
+                throw new InvalidDataException($"KHCS 베타에서 다시 열면 {string.Join(", ", precisionChanges)}의 소수 입력이 바뀝니다. 원래 정밀도를 보존하려면 .khca26으로 저장하세요.");
         }
         if (DiamondAnalysis.LaneGroups(input).Count == 0)
             throw new InvalidDataException("KHCS에서 열 수 있도록 교통량이 있는 차로군을 먼저 입력하세요.");

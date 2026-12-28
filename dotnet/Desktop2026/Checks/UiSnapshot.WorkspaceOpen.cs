@@ -14,10 +14,10 @@ internal static partial class UiSnapshot
         workspace.Location = Screen.FromControl(workspace).WorkingArea.Location;
         workspace.Size = new Size(1280, 800);
         var inputs = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), $"KHCA-Workspace-{Guid.NewGuid():N}"));
-        var fallbackFile = Path.Combine(inputs.FullName, "통신 실패 합성.khcm26");
-        var first = Path.Combine(inputs.FullName, "~ 첫 교차로.khcm26");
+        var fallbackFile = Path.Combine(inputs.FullName, "통신 실패 합성.khca26");
+        var first = Path.Combine(inputs.FullName, "~ 첫 교차로.khca26");
         var second = Path.Combine(inputs.FullName, "둘째 교차로.khcs");
-        var third = Path.Combine(inputs.FullName, "셋째 교차로.khcm26");
+        var third = Path.Combine(inputs.FullName, "셋째 교차로.khca26");
         var example = SignalExamples.ManualIntersection();
         SignalFiles.Write(fallbackFile, example with { Name = "통신 실패 합성" });
         ProjectOpenInstance? unavailable = new();
@@ -112,7 +112,7 @@ internal static partial class UiSnapshot
 
         for (var attempt = 0; attempt < 10; attempt++)
         {
-            var file = Path.Combine(inputs.FullName, $"합성 대안 {attempt}.khcm26");
+            var file = Path.Combine(inputs.FullName, $"합성 대안 {attempt}.khca26");
             SignalFiles.Write(file, example with { Name = $"합성 대안 {attempt}" });
             windows.OpenProjects([file, third]);
         }
@@ -193,8 +193,8 @@ internal static partial class UiSnapshot
         Require(toolRows.Length == 14 && toolList.TopNode == groups[0] &&
             toolRows.All(row => row.Bounds.Top >= 0 && row.Bounds.Bottom <= toolList.ClientSize.Height),
             "All 14 icons fit without scrolling at 1024×720");
-        Require(toolRows.Count(row => row.ToolTipText.Contains("(검증 전)", StringComparison.Ordinal)) == 2,
-            "Unverified tool names are available in the native tooltips");
+        Require(toolRows.All(row => row.ToolTipText.Length > 0),
+            "Tool names are available in the native tooltips");
         var (icon, badge) = workspace.SnapshotCompactBadgeBounds("99+");
         Require(badge.Left >= icon.Right && badge.Right <= toolList.ClientSize.Width && badge.Top >= 0,
             "The 99+ badge fits above and to the right of an icon during a bounce");
@@ -245,7 +245,7 @@ internal static partial class UiSnapshot
         workspace.SetSnapshotBadgeMotion(true);
         for (var attempt = 0; attempt < 10; attempt++)
         {
-            var path = Path.Combine(inputs.FullName, $"합성 대안 {attempt}.khcm26");
+            var path = Path.Combine(inputs.FullName, $"합성 대안 {attempt}.khca26");
             workspace.ShowAnalysis(workspace.FindDocument(path) ?? throw new InvalidOperationException("열린 합성 대안 탭 없음"));
         }
         workspace.ShowAnalysis(workspace.FindDocument(third) ?? throw new InvalidOperationException("열린 합성 비교 탭 없음"));
@@ -276,56 +276,28 @@ internal static partial class UiSnapshot
             "Opening the same single-point KHCS draft activates the existing signal tab");
         log.AppendLine("통과 · 1점 교차형 KHCS 합성 초안의 중복 열기");
         var duplicates = new[] { "남측 대안", "북측 대안" }.Select(name =>
-            Path.Combine(Directory.CreateDirectory(Path.Combine(inputs.FullName, name)).FullName, "교차로.khcm26")).ToArray();
+            Path.Combine(Directory.CreateDirectory(Path.Combine(inputs.FullName, name)).FullName, "교차로.khca26")).ToArray();
         foreach (var file in duplicates) SignalFiles.Write(file, example with { Name = "같은 이름의 합성 교차로" });
         windows.OpenProjects(duplicates);
         log.AppendLine($"중복 이름 캡션 · {strip.AccessibleDescription}");
         Require(duplicates.All(file => workspace.FindDocument(file) is SignalWindow) &&
-            strip.AccessibleDescription is { } titles && titles.Contains("교차로.khcm26 · 남측 대안 #", StringComparison.Ordinal) &&
-            titles.Contains("교차로.khcm26 · 북측 대안 #", StringComparison.Ordinal),
+            strip.AccessibleDescription is { } titles && titles.Contains("교차로.khca26 · 남측 대안 #", StringComparison.Ordinal) &&
+            titles.Contains("교차로.khca26 · 북측 대안 #", StringComparison.Ordinal),
             "Same title and file name disambiguate by folder without replacing either tab");
         Save(workspace, folder, "workspace-same-file-names-1280x800", log);
         log.AppendLine("통과 · 같은 이름·파일명인 탭에 폴더와 순번 표시");
-        var original = File.ReadAllBytes(duplicates[1]);
-        var migrated = Path.ChangeExtension(duplicates[1], HighwayFiles.ProjectExtension);
-        var save = workspace.SnapshotCommand("저장") ?? throw new InvalidOperationException("저장 명령 없음");
-        Require(RecentFiles.Items.Contains(duplicates[1]), "Legacy documents remain in the recent list");
-        save.PerformClick();
-        Require(File.Exists(migrated) && File.ReadAllBytes(duplicates[1]).SequenceEqual(original) &&
-            workspace.FindDocument(migrated) == workspace.ActiveAnalysis &&
-            RecentFiles.Items.Contains(migrated),
-            "Saving a legacy project creates a new project with the same format and leaves the original untouched");
-        var oldResult = SignalAnalysis.Calculate(SignalFiles.ReadForAnalysis(duplicates[1]));
-        var migratedResult = SignalAnalysis.Calculate(SignalFiles.ReadForAnalysis(migrated));
-        Require((oldResult.Volume, oldResult.Cycle, oldResult.Delay, oldResult.Los) ==
-            (migratedResult.Volume, migratedResult.Cycle, migratedResult.Delay, migratedResult.Los),
-            "Legacy migration preserves calculated totals and LOS");
-        Save(workspace, folder, "workspace-project-migration-1280x800", log);
-        windows.OpenProjects([duplicates[1]]);
-        var confirmations = 0;
-        var automatic = AppMessage.Automatic;
-        try
-        {
-            AppMessage.Automatic = (text, _) =>
-            {
-                Require(text.Contains(migrated, StringComparison.Ordinal), "The confirmation names the migrated file");
-                confirmations++;
-                return DialogResult.Cancel;
-            };
-            (workspace.SnapshotCommand("저장") ?? throw new InvalidOperationException("저장 명령 없음")).PerformClick();
-        }
-        finally { AppMessage.Automatic = automatic; }
-        Require(confirmations == 1 && workspace.FindDocument(duplicates[1]) == workspace.ActiveAnalysis &&
-            File.ReadAllBytes(duplicates[1]).SequenceEqual(original),
-            "Declining a collision keeps the legacy file and tab");
-        log.AppendLine("통과 · 이전 파일에서 새 확장자로 저장, 최근 파일 및 덮어쓰기 취소");
-
-        var dropped = Path.Combine(inputs.FullName, "끌어 놓기 합성.khcm26");
+        var dropped = Path.Combine(inputs.FullName, "끌어 놓기 합성.khca26");
         SignalFiles.Write(dropped, example with { Name = "끌어 놓기 합성" });
         var dropData = new DataObject(DataFormats.FileDrop, new[] { dropped });
         var drop = new DragEventArgs(dropData, 0, 0, 0, DragDropEffects.Copy, DragDropEffects.None);
         typeof(Control).GetMethod("OnDragEnter", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(workspace, [drop]);
         Require(drop.Effect == DragDropEffects.Copy, "The workspace accepts a native file-drop payload");
+        var former = Path.Combine(inputs.FullName, "이전 확장자.khcm26");
+        File.Copy(dropped, former);
+        var refused = new DragEventArgs(new DataObject(DataFormats.FileDrop, new[] { former }), 0, 0, 0, DragDropEffects.Copy, DragDropEffects.None);
+        typeof(Control).GetMethod("OnDragEnter", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(workspace, [refused]);
+        RecentFiles.Add(former);
+        Require(refused.Effect == DragDropEffects.None && !RecentFiles.Items.Contains(former), "The former .khcm26 extension is neither opened nor listed");
         var onDrop = typeof(Control).GetMethod("OnDragDrop", BindingFlags.Instance | BindingFlags.NonPublic)!;
         onDrop.Invoke(workspace, [drop]);
         Require(workspace.ProjectOpenPending && workspace.FindDocument(dropped) is null,
@@ -344,7 +316,7 @@ internal static partial class UiSnapshot
             "The drop handler opens the project as the active tab");
         log.AppendLine("통과 · 파일 끌어 놓기 이벤트로 현재 창의 새 탭 열기");
 
-        var stalled = Path.Combine(inputs.FullName, "대표 창 응답 지연 합성.khcm26");
+        var stalled = Path.Combine(inputs.FullName, "대표 창 응답 지연 합성.khca26");
         SignalFiles.Write(stalled, example with { Name = "대표 창 응답 지연 합성" });
         using (var fallback = StartNewProcess(stalled))
         {

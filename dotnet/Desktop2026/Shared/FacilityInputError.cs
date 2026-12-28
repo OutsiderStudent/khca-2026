@@ -31,7 +31,7 @@ internal sealed class FacilityInputError(string message, Control field, DataGrid
             var bounds = ClientRectangle;
             bounds.Y -= (int)Math.Round(DesktopTheme.Px(this, 4) * (1 - progress));
             var color = DesktopTheme.Blend(Parent?.BackColor ?? DesktopTheme.Surface, ForeColor, progress);
-            TextRenderer.DrawText(e.Graphics, Text, Font, bounds, color, TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix);
+            CenteredText.Draw(e.Graphics, Text, Font, bounds, color, TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix);
         }
 
         protected override void Dispose(bool disposing)

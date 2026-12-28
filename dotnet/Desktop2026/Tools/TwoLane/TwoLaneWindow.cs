@@ -522,8 +522,6 @@ internal sealed partial class TwoLaneWindow : Form, IAnalysisDocument, IAnalysis
             chooseFolder = true;
         }
 
-        if (ProjectSavePath.Resolve(this, destination, out var migration) is not { } target) return false;
-        destination = target;
         return Guard(() =>
         {
             if (tables.Active is null) TwoLaneFiles.Write(destination, ReadInput());
@@ -532,7 +530,7 @@ internal sealed partial class TwoLaneWindow : Form, IAnalysisDocument, IAnalysis
             if (chooseFolder) SaveLocation.RememberFile(destination);
             RecentFiles.Add(destination);
             dirty = false;
-            SetStatus(migration + "저장 완료");
+            SetStatus("저장 완료");
         });
     }
 
@@ -717,7 +715,7 @@ internal sealed class TwoLaneSketch : Control
         g.DrawLine(arrow, middle + 36, top + lane / 2, middle - 36, top + lane / 2);
         g.DrawLine(arrow, middle - 36, top + 3 * lane / 2, middle + 36, top + 3 * lane / 2);
         var label = string.IsNullOrWhiteSpace(direction()) ? "분석 방향 →" : $"분석 방향 → {direction()}";
-        TextRenderer.DrawText(g, label, Font, new Rectangle(left, top + 2 * lane + 2, span, Font.Height + 4), ink.Color,
+        CenteredText.Draw(g, label, Font, new Rectangle(left, top + 2 * lane + 2, span, Font.Height + 4), ink.Color,
             TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
     }
 }

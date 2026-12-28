@@ -5,12 +5,12 @@
 | 날짜 | 결정 | 근거 |
 | --- | --- | --- |
 | 2026-12-07 | 신호 분석 결과의 현시도 교체를 취소하고 beta.50 결과 화면을 유지한다. | [#94](https://github.com/OutsiderStudent/khca-2026/pull/94) |
-| 2026-12-07 | 새 분석·신규 현시 황색 기본값은 3초로 두고 기존 값은 보존한다. 황색 입력칸에는 숫자만 표시한다. | [#96](https://github.com/OutsiderStudent/khca-2026/pull/96) · [#99](https://github.com/OutsiderStudent/khca-2026/pull/99) · [beta.51](../release-notes/0.1.0-beta.51.md) · [beta.52](../release-notes/0.1.0-beta.52.md) |
-| 2026-12-07 | 진출 갈래가 없는 이동류의 교통량 입력을 차단한다. 4지 이하에서 유턴 열은 유턴 차로가 있을 때 표시한다. 기존 파일에 유턴 교통량이 남은 경우 편집을 위해 열을 표시한다. | [#96](https://github.com/OutsiderStudent/khca-2026/pull/96) · [#101](https://github.com/OutsiderStudent/khca-2026/pull/101) · [beta.51](../release-notes/0.1.0-beta.51.md) · [beta.53](../release-notes/0.1.0-beta.53.md) |
-| 2026-12-07 | 우회전 운영은 상시 우회전과 적신호시 우회전 금지 중에서 선택한다. 보행 차단 없음은 횡단보도 입력으로, 전용신호는 현시의 우회전 지정으로 자동 판정한다. | [#101](https://github.com/OutsiderStudent/khca-2026/pull/101) · [beta.53](../release-notes/0.1.0-beta.53.md) |
-| 2026-12-07 | 신호 운영 카드를 현시 시간·이동 탭에 통합한다. 비보호 좌회전과 적신호시 우회전 금지는 탭의 토글, 우회전 보행녹색은 현시 카드에서 설정한다. | [#103](https://github.com/OutsiderStudent/khca-2026/pull/103) · [beta.54](../release-notes/0.1.0-beta.54.md) |
-| 2026-12-07 | 현시 지정 보행녹색에 횡단보도 길이가 있으면 경찰청 업무편람의 최소 보행시간(7초 + 길이/보행속도, 올림)을 적용한다. 지정 현시의 녹색 합을 상한으로 둔다. | [#98](https://github.com/OutsiderStudent/khca-2026/pull/98) · [beta.52](../release-notes/0.1.0-beta.52.md) |
-| 2026-12-07 | 신호 Excel 분석지는 KHCS 양식으로 맞춘다. 해당 없음·미입력·미산정과 지정된 교통량·중차량·차로별 이동류·증분지체의 0은 빈칸, 경사 보정 등의 0은 숫자로 표시한다. 초기대기행렬은 차로당 평균을 표시한다. | [#39](https://github.com/OutsiderStudent/khca-2026/pull/39) · [#98](https://github.com/OutsiderStudent/khca-2026/pull/98) · [beta.52](../release-notes/0.1.0-beta.52.md) |
+| 2026-12-07 | 새 분석·신규 현시 황색 기본값은 3초로 두고 기존 값은 보존한다. 황색 입력칸에는 숫자만 표시한다. | [#96](https://github.com/OutsiderStudent/khca-2026/pull/96) · [#99](https://github.com/OutsiderStudent/khca-2026/pull/99) · [beta.51](../archive/release-notes/0.1.0-beta.51.md) · [beta.52](../archive/release-notes/0.1.0-beta.52.md) |
+| 2026-12-07 | 진출 갈래가 없는 이동류의 교통량 입력을 차단한다. 4지 이하에서 유턴 열은 유턴 차로가 있을 때 표시한다. 기존 파일에 유턴 교통량이 남은 경우 편집을 위해 열을 표시한다. | [#96](https://github.com/OutsiderStudent/khca-2026/pull/96) · [#101](https://github.com/OutsiderStudent/khca-2026/pull/101) · [beta.51](../archive/release-notes/0.1.0-beta.51.md) · [beta.53](../archive/release-notes/0.1.0-beta.53.md) |
+| 2026-12-07 | 우회전 운영은 상시 우회전과 적신호시 우회전 금지 중에서 선택한다. 보행 차단 없음은 횡단보도 입력으로, 전용신호는 현시의 우회전 지정으로 자동 판정한다. | [#101](https://github.com/OutsiderStudent/khca-2026/pull/101) · [beta.53](../archive/release-notes/0.1.0-beta.53.md) |
+| 2026-12-07 | 신호 운영 카드를 현시 시간·이동 탭에 통합한다. 비보호 좌회전과 적신호시 우회전 금지는 탭의 토글, 우회전 보행녹색은 현시 카드에서 설정한다. | [#103](https://github.com/OutsiderStudent/khca-2026/pull/103) · [beta.54](../archive/release-notes/0.1.0-beta.54.md) |
+| 2026-12-07 | 현시 지정 보행녹색에 횡단보도 길이가 있으면 경찰청 업무편람의 최소 보행시간(7초 + 길이/보행속도, 올림)을 적용한다. 지정 현시의 녹색 합을 상한으로 둔다. | [#98](https://github.com/OutsiderStudent/khca-2026/pull/98) · [beta.52](../archive/release-notes/0.1.0-beta.52.md) |
+| 2026-12-07 | 신호 Excel 분석지는 KHCS 양식으로 맞춘다. 해당 없음·미입력·미산정과 지정된 교통량·중차량·차로별 이동류·증분지체의 0은 빈칸, 경사 보정 등의 0은 숫자로 표시한다. 초기대기행렬은 차로당 평균을 표시한다. | [#39](https://github.com/OutsiderStudent/khca-2026/pull/39) · [#98](https://github.com/OutsiderStudent/khca-2026/pull/98) · [beta.52](../archive/release-notes/0.1.0-beta.52.md) |
 | 2026-12-07 | 신호 현시 탭의 이동표는 카드로 감싸고 머리글을 구분한다. | 사용자 요청 · 신호교차로 현시 탭 이동표 정리 |
 
 ### 신호교차로 분석지의 조사일만 있는 경우
@@ -88,3 +88,7 @@ UI-GRID-01~03을 신호 화면에 적용한다. LaneGeometry의 900은 접근로
 - 신호 최적화는 차로와 교통량이 없을 때도 다른 부족한 조건과 함께 알린다.
 - 기본 정보 탭의 "분석 순서"를 뺀다(사용자 결정). 위쪽 탭 순서와 같은 내용이다.
 - 현시 시간만 바뀌면 적색 우회전 보행녹색은 시작하던 현시의 시작을 따라간다(사용자 결정). 이전에는 해당 접근로의 직진 녹색이 끝난 때부터의 간격을 유지해, 1현시를 17초에서 20초로 늘리면 2현시와 함께 시작하던 보행녹색이 20초에 남았다. 현시를 더하거나 빼거나 순서를 바꾼 때와, 옮긴 보행녹색이 적색 시간에 들어가지 않는 때는 이전 규칙을 쓴다.
+
+## 주기를 바꿀 때 녹색은 1초 단위 (2026-12-28)
+
+신호 최적화에서 검토 주기를 지정하면 녹색을 1초 단위로 나누고 합계를 지킨다. 남는 초는 소수 부분이 큰 현시부터 준다. 보행녹색 때문에 1초 단위 배분이 안 되는 경우에만 소수 값을 쓴다. 신호제어기는 초 단위로 운영하고, 예제 확인에서 지체도 이전보다 늘지 않았다.

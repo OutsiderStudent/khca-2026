@@ -87,7 +87,7 @@ function Check-Shortcut([string] $Link, [bool] $Expected) {
 
 function Check-Associations {
     $caps = Get-Item 'HKCU:\Software\KHCA\2026\Capabilities\FileAssociations'
-    foreach ($extension in '.khca26', '.khcm26', '.khcs') {
+    foreach ($extension in '.khca26', '.khcs') {
         $type = if ($extension -eq '.khcs') { 'KHCA.2026.Exchange' } else { 'KHCA.2026.Project' }
         if ($caps.GetValue($extension) -ne $type) { throw "파일 유형 등록 불일치: $extension" }
         if ((Get-Item -LiteralPath "$classes\$extension\OpenWithProgids").GetValueNames() -notcontains $type) {
@@ -97,6 +97,11 @@ function Check-Associations {
             (Get-Item -LiteralPath "$classes\$type\DefaultIcon").GetValue('') -ne ('"{0}",0' -f $app)) {
             throw "열기 명령 또는 아이콘 불일치: $extension"
         }
+    }
+    # Setup clears what earlier versions registered for .khcm26.
+    if ($caps.GetValueNames() -contains '.khcm26' -or (Get-Item -LiteralPath "$classes\.khcm26").GetValue('') -or
+        (Get-Item -LiteralPath "$classes\.khcm26\OpenWithProgids").GetValueNames() -contains 'KHCA.2026.Project') {
+        throw '이전 확장자 .khcm26의 연결이 남았습니다.'
     }
     if ((Get-Item -LiteralPath "$classes\.khcs").GetValue('') -ne $otherKhcs) {
         throw '기존 KHCS 연결을 덮어썼습니다.'
@@ -151,6 +156,9 @@ if ((Get-ItemPropertyValue -LiteralPath $session -Name SaveFolder) -ne $fixtureF
     throw 'ZIP에서 열었을 때 최근 저장 경로를 기록하지 않았습니다.'
 }
 
+New-Item -Path "$classes\.khcm26\OpenWithProgids" -Force | Out-Null
+Set-ItemProperty -LiteralPath "$classes\.khcm26" -Name '(default)' -Value 'KHCA.2026.Project'
+New-ItemProperty -LiteralPath "$classes\.khcm26\OpenWithProgids" -Name 'KHCA.2026.Project' -Value '' | Out-Null
 Run-Installer $setup ('/DIR="{0}"' -f $install)
 if (-not (Test-Path -LiteralPath $app -PathType Leaf)) {
     throw "사용자 지정 경로에 실행 파일이 없습니다: $app"
@@ -184,12 +192,12 @@ if (($before -join ',') -ne (@(Get-FileHash -LiteralPath $settings, $recent | Fo
     throw '덮어 설치 후 설정, 최근 파일 또는 최근 경로가 변경됐습니다.'
 }
 Check-Launch $app
-foreach ($extension in '.khca26', '.khcm26') {
+foreach ($extension in '.khca26') {
     if ((Get-Item -LiteralPath "$classes\$extension").GetValue('') -ne 'KHCA.2026.Project') {
         throw "기본 파일 연결이 등록되지 않았습니다: $extension"
     }
     $document = Join-Path $fixtureFolder "파일 연결 검사$extension"
-    Copy-Item -LiteralPath 'dotnet/Verification2026/Fixtures/SignalRightBay/4-exclusive-0-off.khcm26' -Destination $document
+    Copy-Item -LiteralPath 'dotnet/Verification2026/Fixtures/SignalRightBay/4-exclusive-0-off.khca26' -Destination $document
     Check-Launch $app -OpenFile $document -Title ([IO.Path]::GetFileName($document)) -Shell
 }
 # Verify that setup can also make KHCA the default for an unassigned exchange type.
@@ -210,7 +218,7 @@ Check-Shortcut $menuLink $false
 foreach ($type in 'Project', 'Exchange') {
     if (Test-Path -LiteralPath "$classes\KHCA.2026.$type") { throw "제거 뒤 파일 유형이 남았습니다: $type" }
 }
-foreach ($extension in '.khca26', '.khcm26', '.khcs') {
+foreach ($extension in '.khca26', '.khcs') {
     $key = Get-Item -LiteralPath "$classes\$extension" -ErrorAction SilentlyContinue
     if ($key -and [string]$key.GetValue('') -like 'KHCA.2026.*') { throw "제거 뒤 기본 연결이 남았습니다: $extension" }
     $choices = Get-Item -LiteralPath "$classes\$extension\OpenWithProgids" -ErrorAction SilentlyContinue

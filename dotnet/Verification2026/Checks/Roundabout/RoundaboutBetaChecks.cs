@@ -11,7 +11,7 @@ internal static class RoundaboutBetaChecks
         var scratch = Directory.CreateTempSubdirectory("khcm-roundabout-geometry-");
         try
         {
-            var project = Path.Combine(scratch.FullName, "geometry.khcm26");
+            var project = Path.Combine(scratch.FullName, "geometry.khca26");
             var exchange = Path.Combine(scratch.FullName, "geometry.khcs");
             foreach (var sample in samples)
             {
@@ -66,7 +66,7 @@ internal static class RoundaboutBetaChecks
         var scratch = Directory.CreateTempSubdirectory("khcm-roundabout-input-");
         try
         {
-            var project = Path.Combine(scratch.FullName, "roundabout.khcm26");
+            var project = Path.Combine(scratch.FullName, "roundabout.khca26");
             var exchange = Path.Combine(scratch.FullName, "roundabout.khcs");
             foreach (var sample in cases)
             {
@@ -136,11 +136,11 @@ internal static class RoundaboutBetaChecks
 
     private static void VerifyUTurnMarkings(string folder)
     {
-        var input = RoundaboutFiles.Read(Path.Combine(folder, "synthetic-uturn-markings.khcm26"));
+        var input = RoundaboutFiles.Read(Path.Combine(folder, "synthetic-uturn-markings.khca26"));
         var scratch = Directory.CreateTempSubdirectory("khcm-roundabout-uturn-markings-");
         try
         {
-            var own = Path.Combine(scratch.FullName, "uturn.khcm26");
+            var own = Path.Combine(scratch.FullName, "uturn.khca26");
             var khcs = Path.Combine(scratch.FullName, "uturn.khcs");
             RoundaboutFiles.Write(own, input);
             RoundaboutFiles.WriteOfficial(khcs, RoundaboutFiles.Read(own));
@@ -156,7 +156,7 @@ internal static class RoundaboutBetaChecks
             }
         }
         finally { scratch.Delete(true); }
-        Console.WriteLine("회전교차로 유턴 포함 합성 파일 · .khcm26 및 .khcs · 311대/시 · 4.2661710793초/대 A");
+        Console.WriteLine("회전교차로 유턴 포함 합성 파일 · .khca26 및 .khcs · 311대/시 · 4.2661710793초/대 A");
     }
 
     private static void VerifyDisabledBypass()
@@ -164,7 +164,7 @@ internal static class RoundaboutBetaChecks
         var scratch = Directory.CreateTempSubdirectory("khcm-roundabout-disabled-bypass-");
         try
         {
-            var path = Path.Combine(scratch.FullName, "roundabout.khcm26");
+            var path = Path.Combine(scratch.FullName, "roundabout.khca26");
             for (var example = 1; example <= 2; example++)
             {
                 var input = RoundaboutExamples.Load(example);
@@ -241,7 +241,7 @@ internal static class RoundaboutBetaChecks
     {
         foreach (var (name, delay, wholePass, residualPass) in new[] { ("RB-11", 222.1516, 12, 28), ("RB-19", 354.2357, 17, 31) })
         {
-            var result = RoundaboutAnalysis.Calculate(RoundaboutFiles.Read(Path.Combine(folder, name + ".khcm26")));
+            var result = RoundaboutAnalysis.Calculate(RoundaboutFiles.Read(Path.Combine(folder, name + ".khca26")));
             Check(result.Converged && result.EntryResidual <= RoundaboutAnalysis.EntryResidualTolerance &&
                 result.Iterations <= 40, $"{name} 차로별 진입 반복 수렴 · {result.Iterations}회 · 잔차 {result.EntryResidual:R}");
             Check(Math.Abs(result.Delay - delay) <= .005 && result.Los == "F" && RoundaboutAnalysis.LosText(result) == "F",
@@ -250,7 +250,7 @@ internal static class RoundaboutBetaChecks
                 $"{name} 편람 일의 자리 일치 {result.HandbookWholeCapacityPass}회 · 잔차 종료 {result.Iterations}회");
             Check(!result.Notices.Any(notice => notice.Contains("수렴하지", StringComparison.Ordinal)), $"{name} 미수렴 안내 없음");
         }
-        var input = RoundaboutFiles.Read(Path.Combine(folder, "RB-19.khcm26"));
+        var input = RoundaboutFiles.Read(Path.Combine(folder, "RB-19.khca26"));
         var beta = RoundaboutAnalysis.CalculateBetaComparison(input);
         var ap4 = beta.Approaches[3];
         Check(beta.Iterations == 60 && !beta.Converged && beta.Los == "F" &&
@@ -288,7 +288,7 @@ internal static class RoundaboutBetaChecks
         var scratch = Directory.CreateTempSubdirectory("khcm-roundabout-width-");
         try
         {
-            var project = Path.Combine(scratch.FullName, "width.khcm26");
+            var project = Path.Combine(scratch.FullName, "width.khca26");
             var exchange = Path.Combine(scratch.FullName, "width.khcs");
             RoundaboutFiles.Write(project, fractional);
             var saved = RoundaboutFiles.Read(project);
@@ -327,7 +327,7 @@ internal static class RoundaboutBetaChecks
                     (betaSavedFolder is not null || reopened.All(row => expected[row.Key] == row.Value)),
                     name + " 베타 재저장·재열기 결과");
                 var input = RoundaboutFiles.Read(Path.Combine(folder, name + ".khcs"));
-                var project = Path.Combine(work.FullName, "roundabout.khcm26");
+                var project = Path.Combine(work.FullName, "roundabout.khca26");
                 var exchange = Path.Combine(work.FullName, "roundabout.khcs");
                 RoundaboutFiles.Write(project, input);
                 RoundaboutFiles.WriteOfficial(exchange, RoundaboutFiles.Read(project));

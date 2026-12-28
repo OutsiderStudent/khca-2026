@@ -21,7 +21,10 @@ internal abstract class RoadDrawing : Control
     private readonly TextBox editor = new() { BorderStyle = BorderStyle.None, TextAlign = HorizontalAlignment.Center, Visible = false };
     private Box? editing;
     // The drawing as it was last painted. Coming back to the tool shows it again without drawing the roads.
-    private Bitmap? picture;
+    // It is kept in a memory device context: GDI text on a Bitmap loses its smooth edges in Windows.
+    private BufferedGraphics? picture;
+    private Size drawn;
+    private readonly BufferedGraphicsContext pictures = new();
     private bool closing;
 
     // A lower form for a page without much height.
@@ -91,16 +94,22 @@ internal abstract class RoadDrawing : Control
     protected override void OnPaint(PaintEventArgs e)
     {
         if (Width <= 0 || Height <= 0) return;
-        if (picture is null || picture.Size != Size)
+        if (picture is null || drawn != Size)
         {
             picture?.Dispose();
-            // GDI text needs a picture without transparency.
-            picture = new Bitmap(Width, Height, System.Drawing.Imaging.PixelFormat.Format32bppRgb);
-            using var canvas = Graphics.FromImage(picture);
-            Render(canvas);
+            pictures.MaximumBuffer = new Size(Width + 1, Height + 1);
+            picture = pictures.Allocate(e.Graphics, new Rectangle(Point.Empty, Size));
+            drawn = Size;
+            Render(picture.Graphics);
         }
-        e.Graphics.DrawImageUnscaled(picture, 0, 0);
+        picture.Render(e.Graphics);
+        DrawOver(e.Graphics);
     }
+
+    // What moves with the pointer, over the picture.
+    protected virtual void DrawOver(Graphics g) { }
+    protected PointF Logical(Point point) => new(point.X / Scaling, point.Y / Scaling);
+    protected bool OnValue(Point point) => Boxes.Any(box => box.Row >= 0 && Device(box.Bounds).Contains(point));
 
     private void Render(Graphics g)
     {
@@ -174,7 +183,7 @@ internal abstract class RoadDrawing : Control
         var bounds = Device(box.Bounds);
         editor.Text = View.RowAt(row).Text(key);
         editor.PlaceholderText = View.Lines[row].T(key);
-        editor.SetBounds(bounds.X + (int)(8 * Scaling), bounds.Y + (bounds.Height - editor.PreferredHeight) / 2, bounds.Width - (int)(16 * Scaling), editor.PreferredHeight);
+        editor.SetBounds(bounds.X + (int)(8 * Scaling), bounds.Y + (bounds.Height - editor.PreferredHeight) / 2 + CenteredText.EditShift(this), bounds.Width - (int)(16 * Scaling), editor.PreferredHeight);
         editor.AccessibleName = View.Table.Column(key).Label;
         editor.Visible = true;
         Redraw();
@@ -216,6 +225,7 @@ internal abstract class RoadDrawing : Control
         {
             View.Shown -= Rebuild;
             picture?.Dispose();
+            pictures.Dispose();
         }
         base.Dispose(disposing);
     }

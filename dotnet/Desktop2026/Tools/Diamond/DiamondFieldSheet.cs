@@ -8,7 +8,7 @@ internal static class DiamondFieldSheet
 {
     private static readonly Regex FormulaSymbols = new(@"\b(?:lQ|hS|[μS][ud],i|S0|[PE]T|GL|LB|LQ|LDS|QL|QV|μ[BF]|τ[012]|gi|CGDS)\b");
 
-    internal static AnalysisSheet Build(DiamondInput input, DiamondResult result, DateTime? analyzedAt = null)
+    internal static AnalysisSheet Build(DiamondInput input, DiamondResult result, DateTime? analyzedAt = null, DiamondPairResult? pair = null)
     {
         input = DiamondAnalysis.ResolveOriginDestination(input);
         const string title = "연결로-일반도로 결합부(다이아몬드형 인터체인지)의 운영 상태 분석";
@@ -24,7 +24,12 @@ internal static class DiamondFieldSheet
         Field("결합부 명칭", input.Name, "분석일시", analysisTime);
         Field("결합부 형식", "2점 교차형", "분석기간", $"{Value(input.Period, "0.##")} 시간");
 
+        // Approaches that come from two junction analyses can have their own values. Section 3 and 4 list them.
+        var enabled = input.Approaches.Where(a => a.Enabled).ToArray();
+        var ownPeak = enabled.Any(a => a.PeakHourFactor is not null);
+        var ownHeavy = enabled.Any(a => a.HeavyShare is not null);
         Heading("2. 기하 및 신호 조건");
+        if (pair is not null) Field("교차로 1", input.WestName.Length > 0 ? input.WestName : "이름 없음", "교차로 2", input.EastName.Length > 0 ? input.EastName : "이름 없음");
         Field("교차로 사이의 거리 D", $"{Value(input.LinkLength, "0.##")} m", "주기 C (교차로1/교차로2)",
             $"{Value(input.WestCycle, "0.##")} / {Value(input.EastCycle, "0.##")} 초");
         Field("대기행렬 차량간 평균거리 lQ", $"{Value(input.QueueSpacing, "0.##")} m", "포화차두시간 hS", $"{Value(input.SaturationHeadway, "0.##")} 초/대");
@@ -32,8 +37,8 @@ internal static class DiamondFieldSheet
         Field("상류 방출교통류율 Su,i", $"{Value(input.UpstreamFlow ?? 1 / input.SaturationHeadway, "0.000")} 대/초",
             "하류 방출교통류율 Sd,i", $"{Value(input.DownstreamFlow ?? 1 / input.SaturationHeadway, "0.000")} 대/초");
         Field("기본포화교통류율 S0", $"{Value(input.BasicSaturationFlow, "0")} pcphgpl", "첨두시간계수 PHF",
-            new SheetCell(ResultNumber.Judgment(input.PeakHourFactor), Format: "0.00") { FieldStyle = FieldSheetStyle.FieldHundredths });
-        Field("중차량 혼입율 PT", $"{Value(100 * input.HeavyShare, "0.##")} %", "중차량 승용차환산계수 ET",
+            ownPeak ? "접근로별 (3절)" : new SheetCell(ResultNumber.Judgment(input.PeakHourFactor), Format: "0.00") { FieldStyle = FieldSheetStyle.FieldHundredths });
+        Field("중차량 혼입율 PT", ownHeavy ? "접근로별 (4절 fHV)" : $"{Value(100 * input.HeavyShare, "0.##")} %", "중차량 승용차환산계수 ET",
             new SheetCell(DiamondAnalysis.HeavyVehicleEquivalent, Format: "0.0") { FieldStyle = FieldSheetStyle.FieldDecimal });
         Field("진행연장시간 GL", $"{Value(input.GreenExtension, "0.0")} 초", "출발손실시간 LB", $"{Value(input.StartupLoss, "0.0")} 초");
 
@@ -53,7 +58,7 @@ internal static class DiamondFieldSheet
                 ];
                 foreach (var turn in turns.Where(turn => turn.Demand > 0))
                     Line($"{Direction(approach.Leg),-8}{turn.Code,-6}{Value(turn.Demand, "0"),6} {Value(turn.Use, "0.000"),7}" +
-                        $" {Value(input.PeakHourFactor, "0.000"),7} {Value(turn.RedRight, "0.000"),7} {Value(turn.Adjusted, "0"),10}");
+                        $" {Value(approach.PeakHourFactor ?? input.PeakHourFactor, "0.000"),7} {Value(turn.RedRight, "0.000"),7} {Value(turn.Adjusted, "0"),10}");
             }
         }
         var shared = groups.Where(row => row.Group.EffectiveExclusive ||
@@ -175,6 +180,22 @@ internal static class DiamondFieldSheet
         var groupDelays = groups.ToDictionary(row => row.Group, row => row.Delay);
         foreach (var route in result.Routes.Where(route => route.Demand > 0))
             Line($"{route.Code}  = {string.Join(" + ", route.Path.Select(group => $"{Side(group.Leg)}:{ShortLabel(group)}({Measure(groupDelays[group], 1, ResultMeasure.LowerInclusive)})"))} = {Measure(route.Delay, 1, ResultMeasure.LowerInclusive)}");
+
+        if (pair is not null)
+        {
+            Heading("9. 함께 켜지는 신호");
+            Line(pair.Message, formatFormula: false);
+            foreach (var (phase, i) in pair.Phases.Select((phase, i) => (phase, i)))
+                Line($"{i + 1}현시 {Value(phase.Start, "0.#")}~{Value(phase.End, "0.#")}초   " + string.Join(", ", phase.Green.Select(move => pair.Greens.First(row => (row.Leg, row.Turn) == move))
+                    .Select(row => $"교차로 {Side(row.Leg)} {row.Movement}")), formatFormula: false);
+            foreach (var junction in pair.Greens.GroupBy(row => Side(row.Leg)))
+            {
+                Subheading($"교차로 {junction.Key}");
+                foreach (var row in junction)
+                    Line($"{row.Movement}   {Value(row.Start, "0.#")}~{Value(row.End, "0.#")}초   녹색 {Value(row.Green, "0.#")}초" + (row.Counts && row.Standing is { } cars ? $"   서 있는 차 {Value(cars, "0.##")}대" : "") +
+                        (row.Empty > 0 ? $"   빈 녹색 {Value(row.Empty, "0.#")}초" : ""), formatFormula: false);
+            }
+        }
 
         Heading("결과");
         var summary = $"결합부 차량당 평균제어지체 {Measure(result.Delay, 1, ResultMeasure.LowerInclusive)} 초/대   ·   서비스수준 (LOS) {result.Los}";

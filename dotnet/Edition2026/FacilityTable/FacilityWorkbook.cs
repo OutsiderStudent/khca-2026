@@ -180,8 +180,6 @@ internal static class FacilityWorkbook
         if (issues.Count > 0) message += $"\n제외하거나 비운 항목 {issues.Count}건\n" + string.Join("\n", issues.Take(6));
         return new(result, message);
     }
-
-    private static int BlocksInForm(FacilityTable table) => table.Limit;
 }
 
 // The saved form of one or more analysis tables of a tool.
@@ -192,7 +190,7 @@ public sealed record FacilityTableProject(Dictionary<string, TableRow[]> Tables)
     {
         TwoLaneTable.Name => TwoLaneFiles.Facility, ArterialTable.Name => ArterialFiles.Facility, PedestrianTable.Name => PedestrianFiles.Facility,
         BicycleTable.Name => BicycleFiles.Facility, TransitTable.Name => TransitFiles.Facility, ConnectorTable.Name => ConnectorFiles.Facility,
-        WeavingTable.Name => WeavingFiles.Facility, _ => facility,
+        WeavingTable.Name => WeavingFiles.Facility, CorridorTable.Name => CorridorFiles.Facility, _ => facility,
     };
 
     public static bool IsTable(string path, FacilityTable table) =>

@@ -266,7 +266,7 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
                 using (var fill = new SolidBrush(TimeColors[field]))
                     graphics.FillEllipse(fill, row.Left + LogicalToDeviceUnits(2), row.Top + (row.Height - lamp) / 2f, lamp, lamp); // grid-exempt: 현시 아이콘·테두리 및 표시선
                 var label = field == count - 1 ? TimeNames[field] + " (초)" : TimeNames[field];
-                TextRenderer.DrawText(graphics, label, Font, Rectangle.FromLTRB(row.Left + lamp + LogicalToDeviceUnits(6), row.Top, row.Right, row.Bottom), // grid-exempt: 현시 아이콘·테두리 및 표시선
+                CenteredText.Draw(graphics, label, Font, Rectangle.FromLTRB(row.Left + lamp + LogicalToDeviceUnits(6), row.Top, row.Right, row.Bottom), // grid-exempt: 현시 아이콘·테두리 및 표시선
                     Color.FromArgb(0x1B, 0x24, 0x30), TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.NoPadding);
             }
             var pedestrianTop = cardTop + cardHeight + strip.LogicalToDeviceUnits(PedestrianTopInset);
@@ -274,7 +274,7 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
             var captionX = LogicalToDeviceUnits(18); // grid-exempt: 현시 아이콘·테두리 및 표시선
             var ink = DesktopTheme.CustomColors ? SignalPlanSketch.PedestrianGuideOutline : SystemColors.WindowText;
             Glyphs.Draw(graphics, "walk", new RectangleF(1, pedestrianTop + 1, icon, icon), ink);
-            TextRenderer.DrawText(graphics, "보행녹색\n시작·지속 (초)", Font,
+            CenteredText.Draw(graphics, "보행녹색\n시작·지속 (초)", Font,
                 new Rectangle(captionX, pedestrianTop, Width - captionX, strip.PedestrianHeight),
                 SystemInformation.HighContrast ? SystemColors.WindowText : DesktopTheme.Text,
                 TextFormatFlags.Left | TextFormatFlags.NoPadding);
@@ -664,7 +664,7 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
             {
                 captions[field].Visible = false;
                 var height = times[field].PreferredHeight;
-                var top = RowTop(this, field) + (RowHeight(this) - LogicalToDeviceUnits(4) - height) / 2;
+                var top = RowTop(this, field) + (RowHeight(this) - LogicalToDeviceUnits(4) - height) / 2 + CenteredText.EditShift(this);
                 var fieldWidth = Width - 2 * pad - lamp;
                 times[field].SetBounds(pad + lamp, top, fieldWidth, height);
             }
@@ -687,7 +687,8 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
 
         private Rectangle TimeFrameBounds(TextBox editor)
         {
-            var bounds = editor.Bounds;
+            // The frame stays in the row; only the box inside it goes down.
+            var bounds = editor.Bounds with { Y = editor.Top - CenteredText.EditShift(this) };
             return Rectangle.Inflate(bounds, LogicalToDeviceUnits(3), LogicalToDeviceUnits(3)); // grid-exempt: 현시 아이콘·테두리 및 표시선
         }
 
@@ -778,7 +779,7 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
             using var bold = new Font(Font, FontStyle.Bold);
             var flags = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis;
             var line = Font.Height + 1;
-            TextRenderer.DrawText(graphics, data.Title, bold, new Rectangle(4, LogicalToDeviceUnits(8), Width - 8, line),
+            CenteredText.Draw(graphics, data.Title, bold, new Rectangle(4, LogicalToDeviceUnits(8), Width - 8, line),
                 picked && !contrast ? Color.FromArgb(0x4B, 0x2F, 0xB8) : ink, flags);
             for (var field = 0; field < times.Length; field++)
             {
@@ -898,7 +899,7 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
             {
                 RoundedChrome.Draw(graphics, box, DeviceDpi, over ? Color.FromArgb(0xFD, 0xE7, 0xE9) : Color.FromArgb(0xFE, 0xF4, 0xF5), red);
                 DrawBin(graphics, new RectangleF(Width / 2f - Width * .22f, Height / 2f - Width * .3f, Width * .44f, Width * .52f), red);
-                TextRenderer.DrawText(graphics, "삭제", Font, new Rectangle(0, Height / 2 + (int)(Width * .3f), Width, Font.Height + 6), red,
+                CenteredText.Draw(graphics, "삭제", Font, new Rectangle(0, Height / 2 + (int)(Width * .3f), Width, Font.Height + 6), red,
                     TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPadding);
                 return;
             }

@@ -15,7 +15,7 @@ internal static class ArterialChecks
         try
         {
             var exchange = Path.Combine(work.FullName, "arterial.khcs");
-            var project = Path.Combine(work.FullName, "arterial.khcm26");
+            var project = Path.Combine(work.FullName, "arterial.khca26");
             void RoundTrip(ArterialInput input, string[] metrics)
             {
                 ArterialFiles.WriteOfficial(exchange, input);
@@ -89,7 +89,7 @@ internal static class ArterialChecks
         var scratch = Directory.CreateTempSubdirectory("khcm-arterial-grouped-numbers-");
         try
         {
-            var project = Path.Combine(scratch.FullName, "arterial.khcm26");
+            var project = Path.Combine(scratch.FullName, "arterial.khca26");
             var exchange = Path.Combine(scratch.FullName, "arterial.khcs");
             foreach (var mode in new[] { "survey", "delay" })
                 for (var i = 0; i < 6; i++)
@@ -147,7 +147,7 @@ internal static class ArterialChecks
             {
                 var name = row[0];
                 var input = ArterialFiles.Read(Path.Combine(folder, name + ".khcs"));
-                var project = Path.Combine(work.FullName, "arterial.khcm26");
+                var project = Path.Combine(work.FullName, "arterial.khca26");
                 var exchange = Path.Combine(work.FullName, "arterial.khcs");
                 ArterialFiles.Write(project, input);
                 ArterialFiles.WriteOfficial(exchange, ArterialFiles.Read(project));
@@ -240,7 +240,7 @@ internal static class ArterialChecks
             {
                 var file = Path.Combine(folder, sample.Key + ".khcs");
                 var input = ArterialFiles.Read(file);
-                var project = Path.Combine(work.FullName, "arterial.khcm26");
+                var project = Path.Combine(work.FullName, "arterial.khca26");
                 var exchange = Path.Combine(work.FullName, "arterial.khcs");
                 ArterialFiles.Write(project, input);
                 ArterialFiles.WriteOfficial(exchange, ArterialFiles.Read(project));
@@ -281,7 +281,7 @@ internal static class ArterialChecks
         var work = Directory.CreateTempSubdirectory("khcm-arterial-metadata-");
         try
         {
-            var project = Path.Combine(work.FullName, "metadata.khcm26");
+            var project = Path.Combine(work.FullName, "metadata.khca26");
             var exchange = Path.Combine(work.FullName, "metadata.khcs");
             foreach (var (direction, expected) in new[]
             {
@@ -360,7 +360,7 @@ internal static class ArterialChecks
                     continue;
                 }
                 accepted++;
-                var project = Path.Combine(work.FullName, "geometry.khcm26");
+                var project = Path.Combine(work.FullName, "geometry.khca26");
                 var exchange = Path.Combine(work.FullName, "geometry.khcs");
                 ArterialFiles.Write(project, input);
                 ArterialFiles.WriteOfficial(exchange, ArterialFiles.Read(project));
@@ -411,7 +411,7 @@ internal static class ArterialChecks
                             index == 1 ? ArterialEnd.Crosswalk : ArterialEnd.Intersection,
                             survey ? null : Number(row[4 + index]))).ToArray(),
                 };
-                var project = Path.Combine(work.FullName, "arterial.khcm26");
+                var project = Path.Combine(work.FullName, "arterial.khca26");
                 var exchange = Path.Combine(work.FullName, "arterial.khcs");
                 ArterialFiles.Write(project, input);
                 ArterialFiles.WriteOfficial(exchange, ArterialFiles.Read(project));
@@ -503,7 +503,7 @@ internal static class ArterialChecks
                             Name = name, StartPoint = "P0", EndPoint = $"P{sections.Length}",
                             Method = method, Segments = sections, Samples = observations,
                         };
-                        var project = Path.Combine(work.FullName, name + ".khcm26");
+                        var project = Path.Combine(work.FullName, name + ".khca26");
                         var exchange = Path.Combine(work.FullName, name + ".khcs");
                         ArterialFiles.Write(project, input);
                         ArterialFiles.WriteOfficial(exchange, ArterialFiles.Read(project));
@@ -579,7 +579,7 @@ internal static class ArterialChecks
             foreach (var sample in cases)
             {
                 var input = ArterialFiles.Read(Path.Combine(folder, sample.Key + ".khcs"));
-                var project = Path.Combine(work.FullName, "signal.khcm26");
+                var project = Path.Combine(work.FullName, "signal.khca26");
                 var export = Path.Combine(work.FullName, "signal.khcs");
                 ArterialFiles.Write(project, input);
                 var restored = ArterialFiles.Read(project);
@@ -635,7 +635,7 @@ internal static class ArterialChecks
             var betaFirstSignal = betaReordered["Segments"].Split(';').Select(row => row.Split('|')).First(row => bool.Parse(row[5]));
             Near(firstSignal.Delay!.Value, 29.7, "이름이 있는 재정렬 지체의 자체판 소구간 배정");
             Near(Number(betaFirstSignal[4]), 137.2, "베타가 파일 순서대로 재배정한 지체");
-            var reorderedProject = Path.Combine(work.FullName, "reordered.khcm26");
+            var reorderedProject = Path.Combine(work.FullName, "reordered.khca26");
             ArterialFiles.Write(reorderedProject, reordered);
             var restoredReordered = ArterialFiles.Read(reorderedProject);
             Near(ArterialAnalysis.Calculate(restoredReordered).Delay, Number(betaReordered["TotalDelaySec"]), "지체 재정렬 시 합계");
@@ -715,7 +715,7 @@ internal static class ArterialChecks
                     nativeSamples = nativeSamples.Select((row, i) =>
                         row with { TravelTime = i == 1 ? 0 : null, TravelSpeed = measuredSpeeds[i] }).ToArray();
                 }
-                var local = Path.Combine(projectFolder.FullName, "survey.khcm26");
+                var local = Path.Combine(projectFolder.FullName, "survey.khca26");
                 ArterialFiles.Write(local, input with { Samples = nativeSamples });
                 var restored = ArterialFiles.Read(local);
                 Check(restored.Samples.SequenceEqual(nativeSamples), sample.Key + " 원본 차량 ID·통행시간·통행속도 보존");
@@ -827,7 +827,7 @@ internal static class ArterialChecks
         var folder = Directory.CreateTempSubdirectory("khcm-arterial-speed-");
         try
         {
-            var native = Path.Combine(folder.FullName, "samples.khcm26");
+            var native = Path.Combine(folder.FullName, "samples.khca26");
             var official = Path.Combine(folder.FullName, "samples.khcs");
             ArterialFiles.Write(native, mixed);
             Check(ArterialFiles.Read(native).Samples.SequenceEqual(mixed.Samples), "자체판 원본 시간·속도 표본 보존");
@@ -868,7 +868,7 @@ internal static class ArterialChecks
         var folder = Directory.CreateTempSubdirectory("khcm-arterial-crosswalks-");
         try
         {
-            var native = Path.Combine(folder.FullName, "crosswalks.khcm26");
+            var native = Path.Combine(folder.FullName, "crosswalks.khca26");
             var official = Path.Combine(folder.FullName, "crosswalks.khcs");
             var original = grouped with { Segments = [grouped.Segments[0], grouped.Segments[1] with { Delay = 8 }, .. grouped.Segments.Skip(2)] };
             ArterialFiles.Write(native, original);

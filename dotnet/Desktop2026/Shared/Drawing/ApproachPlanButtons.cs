@@ -70,12 +70,13 @@ internal static class ApproachPlanButtons
             var priorInk = selected && !prior.Grade.HasValue ? Color.White : Color.FromArgb(35, 56, 58);
             using var from = new SolidBrush(Color.FromArgb((int)Math.Round(255 * (1 - prior.Progress)), priorInk));
             using var to = new SolidBrush(Color.FromArgb((int)Math.Round(255 * prior.Progress), ink));
+            box = box with { Y = box.Y + CenteredText.Shift(graphics, owner.Font, box.Height) };
             graphics.DrawString(prior.Text, owner.Font, from, box, layout);
             graphics.DrawString(text, owner.Font, to, box, layout);
             return;
         }
         RoundedChrome.Draw(graphics, box, owner.DeviceDpi, fill, border);
-        TextRenderer.DrawText(graphics, text, owner.Font, box, ink,
+        CenteredText.Draw(graphics, text, owner.Font, box, ink,
             TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | extraFlags);
     }
 
@@ -100,7 +101,7 @@ internal static class ApproachPlanButtons
             graphics.DrawPath(dashed, path);
         }
         else RoundedChrome.Draw(graphics, box, owner.DeviceDpi, accent, accent);
-        TextRenderer.DrawText(graphics, text, owner.Font, box, ghost ? accent : Color.White,
+        CenteredText.Draw(graphics, text, owner.Font, box, ghost ? accent : Color.White,
             TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.SingleLine);
     }
 

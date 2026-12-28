@@ -6,6 +6,18 @@ internal sealed class RecentFileButton : Button
     private Color from, target;
     private bool hovered;
 
+    // A button breaks a long name into two lines and shows the first one high in the row. The name is drawn here on one line.
+    internal string Caption { get; init; } = "";
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        base.OnPaint(e);
+        var right = DesktopTheme.Px(this, 4);
+        var box = new Rectangle(Padding.Left + right, 0, Math.Max(1, Width - Padding.Left - 2 * right), Height);
+        CenteredText.Draw(e.Graphics, Caption, Font, box, ForeColor, TextFormatFlags.Left | TextFormatFlags.VerticalCenter |
+            TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
+    }
+
     protected override void OnMouseEnter(EventArgs e)
     {
         base.OnMouseEnter(e);

@@ -29,6 +29,10 @@ internal sealed class SectionTabs : TabControl
         {
             SelectedIndex = -1;
             TabPages.Insert(0, sheet);
+            SelectedTab = page;
+            // Windows can select the inserted tab by itself, without the event that puts the results of the table beside it.
+            if (FindForm() is { } form) (form.Parent?.FindForm() as WorkspaceWindow)?.PresentationChanged(form);
+            return;
         }
         SelectedTab = page;
         if (page == sheet || !TabPages.Contains(sheet)) return;

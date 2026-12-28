@@ -87,7 +87,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
         DragEnter += (_, e) =>
         {
             if (e.Data?.GetData(DataFormats.FileDrop) is string[] { Length: 1 } files &&
-                Path.GetExtension(files[0]).ToLowerInvariant() is ".khca26" or ".khcm26" or ".khcs") e.Effect = DragDropEffects.Copy;
+                Path.GetExtension(files[0]).ToLowerInvariant() is ".khca26" or ".khcs") e.Effect = DragDropEffects.Copy;
         };
         DragDrop += (_, e) =>
         {
@@ -801,8 +801,6 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
             chooseFolder = true;
         }
 
-        if (ProjectSavePath.Resolve(this, destination, out var migration) is not { } target) return false;
-        destination = target;
         return Guard(() =>
         {
             UnsignalizedFiles.Write(destination, ReadInput());
@@ -810,7 +808,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
             if (chooseFolder) SaveLocation.RememberFile(destination);
             RecentFiles.Add(destination);
             dirty = false;
-            UpdateTitle(migration + "저장 완료");
+            UpdateTitle("저장 완료");
         });
     }
 
@@ -954,12 +952,6 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
         var button = new ToolStripButton(title);
         button.Click += (_, _) => action();
         return button;
-    }
-    private static ComboBox Select(params string[] options)
-    {
-        var box = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 160 };
-        box.Items.AddRange(options);
-        return box;
     }
     private static Label Caption(string text) => new() { Text = text, AutoSize = true, Padding = new Padding(0, 4, 4, 4) };
     private static TableLayoutPanel Stack() => new() { Dock = DockStyle.Fill, ColumnCount = 1, GrowStyle = TableLayoutPanelGrowStyle.AddRows };

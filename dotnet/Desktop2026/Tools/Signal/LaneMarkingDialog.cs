@@ -226,7 +226,7 @@ internal sealed class LaneMarkingDialog : ThemedDialog
             }
             var offset = (int)Math.Round(direction * DesktopTheme.Px(this, 8) * (1 - progress));
             var color = DesktopTheme.Blend(Parent?.BackColor ?? BackColor, ForeColor, progress);
-            TextRenderer.DrawText(e.Graphics, Text, Font, new Rectangle(offset, 0, Width, Height), color,
+            CenteredText.Draw(e.Graphics, Text, Font, new Rectangle(offset, 0, Width, Height), color,
                 TextFormatFlags.Top | TextFormatFlags.Left | TextFormatFlags.NoPrefix);
         }
 
@@ -329,7 +329,7 @@ internal sealed class LaneMarkingDialog : ThemedDialog
                 CardMarking.DrawMarking(graphics, Turns, new RectangleF(-road.Width / 2 + 2, -road.Height / 2 + 4, road.Width - 4, road.Height - 8));
                 graphics.Restore(state);
             }
-            TextRenderer.DrawText(graphics, $"{number % 10}  {Caption}", Font, new Rectangle(2, Height - line - 6, Width - 4, line),
+            CenteredText.Draw(graphics, $"{number % 10}  {Caption}", Font, new Rectangle(2, Height - line - 6, Width - 4, line),
                 DesktopTheme.Blend(DesktopTheme.Text, DesktopTheme.AccentText, amount),
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
         }

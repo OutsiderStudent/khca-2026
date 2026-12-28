@@ -8,7 +8,6 @@ namespace Khcm.Desktop;
 // muted label inside the box after the text; it hides when the value changes or does not fit.
 internal static class DefaultHints
 {
-    private const string InlineHintName = "inlineDefaultHint";
     internal static void Record(Control root)
     {
         if (!DesktopTheme.CustomColors) return;
@@ -20,8 +19,7 @@ internal static class DefaultHints
                     Attach(inner, () => spin.Text);
                     break;
                 case TextBox box when box.Parent is not UpDownBase && !box.Multiline && !box.ReadOnly &&
-                    box is not DataGridViewTextBoxEditingControl && box.TextAlign == HorizontalAlignment.Left &&
-                    !box.Controls.ContainsKey(InlineHintName):
+                    box is not DataGridViewTextBoxEditingControl && box.TextAlign == HorizontalAlignment.Left:
                     Action<bool>? fallback = box.AccessibleName == "PHF" && box.Parent?.Parent is ReferenceField frame
                         ? show => frame.SetSupportingMessage(show ? "(기본값)" : null) : null;
                     Attach(box, () => box.Text, fallback);
@@ -70,19 +68,13 @@ internal static class DefaultHints
         return reset;
     }
 
-    internal static void RecordInline(TextBox editor, string defaultText)
+    private static void Attach(TextBox box, Func<string> current, Action<bool>? showFallback = null)
     {
-        if (DesktopTheme.CustomColors) Attach(editor, () => editor.Text, explicitDefault: defaultText);
-    }
-
-    private static void Attach(TextBox box, Func<string> current, Action<bool>? showFallback = null, string? explicitDefault = null)
-    {
-        var start = (explicitDefault ?? current()).Trim();
+        var start = current().Trim();
         if (!double.TryParse(start, NumberStyles.Float | NumberStyles.AllowThousands, CultureInfo.CurrentCulture, out var standard) ||
             !double.IsFinite(standard) || standard == 0) return;
         var hint = new Label
         {
-            Name = explicitDefault is null ? "" : InlineHintName,
             Text = "(기본값)", AutoSize = true, UseMnemonic = false, ForeColor = DesktopTheme.Muted, Cursor = Cursors.IBeam,
             BackColor = box.BackColor, AccessibleRole = AccessibleRole.StaticText,
         };
@@ -106,13 +98,13 @@ internal static class DefaultHints
         {
             var text = current().Trim();
             var same = double.TryParse(text, NumberStyles.Float | NumberStyles.AllowThousands, CultureInfo.CurrentCulture, out var value) &&
-                (explicitDefault is not null ? value == standard : Math.Abs(value - standard) <= Math.Abs(standard) * 1e-12);
+                Math.Abs(value - standard) <= Math.Abs(standard) * 1e-12;
             var used = TextRenderer.MeasureText(box.Text, box.Font).Width;
             var size = hint.PreferredSize;
             var gap = DesktopTheme.Px(box, 8);
             var fits = used + gap + size.Width <= box.ClientSize.Width;
             var next = same && fits ? 1d : 0d;
-            if (!initialized || !box.Visible || !fits || !MotionClock.Allowed || explicitDefault is not null && !same)
+            if (!initialized || !box.Visible || !fits || !MotionClock.Allowed)
             {
                 initialized = true;
                 from = target = next;

@@ -18,6 +18,11 @@ public sealed record DiamondApproach(DiamondLeg Leg, int LeftLanes, int ThroughL
     public double UpstreamLinkLength { get; init; }
     public double CruiseSpeed { get; init; } = 60;
     public DiamondKhcsApproachDetails? KhcsDetails { get; init; }
+    // Set only when the two junctions come from Chapter 8 analyses, whose approaches have their own values.
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public double? PeakHourFactor { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public double? HeavyShare { get; init; }
 }
 public sealed record DiamondSignal(DiamondLeg Leg, string Group, double Green, DiamondLinkRole Role = DiamondLinkRole.Unrelated,
     double LinkQueue = 0, double OverlapGreen = 0, double InitialQueue = 0);
@@ -150,7 +155,7 @@ public static class DiamondAnalysis
             if (a.LeftLanes < 0 || a.ThroughLanes < 0 || a.RightLanes < 0 ||
                 !Between(a.UpstreamLinkLength, 0, 10000) || !Between(a.CruiseSpeed, 1, 150) ||
                 !double.IsFinite(a.Width) || LaneWidthFactor(a.Width) <= 0 ||
-                !Between(a.Grade, -10, 10) || !Between(a.RedRightFactor, 0, 1) ||
+                !Between(a.PeakHourFactor ?? 1, .25, 1) || !Between(a.HeavyShare ?? 0, 0, 1) || !Between(a.Grade, -10, 10) || !Between(a.RedRightFactor, 0, 1) ||
                 new[] { a.Left, a.Through, a.Right, a.UTurn }.Any(value => !double.IsFinite(value) || value < 0) ||
                 new[] { a.LeftUse, a.ThroughUse, a.RightUse, a.UTurnUse, a.LeftGeometry, a.LeftPedestrians,
                     a.LeftUTurns, a.RightEquivalent }.Any(value => !Between(value, .001, 10)))
@@ -158,16 +163,14 @@ public static class DiamondAnalysis
         }
     }
 
-    public static (double L, double T, double R, double U) AdjustedDemand(DiamondApproach a, double phf) => a.Enabled
+    public static (double L, double T, double R, double U) AdjustedDemand(DiamondApproach a, double phf) => a.PeakHourFactor is { } own && own != phf
+        ? AdjustedDemand(a with { PeakHourFactor = null }, own) : a.Enabled
         ? (a.Left * a.LeftUse / phf, a.Through * a.ThroughUse / phf, a.Right * a.RightUse * a.RedRightFactor / phf, a.UTurn * a.UTurnUse / phf)
         : (0, 0, 0, 0);
 
     // Chapter 9 classifies dedicated, shared and effectively exclusive turning lanes before capacity calculation.
     public static IReadOnlyList<DiamondGroup> LaneGroups(DiamondInput input) =>
         LaneGroups(ResolveOriginDestination(input), betaComparison: false);
-
-    public static IReadOnlyList<DiamondGroup> BetaComparisonLaneGroups(DiamondInput input) =>
-        LaneGroups(PrepareBetaInput(ResolveOriginDestination(input)), betaComparison: true);
 
     private static IReadOnlyList<DiamondGroup> LaneGroups(DiamondInput input, bool betaComparison)
     {
@@ -181,7 +184,7 @@ public static class DiamondAnalysis
             var rightEquivalent = approach.RightEquivalent;
             var widthFactor = LaneWidthFactor(approach.Width);
             var gradeFactor = Math.Min(1, 1 - .013 * approach.Grade);
-            var heavyVehicleDivisor = 1 + HeavyVehicleEquivalentIncrease * input.HeavyShare;
+            var heavyVehicleDivisor = 1 + HeavyVehicleEquivalentIncrease * (approach.HeavyShare ?? input.HeavyShare);
             var adjustedBase = input.BasicSaturationFlow * widthFactor * gradeFactor / heavyVehicleDivisor;
             var count = approach.ThroughLanes;
             var sharedLeft = left > 0 && approach.LeftLanes == 0;

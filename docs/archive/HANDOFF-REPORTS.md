@@ -1,7 +1,7 @@
 # beta.64 배포 완료
 
 - [화면 #146](https://github.com/OutsiderStudent/khca-2026/pull/146) 병합 e64dda6f. 독립된 입체화검토 [#147](https://github.com/OutsiderStudent/khca-2026/pull/147) 병합 09b1080c를 배포에서 제외하기 위해 화면 검사 통과 커밋 814500ce로 [x64 태그 빌드](https://github.com/OutsiderStudent/khca-2026/actions/runs/49083316770)를 진행했다. 두 작업 브랜치를 보존했다.
-- Linux 기본 출력 1,726줄 바이트 일치. 13개 도구 Excel 54건 엄격 비교 수정 대상 0, 두 형식 108건 왕복 일치. Windows [전환 측정](PERFORMANCE.md) 14종 기준 통과, 불완전 프레임 0/12.
+- Linux 기본 출력 1,726줄 바이트 일치. 13개 도구 Excel 54건 엄격 비교 수정 대상 0, 두 형식 108건 왕복 일치. Windows [전환 측정](../PERFORMANCE.md) 14종 기준 통과, 불완전 프레임 0/12.
 - [세 배율과 복원 캡처](https://github.com/OutsiderStudent/khca-2026/tree/release-screens/v0.1.0-beta.64) 224장. [공개 설치 파일·ZIP 해시와 beta.63 업데이트 인식](https://github.com/OutsiderStudent/khca-2026/actions/runs/49084605123) 확인.
 - 다음 확인은 Claude의 Surface 200%·전환 실측과 사용자 PC의 Excel 인쇄 PDF다. 모두 미실행이다. 입체화검토 화면은 별도 지시 후 진행한다.
 
@@ -31,7 +31,7 @@
 
 공개 릴리스의 Windows x64 설치 파일과 ZIP을 내려받아 SHA-256을 확인했습니다. beta.61의 시작·도움말 업데이트 검사도 통과했습니다. [공개 릴리스](https://github.com/OutsiderStudent/khca-2026/releases/tag/v0.1.0-beta.62) · [태그 패키지](https://github.com/OutsiderStudent/khca-2026/actions/runs/49011934426) · [업데이트](https://github.com/OutsiderStudent/khca-2026/actions/runs/49013742455)
 
-[배율 캡처](https://github.com/OutsiderStudent/khca-2026/tree/release-screens/v0.1.0-beta.62) 커밋 `2d21136a230a500fe69d2dd0055f7958f107d164`. [필수 CI 전체](https://github.com/OutsiderStudent/khca-2026/actions?query=branch%3Acodex%2Fb62) · [성능 기록](PERFORMANCE.md#최종-후보-71cda46a).
+[배율 캡처](https://github.com/OutsiderStudent/khca-2026/tree/release-screens/v0.1.0-beta.62) 커밋 `2d21136a230a500fe69d2dd0055f7958f107d164`. [필수 CI 전체](https://github.com/OutsiderStudent/khca-2026/actions?query=branch%3Acodex%2Fb62) · [성능 기록](../PERFORMANCE.md#최종-후보-71cda46a).
 
 다음 확인은 Surface 200%와 Microsoft Excel 인쇄 PDF입니다. ARM64는 태그에서 왕복·화면과 배포 ZIP의 회전교차로 검사를 통과했으나, 압축을 푼 네이티브 앱에서 `KHCA-2026.exe --check-beta53-pedestrian <새 출력 폴더>`로 자동 보행녹색을 확인하는 단계가 120초 제한에 걸렸습니다. 설치 검사에 도달하지 않아 ARM64 자산은 제외했습니다. ARM64에서 업데이트할 때는 x64 ZIP을 선택합니다.
 
@@ -48,7 +48,7 @@
 | 고속도로·엇갈림 | A24의 숫자 표시 설명은 새 예외 기준을 적용했습니다. 엇갈림은 편람에 따라 300m를 채택한다는 값을 기록했습니다. |
 | 대중교통 | 화면의 정류장별 결과를 별도 Excel 또는 PDF로 내보냅니다. 참조 별도 파일은 확인하지 못해 공용 분석지 원칙을 적용했습니다. |
 
-[최종 대조표](KHCS-COMPARISON.md#beta60-최종-판정) · [검증과 배포 준비](WORK-REPORT.md)
+[최종 대조표](../KHCS-COMPARISON.md#beta60-최종-판정) · [검증과 배포 준비](WORK-REPORT.md)
 
 ### 저장소 기준 실행 명령
 
@@ -88,4 +88,4 @@ python scripts/compare-analysis-reports.py "$KHCS_REFERENCE_ROOT" "$out/export" 
 
 ## 입체화검토 2단계 · #147
 
-입체화검토 구현 기록은 [보관소](archive/GRADE-SEPARATION-MAP.md)에 있습니다. 사용자 결정 GS-06에 따라 K-GSS에서 관리합니다.
+입체화검토 구현 기록은 [보관소](GRADE-SEPARATION-MAP.md)에 있습니다. 사용자 결정 GS-06에 따라 K-GSS에서 관리합니다.

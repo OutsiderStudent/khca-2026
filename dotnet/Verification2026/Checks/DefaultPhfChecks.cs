@@ -29,12 +29,9 @@ internal static partial class VerificationRunner
             Check(factor(read(path)) == factor(input), $"{tool} 자체 파일에 기록한 PHF");
             var project = JsonNode.Parse(File.ReadAllText(path))!;
             Check(project["input"]!.AsObject().Remove(property), $"{tool} 자체 파일 PHF 필드");
-            foreach (var extension in new[] { ".khca26", ".khcm26" })
-            {
-                var legacyPath = Path.ChangeExtension(path, extension);
-                File.WriteAllText(legacyPath, project.ToJsonString());
-                Check(factor(read(legacyPath)) == legacy, $"{tool} {extension} 누락 PHF {legacy}");
-            }
+            File.WriteAllText(path, project.ToJsonString());
+            Check(factor(read(path)) == legacy, $"{tool} 자체 파일 누락 PHF {legacy}");
+            Check(!HighwayFiles.IsProjectPath(Path.ChangeExtension(path, ".khcm26")), "이전 확장자는 열지 않음");
 
             var official = Path.ChangeExtension(path, ".khcs");
             writeOfficial(official, input);

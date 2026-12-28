@@ -10,7 +10,7 @@ internal sealed partial class AnalysisWindows
     {
         if (tool is not null) tool.Open(this, path);
         else ShowAnalysis(() => new UnsignalizedWindow(null, this), (window, file) => window.Open(file),
-            path, showValidationNotice: false);
+            path);
     }
 
     internal async Task OpenSelectedProjects(WorkspaceWindow workspace, IReadOnlyList<string> paths,

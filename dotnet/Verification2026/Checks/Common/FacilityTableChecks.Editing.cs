@@ -4,7 +4,7 @@ using Khcm.Edition2026;
 internal static partial class FacilityTableChecks
 {
     private static string Meaning(FacilityTable table, TableLine line) => string.Join("|", table.Columns
-        .Where(column => column.IsInput && !line.Defaults.Contains(column.Key)).Select(column => line.Applied.Text(column.Key)));
+        .Where(column => column.IsInput).Select(column => line.Defaults.Contains(column.Key) ? "" : line.Applied.Text(column.Key)));
 
     private static void CheckEditing(FacilityTable table, TableRow[] source)
     {
@@ -64,7 +64,7 @@ internal static partial class FacilityTableChecks
         }
 
         // Rows copied from the Excel form.
-        if (table.SheetRows == table.Lines)
+        if (table.Form.Length > 0 && table.SheetRows == table.Lines)
         {
             var lines = table.Analyze(original);
             int Index(string letters) => letters.Aggregate(0, (sum, letter) => sum * 26 + letter - 'A' + 1) - 1;

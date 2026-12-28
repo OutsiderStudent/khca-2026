@@ -18,7 +18,7 @@ internal static partial class VerificationRunner
         var reportFolder = Directory.CreateTempSubdirectory("khcm26-report-");
         try
         {
-            var project = Path.Combine(reportFolder.FullName, "report.khcm26");
+            var project = Path.Combine(reportFolder.FullName, "report.khca26");
             SignalFiles.Write(project, reportFive);
             Near(SignalAnalysis.Calculate(SignalFiles.Read(project)).Delay, reportFiveResult.Delay!.Value, 1e-9, "분기 수요 저장 후 분석");
             var reportThree = SignalFiles.Read(Path.Combine(reportFixtureRoot, "Cardinal", "three-separate.khcs"));

@@ -200,7 +200,7 @@ internal static partial class VerificationRunner
         var signalFolder = Directory.CreateTempSubdirectory("khcm26-signal-");
         try
         {
-            var signalProject = Path.Combine(signalFolder.FullName, "signal-protected.khcm26");
+            var signalProject = Path.Combine(signalFolder.FullName, "signal-protected.khca26");
             SignalFiles.Write(signalProject, optimizable);
             var opened = SignalFiles.Read(signalProject);
             Check(SignalFiles.IsSignal(signalProject) && opened.Name == optimizable.Name && opened.Cycle == optimizable.Cycle,
@@ -219,9 +219,9 @@ internal static partial class VerificationRunner
             catch (InvalidDataException) { }
             if (args.Length == 1)
             {
-                SignalFiles.Write(Path.Combine(args[0], "signal-manual-east.khcm26"), eastSignal);
-                SignalFiles.Write(Path.Combine(args[0], "signal-manual-south.khcm26"), sharedSignal);
-                SignalFiles.Write(Path.Combine(args[0], "signal-protected.khcm26"), optimizable);
+                SignalFiles.Write(Path.Combine(args[0], "signal-manual-east.khca26"), eastSignal);
+                SignalFiles.Write(Path.Combine(args[0], "signal-manual-south.khca26"), sharedSignal);
+                SignalFiles.Write(Path.Combine(args[0], "signal-protected.khca26"), optimizable);
             }
         }
         finally { signalFolder.Delete(true); }
@@ -343,7 +343,7 @@ internal static partial class VerificationRunner
             Check(imported.Approaches[0].GreenArrival == .4 && imported.Approaches[0].Direction == SignalDirection.Westbound,
                 "공식 접근로와 실측 도착률 가져오기");
             Near(SignalAnalysis.Calculate(imported).Delay, westBeta.Delay!.Value, 1e-12, "공식 파일 가져오기 결과");
-            var native = Path.Combine(progressionFolder.FullName, "signal-coordinated.khcm26");
+            var native = Path.Combine(progressionFolder.FullName, "signal-coordinated.khca26");
             SignalFiles.Write(native, imported);
             Near(SignalAnalysis.Calculate(SignalFiles.Read(native)).Delay, westBeta.Delay!.Value, 1e-12, "가져온 신호교차로 저장 후 재계산");
 
@@ -523,7 +523,7 @@ internal static partial class VerificationRunner
             catch (InvalidDataException) { }
         }
         if (args.Length == 1)
-            SignalFiles.Write(Path.Combine(args[0], "signal-rtor.khcm26"), exclusiveRight);
+            SignalFiles.Write(Path.Combine(args[0], "signal-rtor.khca26"), exclusiveRight);
         Console.WriteLine($"제8장 적색 우회전 전용차로 · 동향 {rightEast.Delay:F4}, 서향 {rightWest.Delay:F4}초/대 · 공식 베타 조건 1~3 및 가져오기");
     }
 }

@@ -121,11 +121,11 @@ internal sealed class AnalysisPresentation
             var inset = DesktopTheme.Px(this, 16);
             var heading = new Rectangle(bounds.X + inset, bounds.Y + 7, Math.Max(1, bounds.Width - inset * 2), bounds.Height / 2);
             var number = new Rectangle(heading.X, heading.Bottom - 2, heading.Width, Math.Max(1, bounds.Height / 2 - 8));
-            TextRenderer.DrawText(e.Graphics, label, Font, heading, DesktopTheme.Blend(background, ink, progress),
+            CenteredText.Draw(e.Graphics, label, Font, heading, DesktopTheme.Blend(background, ink, progress),
                 TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix);
             // Key values are emphasised in the accent; a value on a grade colour keeps the dark ink.
             var valueInk = DesktopTheme.CustomColors && DesktopTheme.GradeColor(value) is null ? DesktopTheme.AccentText : ink;
-            TextRenderer.DrawText(e.Graphics, value, valueFont, number, DesktopTheme.Blend(background, valueInk, progress),
+            CenteredText.Draw(e.Graphics, value, valueFont, number, DesktopTheme.Blend(background, valueInk, progress),
                 TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
         }
 
@@ -477,7 +477,7 @@ internal sealed class ResultSidebar : Panel
                 g.FillPath(fillLetter, letters);
             }
             using (var heading = new Font(Font, FontStyle.Bold))
-                TextRenderer.DrawText(g, entry.Title, heading, TitleBounds(), ink,
+                CenteredText.Draw(g, entry.Title, heading, TitleBounds(), ink,
                     TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
             var y = pad + HeaderHeight + DesktopTheme.Px(this, 4);
             if (shown.Length == 0)
@@ -485,8 +485,8 @@ internal sealed class ResultSidebar : Panel
             foreach (var (label, value) in shown)
             {
                 var row = new Rectangle(pad, y, Width - 2 * pad, Font.Height + 2);
-                TextRenderer.DrawText(g, label, Font, row, muted, TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
-                TextRenderer.DrawText(g, value, Font, row, ink, TextFormatFlags.Right | TextFormatFlags.NoPrefix);
+                CenteredText.Draw(g, label, Font, row, muted, TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+                CenteredText.Draw(g, value, Font, row, ink, TextFormatFlags.Right | TextFormatFlags.NoPrefix);
                 y += MetricHeight;
             }
         }
@@ -539,7 +539,7 @@ internal sealed class ResultSidebar : Panel
             using var raised = pulse > .01f ? new Font(gradeFont.FontFamily, gradeFont.Size * (1 + .08f * pulse), gradeFont.Style) : null;
             DesktopTheme.Round(e.Graphics, bounds, DesktopTheme.Px(this, DesktopTheme.Radius),
                 fill, ink, DesktopTheme.Px(this, 3)); // grid-exempt: 선·글리프 내부 및 그림자
-            TextRenderer.DrawText(e.Graphics, grade, raised ?? gradeFont, bounds, ink,
+            CenteredText.Draw(e.Graphics, grade, raised ?? gradeFont, bounds, ink,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
         }
 

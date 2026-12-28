@@ -68,15 +68,15 @@ Root: HKCU; Subkey: "Software\Classes\KHCA.2026.Exchange"; ValueType: string; Va
 Root: HKCU; Subkey: "Software\Classes\KHCA.2026.Exchange\DefaultIcon"; ValueType: string; ValueData: """{app}\KHCA-2026.exe"",0"
 Root: HKCU; Subkey: "Software\Classes\KHCA.2026.Exchange\shell\open\command"; ValueType: string; ValueData: """{app}\KHCA-2026.exe"" ""%1"""
 Root: HKCU; Subkey: "Software\Classes\.khca26"; ValueType: string; ValueData: "KHCA.2026.Project"; Check: MaySetDefault('.khca26')
-Root: HKCU; Subkey: "Software\Classes\.khcm26"; ValueType: string; ValueData: "KHCA.2026.Project"; Check: MaySetDefault('.khcm26')
 Root: HKCU; Subkey: "Software\Classes\.khcs"; ValueType: string; ValueData: "KHCA.2026.Exchange"; Check: MaySetDefault('.khcs')
 Root: HKCU; Subkey: "Software\Classes\.khca26\OpenWithProgids"; ValueType: string; ValueName: "KHCA.2026.Project"; Flags: uninsdeletevalue
-Root: HKCU; Subkey: "Software\Classes\.khcm26\OpenWithProgids"; ValueType: string; ValueName: "KHCA.2026.Project"; Flags: uninsdeletevalue
+; Earlier versions registered .khcm26, which is no longer opened.
+Root: HKCU; Subkey: "Software\Classes\.khcm26\OpenWithProgids"; ValueType: none; ValueName: "KHCA.2026.Project"; Flags: deletevalue dontcreatekey
 Root: HKCU; Subkey: "Software\Classes\.khcs\OpenWithProgids"; ValueType: string; ValueName: "KHCA.2026.Exchange"; Flags: uninsdeletevalue
 Root: HKCU; Subkey: "Software\KHCA\2026\Capabilities"; ValueType: string; ValueName: "ApplicationName"; ValueData: "KHCA 2026"; Flags: uninsdeletekey
 Root: HKCU; Subkey: "Software\KHCA\2026\Capabilities"; ValueType: string; ValueName: "ApplicationDescription"; ValueData: "2026 도로용량편람 분석 프로젝트 열기"
 Root: HKCU; Subkey: "Software\KHCA\2026\Capabilities\FileAssociations"; ValueType: string; ValueName: ".khca26"; ValueData: "KHCA.2026.Project"
-Root: HKCU; Subkey: "Software\KHCA\2026\Capabilities\FileAssociations"; ValueType: string; ValueName: ".khcm26"; ValueData: "KHCA.2026.Project"
+Root: HKCU; Subkey: "Software\KHCA\2026\Capabilities\FileAssociations"; ValueType: none; ValueName: ".khcm26"; Flags: deletevalue dontcreatekey
 Root: HKCU; Subkey: "Software\KHCA\2026\Capabilities\FileAssociations"; ValueType: string; ValueName: ".khcs"; ValueData: "KHCA.2026.Exchange"
 Root: HKCU; Subkey: "Software\RegisteredApplications"; ValueType: string; ValueName: "KHCA 2026"; ValueData: "Software\KHCA\2026\Capabilities"; Flags: uninsdeletevalue
 
@@ -107,6 +107,7 @@ end;
 procedure CurStepChanged(Step: TSetupStep);
 begin
   if Step = ssPostInstall then begin
+    RemoveDefault('.khcm26', 'KHCA.2026.Project');
     if not WizardIsTaskSelected('desktopicon') then
       DeleteFile(ExpandConstant('{userdesktop}\KHCA 2026.lnk'));
     if not WizardIsTaskSelected('startmenuicon') then

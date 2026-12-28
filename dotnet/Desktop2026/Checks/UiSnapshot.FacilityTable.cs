@@ -82,6 +82,13 @@ internal static partial class UiSnapshot
                 "point=가IC~휴게소 입구;direction=←;up=3;down=3;rampIn=1;rampOut=1;length=520;main=2380;exit=460;entry=390;middle=8",
                 "ic=나JC;point=나JC 집산로;direction=→;region=지방;shape=연결로–연결로;length=180;exit=520;entry=430;middle=11", "ic=다IC;point=다IC~라JC;direction=→;region=지방;speed=100;shape=본선–연결로;up=2;down=2;rampIn=1;rampOut=1;length=900;main=1500;exit=300;entry=280;middle=10",
             ],
+            CorridorTable =>
+            [
+                "route=가나선;direction=상행;name=나JC 앞;type=기본구간;region=지방;length=3000;speed=100;lanes=3;main=5050;middle=6;phf=0.95", "name=나JC 유입;type=합류;rampLanes=1;rampSpeed=60;aux=250;entry=380",
+                "name=나JC~가IC;type=기본구간;length=1500", "name=가IC 유출;type=분류;aux=250;exit=390", "name=가IC 안;type=기본구간;length=700", "name=가IC 유입;type=합류;aux=180;entry=1150", "name=가IC 뒤;type=기본구간;length=3000",
+                "route=가나선;direction=하행;name=가IC 앞;type=기본구간;region=지방;length=2400;speed=100;lanes=3;main=4150;middle=9", "name=가IC 유출;type=분류;rampLanes=1;rampSpeed=50;aux=180;exit=420",
+                "name=가IC 안;type=기본구간;length=650", "name=가IC 유입;type=합류;aux=250;entry=760", "name=가IC~나JC;type=기본구간;length=1800", "name=나JC 엇갈림;type=엇갈림;length=520;rampLanes=1;entry=210;exit=640", "name=나JC 뒤;type=기본구간;length=2100",
+            ],
             _ => [],
         };
         return lines.Select(Row).ToArray();
