@@ -17,7 +17,7 @@ internal static partial class UiSnapshot
         var input = SignalFiles.ReadForAnalysis(path);
         for (var i = 0; i < 11; i++)
         {
-            var copy = Path.Combine(folder, $"대안 {i + 1}.khcm26");
+            var copy = Path.Combine(folder, $"대안 {i + 1}.khca26");
             SignalFiles.Write(copy, input with { Name = $"합성 {input.Approaches.Count}지 대안 {i + 1}" });
             windows.ShowSignal(copy);
             tabs.Add(workspace.ActiveAnalysis ?? throw new InvalidOperationException("신호 작업 창 없음"));
@@ -117,7 +117,7 @@ internal static partial class UiSnapshot
                 gdi = WorkspaceGuiResources(process.Handle, 0), user = WorkspaceGuiResources(process.Handle, 1) };
         }
         // Two warm-up opens let WinForms create shared menu, fonts and toolbar resources.
-        var repeated = Path.Combine(folder, "대안 2.khcm26");
+        var repeated = Path.Combine(folder, "대안 2.khca26");
         for (var i = 0; i < 2; i++)
         {
             windows.ShowSignal(repeated);
@@ -154,7 +154,7 @@ internal static partial class UiSnapshot
         var roundaboutFirstResult = new List<double>();
         var roundaboutFirstAnalysis = new List<double>();
         var roundaboutResultControlsOnOpen = new List<int>();
-        var roundaboutFile = Path.Combine(folder, "합성 회전교차로 성능.khcm26");
+        var roundaboutFile = Path.Combine(folder, "합성 회전교차로 성능.khca26");
         RoundaboutFiles.Write(roundaboutFile, RoundaboutExamples.Load(2));
         for (var i = 0; i < 10; i++)
         {
@@ -182,7 +182,7 @@ internal static partial class UiSnapshot
         var signalFirstAnalysisByDocument = new List<double>();
         for (var i = 2; i <= 6; i++)
         {
-            windows.ShowSignal(Path.Combine(folder, $"대안 {i}.khcm26"));
+            windows.ShowSignal(Path.Combine(folder, $"대안 {i}.khca26"));
             workspace.Update();
             var active = workspace.ActiveAnalysis as SignalWindow;
             var calculate = workspace.SnapshotCommand("분석 실행");
@@ -207,7 +207,7 @@ internal static partial class UiSnapshot
         var signalFirstUpdateWindow = new List<double>();
         for (var i = 7; i <= 11; i++)
         {
-            windows.ShowSignal(Path.Combine(folder, $"대안 {i}.khcm26"));
+            windows.ShowSignal(Path.Combine(folder, $"대안 {i}.khca26"));
             var active = workspace.ActiveAnalysis as SignalWindow ??
                 throw new InvalidOperationException("단계별로 계측할 신호 대안이 없습니다.");
             workspace.Update();
@@ -308,7 +308,7 @@ internal static partial class UiSnapshot
     private static async Task TraceWorkspaceResources(AnalysisWindows windows, string folder, string? path)
     {
         if (path is null || !File.Exists(path)) throw new ArgumentException("합성 신호 검증 파일이 필요합니다.");
-        var project = Path.Combine(Directory.CreateTempSubdirectory("khca-resource-check-").FullName, "합성 6지.khcm26");
+        var project = Path.Combine(Directory.CreateTempSubdirectory("khca-resource-check-").FullName, "합성 6지.khca26");
         SignalFiles.Write(project, SignalFiles.ReadForAnalysis(path));
         var existing = NativeComboLists().Select(list => list.Handle).ToHashSet();
         var origins = new Dictionary<IntPtr, string>();

@@ -70,14 +70,14 @@ public static class TwoLaneFiles
                 ConstructionYears = Number("Constr"),
             };
         }
-        else throw new InvalidDataException(".khcm26 또는 공식 .khcs 파일을 선택하세요.");
+        else throw new InvalidDataException(".khca26 또는 공식 .khcs 파일을 선택하세요.");
         input.Validate();
         return input;
     }
 
     public static void Write(string path, TwoLaneInput input)
     {
-        if (!HighwayFiles.IsProjectPath(path)) throw new InvalidDataException(".khcm26 확장자로 저장하세요.");
+        if (!HighwayFiles.IsProjectPath(path)) throw new InvalidDataException(".khca26 확장자로 저장하세요.");
         input.Validate();
         var destination = Path.GetFullPath(path);
         var temporary = Path.Combine(Path.GetDirectoryName(destination)!, $".{Guid.NewGuid():N}.tmp");
@@ -107,11 +107,11 @@ public static class TwoLaneFiles
     {
         input.Validate();
         if (input.Mode == TwoLaneMode.ClimbingLane)
-            throw new InvalidDataException("오르막차로 개량시설 검토 결과와 입력은 .khcm26으로 저장하세요.");
+            throw new InvalidDataException("오르막차로 개량시설 검토 결과와 입력은 .khca26으로 저장하세요.");
         if (input.HasImprovementInputs())
-            throw new InvalidDataException("턴아웃·짧은 4차로 구간 검토 입력을 보존하려면 .khcm26으로 저장하세요.");
+            throw new InvalidDataException("턴아웃·짧은 4차로 구간 검토 입력을 보존하려면 .khca26으로 저장하세요.");
         if (input.GradeSegments is { Count: > 0 })
-            throw new InvalidDataException("복합 경사 구간은 .khcm26에 저장하고 KHCS에는 환산 조건을 내보내세요.");
+            throw new InvalidDataException("복합 경사 구간은 .khca26에 저장하고 KHCS에는 환산 조건을 내보내세요.");
         static string N(double value) => value.ToString("G", CultureInfo.InvariantCulture);
         FacilityProject.WriteOfficial(path, OfficialHeader, new Dictionary<string, string>
         {

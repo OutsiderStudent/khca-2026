@@ -49,7 +49,7 @@ internal static class SignalUTurnTimingChecks
                     Near(crossing.PedestrianGreenStart, Number(values[1]), label + " 후보 보행녹색 시작");
                     Near(crossing.PedestrianGreenDuration, Number(values[2]), label + " 후보 보행녹색 지속시간");
                 }
-                var projectPath = Path.Combine(folder.FullName, "candidate.khcm26");
+                var projectPath = Path.Combine(folder.FullName, "candidate.khca26");
                 SignalFiles.Write(projectPath, candidate);
                 CheckRoundTrip(SignalFiles.Read(projectPath), "자체 프로젝트");
                 if (candidate.Approaches.Count >= 3)
@@ -113,7 +113,7 @@ internal static class SignalUTurnTimingChecks
             Check(impossible is { RequestedCycleFound: false, UnavailableReason: not null } && ReferenceEquals(impossible.Input, plan),
                 plan.Name + " 25초 보행녹색을 유지할 수 없는 24초 주기 제외");
 
-            var path = Path.Combine(folder, "manual-pedestrian-uturn.khcm26");
+            var path = Path.Combine(folder, "manual-pedestrian-uturn.khca26");
             SignalFiles.Write(path, range[0].Timing.Input);
             var reopened = SignalFiles.Read(path);
             Check(reopened.Approaches[0].UTurnTiming == range[0].Timing.Input.Approaches[0].UTurnTiming &&
@@ -163,7 +163,7 @@ internal static class SignalUTurnTimingChecks
         foreach (var project in projects)
         {
             var source = SignalFiles.Read(Path.Combine(fixtures, project.Key));
-            var ownFile = Path.Combine(folder, "adjacent-left-through-right.khcm26");
+            var ownFile = Path.Combine(folder, "adjacent-left-through-right.khca26");
             var exchange = Path.ChangeExtension(ownFile, "khcs");
             SignalFiles.Write(ownFile, source);
             var own = SignalFiles.Read(ownFile);
@@ -252,7 +252,7 @@ internal static class SignalUTurnTimingChecks
         foreach (var sample in samples)
         {
             var original = SignalFiles.Read(Path.Combine(fixtures, sample.Key));
-            var ownFile = Path.Combine(folder, "red-right-tail.khcm26");
+            var ownFile = Path.Combine(folder, "red-right-tail.khca26");
             var exchange = Path.ChangeExtension(ownFile, "khcs");
             SignalFiles.Write(ownFile, original);
             SignalFiles.WriteOfficial(exchange, SignalFiles.Read(ownFile));
@@ -335,7 +335,7 @@ internal static class SignalUTurnTimingChecks
                 var sharedRight = sample.Single(row => row[1] == "lane" && row[2] == "3" && row[3] == "RTOG");
                 Near(Number(sharedRight[4]), 120, "KHCS 원시값의 공용차로 우회전 배정");
             }
-            var project = Path.Combine(folder, "green-only-beta-without-uturn.khcm26");
+            var project = Path.Combine(folder, "green-only-beta-without-uturn.khca26");
             var exchange = Path.ChangeExtension(project, "khcs");
             SignalFiles.Write(project, original);
             SignalFiles.WriteOfficial(exchange, SignalFiles.Read(project));
@@ -485,7 +485,7 @@ internal static class SignalUTurnTimingChecks
                 Approaches = source.Approaches.Select(approach => approach == east ? eastInput : approach).ToArray(),
                 Stages = leftLane ? source.Stages : source.Stages.Skip(1).ToArray(),
             };
-            var project = Path.Combine(folder, "green-only-without-uturn.khcm26");
+            var project = Path.Combine(folder, "green-only-without-uturn.khca26");
             var exchange = Path.ChangeExtension(project, "khcs");
             SignalFiles.Write(project, plan);
             SignalFiles.WriteOfficial(exchange, plan);
@@ -547,7 +547,7 @@ internal static class SignalUTurnTimingChecks
                     Approaches = source.Approaches.Select(approach => approach == east ? entry : approach).ToArray(),
                     Stages = left ? source.Stages : source.Stages.Skip(1).ToArray(),
                 };
-                var project = Path.Combine(folder, "green-only-two-through.khcm26");
+                var project = Path.Combine(folder, "green-only-two-through.khca26");
                 var exchange = Path.ChangeExtension(project, "khcs");
                 SignalFiles.Write(project, plan);
                 SignalFiles.WriteOfficial(exchange, plan);
@@ -628,7 +628,7 @@ internal static class SignalUTurnTimingChecks
             var remaining = 1 - arrival;
             var factor = remaining * (red + load * remaining / (1 - load * arrival / greenRatio)) /
                 (red * red / (1 - load));
-            var project = Path.Combine(folder, "green-only-coordinated.khcm26");
+            var project = Path.Combine(folder, "green-only-coordinated.khca26");
             var exchange = Path.ChangeExtension(project, "khcs");
             SignalFiles.Write(project, input);
             SignalFiles.WriteOfficial(exchange, input);
@@ -699,7 +699,7 @@ internal static class SignalUTurnTimingChecks
                 : entry.Right.Total == 100 ? new[] { (SignalTurn.Through, 12d), (SignalTurn.Right, 10d) }
                 : new[] { (shared, 22d) };
 
-            var project = Path.Combine(folder, "green-only-queue.khcm26");
+            var project = Path.Combine(folder, "green-only-queue.khca26");
             var exchange = Path.ChangeExtension(project, "khcs");
             SignalFiles.Write(project, input);
             SignalFiles.WriteOfficial(exchange, input);
@@ -787,7 +787,7 @@ internal static class SignalUTurnTimingChecks
             var label = "녹색 우회전 " + fields[0];
             var input = SignalFiles.Read(Path.Combine(fixtures, "green-only-" + fields[0]));
             var originalEast = input.Approaches.Single(approach => approach.Direction == SignalDirection.Eastbound);
-            var ownFile = Path.Combine(folder, "green-only.khcm26");
+            var ownFile = Path.Combine(folder, "green-only.khca26");
             var officialFile = Path.ChangeExtension(ownFile, "khcs");
             SignalFiles.Write(ownFile, input);
             SignalFiles.WriteOfficial(officialFile, input);
@@ -857,7 +857,7 @@ internal static class SignalUTurnTimingChecks
             var rows = raw.Select(row => new[] { row[0], row[2], row[3], row[4], row[5], row[6] }).ToArray();
             Check(rows.Length > 0, label + " 이동류 대조 자료");
             CheckGreenOnlyMovements(result, rows, label);
-            var own = Path.Combine(folder, "green-only-timing.khcm26");
+            var own = Path.Combine(folder, "green-only-timing.khca26");
             var official = Path.ChangeExtension(own, "khcs");
             SignalFiles.Write(own, candidate);
             SignalFiles.WriteOfficial(official, candidate);

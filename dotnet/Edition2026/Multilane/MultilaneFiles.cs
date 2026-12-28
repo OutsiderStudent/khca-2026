@@ -46,14 +46,14 @@ public static class MultilaneFiles
             using var reader = OpenOfficial(path);
             input = ReadOfficial(reader);
         }
-        else throw new InvalidDataException(".khcm26 또는 공식 .khcs 파일을 선택하세요.");
+        else throw new InvalidDataException(".khca26 또는 공식 .khcs 파일을 선택하세요.");
         input.Validate();
         return input;
     }
 
     public static void Write(string path, MultilaneInput input)
     {
-        if (!HighwayFiles.IsProjectPath(path)) throw new InvalidDataException(".khcm26 확장자로 저장하세요.");
+        if (!HighwayFiles.IsProjectPath(path)) throw new InvalidDataException(".khca26 확장자로 저장하세요.");
         input.Validate();
         var destination = Path.GetFullPath(path);
         var temporary = Path.Combine(Path.GetDirectoryName(destination)!, $".{Guid.NewGuid():N}.tmp");
@@ -78,7 +78,7 @@ public static class MultilaneFiles
         if (input.LimitSpeed != (input.DesignSpeed == 100 ? 90 : input.DesignSpeed) || input.SaturationFlow != 2200 ||
             input.Segments.Any(segment => segment.ObservedCarMaximum.HasValue || segment.Name.Contains('|') ||
                 segment.TunnelLengthM > 0 || segment.WorkLengthKm > 0))
-            throw new InvalidDataException("현재 제한속도·설계 수요·신호 또는 소구간 자료를 보존하려면 .khcm26으로 저장하세요.");
+            throw new InvalidDataException("현재 제한속도·설계 수요·신호 또는 소구간 자료를 보존하려면 .khca26으로 저장하세요.");
 
         var operation = input.Mode == MultilaneMode.Operation;
         var signalDensity = operation ? MultilaneAnalysis.KhcsOperationSignalDensity(input) : input.SignalDensity;

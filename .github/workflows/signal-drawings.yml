@@ -93,7 +93,7 @@ jobs:
         shell: pwsh
         run: |
           $out = Join-Path $PWD 'artifacts/plan-versions'
-          $fixture = Join-Path $PWD 'dotnet/Verification2026/Fixtures/SignalRightBay/synthetic-eastbound-three-markings.khcm26'
+          $fixture = Join-Path $PWD 'dotnet/Verification2026/Fixtures/SignalRightBay/synthetic-eastbound-three-markings.khca26'
           foreach ($version in @('beta.48', 'beta.50', 'candidate')) {
             if ($version -eq 'candidate') { $app = (Resolve-Path artifacts/app/KHCA-2026.exe).Path }
             else {

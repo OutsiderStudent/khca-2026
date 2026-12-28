@@ -8,7 +8,7 @@ internal static class SignalSurveyChecks
         var folder = Directory.CreateTempSubdirectory("khcm26-signal-survey-");
         try
         {
-            var native = Path.Combine(folder.FullName, "survey.khcm26");
+            var native = Path.Combine(folder.FullName, "survey.khca26");
             var source = Path.Combine(folder.FullName, "incoming.khcs");
             var official = Path.Combine(folder.FullName, "outgoing.khcs");
             var cardinal = Path.Combine(fixtures, "Cardinal", "four-separate.khcs");

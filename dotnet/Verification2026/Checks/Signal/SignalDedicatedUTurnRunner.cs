@@ -49,7 +49,7 @@ internal static partial class VerificationRunner
 
         if (args.Length == 1)
         {
-            var native = Path.Combine(args[0], "signal-dedicated-uturn.khcm26");
+            var native = Path.Combine(args[0], "signal-dedicated-uturn.khca26");
             SignalFiles.Write(native, dedicatedUPlan);
             var official = Path.Combine(args[0], "signal-dedicated-uturn-import.khcs");
             File.WriteAllText(official, """
@@ -148,7 +148,7 @@ internal static partial class VerificationRunner
 
         if (args.Length == 1)
         {
-            var native = Path.Combine(args[0], "signal-uturn-through.khcm26");
+            var native = Path.Combine(args[0], "signal-uturn-through.khca26");
             SignalFiles.Write(native, overlapUPlan);
             var official = Path.Combine(args[0], "signal-uturn-through-import.khcs");
             var officialFixture = File.ReadAllText(Path.Combine(args[0], "signal-dedicated-uturn-import.khcs")).ReplaceLineEndings("\n")

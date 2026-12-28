@@ -8,7 +8,7 @@ namespace Khcm.Desktop;
 internal static partial class Program
 {
     internal const string ConvertKhcsCommand = "KHCS 파일로 변환하기";
-    internal const string OpenProjectFilter = "모든 분석 파일|*.khca26;*.khcm26;*.khcs|KHCA 분석 파일 (*.khca26;*.khcm26)|*.khca26;*.khcm26|KHCS 분석 파일 (*.khcs)|*.khcs";
+    internal const string OpenProjectFilter = "모든 분석 파일|*.khca26;*.khcs|KHCA 분석 파일 (*.khca26)|*.khca26|KHCS 분석 파일 (*.khcs)|*.khcs";
     internal const string SaveProjectFilter = ProductName + " 분석 프로젝트|*.khca26";
     // Program font (user decision 2026-11-29): NAVER NanumSquare, bundled as "KHCA Square" (Fonts/README.md).
     // If it cannot be loaded, an installed Korean font is used as before.
@@ -234,7 +234,7 @@ internal static partial class Program
             return;
         }
         var files = new List<string>();
-        foreach (var path in args.Where(path => Path.GetExtension(path).ToLowerInvariant() is ".khca26" or ".khcm26" or ".khcs"))
+        foreach (var path in args.Where(path => Path.GetExtension(path).ToLowerInvariant() is ".khca26" or ".khcs"))
         {
             try { files.Add(Path.GetFullPath(path)); }
             catch (Exception error) when (error is ArgumentException or NotSupportedException or IOException)

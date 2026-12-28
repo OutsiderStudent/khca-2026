@@ -64,7 +64,7 @@ internal static class SignalMultilegProtectedChecks
         var expectedLos = manualDelay <= 50 ? "C" : manualDelay <= 70 ? "D" : manualDelay <= 100 ? "E" : "F";
         Check(result.Los == expectedLos, "표 8-3 서비스수준");
 
-        var file = Path.Combine(directory, $"{count}-protected.khcm26");
+        var file = Path.Combine(directory, $"{count}-protected.khca26");
         SignalFiles.Write(file, plan);
         var reopened = SignalFiles.Read(file);
         Check(reopened.FiveLegGeometry!.HasExplicitProtectedPlan &&

@@ -115,7 +115,7 @@ public static class ArterialFiles
     public static void WriteOfficial(string path, ArterialInput input)
     {
         if (input.Lanes != 2)
-            throw new InvalidDataException("KHCS 간선도로 형식에는 기본차로수 항목이 없습니다. 현재 프로젝트는 .khcm26으로 저장하세요.");
+            throw new InvalidDataException("KHCS 간선도로 형식에는 기본차로수 항목이 없습니다. 현재 프로젝트는 .khca26으로 저장하세요.");
         if (!Enum.IsDefined(input.Method)) throw new InvalidDataException("분석 방법을 확인하세요.");
         ArterialAnalysis.ValidateCrosswalkGroups(input.Segments);
         var segments = OfficialSegments(input.Segments);
@@ -142,7 +142,7 @@ public static class ArterialFiles
             var segment = segments[i];
             if (!Enum.IsDefined(segment.EndType)) throw new InvalidDataException($"소구간 {i + 1}의 종점 유형을 확인하세요.");
             if (!segment.IsSignal && segment.Delay.HasValue)
-                throw new InvalidDataException($"소구간 {i + 1}의 제한속도 변경지점 지체값을 보존하려면 .khcm26으로 저장하세요.");
+                throw new InvalidDataException($"소구간 {i + 1}의 제한속도 변경지점 지체값을 보존하려면 .khca26으로 저장하세요.");
             lines.Add($"소구간{i + 1}|{Field(segment.Start)}|{Field(segment.End)}|{N(segment.Length)}|{N(segment.SpeedLimit)}|{ArterialAnalysis.EndName(segment.EndType)}");
         }
         lines.Add($"통행시간수|{input.Samples.Count}");

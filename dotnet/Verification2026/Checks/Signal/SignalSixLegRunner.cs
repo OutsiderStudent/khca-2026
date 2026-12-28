@@ -34,7 +34,7 @@ internal static partial class VerificationRunner
                 Stages = [sixTimed.Stages[0] with { ThroughLeftWindow = new(5.5, 13), ThroughRightWindow = new(16.5, 12) },
                     .. sixTimed.Stages.Skip(1)],
             };
-            var timedProject = Path.Combine(sixSave.FullName, "six-timed.khcm26");
+            var timedProject = Path.Combine(sixSave.FullName, "six-timed.khca26");
             var timedExchange = Path.Combine(sixSave.FullName, "six-timed-export.khcs");
             SignalFiles.Write(timedProject, modified);
             SignalFiles.WriteOfficial(timedExchange, SignalFiles.Read(timedProject));
@@ -79,7 +79,7 @@ internal static partial class VerificationRunner
                 ("six-edited", sixEdited, 76.610824911313614, 1326.5217391304348),
             })
             {
-                var project = Path.Combine(sixSave.FullName, sample + ".khcm26");
+                var project = Path.Combine(sixSave.FullName, sample + ".khca26");
                 SignalFiles.Write(project, input);
                 var ownCopy = SignalFiles.Read(project);
                 Check(ownCopy.FiveLegGeometry!.Movements.SequenceEqual(sixGeometry.Movements), "6지 기종점 자체 프로젝트 왕복");
@@ -107,7 +107,7 @@ internal static partial class VerificationRunner
             })
             {
                 var noEntry = SignalFiles.Read(Path.Combine(entryCases, file + ".khcs"));
-                var entryProjectPath = Path.Combine(sixSave.FullName, file + ".khcm26");
+                var entryProjectPath = Path.Combine(sixSave.FullName, file + ".khca26");
                 var entryExchangePath = Path.Combine(sixSave.FullName, file + ".khcs");
                 SignalFiles.Write(entryProjectPath, noEntry);
                 var entrySaved = SignalFiles.Read(entryProjectPath);
@@ -138,7 +138,7 @@ internal static partial class VerificationRunner
             })
             {
                 var closedExitInput = SignalFiles.Read(Path.Combine(entryCases, file + ".khcs"));
-                var project = Path.Combine(sixSave.FullName, file + ".khcm26");
+                var project = Path.Combine(sixSave.FullName, file + ".khca26");
                 var exchange = Path.Combine(sixSave.FullName, file + ".khcs");
                 SignalFiles.Write(project, closedExitInput);
                 var saved = SignalFiles.Read(project);
@@ -176,7 +176,7 @@ internal static partial class VerificationRunner
                 var timingReference = File.ReadLines(Path.Combine(entryCases, "od-optimization.csv")).Skip(1)
                     .Select(line => line.Split(',')).Single(fields => fields[0] == file);
                 var reopened = SignalFiles.Read(Path.Combine(entryCases, file + "-beta-resaved.khcs"));
-                var native = Path.Combine(sixSave.FullName, file + "-resaved.khcm26");
+                var native = Path.Combine(sixSave.FullName, file + "-resaved.khca26");
                 var official = Path.Combine(sixSave.FullName, file + "-resaved.khcs");
                 SignalFiles.Write(native, reopened);
                 var copied = SignalFiles.Read(native);
@@ -223,7 +223,7 @@ internal static partial class VerificationRunner
                         Check(applied.FiveLegGeometry!.Legs.SequenceEqual(project.FiveLegGeometry!.Legs) &&
                             applied.FiveLegGeometry.Movements.SequenceEqual(project.FiveLegGeometry.Movements), file + " 현시 적용 후 진출 설정과 기종점 보존");
                         CheckOptimized(timing.Candidate!);
-                        foreach (var extension in new[] { "khcm26", "khcs" })
+                        foreach (var extension in new[] { "khca26", "khcs" })
                         {
                             var appliedPath = Path.Combine(sixSave.FullName, $"{file}-applied.{extension}");
                             if (extension == "khcs") SignalFiles.WriteOfficial(appliedPath, applied);
@@ -303,7 +303,7 @@ internal static partial class VerificationRunner
                 }, .. six.Approaches.Skip(1)],
                 FiveLegGeometry = sixGeometry with { Branches = [new(1, 3, true, false), new(1, 4, false, true)] },
             };
-            var branchProject = Path.Combine(sixSave.FullName, "six-dedicated-through.khcm26");
+            var branchProject = Path.Combine(sixSave.FullName, "six-dedicated-through.khca26");
             SignalFiles.Write(branchProject, branched);
             var branchCopy = SignalFiles.Read(branchProject);
             Check(branchCopy.Approaches[0].BranchDemand == branched.Approaches[0].BranchDemand &&
@@ -778,7 +778,7 @@ internal static partial class VerificationRunner
 
                 var idleApproach = overlap.Approaches[0] with { BranchDemand = new(new(0), new(0)) };
                 var idleInput = overlap with { Approaches = [idleApproach, .. overlap.Approaches.Skip(1)] };
-                var idlePath = Path.Combine(sixSave.FullName, file + "-idle.khcm26");
+                var idlePath = Path.Combine(sixSave.FullName, file + "-idle.khca26");
                 SignalFiles.Write(idlePath, idleInput);
                 var idleSaved = SignalFiles.Read(idlePath);
                 var idleResult = SignalAnalysis.Calculate(idleSaved);
@@ -874,7 +874,7 @@ internal static partial class VerificationRunner
                 if (args.Length == 1)
                 {
                     File.Copy(exchange, Path.Combine(args[0], Path.GetFileName(exchange)), overwrite: true);
-                    File.Copy(branchProject, Path.Combine(args[0], file + ".khcm26"), overwrite: true);
+                    File.Copy(branchProject, Path.Combine(args[0], file + ".khca26"), overwrite: true);
                 }
 
                 void CheckResult(SignalResult result, string stage, double delay, string los)
@@ -1025,7 +1025,7 @@ internal static partial class VerificationRunner
                     catch (InvalidDataException error) when (error.Message.Contains("초기대기", StringComparison.Ordinal)) { }
                 }
                 if (args.Length == 1)
-                    File.Copy(branchProject, Path.Combine(args[0], file + "-queue.khcm26"), overwrite: true);
+                    File.Copy(branchProject, Path.Combine(args[0], file + "-queue.khca26"), overwrite: true);
 
                 SignalInput SetQueue(SignalBranchQueue queue) => saved with
                 {

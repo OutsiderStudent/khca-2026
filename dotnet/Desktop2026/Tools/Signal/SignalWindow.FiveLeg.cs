@@ -80,7 +80,7 @@ internal sealed partial class SignalWindow
         Column(fiveRoads, "녹색신호 도착률 (0~1)");
         fiveRoads.Columns[9].HeaderCell.ToolTipText = "공란은 균일도착입니다.";
         Column(fiveRoads, "상류 포화도");
-        fiveRoads.Columns[10].HeaderCell.ToolTipText = "공란이면 접근로 포화도를 사용합니다. 직접 입력값은 편람 기준 분석과 .khcm26 프로젝트에 적용됩니다.";
+        fiveRoads.Columns[10].HeaderCell.ToolTipText = "공란이면 접근로 포화도를 사용합니다. 직접 입력값은 편람 기준 분석과 .khca26 프로젝트에 적용됩니다.";
         ComboColumn(fiveRoads, "우회전 통행 방법", [FiveRedRight, RedRightWithoutCrosswalk, NoRedRight, DedicatedRight]);
         Column(fiveRoads, RightSignalGreenLabel);
         fiveRoads.Columns[^1].HeaderCell.ToolTipText = "전용신호에 저장된 KHCS 녹색시간입니다. 공란이면 해당 접근로의 현시 녹색을 사용합니다.";

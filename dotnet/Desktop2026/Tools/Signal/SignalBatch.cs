@@ -2,7 +2,7 @@ using Khcm.Edition2026;
 
 namespace Khcm.Desktop;
 
-// 일괄 분석 (user request 2026-12-01): every signal file in a folder (.khcm26, .khcs) analysed in one go, without opening
+// 일괄 분석 (user request 2026-12-01): every signal file in a folder (.khca26, .khcs) analysed in one go, without opening
 // each. Writes a summary workbook (one row per file and approach) and, per file, its 분석지 (xlsx·pdf) to an output folder
 // beside the inputs. Survey data stays on the computer. Also run as KHCA-2026.exe --batch-signal <folder> [output].
 internal static class SignalBatch

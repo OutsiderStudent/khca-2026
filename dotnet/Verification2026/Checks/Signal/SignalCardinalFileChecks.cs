@@ -166,7 +166,7 @@ internal static partial class VerificationRunner
         var splitDirectory = Directory.CreateTempSubdirectory("khcm26-split-through-");
         try
         {
-            var native = Path.Combine(splitDirectory.FullName, "split-through.khcm26");
+            var native = Path.Combine(splitDirectory.FullName, "split-through.khca26");
             SignalFiles.Write(native, splitThroughPlan);
             Near(WestThrough(SignalAnalysis.Calculate(SignalFiles.Read(native))).UniformDelay, splitThrough.UniformDelay, 1e-9,
                 "분리 직진 저장·재열기");
@@ -198,7 +198,7 @@ internal static partial class VerificationRunner
                 {
                     var label = $"{name}-y{yellow}";
                     var input = SignalFiles.Read(Path.Combine(fixtureDirectory, label + ".khcs"));
-                    var project = Path.Combine(splitDirectory.FullName, label + ".khcm26");
+                    var project = Path.Combine(splitDirectory.FullName, label + ".khca26");
                     var exchange = Path.ChangeExtension(project, "khcs");
                     SignalFiles.Write(project, input);
                     SignalFiles.WriteOfficial(exchange, input);
@@ -435,7 +435,7 @@ internal static partial class VerificationRunner
             {
                 const SignalDirection rtorDirection = SignalDirection.Eastbound;
                 var loaded = SignalFiles.Read(Path.Combine(fixtureDirectory, sample + ".khcs"));
-                var nativePath = Path.Combine(splitDirectory.FullName, sample + ".khcm26");
+                var nativePath = Path.Combine(splitDirectory.FullName, sample + ".khca26");
                 var officialPath = Path.Combine(splitDirectory.FullName, sample + ".khcs");
                 SignalFiles.Write(nativePath, loaded);
                 SignalFiles.WriteOfficial(officialPath, SignalFiles.Read(nativePath));
@@ -621,7 +621,7 @@ internal static partial class VerificationRunner
             })
             {
                 var loaded = SignalFiles.Read(Path.Combine(fixtureDirectory, sample + ".khcs"));
-                var nativePath = Path.Combine(splitDirectory.FullName, sample + ".khcm26");
+                var nativePath = Path.Combine(splitDirectory.FullName, sample + ".khca26");
                 var exchangePath = Path.Combine(splitDirectory.FullName, sample + "-exchange.khcs");
                 SignalFiles.Write(nativePath, loaded);
                 SignalFiles.WriteOfficial(exchangePath, SignalFiles.Read(nativePath));

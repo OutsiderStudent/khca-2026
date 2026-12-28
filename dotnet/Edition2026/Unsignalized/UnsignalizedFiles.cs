@@ -46,7 +46,7 @@ public static class UnsignalizedFiles
         }
         else
         {
-            throw new InvalidDataException("2026 비신호교차로의 .khcm26 또는 공식 .khcs 파일을 선택하세요.");
+            throw new InvalidDataException("2026 비신호교차로의 .khca26 또는 공식 .khcs 파일을 선택하세요.");
         }
         input.Validate();
         return input;
@@ -55,7 +55,7 @@ public static class UnsignalizedFiles
     public static void Write(string path, UnsignalizedInput input)
     {
         if (!HighwayFiles.IsProjectPath(path))
-            throw new InvalidDataException("2026 프로젝트는 .khcm26 확장자로 저장하세요.");
+            throw new InvalidDataException("2026 프로젝트는 .khca26 확장자로 저장하세요.");
         input.Validate();
         var destination = Path.GetFullPath(path);
         var temporary = Path.Combine(Path.GetDirectoryName(destination)!, $".{Guid.NewGuid():N}.tmp");
@@ -75,9 +75,9 @@ public static class UnsignalizedFiles
     {
         var active = input.Approaches.Where((_, index) => (Approach)index != input.Missing);
         if (active.Any(approach => approach.CustomLaneMarkings is not null))
-            throw new InvalidDataException("KHCS 형식에 사용자 지정 노면표시를 저장할 수 없습니다. KHCA 프로젝트(.khcm26)로 저장하세요.");
+            throw new InvalidDataException("KHCS 형식에 사용자 지정 노면표시를 저장할 수 없습니다. KHCA 프로젝트(.khca26)로 저장하세요.");
         if (active.Any(approach => approach.AdditionalLanes > 0))
-            throw new InvalidDataException("KHCS 형식에 추가 차로를 저장할 수 없습니다. 추가한 차로가 있는 도면은 KHCA 프로젝트(.khcm26)로 저장하세요.");
+            throw new InvalidDataException("KHCS 형식에 추가 차로를 저장할 수 없습니다. 추가한 차로가 있는 도면은 KHCA 프로젝트(.khca26)로 저장하세요.");
     }
 
     public static void WriteOfficial(string path, UnsignalizedInput input)

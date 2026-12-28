@@ -42,7 +42,7 @@ internal static class SignalMultilegTimingChecks
         var folder = Directory.CreateTempSubdirectory("khca26-closed-phase-");
         try
         {
-            var local = Path.Combine(folder.FullName, "case.khcm26");
+            var local = Path.Combine(folder.FullName, "case.khca26");
             var exchange = Path.ChangeExtension(local, "khcs");
             foreach (var line in File.ReadLines(Path.Combine(fixtures, "summary.csv")).Skip(1))
             {
@@ -105,7 +105,7 @@ internal static class SignalMultilegTimingChecks
         var folder = Directory.CreateTempSubdirectory("khcm26-branch-continuation-");
         try
         {
-            var local = Path.Combine(folder.FullName, "case.khcm26");
+            var local = Path.Combine(folder.FullName, "case.khca26");
             var exchange = Path.ChangeExtension(local, "khcs");
             var rows = File.ReadLines(Path.Combine(fixtures, "SignalTiming", "khcs-multileg-branch-continuation.csv")).Skip(1);
             foreach (var row in rows)
@@ -200,7 +200,7 @@ internal static class SignalMultilegTimingChecks
                             label + " 기종점 조사값 보존");
                     else
                     {
-                        var projectPath = Path.ChangeExtension(exchange, "khcm26");
+                        var projectPath = Path.ChangeExtension(exchange, "khca26");
                         SignalFiles.Write(projectPath, comparison.CandidateInput!);
                         var stored = SignalFiles.Read(projectPath);
                         Require(stored.Approaches.Select(approach => approach.BranchDemand)
@@ -213,7 +213,7 @@ internal static class SignalMultilegTimingChecks
                 }
                 if (fields.Length > 15 && fields[14].Length > 0)
                 {
-                    var projectPath = Path.ChangeExtension(exchange, "khcm26");
+                    var projectPath = Path.ChangeExtension(exchange, "khca26");
                     SignalFiles.Write(projectPath, comparison.CandidateInput!);
                     foreach (var applied in new[] { reopened, SignalFiles.Read(projectPath) })
                     {

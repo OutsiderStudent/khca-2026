@@ -8,7 +8,7 @@ internal static partial class RoundaboutScreenCheck
     {
         const string unverified = "(검증 전)";
         var example = RoundaboutExamples.Load(1);
-        var recent = Path.Combine(folder, "verified-recent.khcm26");
+        var recent = Path.Combine(folder, "verified-recent.khca26");
         var native = Path.Combine(folder, "verified-native.khca26");
         var official = Path.Combine(folder, "verified-official.khcs");
         RoundaboutFiles.Write(recent, example);
@@ -35,7 +35,7 @@ internal static partial class RoundaboutScreenCheck
                 targets.Single(tool => tool.Name == nameof(DiamondWindow)).Title.Contains(unverified),
                 "도구 목록의 회전교차로와 미검증 도구 표시");
             var recentButton = DesktopTheme.Descendants(workspace).OfType<Button>()
-                .Single(button => button.AccessibleName == "최근 파일 verified-recent.khcm26");
+                .Single(button => button.AccessibleName == "최근 파일 verified-recent.khca26");
             require(recentButton.Parent?.AccessibleName == "회전교차로", "최근 파일 목록의 회전교차로 표시");
             var area = Screen.FromControl(workspace).WorkingArea;
             var size = new Size(1024, 720);

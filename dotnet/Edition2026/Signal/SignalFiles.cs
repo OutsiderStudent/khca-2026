@@ -26,7 +26,7 @@ public static partial class SignalFiles
     {
         if (Path.GetExtension(path).Equals(".khcs", StringComparison.OrdinalIgnoreCase))
             return ReadOfficial(path);
-        if (!HighwayFiles.IsProjectPath(path)) throw new InvalidDataException(".khcm26 신호교차로 프로젝트를 선택하세요.");
+        if (!HighwayFiles.IsProjectPath(path)) throw new InvalidDataException(".khca26 신호교차로 프로젝트를 선택하세요.");
         using var stream = File.OpenRead(path);
         var project = JsonSerializer.Deserialize<Project>(stream, Options);
         if (project is not { StandardEdition: 2026, Version: 1, Facility: Facility, Input: not null })
@@ -45,7 +45,7 @@ public static partial class SignalFiles
 
     public static void Write(string path, SignalInput input)
     {
-        if (!HighwayFiles.IsProjectPath(path)) throw new InvalidDataException(".khcm26 확장자로 저장하세요.");
+        if (!HighwayFiles.IsProjectPath(path)) throw new InvalidDataException(".khca26 확장자로 저장하세요.");
         CheckStructure(input);
         var destination = Path.GetFullPath(path);
         var temporary = Path.Combine(Path.GetDirectoryName(destination)!, $".{Guid.NewGuid():N}.tmp");

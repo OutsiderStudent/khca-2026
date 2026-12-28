@@ -12,7 +12,7 @@ internal static class TransitChecks
         var mismatches = 0;
         var comparableSchedules = 0;
         var maximumError = 0d;
-        var project = Path.Combine(Path.GetTempPath(), $"transit-{Guid.NewGuid():N}.khcm26");
+        var project = Path.Combine(Path.GetTempPath(), $"transit-{Guid.NewGuid():N}.khca26");
         try
         {
             foreach (var sample in beta)
@@ -131,7 +131,7 @@ internal static class TransitChecks
         var scratch = Directory.CreateTempSubdirectory("khcm-transit-hours-");
         try
         {
-            var project = Path.Combine(scratch.FullName, "transit.khcm26");
+            var project = Path.Combine(scratch.FullName, "transit.khca26");
             var exchange = Path.Combine(scratch.FullName, "transit.khcs");
             foreach (var sample in samples)
             {
@@ -181,7 +181,7 @@ internal static class TransitChecks
         var scratch = Directory.CreateTempSubdirectory("khcm-transit-names-");
         try
         {
-            var project = Path.Combine(scratch.FullName, "transit.khcm26");
+            var project = Path.Combine(scratch.FullName, "transit.khca26");
             var exchange = Path.Combine(scratch.FullName, "transit.khcs");
             foreach (var file in files)
             {
@@ -210,7 +210,7 @@ internal static class TransitChecks
         var scratch = Directory.CreateTempSubdirectory("khcm-transit-zero-");
         try
         {
-            var project = Path.Combine(scratch.FullName, "transit.khcm26");
+            var project = Path.Combine(scratch.FullName, "transit.khca26");
             var exchange = Path.Combine(scratch.FullName, "transit.khcs");
             foreach (var sample in samples)
             {
@@ -296,7 +296,7 @@ internal static class TransitChecks
         var scratch = Directory.CreateTempSubdirectory("khcm-fare-queue-");
         try
         {
-            var project = Path.Combine(scratch.FullName, "transit.khcm26");
+            var project = Path.Combine(scratch.FullName, "transit.khca26");
             var exchange = Path.Combine(scratch.FullName, "transit.khcs");
             foreach (var sample in samples)
             {
@@ -345,7 +345,7 @@ internal static class TransitChecks
         var rows = 0;
         try
         {
-            var project = Path.Combine(scratch.FullName, "transit.khcm26");
+            var project = Path.Combine(scratch.FullName, "transit.khca26");
             var exchange = Path.Combine(scratch.FullName, "transit.khcs");
             foreach (var sample in samples)
             {
@@ -421,7 +421,7 @@ internal static class TransitChecks
         var scratch = Directory.CreateTempSubdirectory("khcm-transit-berths-");
         try
         {
-            var project = Path.Combine(scratch.FullName, "transit.khcm26");
+            var project = Path.Combine(scratch.FullName, "transit.khca26");
             var exchange = Path.Combine(scratch.FullName, "transit.khcs");
             foreach (var row in cases)
             {
@@ -480,7 +480,7 @@ internal static class TransitChecks
         var differences = 0;
         try
         {
-            var project = Path.Combine(scratch.FullName, "transit.khcm26");
+            var project = Path.Combine(scratch.FullName, "transit.khca26");
             var exchange = Path.Combine(scratch.FullName, "transit.khcs");
             foreach (var sample in samples)
             {

@@ -196,7 +196,7 @@ internal static partial class VerificationRunner
         {
             var input = UnsignalizedExamples.Load(1);
             var official = Path.Combine(temporary.FullName, "공식예제.khcs");
-            var saved = Path.Combine(temporary.FullName, "사본.khcm26");
+            var saved = Path.Combine(temporary.FullName, "사본.khca26");
             var lines = new List<string>
             {
                 "2026KHCS-UNSIGNAL|v1", "SectionName=" + input.Name, "Type=1", "Leg=3", "MissingAp=0",
@@ -332,7 +332,7 @@ internal static partial class VerificationRunner
             {
                 Directory.CreateDirectory(args[0]);
                 File.WriteAllLines(Path.Combine(args[0], "unsignalized-example.khcs"), lines, new UTF8Encoding(true));
-                UnsignalizedFiles.Write(Path.Combine(args[0], "unsignalized-example.khcm26"), imported);
+                UnsignalizedFiles.Write(Path.Combine(args[0], "unsignalized-example.khca26"), imported);
                 for (var number = 1; number <= 3; number++)
                     UnsignalizedFiles.WriteOfficial(Path.Combine(args[0], $"unsignalized-export-{number}.khcs"),
                         number == 1 ? extended : UnsignalizedExamples.Load(number));

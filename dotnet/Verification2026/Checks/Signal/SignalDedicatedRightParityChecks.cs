@@ -79,7 +79,7 @@ internal static class SignalDedicatedRightParityChecks
             foreach (var sample in new[] { "lane-width-nonpositive-factor", "approach-grade-nonpositive-factor" })
             {
                 var original = SignalFiles.Read(Path.Combine(fixtureDirectory, sample + ".khcs"));
-                var project = Path.Combine(saturationFolder.FullName, sample + ".khcm26");
+                var project = Path.Combine(saturationFolder.FullName, sample + ".khca26");
                 SignalFiles.Write(project, original);
                 var restored = SignalFiles.Read(project);
                 if (!restored.Approaches.Zip(original.Approaches).All(pair =>
@@ -230,7 +230,7 @@ internal static class SignalDedicatedRightParityChecks
             foreach (var sample in lanes)
             {
                 var source = SignalFiles.Read(Path.Combine(fixtureDirectory, sample.Key + ".khcs"));
-                var path = Path.Combine(folder.FullName, "roundtrip.khcm26");
+                var path = Path.Combine(folder.FullName, "roundtrip.khca26");
                 SignalFiles.Write(path, source);
                 var reopened = SignalFiles.Read(path);
                 var exchange = Path.Combine(folder.FullName, "roundtrip.khcs");
@@ -549,7 +549,7 @@ internal static class SignalDedicatedRightParityChecks
                 var betaDelay = Parse(fields[6]);
                 var reference = referenceMovements[sample].ToDictionary(m => (m.ApproachId, m.Code));
                 var comparison = VerifyComparison(input, sample);
-                var project = Path.Combine(folder.FullName, "project.khcm26");
+                var project = Path.Combine(folder.FullName, "project.khca26");
                 var exchange = Path.Combine(folder.FullName, "exchange.khcs");
                 SignalFiles.Write(project, input);
                 SignalFiles.WriteOfficial(exchange, SignalFiles.Read(project));
@@ -616,7 +616,7 @@ internal static class SignalDedicatedRightParityChecks
                 var sample = fields[0];
                 var input = SignalFiles.Read(Path.Combine(fixtureDirectory, sample + ".khcs"));
                 var original = input.Approaches.Single(approach => approach.ProhibitRightOnRed);
-                var project = Path.Combine(folder.FullName, "project.khcm26");
+                var project = Path.Combine(folder.FullName, "project.khca26");
                 var exchange = Path.Combine(folder.FullName, "exchange.khcs");
                 SignalFiles.Write(project, input);
                 SignalFiles.WriteOfficial(exchange, SignalFiles.Read(project));

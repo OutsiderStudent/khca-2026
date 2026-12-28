@@ -44,14 +44,14 @@ public static class ConnectorFiles
             using var reader = OpenOfficial(path);
             input = ReadOfficial(reader);
         }
-        else throw new InvalidDataException(".khcm26 또는 공식 .khcs 파일을 선택하세요.");
+        else throw new InvalidDataException(".khca26 또는 공식 .khcs 파일을 선택하세요.");
         input.Validate();
         return input;
     }
 
     public static void Write(string path, ConnectorInput input)
     {
-        if (!HighwayFiles.IsProjectPath(path)) throw new InvalidDataException(".khcm26 확장자로 저장하세요.");
+        if (!HighwayFiles.IsProjectPath(path)) throw new InvalidDataException(".khca26 확장자로 저장하세요.");
         input.Validate();
         var destination = Path.GetFullPath(path);
         var temporary = Path.Combine(Path.GetDirectoryName(destination)!, $".{Guid.NewGuid():N}.tmp");
@@ -73,21 +73,21 @@ public static class ConnectorFiles
     {
         input.Validate();
         if (input.Major is not null)
-            throw new InvalidDataException("KHCS 연결로 접속부 파일에는 고속도로 간 접속부의 도로별 입력을 저장할 수 없습니다. .khcm26으로 저장하세요.");
+            throw new InvalidDataException("KHCS 연결로 접속부 파일에는 고속도로 간 접속부의 도로별 입력을 저장할 수 없습니다. .khca26으로 저장하세요.");
         if (input.ChangesMainlineLanes || input.PairedJunctionDistance != 0)
-            throw new InvalidDataException("KHCS 연결로 접속부 파일에는 차로 추가·축소와 연계 지점 거리를 저장할 수 없습니다. .khcm26으로 저장하세요.");
+            throw new InvalidDataException("KHCS 연결로 접속부 파일에는 차로 추가·축소와 연계 지점 거리를 저장할 수 없습니다. .khca26으로 저장하세요.");
         if (input.Side == ConnectorSide.Left)
-            throw new InvalidDataException("KHCS 연결로 접속부 파일에는 좌측 접속을 저장할 수 없습니다. .khcm26으로 저장하세요.");
+            throw new InvalidDataException("KHCS 연결로 접속부 파일에는 좌측 접속을 저장할 수 없습니다. .khca26으로 저장하세요.");
         if (input.MainLanes == 5)
-            throw new InvalidDataException("KHCS 연결로 접속부 파일은 편도 본선 2~4차로를 지원합니다. 5차로는 .khcm26으로 저장하세요.");
+            throw new InvalidDataException("KHCS 연결로 접속부 파일은 편도 본선 2~4차로를 지원합니다. 5차로는 .khca26으로 저장하세요.");
         if (input.UsesAadt || input.RampLanes == 2 && input.SecondLength != 0)
-            throw new InvalidDataException("현재 AADT·K·D 또는 2차로 연결로 L2를 보존하려면 .khcm26으로 저장하세요.");
+            throw new InvalidDataException("현재 AADT·K·D 또는 2차로 연결로 L2를 보존하려면 .khca26으로 저장하세요.");
         if (input.Mode == HighwayMode.Design && input.Target is not (HighwayServiceLevel.C or HighwayServiceLevel.D))
             throw new InvalidDataException("KHCS 연결로 설계의 목표 서비스수준은 C 또는 D입니다.");
         var grade = input.GradeFor(input.Main);
         if (input.GradeFor(input.Ramp) != grade ||
             ((input.HasAdjacentRamp || input.Adjacent.Grade is not null) && input.GradeFor(input.Adjacent) != grade))
-            throw new InvalidDataException("KHCS 연결로 접속부 파일은 공통 경사도와 길이만 저장합니다. 교통류별 경사는 .khcm26으로 저장하세요.");
+            throw new InvalidDataException("KHCS 연결로 접속부 파일은 공통 경사도와 길이만 저장합니다. 교통류별 경사는 .khca26으로 저장하세요.");
         static string N(decimal n) => n.ToString(CultureInfo.InvariantCulture);
         static string Hv(ConnectorTraffic traffic) => string.Join(',', N(traffic.Light), N(traffic.Middle), N(traffic.Heavy));
         FacilityProject.WriteOfficial(path, OfficialHeader, new Dictionary<string, string>

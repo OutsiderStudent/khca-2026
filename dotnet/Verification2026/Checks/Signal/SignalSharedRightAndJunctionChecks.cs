@@ -49,8 +49,8 @@ internal static partial class VerificationRunner
         Near(northFull.Delay, 195.2, .05, "편람 예제 1 북향 접근로 지체");
         if (args.Length == 1)
         {
-            SignalFiles.Write(Path.Combine(args[0], "signal-shared-right.khcm26"), sharedRightInput);
-            SignalFiles.Write(Path.Combine(args[0], "signal-manual-full-1.khcm26"), fourLeg);
+            SignalFiles.Write(Path.Combine(args[0], "signal-shared-right.khca26"), sharedRightInput);
+            SignalFiles.Write(Path.Combine(args[0], "signal-manual-full-1.khca26"), fourLeg);
         }
         Console.WriteLine($"제8장 예제 1 전체 · {fullSignal.Volume}대/시 · {fullSignal.Delay:F6}초/대 · {fullSignal.Los} · 북향 직진 {sharedRight.SharedDelay!.Through:F6}, 우회전 {sharedRight.SharedDelay.Right:F6}");
 
@@ -74,7 +74,7 @@ internal static partial class VerificationRunner
             Near(result.Capacity, item.TotalCapacity, 1e-8, $"3-{item.Subcondition} 편람 차로 용량");
             Check(movements.All(m => double.IsFinite(m.UniformDelay) && m.UniformDelay >= 0), "조건 3 이동류 지체");
             if (args.Length == 1)
-                SignalFiles.Write(Path.Combine(args[0], $"signal-shared-storage-3-{item.Subcondition}.khcm26"), data);
+                SignalFiles.Write(Path.Combine(args[0], $"signal-shared-storage-3-{item.Subcondition}.khca26"), data);
             Console.WriteLine($"제8장 직·우 조건 3-{item.Subcondition} · 도류화 녹색 {movements[3].Demand:F6} · 용량 {result.Capacity:F6} · 접근지체 {result.Delay:F6}");
         }
         var storageLimit = SignalExamples.SharedRightStorage();
@@ -126,7 +126,7 @@ internal static partial class VerificationRunner
             }
             if (args.Length == 1)
             {
-                var path = Path.Combine(args[0], $"signal-lane-allocation-{storage}m-{right}vph.khcm26");
+                var path = Path.Combine(args[0], $"signal-lane-allocation-{storage}m-{right}vph.khca26");
                 SignalFiles.Write(path, data);
                 var reopened = SignalAnalysis.Calculate(SignalFiles.Read(path));
                 Near(reopened.Delay!.Value, result.Delay!.Value, 1e-9, "배분 예제 저장·열기");
@@ -188,7 +188,7 @@ internal static partial class VerificationRunner
             }
             if (args.Length == 1)
             {
-                var path = Path.Combine(args[0], improved ? "signal-mixed-lanes-improved.khcm26" : "signal-mixed-lanes-existing.khcm26");
+                var path = Path.Combine(args[0], improved ? "signal-mixed-lanes-improved.khca26" : "signal-mixed-lanes-existing.khca26");
                 SignalFiles.Write(path, model);
                 Near(SignalAnalysis.Calculate(SignalFiles.Read(path)).Delay, approach.Delay!.Value, 1e-9, "예제 3 저장 및 재열기");
             }
@@ -332,9 +332,9 @@ internal static partial class VerificationRunner
 
         if (args.Length == 1)
         {
-            var native = Path.Combine(args[0], "signal-dedicated-right.khcm26");
+            var native = Path.Combine(args[0], "signal-dedicated-right.khca26");
             SignalFiles.Write(native, dedicated);
-            SignalFiles.Write(Path.Combine(args[0], "signal-dedicated-right-oversaturated.khcm26"),
+            SignalFiles.Write(Path.Combine(args[0], "signal-dedicated-right-oversaturated.khca26"),
                 dedicated with { Name = "우회전 전용신호 · 과포화 검증", Approaches = [dedicatedApproach with { Right = new(500) }] });
             Near(RightGroup(SignalFiles.Read(native)).Delay, rightSignal.Delay, 1e-9, "전용신호 저장 및 다시 열기");
             var official = Path.Combine(args[0], "signal-dedicated-right-import.khcs");
@@ -441,9 +441,9 @@ internal static partial class VerificationRunner
         }
         if (args.Length == 1)
         {
-            var nativeLeft = Path.Combine(args[0], "signal-permissive-left.khcm26");
+            var nativeLeft = Path.Combine(args[0], "signal-permissive-left.khca26");
             SignalFiles.Write(nativeLeft, permissive);
-            SignalFiles.Write(Path.Combine(args[0], "signal-permissive-left-blocked.khcm26"), SignalExamples.PermissiveLeft(900));
+            SignalFiles.Write(Path.Combine(args[0], "signal-permissive-left-blocked.khca26"), SignalExamples.PermissiveLeft(900));
             Near(SignalAnalysis.Calculate(SignalFiles.Read(nativeLeft)).Delay, yieldResult.Delay!.Value, 1e-9, "비보호 좌회전 저장 및 다시 열기");
             var officialLeft = Path.Combine(args[0], "signal-permissive-left-import.khcs");
             File.WriteAllText(officialLeft, """
@@ -539,7 +539,7 @@ internal static partial class VerificationRunner
 
         if (args.Length == 1)
         {
-            var nativeCombined = Path.Combine(args[0], "signal-combined-left.khcm26");
+            var nativeCombined = Path.Combine(args[0], "signal-combined-left.khca26");
             SignalFiles.Write(nativeCombined, combinedPlan);
             Near(SignalAnalysis.Calculate(SignalFiles.Read(nativeCombined)).Delay, combinedResult.Delay!.Value, 1e-9,
                 "겸용 좌회전 저장 및 다시 열기");
@@ -612,7 +612,7 @@ internal static partial class VerificationRunner
         Near(fullCombined.Delay, 30.4, .12, "편람 예제 2 네갈래 교차로 평균지체");
         Near(fullCombined.Delay, 30.398352770593643, 1e-8, "편람 예제 2 네갈래 교차로 베타 평균지체");
         if (args.Length == 1)
-            SignalFiles.Write(Path.Combine(args[0], "signal-combined-left-full.khcm26"), fullCombinedInput);
+            SignalFiles.Write(Path.Combine(args[0], "signal-combined-left-full.khca26"), fullCombinedInput);
         Console.WriteLine($"제8장 예제 2 네갈래 교차로 · {fullCombined.Volume}대/시 · {fullCombined.Delay:F6}초/대 · {fullCombined.Los}");
 
         var manualExampleFiles = Directory.CreateTempSubdirectory("khcm26-chapter8-examples-");
@@ -648,7 +648,7 @@ internal static partial class VerificationRunner
                 .Select(line => line.Split(',')).ToDictionary(row => row[0]);
             foreach (var (file, input, expected) in examples)
             {
-                var project = Path.Combine(manualExampleFiles.FullName, "manual.khcm26");
+                var project = Path.Combine(manualExampleFiles.FullName, "manual.khca26");
                 var exchange = Path.ChangeExtension(project, "khcs");
                 SignalFiles.Write(project, input);
                 var restored = SignalFiles.Read(project);
@@ -714,9 +714,9 @@ internal static partial class VerificationRunner
 
         if (args.Length == 1)
         {
-            var nativeLag = Path.Combine(args[0], "signal-lagging-left.khcm26");
+            var nativeLag = Path.Combine(args[0], "signal-lagging-left.khca26");
             SignalFiles.Write(nativeLag, laggingPlan);
-            SignalFiles.Write(Path.Combine(args[0], "signal-lagging-left-overflow.khcm26"), laggedOverflowInput);
+            SignalFiles.Write(Path.Combine(args[0], "signal-lagging-left-overflow.khca26"), laggedOverflowInput);
             Near(SignalAnalysis.Calculate(SignalFiles.Read(nativeLag)).Delay, laggingResult.Delay!.Value, 1e-9, "후행 보호 저장 후 재열기");
             var officialLag = Path.Combine(args[0], "signal-lagging-left-import.khcs");
             File.WriteAllText(officialLag, """

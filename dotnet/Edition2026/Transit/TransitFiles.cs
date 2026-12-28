@@ -92,9 +92,9 @@ public static class TransitFiles
             throw new InvalidDataException("KHCS 파일은 .khcs 확장자로 저장하세요.");
         _ = TransitAnalysis.CalculateBetaComparison(input);
         if (input.TargetStop > input.Stops.Count)
-            throw new InvalidDataException("지정한 대상 정류장이 정류장 목록에 없습니다. KHCS 내보내기 전에 대상을 선택하거나 자동으로 변경하세요. 원래 번호는 .khcm26에 저장할 수 있습니다.");
+            throw new InvalidDataException("지정한 대상 정류장이 정류장 목록에 없습니다. KHCS 내보내기 전에 대상을 선택하거나 자동으로 변경하세요. 원래 번호는 .khca26에 저장할 수 있습니다.");
         if (input.PassengersPerBus != Math.Truncate(input.PassengersPerBus))
-            throw new InvalidDataException("KHCS 베타에서 재저장하면 소수로 입력한 차량당 승객 수가 지워집니다. KHCS로 내보낼 때는 정수를 입력하세요. 소수 원본은 .khcm26에 저장할 수 있습니다.");
+            throw new InvalidDataException("KHCS 베타에서 재저장하면 소수로 입력한 차량당 승객 수가 지워집니다. KHCS로 내보낼 때는 정수를 입력하세요. 소수 원본은 .khca26에 저장할 수 있습니다.");
         static string Number(double value) => value.ToString(CultureInfo.InvariantCulture);
         static string Flag(bool value) => value ? "1" : "0";
         static string SingleLine(string value) => value.Contains('\n') || value.Contains('\r')

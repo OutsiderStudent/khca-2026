@@ -18,7 +18,7 @@ public static partial class SignalFiles
     {
         if (approach.UnassignedInitialQueue is not null && (approach.Lanes.Any(lane => lane.Queue != 0) ||
             approach.RightTiming?.Geometry is { AuxiliaryInitialQueue: not 0 }))
-            throw new InvalidDataException("일부 차로만 배정한 초기대기는 .khcm26에 저장하세요. KHCS 교환은 배정을 완료한 뒤 사용할 수 있습니다.");
+            throw new InvalidDataException("일부 차로만 배정한 초기대기는 .khca26에 저장하세요. KHCS 교환은 배정을 완료한 뒤 사용할 수 있습니다.");
         return approach.UnassignedInitialQueue;
     }
 

@@ -54,7 +54,7 @@ internal static class TwoLaneChecks
         try
         {
             var exchange = Path.Combine(work.FullName, "two-lane.khcs");
-            var project = Path.Combine(work.FullName, "two-lane.khcm26");
+            var project = Path.Combine(work.FullName, "two-lane.khca26");
             foreach (var row in rows)
             {
                 var name = row[0];
@@ -124,7 +124,7 @@ internal static class TwoLaneChecks
         var work = Directory.CreateTempSubdirectory("khcm26-two-lane-comparison-");
         try
         {
-            var local = Path.Combine(work.FullName, "grade.khcm26");
+            var local = Path.Combine(work.FullName, "grade.khca26");
             var exchange = Path.Combine(work.FullName, "grade.khcs");
             foreach (var sample in cases)
             {
@@ -250,7 +250,7 @@ internal static class TwoLaneChecks
         var maximumDifference = 0d;
         try
         {
-            var project = Path.Combine(work.FullName, "composite.khcm26");
+            var project = Path.Combine(work.FullName, "composite.khca26");
             var export = Path.Combine(work.FullName, "equivalent.khcs");
             foreach (var test in cases)
             {
@@ -438,7 +438,7 @@ internal static class TwoLaneChecks
         var work = Directory.CreateTempSubdirectory("khcm26-two-lane-composition-");
         try
         {
-            var local = Path.Combine(work.FullName, "composition.khcm26");
+            var local = Path.Combine(work.FullName, "composition.khca26");
             var exchange = Path.Combine(work.FullName, "composition.khcs");
             foreach (var sample in cases)
             {
@@ -529,7 +529,7 @@ internal static class TwoLaneChecks
         {
             var input = TwoLaneFiles.Read(Path.Combine(folder, "base-0.khcs"));
             Check(TwoLaneAnalysis.Calculate(input).Improvement is null, "기존 KHCS 파일의 개량시설 기본값");
-            var project = Path.Combine(work.FullName, "improvement.khcm26");
+            var project = Path.Combine(work.FullName, "improvement.khca26");
             var exchange = Path.Combine(work.FullName, "existing.khcs");
             TwoLaneFiles.WriteOfficial(exchange, input);
             var original = File.ReadAllBytes(exchange);
@@ -657,7 +657,7 @@ internal static class TwoLaneChecks
         var folder = Directory.CreateTempSubdirectory("khcm26-truck-curve-");
         try
         {
-            var native = Path.Combine(folder.FullName, "curves.khcm26");
+            var native = Path.Combine(folder.FullName, "curves.khca26");
             var downstream = fractional with { DesignSpeed = 70 };
             TwoLaneFiles.Write(native, downstream);
             var reopened = TwoLaneFiles.Read(native);
@@ -703,7 +703,7 @@ internal static class TwoLaneChecks
         var temporary = Directory.CreateTempSubdirectory("khcm-truck-profile-");
         try
         {
-            var file = Path.Combine(temporary.FullName, "profile.khcm26");
+            var file = Path.Combine(temporary.FullName, "profile.khca26");
             TwoLaneFiles.Write(file, input);
             var reopened = TwoLaneFiles.Read(file);
             Check(reopened.TruckSpeedProfile!.SequenceEqual(input.TruckSpeedProfile) &&
@@ -786,7 +786,7 @@ internal static class TwoLaneChecks
         var work = Directory.CreateTempSubdirectory("khcm26-composite-truck-");
         try
         {
-            var file = Path.Combine(work.FullName, "curve.khcm26");
+            var file = Path.Combine(work.FullName, "curve.khca26");
             var export = Path.Combine(work.FullName, "curve.khcs");
             TwoLaneFiles.Write(file, input);
             var reopened = TwoLaneFiles.Read(file);

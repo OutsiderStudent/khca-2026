@@ -92,7 +92,7 @@ internal static partial class VerificationRunner
                 var variation = 1 - .91 * Math.Pow(Math.Min(1, ratio), 2.68);
                 Near(mixed.IncrementalDelay, 225 * (difference + Math.Sqrt(difference * difference +
                     8 * variation * ratio / (expectedCapacity * .25))), 1e-9, file + " 공용·전용 두 차로 차로군 증분지체");
-                var project = Path.Combine(adjacentSharedUTurnOutput.FullName, file + ".khcm26");
+                var project = Path.Combine(adjacentSharedUTurnOutput.FullName, file + ".khca26");
                 var exchange = Path.ChangeExtension(project, ".khcs");
                 SignalFiles.Write(project, source);
                 SignalFiles.WriteOfficial(exchange, SignalFiles.Read(project));
@@ -142,7 +142,7 @@ internal static partial class VerificationRunner
                 var file = Path.GetFileNameWithoutExtension(expected[0]);
                 var source = SignalFiles.Read(Path.Combine(adjacentSharedUTurnFixtures, expected[0]));
                 VerifyAdjacentBeta(file, source);
-                var project = Path.Combine(adjacentSharedUTurnOutput.FullName, file + ".khcm26");
+                var project = Path.Combine(adjacentSharedUTurnOutput.FullName, file + ".khca26");
                 var exchange = Path.ChangeExtension(project, ".khcs");
                 SignalFiles.Write(project, source);
                 var reopened = SignalFiles.Read(project);
@@ -203,7 +203,7 @@ internal static partial class VerificationRunner
                         Lanes = approach.Lanes.Select((lane, index) => lane with { Queue = item.Queue[index] }).ToArray(),
                     }).ToArray(),
                 };
-                var project = Path.Combine(adjacentSharedUTurnOutput.FullName, "manual-adjacent.khcm26");
+                var project = Path.Combine(adjacentSharedUTurnOutput.FullName, "manual-adjacent.khca26");
                 var exchange = Path.ChangeExtension(project, ".khcs");
                 SignalFiles.Write(project, scenario);
                 SignalFiles.WriteOfficial(exchange, SignalFiles.Read(project));
@@ -257,7 +257,7 @@ internal static partial class VerificationRunner
                         Lanes = approach.Lanes.Select((lane, index) => lane with { Queue = item.Queues[index] }).ToArray(),
                     }).ToArray(),
                 };
-                var project = Path.Combine(adjacentSharedUTurnOutput.FullName, "manual-adjacent-zero.khcm26");
+                var project = Path.Combine(adjacentSharedUTurnOutput.FullName, "manual-adjacent-zero.khca26");
                 var exchange = Path.ChangeExtension(project, ".khcs");
                 SignalFiles.Write(project, scenario);
                 SignalFiles.WriteOfficial(exchange, SignalFiles.Read(project));
@@ -544,7 +544,7 @@ internal static partial class VerificationRunner
             if (args.Length == 1)
             {
                 Directory.CreateDirectory(args[0]);
-                var destination = Path.Combine(args[0], $"signal-five-leg-{fixture}.khcm26");
+                var destination = Path.Combine(args[0], $"signal-five-leg-{fixture}.khca26");
                 SignalFiles.Write(destination, input);
                 var reopened = SignalFiles.Read(destination);
                 Check(reopened.FiveLegGeometry!.Movements.SequenceEqual(input.FiveLegGeometry!.Movements) &&
@@ -568,7 +568,7 @@ internal static partial class VerificationRunner
             {
                 Approaches = ordinaryOd.Approaches.Select((approach, i) => i == 0 ? approach with { Through = new(95, 3) } : approach).ToArray(),
             };
-            foreach (var extension in new[] { "khcm26", "khcs" })
+            foreach (var extension in new[] { "khca26", "khcs" })
             {
                 var path = Path.Combine(ordinaryExchange.FullName, "edited." + extension);
                 if (extension == "khcs") SignalFiles.WriteOfficial(path, edited);
@@ -654,7 +654,7 @@ internal static partial class VerificationRunner
         var fiveSave = Directory.CreateTempSubdirectory("khcm26-five-leg-");
         try
         {
-            var file = Path.Combine(fiveSave.FullName, "new-five-leg.khcm26");
+            var file = Path.Combine(fiveSave.FullName, "new-five-leg.khca26");
             SignalFiles.Write(file, fiveLegCustom);
             var reopened = SignalFiles.Read(file);
             Check(reopened.FiveLegGeometry!.Legs.SequenceEqual(fiveLegCustom.FiveLegGeometry!.Legs) &&

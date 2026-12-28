@@ -15,7 +15,7 @@ internal static class PedestrianChecks
             {
                 var source = Path.Combine(directory, sample.Key + ".khcs");
                 var input = PedestrianFiles.Read(source);
-                var project = Path.Combine(folder.FullName, "project.khcm26");
+                var project = Path.Combine(folder.FullName, "project.khca26");
                 PedestrianFiles.Write(project, input);
                 var saved = PedestrianFiles.Read(project);
                 if (saved with { Obstacles = input.Obstacles } != input ||
@@ -93,7 +93,7 @@ internal static class PedestrianChecks
         var scratch = Directory.CreateTempSubdirectory("khcm-pedestrian-peaks-with-obstacles-");
         try
         {
-            var project = Path.Combine(scratch.FullName, "pedestrian.khcm26");
+            var project = Path.Combine(scratch.FullName, "pedestrian.khca26");
             var exchange = Path.Combine(scratch.FullName, "pedestrian.khcs");
             foreach (var sample in samples)
             {
@@ -159,7 +159,7 @@ internal static class PedestrianChecks
         var scratch = Directory.CreateTempSubdirectory("khcm-obstacle-catalog-");
         try
         {
-            var project = Path.Combine(scratch.FullName, "catalog.khcm26");
+            var project = Path.Combine(scratch.FullName, "catalog.khca26");
             var exchange = Path.Combine(scratch.FullName, "catalog.khcs");
             foreach (var sample in cases)
             {
@@ -228,7 +228,7 @@ internal static class PedestrianChecks
         var scratch = Directory.CreateTempSubdirectory("khcm-pedestrian-design-pairs-");
         try
         {
-            var project = Path.Combine(scratch.FullName, "pedestrian.khcm26");
+            var project = Path.Combine(scratch.FullName, "pedestrian.khca26");
             var exchange = Path.Combine(scratch.FullName, "pedestrian.khcs");
             foreach (var sample in samples)
             {
@@ -290,7 +290,7 @@ internal static class PedestrianChecks
         var scratch = Directory.CreateTempSubdirectory("khcm-pedestrian-short-peaks-");
         try
         {
-            var project = Path.Combine(scratch.FullName, "pedestrian.khcm26");
+            var project = Path.Combine(scratch.FullName, "pedestrian.khca26");
             var exchange = Path.Combine(scratch.FullName, "pedestrian.khcs");
             foreach (var sample in samples)
             {
@@ -359,7 +359,7 @@ internal static class PedestrianChecks
         var scratch = Directory.CreateTempSubdirectory("khcm-pedestrian-zero-width-");
         try
         {
-            var project = Path.Combine(scratch.FullName, "pedestrian.khcm26");
+            var project = Path.Combine(scratch.FullName, "pedestrian.khca26");
             var exchange = Path.Combine(scratch.FullName, "pedestrian.khcs");
             foreach (var sample in samples)
             {
@@ -418,7 +418,7 @@ internal static class PedestrianChecks
         var scratch = Directory.CreateTempSubdirectory("khcm-obstacles-");
         try
         {
-            var project = Path.Combine(scratch.FullName, "pedestrian.khcm26");
+            var project = Path.Combine(scratch.FullName, "pedestrian.khca26");
             var exchange = Path.Combine(scratch.FullName, "pedestrian.khcs");
             foreach (var sample in samples)
             {
@@ -471,7 +471,7 @@ internal static class PedestrianChecks
         var workspace = Directory.CreateTempSubdirectory("khcm-pedestrian-operation-");
         try
         {
-            var project = Path.Combine(workspace.FullName, "project.khcm26");
+            var project = Path.Combine(workspace.FullName, "project.khca26");
             var exchange = Path.Combine(workspace.FullName, "exchange.khcs");
             foreach (var folder in new[] { directory, Path.Combine(directory, "Matrix") })
             {
@@ -588,7 +588,7 @@ internal static class PedestrianChecks
         var work = Directory.CreateTempSubdirectory("khcm-pedestrian-design-");
         try
         {
-            var project = Path.Combine(work.FullName, "design.khcm26");
+            var project = Path.Combine(work.FullName, "design.khca26");
             var exchange = Path.Combine(work.FullName, "design.khcs");
             foreach (var sample in cases)
             {

@@ -52,7 +52,7 @@ internal static partial class VerificationRunner
             var imported = TwoLaneFiles.Read(official);
             Check(TwoLaneFiles.IsTwoLane(official) && imported.Name == "공식 형식 예제 4" && imported.Route == "일반국도" &&
                 imported.StartKm == 2.1 && TwoLaneAnalysis.Calculate(imported).Los == "D", "공식 형식 파일 헤더·구간 정보·재계산");
-            var project = Path.Combine(folderTwoLane.FullName, "two-lane-example-5.khcm26");
+            var project = Path.Combine(folderTwoLane.FullName, "two-lane-example-5.khca26");
             TwoLaneFiles.Write(project, TwoLaneExamples.Load(5));
             Check(TwoLaneFiles.IsTwoLane(project) && TwoLaneFiles.Read(project) == TwoLaneExamples.Load(5), "2차로도로 저장 및 재열기");
             foreach (var (fileName, example) in new[] { ("two-lane-operation-export.khcs", imported), ("two-lane-planning-export.khcs", TwoLaneExamples.Load(7)) })
@@ -78,7 +78,7 @@ internal static partial class VerificationRunner
             {
                 File.Copy(official, Path.Combine(args[0], Path.GetFileName(official)), true);
                 for (var n = 1; n <= 7; n++)
-                    TwoLaneFiles.Write(Path.Combine(args[0], $"two-lane-example-{n}.khcm26"), TwoLaneExamples.Load(n));
+                    TwoLaneFiles.Write(Path.Combine(args[0], $"two-lane-example-{n}.khca26"), TwoLaneExamples.Load(n));
             }
         }
         finally { folderTwoLane.Delete(true); }

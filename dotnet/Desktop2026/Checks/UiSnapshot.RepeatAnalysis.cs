@@ -22,8 +22,7 @@ internal static partial class UiSnapshot
         var failures = new List<string>();
         foreach (var target in targets)
         {
-            var extension = HighwayFiles.IsProjectPath("합성.khca26") ? "khca26" : "khcm26";
-            var project = Path.Combine(scratch.FullName, $"합성 ~ {target.Name}.{extension}");
+            var project = Path.Combine(scratch.FullName, $"합성 ~ {target.Name}.khca26");
             var export = Path.Combine(scratch.FullName, $"재분석 {target.Name}.xlsx");
             var timer = new Stopwatch();
             var clicks = 0;
@@ -191,15 +190,12 @@ internal static partial class UiSnapshot
         report.AutoFlush = true;
         report.WriteLine("입력 확장자\t경로 길이\t저장 확장자\t입력 같음\t계산 같음");
         var example = SignalExamples.ManualIntersection() with { Name = "합성 4지 긴 경로" };
-        var supportsNewExtension = HighwayFiles.IsProjectPath("합성.khca26");
-        var nativeExtension = supportsNewExtension ? "khca26" : "khcm26";
-        var extensions = supportsNewExtension ? new[] { "khcm26", "khca26", "khcs" } : new[] { "khcm26", "khcs" };
         var json = new JsonSerializerOptions { NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals };
         var failures = new List<string>();
-        foreach (var extension in extensions)
+        foreach (var extension in new[] { "khca26", "khcs" })
         {
             var source = Path.Combine(directory, $"합성 ~ 다시 열기.{extension}");
-            var native = Path.Combine(directory, $"합성 ~ 보존 {extension}.{nativeExtension}");
+            var native = Path.Combine(directory, $"합성 ~ 보존 {extension}.khca26");
             if (extension == "khcs") SignalFiles.WriteOfficial(source, example);
             else SignalFiles.Write(source, example);
             var input = SignalFiles.ReadForAnalysis(source);

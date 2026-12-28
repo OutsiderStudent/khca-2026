@@ -95,7 +95,7 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         DragEnter += (_, e) =>
         {
             if (e.Data?.GetData(DataFormats.FileDrop) is string[] { Length: 1 } files &&
-                Path.GetExtension(files[0]).ToLowerInvariant() is ".khca26" or ".khcm26" or ".khcs") e.Effect = DragDropEffects.Copy;
+                Path.GetExtension(files[0]).ToLowerInvariant() is ".khca26" or ".khcs") e.Effect = DragDropEffects.Copy;
         };
         DragDrop += (_, e) =>
         {
@@ -553,15 +553,13 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
             chooseFolder = true;
         }
 
-        if (ProjectSavePath.Resolve(this, destination, out var migration) is not { } target) return false;
-        destination = target;
         return Guard(() =>
         {
             new FreewaySectionProject(ReadInput(), sections.Snapshot()).Save(destination);
             importedTitle = null;
             path = destination; if (chooseFolder) SaveLocation.RememberFile(destination);
             RecentFiles.Add(destination); dirty = false;
-            UpdateTitle(migration + "저장 완료");
+            UpdateTitle("저장 완료");
         });
     }
 

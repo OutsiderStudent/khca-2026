@@ -61,7 +61,7 @@ internal static class SignalArrivalParityChecks
         var folder = Directory.CreateTempSubdirectory("khca-arrival-boundary-");
         try
         {
-            var own = Path.Combine(folder.FullName, "arrival.khcm26");
+            var own = Path.Combine(folder.FullName, "arrival.khca26");
             var exchange = Path.Combine(folder.FullName, "arrival.khcs");
             SignalFiles.Write(own, source);
             SignalFiles.WriteOfficial(exchange, SignalFiles.Read(own));
@@ -97,7 +97,7 @@ internal static class SignalArrivalParityChecks
         var movements = 0;
         try
         {
-            var project = Path.Combine(scratch.FullName, "vehicle.khcm26");
+            var project = Path.Combine(scratch.FullName, "vehicle.khca26");
             var exchange = Path.Combine(scratch.FullName, "vehicle.khcs");
             foreach (var sample in samples)
             {
@@ -138,7 +138,7 @@ internal static class SignalArrivalParityChecks
         var movements = 0;
         try
         {
-            var project = Path.Combine(scratch.FullName, "timing.khcm26");
+            var project = Path.Combine(scratch.FullName, "timing.khca26");
             var exchange = Path.Combine(scratch.FullName, "timing.khcs");
             foreach (var sample in samples)
             {
@@ -177,7 +177,7 @@ internal static class SignalArrivalParityChecks
         var movements = 0;
         try
         {
-            var project = Path.Combine(scratch.FullName, "precision.khcm26");
+            var project = Path.Combine(scratch.FullName, "precision.khca26");
             var exchange = Path.Combine(scratch.FullName, "precision.khcs");
             foreach (var sample in samples)
             {
@@ -222,7 +222,7 @@ internal static class SignalArrivalParityChecks
         var movements = 0;
         try
         {
-            var project = Path.Combine(scratch.FullName, "arrival.khcm26");
+            var project = Path.Combine(scratch.FullName, "arrival.khca26");
             var exchange = Path.Combine(scratch.FullName, "arrival.khcs");
             foreach (var sample in samples)
             {
@@ -366,7 +366,7 @@ internal static class SignalArrivalParityChecks
                     if (manual.ProgressionFactor <= 1)
                         throw new InvalidOperationException("식 8-10에서 녹색시간비 0.4005보다 낮은 도착률 0.400의 보정계수가 1을 초과해야 합니다.");
                 }
-                var local = Path.Combine(temp.FullName, "arrival.khcm26");
+                var local = Path.Combine(temp.FullName, "arrival.khca26");
                 var exchange = Path.Combine(temp.FullName, "arrival.khcs");
                 SignalFiles.Write(local, input);
                 var localInput = SignalFiles.Read(local);

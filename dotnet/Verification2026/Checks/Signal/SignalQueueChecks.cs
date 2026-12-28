@@ -10,7 +10,7 @@ internal static class SignalQueueChecks
         {
             var cardinal = Path.Combine(fixtures, "Cardinal", "four-separate.khcs");
             var six = Path.Combine(fixtures, "FiveLeg", "six.khcs");
-            var local = Path.Combine(folder.FullName, "queue.khcm26");
+            var local = Path.Combine(folder.FullName, "queue.khca26");
             var exchange = Path.ChangeExtension(local, "khcs");
             foreach (var (file, laneIndex, queue, expectedDelay) in new[]
             {

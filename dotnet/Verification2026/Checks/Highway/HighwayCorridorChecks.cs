@@ -625,8 +625,8 @@ internal static partial class VerificationRunner
         var corridorImportFolder = Directory.CreateTempSubdirectory("khcm26-corridor-import-");
         try
         {
-            var connectorPath = Path.Combine(corridorImportFolder.FullName, "connector.khcm26");
-            var overCapacityPath = Path.Combine(corridorImportFolder.FullName, "slope-over-capacity.khcm26");
+            var connectorPath = Path.Combine(corridorImportFolder.FullName, "connector.khca26");
+            var overCapacityPath = Path.Combine(corridorImportFolder.FullName, "slope-over-capacity.khca26");
             HighwayFiles.Write(overCapacityPath, HighwayExamples.Load(2) with { Volume = 5000 });
             var overCapacitySegment = CorridorFiles.ImportSegment(overCapacityPath);
             var overCapacityCorridor = CorridorAnalysis.Calculate(new() { Segments = [overCapacitySegment] });
@@ -634,8 +634,8 @@ internal static partial class VerificationRunner
                 overCapacityCorridor.Rows[0] is { Los: "F", Density: null }, "제2장 LOS F 가져오기에서 28을 측정 밀도로 전달하지 않음");
             var directOverCapacity = CorridorAnalysis.Calculate(new() { Segments = [new CorridorSegment { Main = 7000 }] });
             Check(directOverCapacity.Rows[0] is { Los: "F", Density: null }, "제5장 기본구간 직접 입력 과포화 밀도");
-            var weavingPath = Path.Combine(corridorImportFolder.FullName, "weaving.khcm26");
-            var corridorPath = Path.Combine(corridorImportFolder.FullName, "corridor.khcm26");
+            var weavingPath = Path.Combine(corridorImportFolder.FullName, "weaving.khca26");
+            var corridorPath = Path.Combine(corridorImportFolder.FullName, "corridor.khca26");
             CorridorFiles.Write(corridorPath, spillbackCongestion);
             var loadedSpillback = CorridorFiles.Read(corridorPath);
             Check(loadedSpillback.Segments.SequenceEqual(spillbackCongestion.Segments), "제5장 분류 실질 용량과 역류 노드 용량 보존");
@@ -643,7 +643,7 @@ internal static partial class VerificationRunner
 
             var workZone = HighwayExamples.Load(6) with { Phf = .85m, LaneWidth = 3.5m, ShoulderClearance = 1.5m };
             var workZoneCapacity = HighwayAnalysis.Calculate(workZone with { MiddlePercent = 0 }).Capacity;
-            var workZonePath = Path.Combine(corridorImportFolder.FullName, "work-zone.khcm26");
+            var workZonePath = Path.Combine(corridorImportFolder.FullName, "work-zone.khca26");
             var officialWorkZonePath = Path.Combine(corridorImportFolder.FullName, "work-zone.khcs");
             HighwayFiles.Write(workZonePath, workZone);
             HighwayFiles.WriteOfficial(officialWorkZonePath, workZone);
@@ -837,7 +837,7 @@ internal static partial class VerificationRunner
         {
             for (var i = 1; i <= 3; i++)
             {
-                var path = Path.Combine(args[0], $"corridor-example-{i}.khcm26");
+                var path = Path.Combine(args[0], $"corridor-example-{i}.khca26");
                 var model = CorridorExamples.Load(i);
                 CorridorFiles.Write(path, model);
                 var loaded = CorridorFiles.Read(path);
@@ -849,10 +849,10 @@ internal static partial class VerificationRunner
 
         if (args.Length == 1)
         {
-            var importedBasic = CorridorFiles.ImportSegment(Path.Combine(args[0], "highway-example-1.khcm26"));
+            var importedBasic = CorridorFiles.ImportSegment(Path.Combine(args[0], "highway-example-1.khca26"));
             Near((double)importedBasic.Main, 2000 / .95 * 1.1, 1e-8, "기본구간 환산 단위 재사용");
-            var importedConnector = CorridorFiles.ImportSegment(Path.Combine(args[0], "connector-example-1.khcm26"));
-            var importedWeaving = CorridorFiles.ImportSegment(Path.Combine(args[0], "weaving-example-2.khcm26"));
+            var importedConnector = CorridorFiles.ImportSegment(Path.Combine(args[0], "connector-example-1.khca26"));
+            var importedWeaving = CorridorFiles.ImportSegment(Path.Combine(args[0], "weaving-example-2.khca26"));
             var mergedInputs = CorridorAnalysis.Calculate(new() { Segments = [importedBasic, importedConnector, importedWeaving] });
             Near(mergedInputs.Rows[1].ConnectorComparison?.Adjacent.Density, 16.3462219641, 1e-8, "연결로 파일의 인접 조건 밀도 유지");
             Near(mergedInputs.Rows[2].Demand, 7833.333333333334, 1e-8, "엇갈림 시간 교통량 재구성");

@@ -69,7 +69,7 @@ internal sealed partial class ConnectorWindow : Form, IFacilityTableDocument, IA
         DragEnter += (_, e) =>
         {
             if (e.Data?.GetData(DataFormats.FileDrop) is string[] { Length: 1 } files &&
-                Path.GetExtension(files[0]).ToLowerInvariant() is ".khca26" or ".khcm26" or ".khcs") e.Effect = DragDropEffects.Copy;
+                Path.GetExtension(files[0]).ToLowerInvariant() is ".khca26" or ".khcs") e.Effect = DragDropEffects.Copy;
         };
         DragDrop += (_, e) =>
         {
@@ -566,8 +566,6 @@ internal sealed partial class ConnectorWindow : Form, IFacilityTableDocument, IA
             chooseFolder = true;
         }
 
-        if (ProjectSavePath.Resolve(this, destination, out var migration) is not { } target) return false;
-        destination = target;
         return Guard(() =>
         {
             if (tables.Active is null) ConnectorFiles.Write(destination, ReadInput());
@@ -576,7 +574,7 @@ internal sealed partial class ConnectorWindow : Form, IFacilityTableDocument, IA
             if (chooseFolder) SaveLocation.RememberFile(destination);
             RecentFiles.Add(destination);
             dirty = false;
-            SetStatus(migration + "저장 완료");
+            SetStatus("저장 완료");
         });
     }
 

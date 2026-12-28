@@ -19,7 +19,7 @@ internal static class SignalVehicleClassChecks
                 static SignalVolume Split(SignalVolume volume) => volume with { Heavy = volume.Heavy - 2, Buses = 2 };
                 var mixed = baseline with { Approaches = [first with { Left = Split(first.Left), Through = Split(first.Through) },
                     .. baseline.Approaches.Skip(1)] };
-                var local = Path.Combine(folder.FullName, "vehicle-classes.khcm26");
+                var local = Path.Combine(folder.FullName, "vehicle-classes.khca26");
                 SignalFiles.Write(local, mixed);
                 var native = SignalFiles.Read(local);
                 var exchange = Path.ChangeExtension(local, "khcs");

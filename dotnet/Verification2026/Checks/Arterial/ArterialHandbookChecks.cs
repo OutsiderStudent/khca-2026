@@ -26,7 +26,7 @@ internal static partial class VerificationRunner
             Check(arterial.Los == (i == 3 ? "C" : "D") && arterial.Thresholds.Count == 6, "제12장 서비스수준과 등급 기준");
             if (args.Length == 1)
             {
-                var file = Path.Combine(args[0], $"arterial-example-{i}.khcm26");
+                var file = Path.Combine(args[0], $"arterial-example-{i}.khca26");
                 ArterialFiles.Write(file, arterialInput);
                 Check(ArterialFiles.IsArterial(file), "제12장 프로젝트 형식");
                 Near(ArterialAnalysis.Calculate(ArterialFiles.Read(file)).Speed, arterial.Speed, 1e-9, "제12장 저장 및 재열기");

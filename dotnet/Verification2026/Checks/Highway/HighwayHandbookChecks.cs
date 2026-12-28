@@ -80,7 +80,7 @@ internal static partial class VerificationRunner
         {
             FreewaySectionChecks.Run(highwayFolder.FullName);
             var official = Path.Combine(highwayFolder.FullName, "고속도로.khcs");
-            var saved = Path.Combine(highwayFolder.FullName, "고속도로.khcm26");
+            var saved = Path.Combine(highwayFolder.FullName, "고속도로.khca26");
             string[] lines =
             [
                 "2026KHCS-HIGHWAY|v1", "SectionName=공식 공사구간 예제", "RouteName=노선명", "RouteNo=1", "Direction=상행",
@@ -122,7 +122,7 @@ internal static partial class VerificationRunner
                 File.Copy(exportPath, Path.Combine(args[0], "highway-bridge.khcs"), true);
                 File.Copy(official, Path.Combine(args[0], "highway-example.khcs"), true);
                 foreach (var example in highwayCases)
-                    HighwayFiles.Write(Path.Combine(args[0], $"highway-example-{example.Number}.khcm26"), HighwayExamples.Load(example.Number));
+                    HighwayFiles.Write(Path.Combine(args[0], $"highway-example-{example.Number}.khca26"), HighwayExamples.Load(example.Number));
             }
         }
         finally { highwayFolder.Delete(true); }
@@ -165,8 +165,8 @@ internal static partial class VerificationRunner
         try
         {
             var official = Path.Combine(newModesFolder.FullName, "공식 계획설계.khcs");
-            var project = Path.Combine(newModesFolder.FullName, "계획설계.khcm26");
-            var oldProject = Path.Combine(newModesFolder.FullName, "구버전.khcm26");
+            var project = Path.Combine(newModesFolder.FullName, "계획설계.khca26");
+            var oldProject = Path.Combine(newModesFolder.FullName, "구버전.khca26");
             File.WriteAllText(oldProject, """{"standardEdition":2026,"version":1,"facility":"freeway-basic","input":{"volume":2000}}""");
             Check(HighwayFiles.Read(oldProject).Mode == HighwayMode.Operation, "구버전 기본 운영분석");
             string[] common = ["2026KHCS-HIGHWAY|v1", "LaneWidth=0", "ClearMedian=0", "ClearShoulder=0", "Obstacle=0", "Facility=0"];
@@ -187,7 +187,7 @@ internal static partial class VerificationRunner
                 Check(HighwayFiles.Read(project) == imported, $"예제 {number} 모드 저장·재열기");
                 if (args.Length == 1)
                 {
-                    HighwayFiles.Write(Path.Combine(args[0], $"highway-example-{number}.khcm26"), sample);
+                    HighwayFiles.Write(Path.Combine(args[0], $"highway-example-{number}.khca26"), sample);
                     File.Copy(official, Path.Combine(args[0], $"highway-example-{number}.khcs"), true);
                 }
             }
@@ -206,7 +206,7 @@ internal static partial class VerificationRunner
             {
                 var highwayInput = HighwayFiles.Read(Path.Combine(highwayFixtureFolder, fixture.Key + ".khcs"));
                 var exchange = Path.Combine(highwayBetaTemp.FullName, fixture.Key + ".khcs");
-                var local = Path.ChangeExtension(exchange, ".khcm26");
+                var local = Path.ChangeExtension(exchange, ".khca26");
                 HighwayFiles.WriteOfficial(exchange, highwayInput);
                 HighwayFiles.Write(local, HighwayFiles.Read(exchange));
                 var reread = HighwayFiles.Read(local);

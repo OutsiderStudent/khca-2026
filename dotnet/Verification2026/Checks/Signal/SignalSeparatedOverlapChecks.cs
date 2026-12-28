@@ -24,7 +24,7 @@ internal static class SignalSeparatedOverlapChecks
                 var guides = geometry.GuideMovements(withDemand).Where(move => move.From == 1 && move.Kind is "T" or "TL" or "TR")
                     .Select(move => new SignalGuidePath(move, 1, [])).ToArray();
                 var manual = withDemand with { FiveLegGeometry = geometry with { GuidePaths = guides } };
-                var project = Path.Combine(temp.FullName, "separated.khcm26");
+                var project = Path.Combine(temp.FullName, "separated.khca26");
                 SignalFiles.Write(project, manual);
                 var reopened = SignalFiles.Read(project);
                 if (!reopened.FiveLegGeometry!.GuidePaths!.Select(path => path.Movement).SequenceEqual(guides.Select(path => path.Movement)) ||
