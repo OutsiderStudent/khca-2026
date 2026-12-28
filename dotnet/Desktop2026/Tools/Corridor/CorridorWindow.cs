@@ -442,8 +442,6 @@ internal sealed partial class CorridorWindow : Form, IFacilityTableDocument, IAn
             chooseFolder = true;
         }
 
-        if (ProjectSavePath.Resolve(this, destination, out var migration) is not { } target) return false;
-        destination = target;
         return Guard(() =>
         {
             if (tables.Active is null) CorridorFiles.Write(destination, ReadInput());
@@ -452,7 +450,7 @@ internal sealed partial class CorridorWindow : Form, IFacilityTableDocument, IAn
             if (chooseFolder) SaveLocation.RememberFile(destination);
             RecentFiles.Add(destination);
             dirty = false;
-            SetStatus(migration + "저장 완료");
+            SetStatus("저장 완료");
         });
     }
 

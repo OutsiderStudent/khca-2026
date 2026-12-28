@@ -11,7 +11,7 @@
     <Compile Include="../Desktop2026/Shared/FacilityResultNumbers.cs" Link="Checks/Common/FacilityResultNumbers.cs" />
     <None Update="Fixtures/FiveLeg/**/*" CopyToOutputDirectory="PreserveNewest" />
     <None Update="Fixtures/Cardinal/*" CopyToOutputDirectory="PreserveNewest" />
-    <None Update="Fixtures/SignalRightBay/*.khcm26" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="Fixtures/SignalRightBay/*.khca26" CopyToOutputDirectory="PreserveNewest" />
     <None Update="Fixtures/Cardinal/SharedUTurnAdjacent/**/*" CopyToOutputDirectory="PreserveNewest" />
     <None Update="Fixtures/SignalArrivalEndpoints/**/*" CopyToOutputDirectory="PreserveNewest" />
     <None Update="Fixtures/SignalApproachPrecision/**/*" CopyToOutputDirectory="PreserveNewest" />

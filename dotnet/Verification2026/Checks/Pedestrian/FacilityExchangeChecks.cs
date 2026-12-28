@@ -43,7 +43,7 @@ internal static partial class VerificationRunner
                 var walkwayResult = PedestrianAnalysis.Calculate(imported);
                 Near(walkwayResult.Flow, 35.8235294117647, 1e-9, "제13장 지장시설 교환 파일 베타 보행교통류율");
                 Check(walkwayResult.Los == "D", "제13장 지장시설 교환 파일 베타 서비스수준");
-                var localProject = Path.ChangeExtension(pedestrianFile, "khcm26");
+                var localProject = Path.ChangeExtension(pedestrianFile, "khca26");
                 PedestrianFiles.Write(localProject, imported);
                 Check(PedestrianFiles.Read(localProject).Obstacles!.SequenceEqual(pedestrian.Obstacles!), "지장시설 프로젝트 저장·재열기");
                 var fractionalObstacle = pedestrian with
@@ -174,7 +174,7 @@ internal static partial class VerificationRunner
                 var bicycle = BicycleFiles.Read(bicycleFile);
                 Check(bicycle.Signals.Single().Pedestrian && bicycle.Segments.Select(s => s.Length).SequenceEqual([.25, .3]),
                     "KHCS 자전거도시가로 횡단보도 신호와 이전 형식 구간길이 단위");
-                var bicycleProject = Path.ChangeExtension(bicycleFile, "khcm26");
+                var bicycleProject = Path.ChangeExtension(bicycleFile, "khca26");
                 BicycleFiles.Write(bicycleProject, bicycle);
                 var reopenedBicycle = BicycleFiles.Read(bicycleProject);
                 Check(reopenedBicycle is { SegmentName: "동쪽 구간", Manager: "김조사", SurveyDate: "2026-11-27",

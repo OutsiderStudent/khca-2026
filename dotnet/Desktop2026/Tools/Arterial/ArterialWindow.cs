@@ -310,14 +310,12 @@ internal sealed partial class ArterialWindow : Form, IFacilityTableDocument, IAn
             chooseFolder = true;
         }
 
-        if (ProjectSavePath.Resolve(this, destination, out var migration) is not { } target) return;
-        destination = target;
         if (tables.Active is null) ArterialFiles.Write(destination, ReadInput());
         else tables.Save(destination);
         path = destination;
         if (chooseFolder) SaveLocation.RememberFile(destination);
         RecentFiles.Add(destination);
-        status.Text = migration + "간선도로 프로젝트 저장 완료";
+        status.Text = "간선도로 프로젝트 저장 완료";
         edits.Reset();
     }
 

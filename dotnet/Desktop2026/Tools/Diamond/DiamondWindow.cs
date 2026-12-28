@@ -567,7 +567,7 @@ internal sealed class DiamondWindow : Form, IAnalysisDocument, IAnalysisSheetSou
 
     private void ConnectSignal(int number, string? requested = null)
     {
-        using var dialog = new OpenFileDialog { Filter = "2026 신호교차로 파일|*.khca26;*.khcm26;*.khcs" };
+        using var dialog = new OpenFileDialog { Filter = "2026 신호교차로 파일|*.khca26;*.khcs" };
         if (requested is null && dialog.ShowDialog(this) != DialogResult.OK) return;
         var file = requested ?? dialog.FileName;
         SetSignal(number, SignalFiles.Read(file));
@@ -626,13 +626,11 @@ internal sealed class DiamondWindow : Form, IAnalysisDocument, IAnalysisSheetSou
             chooseFolder = true;
         }
 
-        if (ProjectSavePath.Resolve(this, destination, out var migration) is not { } target) return;
-        destination = target;
         DiamondFiles.Write(destination, ReadInput());
         path = destination;
         if (chooseFolder) SaveLocation.RememberFile(destination);
         RecentFiles.Add(destination);
-        status.Text = migration + "결합부 프로젝트 저장 완료";
+        status.Text = "결합부 프로젝트 저장 완료";
         edits.Reset();
     }
 

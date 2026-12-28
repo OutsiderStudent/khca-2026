@@ -21,14 +21,9 @@ public static class HighwayFiles
         () => new HighwayInput { Phf = .95m }, Options);
 
     public const string ProjectExtension = ".khca26";
-    public const string LegacyProjectExtension = ".khcm26";
 
     public static bool IsProjectPath(string path) =>
-        Path.GetExtension(path).Equals(ProjectExtension, StringComparison.OrdinalIgnoreCase) ||
-        IsLegacyProjectPath(path);
-
-    public static bool IsLegacyProjectPath(string path) =>
-        Path.GetExtension(path).Equals(LegacyProjectExtension, StringComparison.OrdinalIgnoreCase);
+        Path.GetExtension(path).Equals(ProjectExtension, StringComparison.OrdinalIgnoreCase);
 
     public static bool IsHighway(string path)
     {
@@ -53,14 +48,14 @@ public static class HighwayFiles
             using var reader = OpenOfficial(path);
             input = ReadOfficial(reader);
         }
-        else throw new InvalidDataException(".khcm26 또는 공식 .khcs 파일을 선택하세요.");
+        else throw new InvalidDataException(".khca26 또는 공식 .khcs 파일을 선택하세요.");
         input.Validate();
         return input;
     }
 
     public static void Write(string path, HighwayInput input)
     {
-        if (!IsProjectPath(path)) throw new InvalidDataException(".khcm26 확장자로 저장하세요.");
+        if (!IsProjectPath(path)) throw new InvalidDataException(".khca26 확장자로 저장하세요.");
         input.Validate();
         var destination = Path.GetFullPath(path);
         var temporary = Path.Combine(Path.GetDirectoryName(destination)!, $".{Guid.NewGuid():N}.tmp");
@@ -77,11 +72,11 @@ public static class HighwayFiles
     {
         input.Validate();
         if (input.SpeedLimit is { } limit && limit != input.DesignSpeed)
-            throw new InvalidDataException("KHCS 형식에는 별도 제한속도 항목이 없습니다. 현재 조건은 .khcm26으로 저장하세요.");
+            throw new InvalidDataException("KHCS 형식에는 별도 제한속도 항목이 없습니다. 현재 조건은 .khca26으로 저장하세요.");
         if (input.Mode == HighwayMode.Planning && input.ExpansionLevel < HighwayServiceLevel.C)
-            throw new InvalidDataException("KHCS 형식의 확장 기준은 C~E입니다. 현재 조건은 .khcm26으로 저장하세요.");
+            throw new InvalidDataException("KHCS 형식의 확장 기준은 C~E입니다. 현재 조건은 .khca26으로 저장하세요.");
         if (input.Mode == HighwayMode.Planning && input.ForecastYears > 30)
-            throw new InvalidDataException("KHCS 형식의 예측 기간은 최대 30년입니다. 현재 조건은 .khcm26으로 저장하세요.");
+            throw new InvalidDataException("KHCS 형식의 예측 기간은 최대 30년입니다. 현재 조건은 .khca26으로 저장하세요.");
         if (input.Tunnel && input.TunnelLengthM <= 0)
             throw new InvalidDataException("터널 길이를 입력하세요.");
         static string N(decimal number) => number.ToString(CultureInfo.InvariantCulture);
@@ -89,7 +84,7 @@ public static class HighwayFiles
         {
             var index = (first - value) / step;
             if (index is < 0 or > 3 || index != decimal.Truncate(index))
-                throw new InvalidDataException($"KHCS에서 선택할 수 있는 {label} 값으로 변경하거나 .khcm26으로 저장하세요.");
+                throw new InvalidDataException($"KHCS에서 선택할 수 있는 {label} 값으로 변경하거나 .khca26으로 저장하세요.");
             return N(index);
         }
         var work = input.UsesWorkZone;

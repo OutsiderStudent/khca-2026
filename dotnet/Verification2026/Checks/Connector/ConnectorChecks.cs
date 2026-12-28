@@ -32,7 +32,7 @@ internal static class ConnectorChecks
                 ConnectorFiles.WriteOfficial(exchange, input);
                 var roundTrip = ConnectorFiles.Read(exchange);
                 Check(roundTrip == input, name + " KHCS 원본 지정 및 입력값 보존");
-                var project = Path.ChangeExtension(exchange, ".khcm26");
+                var project = Path.ChangeExtension(exchange, ".khca26");
                 ConnectorFiles.Write(project, input);
                 Check(ConnectorFiles.Read(project) == input, name + " 자체 프로젝트 원본 입력 보존");
                 if (name.StartsWith("slope-below-2-", StringComparison.Ordinal))
@@ -67,7 +67,7 @@ internal static class ConnectorChecks
         var work = Directory.CreateTempSubdirectory("khcm-connector-standard-beta-");
         try
         {
-            var project = Path.Combine(work.FullName, "connector.khcm26");
+            var project = Path.Combine(work.FullName, "connector.khca26");
             var exchange = Path.Combine(work.FullName, "connector.khcs");
             foreach (var sample in cases)
             {
@@ -132,7 +132,7 @@ internal static class ConnectorChecks
         var metricCount = 0;
         try
         {
-            var project = Path.Combine(work.FullName, "connector.khcm26");
+            var project = Path.Combine(work.FullName, "connector.khca26");
             var exchange = Path.Combine(work.FullName, "connector.khcs");
             foreach (var sample in cases)
             {
@@ -260,12 +260,12 @@ internal static class ConnectorChecks
         var directory = Directory.CreateTempSubdirectory("khcm26-connector-grades-");
         try
         {
-            var project = Path.Combine(directory.FullName, "grades.khcm26");
+            var project = Path.Combine(directory.FullName, "grades.khca26");
             ConnectorFiles.Write(project, flatAdjacent);
             using (var json = System.Text.Json.JsonDocument.Parse(File.ReadAllText(project)))
                 Check(json.RootElement.GetProperty("version").GetInt32() == 2, "교통류별 경사를 지원하는 파일 버전");
             Check(ConnectorFiles.Read(project) == flatAdjacent, "교통류별 실측 경사와 길이 자체 파일 왕복");
-            var oldProject = Path.Combine(directory.FullName, "legacy.khcm26");
+            var oldProject = Path.Combine(directory.FullName, "legacy.khca26");
             File.WriteAllText(oldProject, """
                 {"standardEdition":2026,"version":1,"facility":"freeway-connector","input":{
                   "slope":3,"slopeLength":1000,"main":{"volume":2700,"middle":20},"ramp":{"volume":500,"middle":20}}}
@@ -391,7 +391,7 @@ internal static class ConnectorChecks
         var folder = Directory.CreateTempSubdirectory("khcm26-connector-five-");
         try
         {
-            var project = Path.Combine(folder.FullName, "five-lane.khcm26");
+            var project = Path.Combine(folder.FullName, "five-lane.khca26");
             ConnectorFiles.Write(project, design);
             Check(ConnectorFiles.Read(project) == design, "편도 본선 5차로와 2차로 연결로 저장·재열기");
             var exchange = Path.Combine(folder.FullName, "connector.khcs");
@@ -454,7 +454,7 @@ internal static class ConnectorChecks
         var folder = Directory.CreateTempSubdirectory("khcm26-connector-left-");
         try
         {
-            var project = Path.Combine(folder.FullName, "left.khcm26");
+            var project = Path.Combine(folder.FullName, "left.khca26");
             ConnectorFiles.Write(project, tandem);
             using (var json = System.Text.Json.JsonDocument.Parse(File.ReadAllText(project)))
                 Check(json.RootElement.GetProperty("version").GetInt32() == 3, "접속 위치가 있는 자체 프로젝트 버전");
@@ -518,7 +518,7 @@ internal static class ConnectorChecks
         var folder = Directory.CreateTempSubdirectory("khcm26-connector-lane-change-");
         try
         {
-            var project = Path.Combine(folder.FullName, "lane-change.khcm26");
+            var project = Path.Combine(folder.FullName, "lane-change.khca26");
             var paired = input with { PairedJunctionDistance = 750 };
             ConnectorFiles.Write(project, paired);
             var reopened = ConnectorFiles.Read(project);
@@ -627,7 +627,7 @@ internal static class ConnectorChecks
         var folder = Directory.CreateTempSubdirectory("khcm26-connector-major-");
         try
         {
-            var path = Path.Combine(folder.FullName, "major.khcm26");
+            var path = Path.Combine(folder.FullName, "major.khca26");
             ConnectorFiles.Write(path, narrowed);
             var reopened = ConnectorFiles.Read(path);
             Check(reopened == narrowed && ConnectorAnalysis.Calculate(reopened).Checks[2] == limit,

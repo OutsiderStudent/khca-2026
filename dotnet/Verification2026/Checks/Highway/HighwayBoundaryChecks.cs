@@ -28,7 +28,7 @@ internal static class HighwayBoundaryChecks
         var maximumError = 0d;
         try
         {
-            var project = Path.Combine(work.FullName, "highway.khcm26");
+            var project = Path.Combine(work.FullName, "highway.khca26");
             var exchange = Path.Combine(work.FullName, "highway.khcs");
             foreach (var sample in cases)
             {
@@ -117,7 +117,7 @@ internal static class HighwayBoundaryChecks
         var maximumSharedError = 0d;
         try
         {
-            var project = Path.Combine(work.FullName, "highway.khcm26");
+            var project = Path.Combine(work.FullName, "highway.khca26");
             var exchange = Path.Combine(work.FullName, "highway.khcs");
             foreach (var sample in cases)
             {
@@ -382,7 +382,7 @@ internal static class HighwayBoundaryChecks
         var work = Directory.CreateTempSubdirectory("khcm-highway-beta-operation-");
         try
         {
-            var project = Path.Combine(work.FullName, "highway.khcm26");
+            var project = Path.Combine(work.FullName, "highway.khca26");
             var exchange = Path.Combine(work.FullName, "highway.khcs");
             foreach (var sample in cases)
             {

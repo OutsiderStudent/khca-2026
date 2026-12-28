@@ -19,7 +19,7 @@ public sealed record ApproachInput(LanePlan Lanes, Traffic Left, Traffic Through
 {
     public static ApproachInput Empty { get; } = new(LanePlan.Shared, new(), new(), new());
 
-    // Keep observations from earlier .khcm26 files for project round-tripping.
+    // Keep observations from earlier .khca26 files for project round-tripping.
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Traffic? RightmostThrough { get; init; }
 

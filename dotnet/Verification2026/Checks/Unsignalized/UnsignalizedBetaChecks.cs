@@ -21,7 +21,7 @@ internal static class UnsignalizedBetaChecks
                     sample.Where(row => row[1] == "reopen").All(row => expected[row[2]] == row[3]),
                     name + " 베타 파일 재열기");
                 var input = UnsignalizedFiles.Read(Path.Combine(folder, name + ".khcs"));
-                var project = Path.Combine(working.FullName, "stop.khcm26");
+                var project = Path.Combine(working.FullName, "stop.khca26");
                 var exchange = Path.Combine(working.FullName, "stop.khcs");
                 UnsignalizedFiles.Write(project, input);
                 UnsignalizedFiles.WriteOfficial(exchange, UnsignalizedFiles.Read(project));
@@ -142,7 +142,7 @@ internal static class UnsignalizedBetaChecks
                 var expected = ((char)('A' + level + (upper ? 1 : 0))).ToString();
                 var file = sample.Key + ".khcs";
                 var input = UnsignalizedFiles.Read(Path.Combine(folder, "input", file));
-                var project = Path.Combine(scratch.FullName, "precision.khcm26");
+                var project = Path.Combine(scratch.FullName, "precision.khca26");
                 var exchange = Path.Combine(scratch.FullName, "precision.khcs");
                 UnsignalizedFiles.Write(project, input);
                 UnsignalizedFiles.WriteOfficial(exchange, UnsignalizedFiles.Read(project));
@@ -204,7 +204,7 @@ internal static class UnsignalizedBetaChecks
         var scratch = Directory.CreateTempSubdirectory("khcm-stop-road-geometry-");
         try
         {
-            var project = Path.Combine(scratch.FullName, "roads.khcm26");
+            var project = Path.Combine(scratch.FullName, "roads.khca26");
             var exchange = Path.Combine(scratch.FullName, "roads.khcs");
             foreach (var sample in samples)
             {
@@ -265,7 +265,7 @@ internal static class UnsignalizedBetaChecks
         var scratch = Directory.CreateTempSubdirectory("khcm-unsignalized-input-");
         try
         {
-            var project = Path.Combine(scratch.FullName, "stop.khcm26");
+            var project = Path.Combine(scratch.FullName, "stop.khca26");
             var exchange = Path.Combine(scratch.FullName, "stop.khcs");
             foreach (var sample in samples)
             {
@@ -322,7 +322,7 @@ internal static class UnsignalizedBetaChecks
                 Check(sample.Count() == expected.Count * 2 &&
                     sample.Where(row => row[1] == "reopen").All(row => expected[row[2]] == row[3]), name + " 베타 결과 재열기");
                 var input = UnsignalizedFiles.Read(Path.Combine(folder, name + ".khcs"));
-                var project = Path.Combine(working.FullName, "uncontrolled.khcm26");
+                var project = Path.Combine(working.FullName, "uncontrolled.khca26");
                 UnsignalizedFiles.Write(project, input);
                 var reopened = UnsignalizedFiles.Read(project);
                 var comparison = UnsignalizedAnalysis.CalculateBetaComparison(reopened);

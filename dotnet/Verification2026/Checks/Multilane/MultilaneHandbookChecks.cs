@@ -58,7 +58,7 @@ internal static partial class VerificationRunner
             var imported = MultilaneFiles.Read(official);
             Check(MultilaneFiles.IsMultilane(official) && imported.Segments.SequenceEqual(roadTwo.Segments), "공식 다차로도로 두 줄 헤더 및 소구간");
             Near(MultilaneAnalysis.Calculate(imported).Speed, multilaneTwo.Speed!.Value, 1e-12, "공식 파일 재계산");
-            var project = Path.Combine(lanesFolder.FullName, "유형2.khcm26");
+            var project = Path.Combine(lanesFolder.FullName, "유형2.khca26");
             MultilaneFiles.Write(project, imported);
             Check(MultilaneFiles.IsMultilane(project) && MultilaneFiles.Read(project).Segments.SequenceEqual(imported.Segments), "다차로도로 저장 및 재열기");
             var exported = Path.Combine(lanesFolder.FullName, "multilane-export.khcs");
@@ -71,7 +71,7 @@ internal static partial class VerificationRunner
                 File.Copy(exported, Path.Combine(args[0], Path.GetFileName(exported)), true);
                 File.Copy(official, Path.Combine(args[0], "multilane-example-2.khcs"), true);
                 for (var number = 1; number <= 4; number++)
-                    MultilaneFiles.Write(Path.Combine(args[0], $"multilane-example-{number}.khcm26"), MultilaneExamples.Load(number));
+                    MultilaneFiles.Write(Path.Combine(args[0], $"multilane-example-{number}.khca26"), MultilaneExamples.Load(number));
             }
         }
         finally { lanesFolder.Delete(true); }

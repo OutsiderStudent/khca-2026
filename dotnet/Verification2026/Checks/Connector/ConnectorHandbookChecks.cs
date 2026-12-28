@@ -30,7 +30,7 @@ internal static partial class VerificationRunner
             }
             Console.WriteLine($"제3장 예제 {number} · 밀도 {computed.Density:F4} · LOS {computed.Los} · 권장 길이 {computed.Design?.RecommendedLength}");
             if (args.Length == 1)
-                ConnectorFiles.Write(Path.Combine(args[0], $"connector-example-{number}.khcm26"), sample);
+                ConnectorFiles.Write(Path.Combine(args[0], $"connector-example-{number}.khca26"), sample);
         }
 
         // The printed solutions use rounded heavy-vehicle factors. Check the selected
@@ -80,7 +80,7 @@ internal static partial class VerificationRunner
             var input = ConnectorFiles.Read(importedPath);
             Check(ConnectorFiles.IsConnector(importedPath) && input.Route == "검증 노선", "연결로 공식 형식과 메타데이터");
             Check(ConnectorAnalysis.Calculate(input).Design?.RecommendedLength == 300, "공식 입력에서 설계 검증");
-            var saved = Path.Combine(connectorDirectory.FullName, "설계.khcm26");
+            var saved = Path.Combine(connectorDirectory.FullName, "설계.khca26");
             ConnectorFiles.Write(saved, input);
             Check(ConnectorFiles.IsConnector(saved) && ConnectorFiles.Read(saved) == input, "연결로 저장·재열기");
             var exported = Path.Combine(connectorDirectory.FullName, "connector-export.khcs");

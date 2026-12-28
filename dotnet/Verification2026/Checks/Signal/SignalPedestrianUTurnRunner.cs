@@ -48,7 +48,7 @@ internal static partial class VerificationRunner
         catch (InvalidDataException error) when (error.Message.Contains("적색 구간", StringComparison.Ordinal)) { }
         if (args.Length == 1)
         {
-            var native = Path.Combine(args[0], "signal-pedestrian-uturn.khcm26");
+            var native = Path.Combine(args[0], "signal-pedestrian-uturn.khca26");
             SignalFiles.Write(native, pedestrianUPlan);
             var officialSource = File.ReadAllLines(Path.Combine(args[0], "signal-exclusive-uturn-import.khcs"));
             var approachIndex = Array.IndexOf(officialSource, "[Approaches]") + 1;
@@ -132,7 +132,7 @@ internal static partial class VerificationRunner
         Check(double.IsFinite(noSharedU.Delay), "유턴 수요 0에서 지체 유한");
         if (args.Length == 1)
         {
-            var native = Path.Combine(args[0], "signal-shared-pedestrian-uturn.khcm26");
+            var native = Path.Combine(args[0], "signal-shared-pedestrian-uturn.khca26");
             SignalFiles.Write(native, sharedPedestrianPlan);
             var lines = File.ReadAllLines(Path.Combine(args[0], "signal-pedestrian-uturn-import.khcs")).ToList();
             var approachIndex = lines.IndexOf("[Approaches]") + 1;
@@ -202,7 +202,7 @@ internal static partial class VerificationRunner
         Check(onlyAuxU.UTurnMovements![1].Name.Contains("부가차로", StringComparison.Ordinal), "유턴 단독 이용 시 부가차로 표시");
         if (args.Length == 1)
         {
-            var native = Path.Combine(args[0], "signal-auxiliary-uturn.khcm26");
+            var native = Path.Combine(args[0], "signal-auxiliary-uturn.khca26");
             SignalFiles.Write(native, auxiliaryUPlan);
             var lines = File.ReadAllLines(Path.Combine(args[0], "signal-shared-pedestrian-uturn-import.khcs")).ToList();
             var approachIndex = lines.IndexOf("[Approaches]") + 1;

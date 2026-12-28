@@ -81,7 +81,7 @@ if (($associationBefore -join ',') -ne ($associationAfter -join ',')) { throw 'F
 $currentFixtureMs = $null
 if ($RequireKhca26) {
     $capabilities = Get-Item 'HKCU:\Software\KHCA\2026\Capabilities\FileAssociations'
-    foreach ($extension in '.khca26', '.khcm26', '.khcs') {
+    foreach ($extension in '.khca26', '.khcs') {
         $type = if ($extension -eq '.khcs') { 'Exchange' } else { 'Project' }
         if ($capabilities.GetValue($extension) -ne "KHCA.2026.$type") {
             throw "The installed application did not register $extension."

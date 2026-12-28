@@ -255,7 +255,7 @@ internal sealed partial class SignalWindow
             location = dialog.FileName;
             chooseFolder = true;
         }
-        else if (!HighwayFiles.IsLegacyProjectPath(location) && intersection.Length > 0 && !string.Equals(Path.GetFileNameWithoutExtension(location), intersection, StringComparison.OrdinalIgnoreCase))
+        else if (intersection.Length > 0 && !string.Equals(Path.GetFileNameWithoutExtension(location), intersection, StringComparison.OrdinalIgnoreCase))
         {
             var renamed = Path.Combine(Path.GetDirectoryName(location) ?? "", intersection + HighwayFiles.ProjectExtension);
             if (File.Exists(renamed) && AppMessage.Show(this, $"같은 이름의 파일이 있습니다. 덮어쓸까요?\n{renamed}", "저장",
@@ -263,8 +263,6 @@ internal sealed partial class SignalWindow
             location = renamed;
         }
 
-        if (ProjectSavePath.Resolve(this, location, out var migration) is not { } target) return false;
-        location = target;
         return Guard(() =>
         {
             var input = ReadInput();
@@ -290,7 +288,7 @@ internal sealed partial class SignalWindow
             if (chooseFolder) SaveLocation.RememberFile(location);
             RecentFiles.Add(location);
             dirty = false;
-            SetStatus(migration + "저장 완료");
+            SetStatus("저장 완료");
         });
     }
     private bool ConfirmLeave() => !dirty || AppMessage.AskToSaveChanges(this) switch

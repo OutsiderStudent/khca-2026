@@ -500,14 +500,12 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnaly
             chooseFolder = true;
         }
 
-        if (ProjectSavePath.Resolve(this, destination, out var migration) is not { } target) return;
-        destination = target;
         RoundaboutFiles.Write(destination, ReadInput());
         path = destination;
         if (chooseFolder) SaveLocation.RememberFile(destination);
         RecentFiles.Add(destination);
         edits.Reset();
-        UpdateTitle(migration + "회전교차로 프로젝트 저장 완료");
+        UpdateTitle("회전교차로 프로젝트 저장 완료");
     }
 
     private void ExportKhcs()

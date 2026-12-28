@@ -36,8 +36,7 @@ using System.Text.Json.Serialization;
 
 CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 var (mode, root, tag) = (args[0], args[1], args[2]);
-var extension = args[3] != "auto" ? args[3]
-    : HighwayFiles.IsProjectPath("합성.khca26") ? ".khca26" : ".khcm26";
+const string extension = ".khca26";
 var settings = new JsonSerializerOptions { NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals };
 var failed = false;
 
@@ -61,7 +60,10 @@ void Check<TInput, TResult>(string tool, Func<TInput> sample, Action<string, TIn
             File.WriteAllText(resultSnapshot, JsonSerializer.Serialize(calculate(oldInput), settings));
             return;
         }
-        var input = read(oldProject);
+        // The .khcm26 extension is no longer opened. Its contents open under the current extension.
+        var renamed = Path.ChangeExtension(oldProject, extension);
+        File.Copy(oldProject, renamed, true);
+        var input = read(renamed);
         var result = calculate(input);
         write(newProject, input);
         var reopened = read(newProject);
@@ -127,7 +129,6 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dotnet", default="dotnet", help="Path to the .NET 8 CLI.")
     parser.add_argument("--candidate", default=ROOT, type=Path, help="Checkout used to open and resave projects.")
-    parser.add_argument("--new-extension", default="auto", choices=("auto", ".khca26", ".khcm26"))
     parser.add_argument("tags", nargs="*", default=[f"v0.1.0-beta.{version}" for version in range(56, 60)])
     args = parser.parse_args()
     scratch = Path(tempfile.mkdtemp(prefix="khca-legacy-projects-"))
@@ -142,11 +143,11 @@ def main():
         with tarfile.open(fileobj=io.BytesIO(sources)) as archive:
             archive.extractall(test, filter="data")
         original = build(args.dotnet, test / ENGINE, test / "writer")
-        written = subprocess.run([args.dotnet, original, "write", test, tag, args.new_extension], check=False)
+        written = subprocess.run([args.dotnet, original, "write", test, tag], check=False)
         if written.returncode:
             failed = True
             continue
-        checked = subprocess.run([args.dotnet, candidate, "check", test, tag, args.new_extension], check=False)
+        checked = subprocess.run([args.dotnet, candidate, "check", test, tag], check=False)
         failed |= checked.returncode != 0
     return int(failed)
 

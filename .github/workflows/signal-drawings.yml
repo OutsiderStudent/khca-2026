@@ -93,10 +93,14 @@ jobs:
         shell: pwsh
         run: |
           $out = Join-Path $PWD 'artifacts/plan-versions'
-          $fixture = Join-Path $PWD 'dotnet/Verification2026/Fixtures/SignalRightBay/synthetic-eastbound-three-markings.khcm26'
+          $fixture = Join-Path $PWD 'dotnet/Verification2026/Fixtures/SignalRightBay/synthetic-eastbound-three-markings.khca26'
           foreach ($version in @('beta.48', 'beta.50', 'candidate')) {
+            $drawing = $fixture
             if ($version -eq 'candidate') { $app = (Resolve-Path artifacts/app/KHCA-2026.exe).Path }
             else {
+              # 두 베타는 이전 확장자만 연다. 내용은 같은 파일이다.
+              $drawing = Join-Path $env:RUNNER_TEMP 'synthetic-eastbound-three-markings.khcm26'
+              Copy-Item $fixture $drawing -Force
               $tag = "v0.1.0-$version"
               $ref = Join-Path $env:RUNNER_TEMP "plan-$version"
               git fetch --no-tags origin tag $tag
@@ -119,7 +123,7 @@ jobs:
               $app = Join-Path $ref 'dotnet/Desktop2026/bin/Release/net8.0-windows/KHCA-2026.exe'
             }
             $destination = Join-Path $out $version
-            $process = Start-Process -FilePath $app -ArgumentList '--capture-signal-plan-comparison', "`"$destination`"", "`"$fixture`"" -PassThru
+            $process = Start-Process -FilePath $app -ArgumentList '--capture-signal-plan-comparison', "`"$destination`"", "`"$drawing`"" -PassThru
             if (-not $process.WaitForExit(30000)) { $process.Kill(); throw "도면 캡처 시간 초과: $version" }
             Get-Content (Join-Path $destination 'log.txt')
             if ($process.ExitCode -ne 0) { exit $process.ExitCode }

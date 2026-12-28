@@ -65,7 +65,7 @@ internal static partial class VerificationRunner
         {
             for (var i = 1; i <= 6; i++)
             {
-                var file = Path.Combine(args[0], $"pedestrian-example-{i}.khcm26");
+                var file = Path.Combine(args[0], $"pedestrian-example-{i}.khca26");
                 var input = PedestrianExamples.Load(i);
                 PedestrianFiles.Write(file, input);
                 Check(PedestrianFiles.IsPedestrian(file) && PedestrianFiles.Read(file) == input, "제13장 프로젝트 저장 및 재열기");

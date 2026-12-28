@@ -35,7 +35,7 @@ internal static partial class VerificationRunner
                     Stages = [draft.Stages[0] with { ThroughRightWindow = new(5, 15) }, .. draft.Stages.Skip(1)],
                 };
                 var path = Path.Combine(branchExchangeFolder.FullName, $"{(relocate ? "relocated" : "new")}-{legCount}-od-export.khcs");
-                var project = Path.ChangeExtension(path, ".khcm26");
+                var project = Path.ChangeExtension(path, ".khca26");
                 SignalFiles.Write(project, input);
                 var saved = SignalFiles.Read(project);
                 SignalFiles.WriteOfficial(path, saved);
@@ -62,7 +62,7 @@ internal static partial class VerificationRunner
                     var withOrdinaryRows = SignalFiles.AddMissingFiveLegMovements(input);
                     Check(withOrdinaryRows.FiveLegGeometry!.Movements.Any(move => move.Kind == "T"),
                         "기종점 표의 주 직진 행 추가");
-                    var withOrdinaryRowsPath = Path.Combine(branchExchangeFolder.FullName, "new-six-all-od-rows.khcm26");
+                    var withOrdinaryRowsPath = Path.Combine(branchExchangeFolder.FullName, "new-six-all-od-rows.khca26");
                     SignalFiles.Write(withOrdinaryRowsPath, withOrdinaryRows);
                     var reopened = SignalAnalysis.CalculateKhcsRecordedBranchComparison(SignalFiles.Read(withOrdinaryRowsPath));
                     Check(reopened.ImportedMovementResults!.SequenceEqual(before.ImportedMovementResults!) && reopened.Los == before.Los,
@@ -107,7 +107,7 @@ internal static partial class VerificationRunner
                         error.Message.Contains("갈래를 공유합니다", StringComparison.Ordinal)) { }
                 }
                 var khcs = Path.Combine(branchExchangeFolder.FullName, fixture + "-export.khcs");
-                var nativeProject = Path.Combine(branchExchangeFolder.FullName, fixture + ".khcm26");
+                var nativeProject = Path.Combine(branchExchangeFolder.FullName, fixture + ".khca26");
                 SignalFiles.Write(nativeProject, project);
                 SignalFiles.WriteOfficial(khcs, SignalFiles.Read(nativeProject));
                 var reopened = SignalFiles.Read(khcs);
@@ -178,7 +178,7 @@ internal static partial class VerificationRunner
             {
                 var basename = sample + ".khcs";
                 var input = SignalFiles.Read(Path.Combine(mixedAndStandaloneFolder, basename));
-                var project = Path.Combine(branchExchangeFolder.FullName, sample + ".khcm26");
+                var project = Path.Combine(branchExchangeFolder.FullName, sample + ".khca26");
                 var exchange = Path.Combine(branchExchangeFolder.FullName, basename);
                 SignalFiles.Write(project, input);
                 var saved = SignalFiles.Read(project);
@@ -220,7 +220,7 @@ internal static partial class VerificationRunner
             {
                 var filename = sample.Key + ".khcs";
                 var original = SignalFiles.Read(Path.Combine(singleDirectionFolder, filename));
-                var project = Path.Combine(branchExchangeFolder.FullName, sample.Key + ".khcm26");
+                var project = Path.Combine(branchExchangeFolder.FullName, sample.Key + ".khca26");
                 var exchange = Path.Combine(branchExchangeFolder.FullName, filename);
                 SignalFiles.Write(project, original);
                 var saved = SignalFiles.Read(project);
@@ -271,7 +271,7 @@ internal static partial class VerificationRunner
             {
                 var filename = sample + ".khcs";
                 var source = SignalFiles.Read(Path.Combine(concurrentConflictFolder, filename));
-                var ownProject = Path.Combine(branchExchangeFolder.FullName, sample + ".khcm26");
+                var ownProject = Path.Combine(branchExchangeFolder.FullName, sample + ".khca26");
                 var exchange = Path.Combine(branchExchangeFolder.FullName, filename);
                 SignalFiles.Write(ownProject, source);
                 var saved = SignalFiles.Read(ownProject);
@@ -300,7 +300,7 @@ internal static partial class VerificationRunner
                         : "분기 경로가 교차합니다", StringComparison.Ordinal)) { }
 
                 if (sample == "five-common-exit")
-                    CheckFiveLegGuidePaths(saved, Path.Combine(branchExchangeFolder.FullName, "five-guide-paths.khcm26"));
+                    CheckFiveLegGuidePaths(saved, Path.Combine(branchExchangeFolder.FullName, "five-guide-paths.khca26"));
                 CheckConcurrentResult(SignalAnalysis.CalculateKhcsBetaComparison(exported), "open", openDelay, openLos);
                 CheckConcurrentResult(SignalAnalysis.CalculateKhcsBetaComparison(betaSaved), "reopen", openDelay, openLos);
                 CheckConcurrentResult(SignalAnalysis.CalculateKhcsRecordedBranchComparison(exported), "recorded", recordedDelay, "E");
@@ -376,7 +376,7 @@ internal static partial class VerificationRunner
                 };
                 var filename = sample + ".khcs";
                 var imported = SignalFiles.Read(Path.Combine(threeOriginsFolder, filename));
-                var project = Path.Combine(branchExchangeFolder.FullName, sample + ".khcm26");
+                var project = Path.Combine(branchExchangeFolder.FullName, sample + ".khca26");
                 var exchange = Path.Combine(branchExchangeFolder.FullName, filename);
                 SignalFiles.Write(project, imported);
                 var saved = SignalFiles.Read(project);
@@ -465,7 +465,7 @@ internal static partial class VerificationRunner
                 var greenRightFolder = Path.Combine(fiveLegFolder, expectsDedicatedRight ? "DedicatedRight" : "GreenOnlyRight");
                 var name = sample + ".khcs";
                 var source = SignalFiles.Read(Path.Combine(greenRightFolder, name));
-                var project = Path.Combine(branchExchangeFolder.FullName, sample + ".khcm26");
+                var project = Path.Combine(branchExchangeFolder.FullName, sample + ".khca26");
                 var exchange = Path.Combine(branchExchangeFolder.FullName, name);
                 SignalFiles.Write(project, source);
                 var saved = SignalFiles.Read(project);
@@ -542,7 +542,7 @@ internal static partial class VerificationRunner
                 var movements = geometry.Movements.Select(move => move.From == 1 && move.Kind == zeroKind
                     ? move with { Cars = 0, Heavy = 0 } : move).ToArray();
                 var input = standaloneBranches with { FiveLegGeometry = geometry with { Movements = movements } };
-                var project = Path.Combine(branchExchangeFolder.FullName, fixture + ".khcm26");
+                var project = Path.Combine(branchExchangeFolder.FullName, fixture + ".khca26");
                 var khcs = Path.Combine(branchExchangeFolder.FullName, fixture + "-export.khcs");
                 SignalFiles.Write(project, input);
                 SignalFiles.WriteOfficial(khcs, SignalFiles.Read(project));
@@ -577,7 +577,7 @@ internal static partial class VerificationRunner
             {
                 var fixture = "different-green-" + sample;
                 var input = SignalFiles.Read(Path.Combine(fiveLegFolder, fixture + ".khcs"));
-                var native = Path.Combine(branchExchangeFolder.FullName, fixture + ".khcm26");
+                var native = Path.Combine(branchExchangeFolder.FullName, fixture + ".khca26");
                 var khcs = Path.Combine(branchExchangeFolder.FullName, fixture + "-export.khcs");
                 SignalFiles.Write(native, input);
                 SignalFiles.WriteOfficial(khcs, SignalFiles.Read(native));
@@ -618,7 +618,7 @@ internal static partial class VerificationRunner
                 foreach (var entered in new[] { 0d, .75, 1d })
                 {
                     var manual = project with { Approaches = [project.Approaches[0] with { UpstreamSaturation = entered }, .. project.Approaches.Skip(1)] };
-                    var path = Path.Combine(upstreamProjectFolder.FullName, "upstream.khcm26");
+                    var path = Path.Combine(upstreamProjectFolder.FullName, "upstream.khca26");
                     SignalFiles.Write(path, manual);
                     var reopened = SignalFiles.Read(path);
                     Check(reopened.Approaches[0].UpstreamSaturation == entered, "5·6지 직접 상류 포화도 저장·재열기");

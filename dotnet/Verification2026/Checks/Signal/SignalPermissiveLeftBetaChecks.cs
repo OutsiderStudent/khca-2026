@@ -120,7 +120,7 @@ internal static class SignalPermissiveLeftBetaChecks
         var directory = Directory.CreateTempSubdirectory("khca-combined-exclusive-right-");
         try
         {
-            var project = Path.Combine(directory.FullName, "right.khcm26");
+            var project = Path.Combine(directory.FullName, "right.khca26");
             var exchange = Path.ChangeExtension(project, "khcs");
             foreach (var row in File.ReadLines(Path.Combine(fixtures, "combined-exclusive-right-beta.csv")).Skip(1))
             {
@@ -181,7 +181,7 @@ internal static class SignalPermissiveLeftBetaChecks
         var directory = Directory.CreateTempSubdirectory("khca-continuous-left-");
         try
         {
-            var project = Path.Combine(directory.FullName, "continuous.khcm26");
+            var project = Path.Combine(directory.FullName, "continuous.khca26");
             var official = Path.Combine(directory.FullName, "continuous.khcs");
             SignalStage[] reversed = [source.Stages[1], source.Stages[0], .. source.Stages.Skip(2)];
             foreach (var stages in new[] { source.Stages.ToArray(), reversed })
@@ -396,7 +396,7 @@ internal static class SignalPermissiveLeftBetaChecks
         var directory = Directory.CreateTempSubdirectory("khcm-opposing-right-");
         try
         {
-            var project = Path.Combine(directory.FullName, "right.khcm26");
+            var project = Path.Combine(directory.FullName, "right.khca26");
             var exchange = Path.Combine(directory.FullName, "right.khcs");
             foreach (var test in cases)
             {
@@ -485,7 +485,7 @@ internal static class SignalPermissiveLeftBetaChecks
         var observedDirectory = Directory.CreateTempSubdirectory("khcm-observed-through-queue-");
         try
         {
-            var project = Path.Combine(observedDirectory.FullName, "observed.khcm26");
+            var project = Path.Combine(observedDirectory.FullName, "observed.khca26");
             var official = Path.Combine(observedDirectory.FullName, "observed.khcs");
             foreach (var (observed, clearance, capacity) in new[]
             {
@@ -547,7 +547,7 @@ internal static class SignalPermissiveLeftBetaChecks
         try
         {
             var exchange = Path.Combine(directory.FullName, "shared.khcs");
-            var project = Path.Combine(directory.FullName, "shared.khcm26");
+            var project = Path.Combine(directory.FullName, "shared.khca26");
             var mixedFiles = Directory.EnumerateFiles(fixtures, "shared-left-*.khcs")
                 .Where(file => !Path.GetFileName(file).Contains("-single", StringComparison.Ordinal));
             var fourLaneFiles = new[] { "combined-multi-lane-lag-four-over-574.khcs", "combined-multi-lane-lag-four-over-650.khcs" }
@@ -656,7 +656,7 @@ internal static class SignalPermissiveLeftBetaChecks
             foreach (var rows in records)
             {
                 var source = SignalFiles.Read(Path.Combine(fixtures, rows.Key));
-                var project = Path.Combine(directory.FullName, "signal.khcm26");
+                var project = Path.Combine(directory.FullName, "signal.khca26");
                 var exchange = Path.Combine(directory.FullName, "signal.khcs");
                 SignalFiles.Write(project, source);
                 SignalFiles.WriteOfficial(exchange, source);

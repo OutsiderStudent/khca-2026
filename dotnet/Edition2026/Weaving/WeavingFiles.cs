@@ -44,14 +44,14 @@ public static class WeavingFiles
             using var reader = OpenOfficial(path);
             input = ReadOfficial(reader);
         }
-        else throw new InvalidDataException(".khcm26 또는 공식 .khcs 파일을 선택하세요.");
+        else throw new InvalidDataException(".khca26 또는 공식 .khcs 파일을 선택하세요.");
         input.Validate();
         return input;
     }
 
     public static void Write(string path, WeavingInput input)
     {
-        if (!HighwayFiles.IsProjectPath(path)) throw new InvalidDataException(".khcm26 확장자로 저장하세요.");
+        if (!HighwayFiles.IsProjectPath(path)) throw new InvalidDataException(".khca26 확장자로 저장하세요.");
         input.Validate();
         var destination = Path.GetFullPath(path);
         var temporary = Path.Combine(Path.GetDirectoryName(destination)!, $".{Guid.NewGuid():N}.tmp");
@@ -95,16 +95,16 @@ public static class WeavingFiles
     {
         input.Validate();
         if (input.ObservedWeaving.HasValue || input.ObservedNonweaving.HasValue)
-            throw new InvalidDataException("본선 관측속도 두 항목은 .khcm26으로 저장하세요. KHCS 베타 교환 형식에서는 이 두 값을 보존할 수 없습니다.");
+            throw new InvalidDataException("본선 관측속도 두 항목은 .khca26으로 저장하세요. KHCS 베타 교환 형식에서는 이 두 값을 보존할 수 없습니다.");
         if (input.DesignSpeed > 100 || !input.IsRampRamp && input.ObservedSpeed.HasValue ||
             input.LaneWidth != 3.5m || input.Shoulder != 1.5m || input.IsDesign && input.Target is not (HighwayServiceLevel.C or HighwayServiceLevel.D))
-            throw new InvalidDataException("이 설계속도·기하구조·관측속도 또는 목표 LOS를 보존하려면 .khcm26으로 저장하세요.");
+            throw new InvalidDataException("이 설계속도·기하구조·관측속도 또는 목표 LOS를 보존하려면 .khca26으로 저장하세요.");
         if (!HasExchangeVolumes(input))
-            throw new InvalidDataException("KHCS 엇갈림구간 파일은 이동류별 0~20,000대/시의 정수 교통량을 저장합니다. 원래 교통량은 .khcm26으로 저장하세요.");
+            throw new InvalidDataException("KHCS 엇갈림구간 파일은 이동류별 0~20,000대/시의 정수 교통량을 저장합니다. 원래 교통량은 .khca26으로 저장하세요.");
         if (!HasExchangeDesignRange(input))
-            throw new InvalidDataException("KHCS 베타는 음수 또는 소수인 설계 검토 길이·간격을 보존하지 않습니다. 입력값은 .khcm26으로 저장하세요.");
+            throw new InvalidDataException("KHCS 베타는 음수 또는 소수인 설계 검토 길이·간격을 보존하지 않습니다. 입력값은 .khca26으로 저장하세요.");
         if (!HasExchangeMeasuredLengths(input))
-            throw new InvalidDataException("KHCS 베타는 엇갈림 길이와 경사구간 길이를 정수 m로 저장합니다. 원래 값은 .khcm26으로 저장하세요.");
+            throw new InvalidDataException("KHCS 베타는 엇갈림 길이와 경사구간 길이를 정수 m로 저장합니다. 원래 값은 .khca26으로 저장하세요.");
         var speed = input.IsRampRamp
             ? new WeavingKhcsSpeed(input.ObservedSpeed.HasValue,
                 input.RampSpeedBlank ? null : input.ObservedSpeed ?? input.InactiveRampSpeed ?? 55)

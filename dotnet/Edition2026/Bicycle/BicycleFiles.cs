@@ -132,7 +132,7 @@ public static class BicycleFiles
                     throw new InvalidDataException("방향별 교통조건을 확인하세요.");
                 if (input.Width is < 0 or > 10 || input.LeftClearance is < 0 or > 2 || input.RightClearance is < 0 or > 2 ||
                     input.LeftObstacleDistance is < 0 or > 2 || input.RightObstacleDistance is < 0 or > 2)
-                    throw new InvalidDataException("KHCS 기본구간의 노면폭은 0~10m, 측방여유와 장애물 거리는 0~2m까지 저장됩니다. 원래 값은 .khcm26으로 저장하세요.");
+                    throw new InvalidDataException("KHCS 기본구간의 노면폭은 0~10m, 측방여유와 장애물 거리는 0~2m까지 저장됩니다. 원래 값은 .khca26으로 저장하세요.");
                 fields["W0"] = N(input.Width);
                 fields["LWL"] = N(input.LeftClearance);
                 fields["LWR"] = N(input.RightClearance);
@@ -150,18 +150,18 @@ public static class BicycleFiles
                     throw new InvalidDataException("KHCS 신호교차로 유형의 교차로 신호조건은 한 행이어야 합니다.");
                 var signal = input.Signals[0];
                 if (signal.Green > 100)
-                    throw new InvalidDataException("KHCS 자전거도로 신호교차로 화면은 녹색시간을 최대 100초까지 저장합니다. 현재 값을 보존하려면 .khcm26으로 저장하세요.");
+                    throw new InvalidDataException("KHCS 자전거도로 신호교차로 화면은 녹색시간을 최대 100초까지 저장합니다. 현재 값을 보존하려면 .khca26으로 저장하세요.");
                 if (signal.Cycle > 300)
-                    throw new InvalidDataException("KHCS 자전거도로 신호교차로 화면은 주기를 최대 300초까지 저장합니다. 현재 값을 보존하려면 .khcm26으로 저장하세요.");
+                    throw new InvalidDataException("KHCS 자전거도로 신호교차로 화면은 주기를 최대 300초까지 저장합니다. 현재 값을 보존하려면 .khca26으로 저장하세요.");
                 if (signal.Cycle is null or < 1)
-                    throw new InvalidDataException("KHCS 자전거도로 신호교차로 화면은 주기를 최소 1초로 저장합니다. 현재 값을 보존하려면 .khcm26으로 저장하세요.");
+                    throw new InvalidDataException("KHCS 자전거도로 신호교차로 화면은 주기를 최소 1초로 저장합니다. 현재 값을 보존하려면 .khca26으로 저장하세요.");
                 if (signal.Pedestrian && signal.Crossing > 100)
-                    throw new InvalidDataException("KHCS 자전거도로 신호교차로 화면은 횡단도 길이를 최대 100m까지 저장합니다. 현재 값을 보존하려면 .khcm26으로 저장하세요.");
+                    throw new InvalidDataException("KHCS 자전거도로 신호교차로 화면은 횡단도 길이를 최대 100m까지 저장합니다. 현재 값을 보존하려면 .khca26으로 저장하세요.");
                 if (!signal.Pedestrian && signal.Crossing.GetValueOrDefault() != 0)
-                    throw new InvalidDataException("KHCS에서 차량 직진신호를 선택하면 횡단도 길이를 0m로 저장합니다. 현재 값을 보존하려면 .khcm26으로 저장하세요.");
+                    throw new InvalidDataException("KHCS에서 차량 직진신호를 선택하면 횡단도 길이를 0m로 저장합니다. 현재 값을 보존하려면 .khca26으로 저장하세요.");
                 var (width, bikes, pmd) = BicycleAnalysis.SignalInputs(input, signal);
                 if (signal.Green < 0 || signal.Crossing < 0 || width is < 0 or > 3.5 || bikes is < 0 or > 9999 || pmd is < 0 or > 9999)
-                    throw new InvalidDataException("KHCS에서 신호시간, 횡단도 길이, 도로 폭 또는 교통량이 달라질 수 있습니다. 원래 값을 보존하려면 .khcm26으로 저장하세요.");
+                    throw new InvalidDataException("KHCS에서 신호시간, 횡단도 길이, 도로 폭 또는 교통량이 달라질 수 있습니다. 원래 값을 보존하려면 .khca26으로 저장하세요.");
                 fields["S_Width"] = N(width);
                 fields["S_Vol1"] = N(bikes);
                 fields["S_Vol2"] = N(pmd);
@@ -173,7 +173,7 @@ public static class BicycleFiles
             case BicycleMode.Urban:
                 var defaults = BicycleAnalysis.BetaUrbanDefaults(input);
                 if (input.Width != defaults.Width || input.Bikes != defaults.Bikes || input.Pmd != defaults.Pmd)
-                    throw new InvalidDataException("KHCS에서 도시가로의 기본 폭이나 기본 교통량이 달라집니다. 원래 입력은 .khcm26으로 저장하세요.");
+                    throw new InvalidDataException("KHCS에서 도시가로의 기본 폭이나 기본 교통량이 달라집니다. 원래 입력은 .khca26으로 저장하세요.");
                 fields["U_Width"] = N(input.Width);
                 fields["U_Vol1"] = N(input.Bikes);
                 fields["U_Vol2"] = N(input.Pmd);

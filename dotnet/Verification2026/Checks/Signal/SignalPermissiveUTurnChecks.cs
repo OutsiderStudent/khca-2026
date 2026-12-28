@@ -14,7 +14,7 @@ internal static class SignalPermissiveUTurnChecks
                 var fields = row.Split(',');
                 var file = fields[0];
                 var input = SignalFiles.Read(Path.Combine(fixtures, file));
-                var own = Path.Combine(folder.FullName, "input.khcm26");
+                var own = Path.Combine(folder.FullName, "input.khca26");
                 var official = Path.ChangeExtension(own, "khcs");
                 SignalFiles.Write(own, input);
                 SignalFiles.WriteOfficial(official, input);
@@ -87,7 +87,7 @@ internal static class SignalPermissiveUTurnChecks
             var fields = row.Split(',');
             var file = fields[0];
             var input = SignalFiles.Read(Path.Combine(fixtures, file));
-            var own = Path.Combine(folder, "three-windows.khcm26");
+            var own = Path.Combine(folder, "three-windows.khca26");
             var official = Path.ChangeExtension(own, "khcs");
             SignalFiles.Write(own, input);
             SignalFiles.WriteOfficial(official, input);
@@ -138,7 +138,7 @@ internal static class SignalPermissiveUTurnChecks
             var fields = row.Split(',');
             var file = fields[0];
             var input = SignalFiles.Read(Path.Combine(fixtures, file));
-            var own = Path.Combine(folder, "pedestrian.khcm26");
+            var own = Path.Combine(folder, "pedestrian.khca26");
             var official = Path.ChangeExtension(own, "khcs");
             SignalFiles.Write(own, input);
             SignalFiles.WriteOfficial(official, input);
@@ -201,7 +201,7 @@ internal static class SignalPermissiveUTurnChecks
             var fields = row.Split(',');
             var file = fields[0];
             var input = SignalFiles.Read(Path.Combine(fixtures, file));
-            var own = Path.Combine(folder, "combined.khcm26");
+            var own = Path.Combine(folder, "combined.khca26");
             var official = Path.ChangeExtension(own, "khcs");
             SignalFiles.Write(own, input);
             SignalFiles.WriteOfficial(official, input);

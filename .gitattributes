@@ -10,7 +10,7 @@
 
 # 분석 파일과 검증 기준 파일은 바이트 그대로 보존합니다. CRLF와 LF가 섞여 있어 변환하면 검증 기준이 바뀝니다.
 *.khcs      -text
-*.khcm26    -text
+*.khca26    -text
 *.csv       -text
 
 *.png       binary

@@ -13,7 +13,7 @@ internal static class BicycleSignalChecks
         var maximumError = 0d;
         try
         {
-            var project = Path.Combine(work.FullName, "bicycle.khcm26");
+            var project = Path.Combine(work.FullName, "bicycle.khca26");
             var exchange = Path.Combine(work.FullName, "bicycle.khcs");
             foreach (var sample in cases)
             {
@@ -97,7 +97,7 @@ internal static class BicycleSignalChecks
         var gradeDifferences = new List<string>();
         try
         {
-            var project = Path.Combine(work.FullName, "urban.khcm26");
+            var project = Path.Combine(work.FullName, "urban.khca26");
             var exchange = Path.Combine(work.FullName, "urban.khcs");
             foreach (var sample in cases)
             {
@@ -187,7 +187,7 @@ internal static class BicycleSignalChecks
         var work = Directory.CreateTempSubdirectory("khcm-bicycle-composite-los-");
         try
         {
-            var project = Path.Combine(work.FullName, "urban.khcm26");
+            var project = Path.Combine(work.FullName, "urban.khca26");
             var exchange = Path.Combine(work.FullName, "urban.khcs");
             foreach (var sample in cases)
             {
@@ -221,7 +221,7 @@ internal static class BicycleSignalChecks
         var restrictedExports = 0;
         try
         {
-            var project = Path.Combine(work.FullName, "urban.khcm26");
+            var project = Path.Combine(work.FullName, "urban.khca26");
             var exchange = Path.Combine(work.FullName, "urban.khcs");
             foreach (var sample in cases)
             {
@@ -279,7 +279,7 @@ internal static class BicycleSignalChecks
         var rejected = 0;
         try
         {
-            var project = Path.Combine(work.FullName, "urban.khcm26");
+            var project = Path.Combine(work.FullName, "urban.khca26");
             var exchange = Path.Combine(work.FullName, "urban.khcs");
             foreach (var sample in rows)
             {
@@ -345,7 +345,7 @@ internal static class BicycleSignalChecks
         var rejected = 0;
         try
         {
-            var project = Path.Combine(work.FullName, "urban.khcm26");
+            var project = Path.Combine(work.FullName, "urban.khca26");
             var exchange = Path.Combine(work.FullName, "urban.khcs");
             foreach (var sample in rows)
             {
@@ -389,7 +389,7 @@ internal static class BicycleSignalChecks
         var work = Directory.CreateTempSubdirectory("khcm-bicycle-urban-rows-");
         try
         {
-            var project = Path.Combine(work.FullName, "urban.khcm26");
+            var project = Path.Combine(work.FullName, "urban.khca26");
             var exchange = Path.Combine(work.FullName, "urban.khcs");
             foreach (var sample in rows)
             {
@@ -428,7 +428,7 @@ internal static class BicycleSignalChecks
         var urban = 0;
         try
         {
-            var project = Path.Combine(work.FullName, "bicycle.khcm26");
+            var project = Path.Combine(work.FullName, "bicycle.khca26");
             var exchange = Path.Combine(work.FullName, "bicycle.khcs");
             foreach (var sample in cases)
             {
@@ -465,7 +465,7 @@ internal static class BicycleSignalChecks
         var adjusted = 0;
         try
         {
-            var project = Path.Combine(work.FullName, "signal.khcm26");
+            var project = Path.Combine(work.FullName, "signal.khca26");
             var exchange = Path.Combine(work.FullName, "signal.khcs");
             foreach (var sample in cases)
             {

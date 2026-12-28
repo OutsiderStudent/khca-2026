@@ -357,7 +357,7 @@ public static class PedestrianFiles
         void CountField(string key, double value, string description)
         {
             if (!double.IsFinite(value) || value < 0 || value != Math.Truncate(value))
-                throw new InvalidDataException($"KHCS의 {description} 항목은 정수만 저장합니다. 원래 값을 보존하려면 .khcm26으로 저장하세요.");
+                throw new InvalidDataException($"KHCS의 {description} 항목은 정수만 저장합니다. 원래 값을 보존하려면 .khca26으로 저장하세요.");
             fields.Add(new($"IN.{key}", value == 0 ? "0" : value.ToString("F0", CultureInfo.InvariantCulture)));
         }
         if (input.Mode == PedestrianMode.Design)
@@ -387,7 +387,7 @@ public static class PedestrianFiles
             NumberField(input.Facility == PedestrianFacility.Stairway && input.Direct ? "WeDirect" : "Wt", input.Width);
             if (input.PeakMinutes != 15 && double.IsFinite(equivalentPeople) && equivalentPeople >= 0 &&
                 equivalentPeople != Math.Truncate(equivalentPeople))
-                throw new InvalidDataException($"15분 환산 결과는 {equivalentPeople:G}명입니다. KHCS는 정수만 저장합니다. 원래 관측값은 .khcm26에 저장할 수 있습니다.");
+                throw new InvalidDataException($"15분 환산 결과는 {equivalentPeople:G}명입니다. KHCS는 정수만 저장합니다. 원래 관측값은 .khca26에 저장할 수 있습니다.");
             CountField("V15", equivalentPeople, "15분 보행량 또는 환산 인원");
             if (input.Facility == PedestrianFacility.Walkway) NumberField("S", input.WalkingSpeed);
             else if (!input.Direct) NumberField("Handrail", input.Obstruction);

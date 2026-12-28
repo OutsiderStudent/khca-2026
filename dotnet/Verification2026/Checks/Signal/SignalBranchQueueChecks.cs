@@ -42,7 +42,7 @@ internal static class SignalBranchQueueChecks
         var folder = Directory.CreateTempSubdirectory("khcm26-branch-queue-");
         try
         {
-            var file = Path.Combine(folder.FullName, "branch-queue.khcm26");
+            var file = Path.Combine(folder.FullName, "branch-queue.khca26");
             SignalFiles.Write(file, queued);
             var saved = SignalFiles.Read(file);
             if (!saved.Approaches[0].Lanes.SequenceEqual(lanes))

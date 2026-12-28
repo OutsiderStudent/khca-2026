@@ -59,7 +59,7 @@ internal static partial class VerificationRunner
         try
         {
             var official = Path.Combine(weavingFolder.FullName, "설계.khcs");
-            var saved = Path.Combine(weavingFolder.FullName, "설계.khcm26");
+            var saved = Path.Combine(weavingFolder.FullName, "설계.khca26");
             string[] entries =
             [
                 "2026KHCS-WEAVING|v1", "SectionName=공식 예제 1", "Facility=0", "Mode=1", "DesignSpeed=0", "TargetLOS=1",
@@ -90,8 +90,8 @@ internal static partial class VerificationRunner
                 File.Copy(exported, Path.Combine(args[0], "weaving-export.khcs"), true);
                 File.Copy(official, Path.Combine(args[0], "weaving-example-1.khcs"), true);
                 for (var number = 1; number <= 3; number++)
-                    WeavingFiles.Write(Path.Combine(args[0], $"weaving-example-{number}.khcm26"), WeavingExamples.Load(number));
-                WeavingFiles.Write(Path.Combine(args[0], "weaving-example-3-no-speed.khcm26"), weaveRamp with
+                    WeavingFiles.Write(Path.Combine(args[0], $"weaving-example-{number}.khca26"), WeavingExamples.Load(number));
+                WeavingFiles.Write(Path.Combine(args[0], "weaving-example-3-no-speed.khca26"), weaveRamp with
                     { Name = "예제 3 · 관측속도 미입력", ObservedSpeed = null });
             }
         }

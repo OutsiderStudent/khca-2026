@@ -76,7 +76,7 @@ internal static class MultilaneChecks
             var custom = operating with { SaturationFlow = 1900 };
             Rejected(() => MultilaneFiles.WriteOfficial(exchange, custom), "사용자 지정 운영 포화교통류율 손실 차단");
             Check(original.SequenceEqual(File.ReadAllBytes(exchange)), "KHCS 기존 파일 보존");
-            var local = Path.Combine(work.FullName, "operating.khcm26");
+            var local = Path.Combine(work.FullName, "operating.khca26");
             MultilaneFiles.Write(local, custom);
             var persisted = MultilaneFiles.Read(local);
             Check(persisted.SaturationFlow == 1900, "운영 포화교통류율 저장");
@@ -113,7 +113,7 @@ internal static class MultilaneChecks
         var maximumError = 0d;
         try
         {
-            var local = Path.Combine(work.FullName, "road.khcm26");
+            var local = Path.Combine(work.FullName, "road.khca26");
             var official = Path.Combine(work.FullName, "road.khcs");
             foreach (var sample in cases)
             {
@@ -218,7 +218,7 @@ internal static class MultilaneChecks
         var work = Directory.CreateTempSubdirectory("khcm26-multilane-design-");
         try
         {
-            var local = Path.Combine(work.FullName, "design.khcm26");
+            var local = Path.Combine(work.FullName, "design.khca26");
             var official = Path.Combine(work.FullName, "design.khcs");
             foreach (var sample in cases)
             {
@@ -316,7 +316,7 @@ internal static class MultilaneChecks
                 var file = Path.Combine(folder, name + ".khcs");
                 if (!File.Exists(file)) file = Path.Combine(fixtureRoot, name + ".khcs");
                 var input = MultilaneFiles.Read(file);
-                var local = Path.Combine(work.FullName, name + ".khcm26");
+                var local = Path.Combine(work.FullName, name + ".khca26");
                 var official = Path.Combine(work.FullName, name + ".khcs");
                 MultilaneFiles.Write(local, input);
                 MultilaneFiles.WriteOfficial(official, MultilaneFiles.Read(local));
@@ -535,7 +535,7 @@ internal static class MultilaneChecks
                 Check(!File.ReadLines(reopenedBeta).Any(line => line.StartsWith("Work") || line.StartsWith("ObservedWorkCapacity")),
                     name + " 베타 재저장 시 공사 조건 키 삭제");
                 var segment = original.Segments.Single() with { WorkLengthKm = 3, WorkOpenLanes = open };
-                var file = Path.Combine(work.FullName, name + ".khcm26");
+                var file = Path.Combine(work.FullName, name + ".khca26");
                 var unfinished = original with { Segments = [segment] };
                 MultilaneFiles.Write(file, unfinished);
                 Check(MultilaneFiles.Read(file).Segments.Single() == segment, name + " 실측 전 공사 입력 보존");
@@ -629,7 +629,7 @@ internal static class MultilaneChecks
         var folder = Directory.CreateTempSubdirectory("khcm26-multilane-special-");
         try
         {
-            var native = Path.Combine(folder.FullName, "special.khcm26");
+            var native = Path.Combine(folder.FullName, "special.khca26");
             var beta = Path.Combine(folder.FullName, "existing.khcs");
             MultilaneFiles.WriteOfficial(beta, input with { Segments = [section with { LengthKm = 1 }] });
             var previous = File.ReadAllBytes(beta);
