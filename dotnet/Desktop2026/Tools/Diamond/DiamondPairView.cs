@@ -8,11 +8,12 @@ namespace Khcm.Desktop;
 internal sealed class DiamondPairView : Panel, IResultTable
 {
     // The junction that a side was taken from, while its tab is open.
-    private readonly WeakReference<SignalWindow>?[] sources = new WeakReference<SignalWindow>?[2];
+    private WeakReference<SignalWindow>?[] sources = new WeakReference<SignalWindow>?[2];
     private readonly bool[] stale = new bool[2];
     private readonly DiamondPairCanvas canvas;
     private readonly ResultCardPanel panel = new();
-    private readonly Stack<DiamondPairInput> undone = new(), done = new();
+    // Undo brings back where the junctions came from too.
+    private readonly Stack<(DiamondPairInput Input, WeakReference<SignalWindow>?[] Sources)> undone = new(), done = new();
     private DiamondRoute[] routes = [];
 
     internal DiamondPairInput Input { get; private set; } = new();
@@ -75,16 +76,20 @@ internal sealed class DiamondPairView : Panel, IResultTable
         canvas.Cancel();
         done.Clear();
         undone.Clear();
-        Array.Clear(sources);
+        sources = new WeakReference<SignalWindow>?[2];
         Array.Clear(stale);
         AutoScrollPosition = Point.Empty;
         Take(input);
     }
 
-    internal void Change(DiamondPairInput input)
+    internal void Change(DiamondPairInput input) => Change(input, sources);
+
+    private void Change(DiamondPairInput input, WeakReference<SignalWindow>?[] from)
     {
+        var before = (Input, sources);
+        sources = from;
         if (input == Input) return;
-        done.Push(Input);
+        done.Push(before);
         undone.Clear();
         Take(input);
         Edited?.Invoke();
@@ -95,8 +100,9 @@ internal sealed class DiamondPairView : Panel, IResultTable
     {
         var (from, to) = back ? (done, undone) : (undone, done);
         if (from.Count == 0) return;
-        to.Push(Input);
-        Take(from.Pop());
+        to.Push((Input, sources));
+        (var input, sources) = from.Pop();
+        Take(input);
         CheckSources();
         Edited?.Invoke();
         Status?.Invoke(back ? "되돌렸습니다." : "다시 적용했습니다.");
@@ -187,7 +193,7 @@ internal sealed class DiamondPairView : Panel, IResultTable
         if (open.Length == 0) menu.Items.Add(new ToolStripMenuItem("열려 있는 신호교차로가 없습니다") { Enabled = false });
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("파일에서 고르기...", null, (_, _) => Browse(side));
-        if (Junction(side) is not null) menu.Items.Add("비우기", null, (_, _) => { sources[side] = null; stale[side] = false; Change(Replace(side, null)); });
+        if (Junction(side) is not null) menu.Items.Add("비우기", null, (_, _) => { stale[side] = false; Change(Replace(side, null), From(side, null)); });
         menu.Closed += (_, _) => BeginInvoke(menu.Dispose);
         menu.Show(canvas, at);
     }
@@ -215,11 +221,17 @@ internal sealed class DiamondPairView : Panel, IResultTable
         return side == 0 ? Input with { First = signal, Movements = movements } : Input with { Second = signal, Movements = movements };
     }
 
+    private WeakReference<SignalWindow>?[] From(int side, SignalWindow? form)
+    {
+        var next = sources.ToArray();
+        next[side] = form is null ? null : new(form);
+        return next;
+    }
+
     internal void Pick(int side, SignalInput signal, SignalWindow? form)
     {
-        sources[side] = form is null ? null : new(form);
         stale[side] = false;
-        Change(Replace(side, signal));
+        Change(Replace(side, signal), From(side, form));
         canvas.Invalidate();
         if (Result.Issue == DiamondPairIssue.Cycle)
             AppMessage.Show(TopLevelControl, Result.Message, "신호 주기를 확인하세요", MessageBoxButtons.OK, MessageBoxIcon.Information);
