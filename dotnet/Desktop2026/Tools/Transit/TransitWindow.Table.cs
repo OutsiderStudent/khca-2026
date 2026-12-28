@@ -24,9 +24,20 @@ internal sealed partial class TransitWindow
 
     private void InitTable()
     {
+        tables[0].CommandBar.Add("교통카드 자료 가져오기", "카", true, ImportCard);
         edits.Pending = () => tables.Pending;
         tables.Edited += edits.MarkChanged;
         tables.Status += message => status.Text = message;
+    }
+
+    private void ImportCard()
+    {
+        using var dialog = new TransitCardDialog();
+        if (dialog.ShowDialog(TopLevelControl) != DialogResult.OK) return;
+        var count = tables[0].Append(dialog.Rows);
+        status.Text = $"교통카드 자료 {count}건을 넣었습니다." +
+            (count < dialog.Rows.Length ? $" 표는 {tables[0].Table.Limit}건까지여서 {dialog.Rows.Length - count}건은 넣지 못했습니다." : "") +
+            (dialog.WithoutPassengers ? " 승차·하차를 0으로 넣어 정차시간은 맞지 않습니다." : "");
     }
 
     private void NewTable()
