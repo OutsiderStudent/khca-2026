@@ -32,7 +32,10 @@ internal static partial class UiSnapshot
                 {
                     var rowIndex = table.GetPositionFromControl(caption).Row;
                     if (rowIndex >= 0 && table.GetControlFromPosition(1, rowIndex) is { Visible: true } field)
-                        Equal(caption.Top + caption.Height / 2, field.Top + field.Height / 2, "행 라벨과 편집기 중심");
+                        Equal(caption.Top + caption.Height / 2, 
+                            // A text box is lowered inside its field so that the letters are in the middle.
+                            field.Top + field.Height / 2 - (field is TextBox or UpDownBase && DesktopTheme.CustomColors ? CenteredText.EditShift(field) : 0),
+                            "행 라벨과 편집기 중심");
                 }
                 foreach (var row in table.Controls.OfType<ReferenceField>().Where(f => f.Visible)
                              .GroupBy(f => table.GetPositionFromControl(f).Row))
