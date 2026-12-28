@@ -297,6 +297,7 @@ internal sealed partial class AnalysisWindows : ApplicationContext
                 var facility = FacilityProject.ReadFacility(path);
                 if (facility == SectionProject.Facility) facility = MultilaneFiles.Facility;
                 if (facility == FreewaySectionProject.Facility) facility = HighwayFiles.Facility;
+                if (facility == DiamondPairFiles.Facility) facility = DiamondFiles.Facility;
                 facility = FacilityTableProject.Tool(facility);
                 return facility == RetiredFacility ? RetiredProject : FileTools.FirstOrDefault(tool => tool.Facility == facility);
             }

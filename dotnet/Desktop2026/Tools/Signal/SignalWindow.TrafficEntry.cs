@@ -77,6 +77,14 @@ internal sealed partial class SignalWindow
         return TrafficGuideView(plan, BuildTrafficDirections(), volumeMatrix);
     }
 
+    // The junction as it stands, for 결합부. Null while a value is being typed or is wrong.
+    internal SignalInput ReadForPair() => ReadInput();
+    internal SignalInput? TryReadForPair()
+    {
+        try { return ReadInput(); }
+        catch (Exception error) when (error is InvalidDataException or FacilityInputError or FormatException) { return null; }
+    }
+
     private SignalInput ReadInput()
     {
         if (!(fiveLegTemplate is null ? volumeMatrix.FinishVolume() : fiveVolumeMatrix?.EndEdit() != false))

@@ -11,49 +11,8 @@ internal static class DiamondPairChecks
         if (!condition) throw new InvalidDataException("결합부 두 교차로 · " + what);
     }
 
-    private static SignalVolume Mixed(double volume) => new(volume * .95, volume * .05);
-    private static SignalStage Stage(double green, double yellow, params (SignalDirection, SignalTurn)[] moves) =>
-        new() { Green = green, Yellow = yellow, Permissions = moves.Select(move => new SignalPermission(move.Item1, move.Item2)).ToArray() };
-    private static SignalApproach Road(SignalDirection direction, double phf, SignalTurn[] lanes, double left = 0, double through = 0, double right = 0, double grade = 0) => new()
-    {
-        Direction = direction, Phf = phf, Grade = grade, LeftRadius = 25, Lanes = lanes.Select(turns => new SignalLane(turns, 3.5)).ToArray(), Left = Mixed(left), Through = Mixed(through), Right = Mixed(right),
-    };
-
-    private static DiamondPairInput Example(int number) => number == 1 ? new()
-    {
-        Distance = 90,
-        First = new()
-        {
-            Name = "서측", Approaches = [Road(Eastbound, .95, [T, T, T, R], 0, 2645, 250), Road(Westbound, .95, [L, T, T, T], 575, 730), Road(Southbound, .95, [L, R], 74, 0, 114, 2)],
-            Stages = [Stage(27, 3, (Westbound, L | T)), Stage(42, 3, (Eastbound, T), (Westbound, T)), Stage(22, 3, (Southbound, L))],
-        },
-        Second = new()
-        {
-            Name = "동측", Approaches = [Road(Eastbound, .95, [L, T, T, T], 810, 1909), Road(Westbound, .95, [T, T, T, R], 0, 1073, 132), Road(Northbound, .95, [L, R], 228, 0, 251, 2)],
-            Stages = [Stage(27, 3, (Northbound, L)), Stage(42, 3, (Eastbound, T), (Westbound, T)), Stage(22, 3, (Eastbound, L | T))],
-        },
-        Movements = Standing(0, 4, .45, 0, 0, 0),
-    } : new()
-    {
-        Distance = 120,
-        First = new()
-        {
-            Name = "서측", Approaches = [Road(Eastbound, .97, [T, T, T | R], 0, 1100, 110), Road(Westbound, .97, [L, T, T, T], 285, 925), Road(Southbound, .97, [L, R], 185, 0, 120, 2)],
-            Stages = [Stage(30, 5, (Westbound, L | T)), Stage(25, 5, (Eastbound, T), (Westbound, T)), Stage(30, 5, (Southbound, L))],
-        },
-        Second = new()
-        {
-            Name = "동측", Approaches = [Road(Eastbound, .97, [L, T, T, T], 200, 1085), Road(Westbound, .97, [T, T, T | R], 0, 1085, 180), Road(Northbound, .97, [L, R], 125, 0, 210, 2)],
-            Stages = [Stage(30, 5, (Eastbound, T), (Westbound, T)), Stage(25, 5, (Eastbound, L | T)), Stage(30, 5, (Northbound, L))],
-        },
-        Movements = Standing(0, 3, .46, 0, 3, .52),
-    };
-
-    private static DiamondPairMovement[] Standing(double west, double north, double eastLink, double east, double south, double westLink) =>
-    [
-        new(DiamondLeg.WestRoad, T) { Standing = west }, new(DiamondLeg.NorthRamp, L) { Standing = north }, new(DiamondLeg.EastLink, T) { Standing = eastLink },
-        new(DiamondLeg.EastRoad, T) { Standing = east }, new(DiamondLeg.SouthRamp, L) { Standing = south }, new(DiamondLeg.WestLink, T) { Standing = westLink },
-    ];
+    private static DiamondPairInput Example(int number) => DiamondPairExamples.Load(number);
+    private static DiamondPairMovement[] Standing(double west, double north, double eastLink, double east, double south, double westLink) => DiamondPairExamples.Standing(west, north, eastLink, east, south, westLink);
 
     private static bool Same(DiamondResult found, DiamondResult expected) => Math.Abs(found.Delay - expected.Delay) < 1e-6 && found.Los == expected.Los && found.Groups.Count == expected.Groups.Count &&
         found.Groups.All(group => expected.Groups.Any(other => other.Group.Leg == group.Group.Leg && other.Group.Code == group.Group.Code && other.Group.Lanes == group.Group.Lanes &&
@@ -120,7 +79,7 @@ internal static class DiamondPairChecks
         var good = Example(2);
         foreach (var (name, input, issue, words) in new (string, DiamondPairInput, DiamondPairIssue, string)[]
         {
-            ("200m", good with { Distance = 200 }, DiamondPairIssue.TooFar, "200m 미만만"), ("교차로 하나", good with { Second = null }, DiamondPairIssue.Junction, "두 개"),
+            ("200m", good with { Distance = 200 }, DiamondPairIssue.TooFar, "200m 미만만"), ("거리", good with { Distance = 0 }, DiamondPairIssue.Distance, "거리"), ("교차로 하나", good with { Second = null }, DiamondPairIssue.Junction, "두 개"),
             ("교통량 없는 교차로", good with { Second = new() { Stages = good.Second!.Stages, Approaches = [] } }, DiamondPairIssue.Junction, "교차로 2"),
             ("주기", good with { Second = good.Second! with { Stages = [.. good.Second.Stages.Take(2), good.Second.Stages[2] with { Green = 50 }] } }, DiamondPairIssue.Cycle, "100초, 교차로 2 120초"),
             ("교통량", With(good, DiamondLeg.EastLink, T, item => item with { Volume = 1025 }), DiamondPairIssue.Volume, "60대/시"),
@@ -142,5 +101,39 @@ internal static class DiamondPairChecks
         Require(Math.Abs(ramp.Demand - 125 / .8) < 1e-9 && Math.Abs(ramp.SaturationFlow / plain.SaturationFlow - 1.04 / (1 + .8 * (25 + 10.5) / 335)) < 1e-9 &&
             own.Result.Groups.Where(group => group.Group.Leg != DiamondLeg.SouthRamp).All(group => second.Result.Groups.Any(other => other.Group.Leg == group.Group.Leg && other.Group.Code == group.Group.Code && other.Capacity == group.Capacity)), "접근로별 PHF와 중차량");
         Require(new[] { (3, 881.7, 1.05), (3, 243.3, 1.1), (3, 636.3, 1.1), (2, 550, 1.02), (2, 542.5, 1.02), (1, 900, 1) }.All(item => DiamondPair.LaneUse(item.Item1, item.Item2) == item.Item3), "차로이용률계수");
+
+        // The volumes are made equal from either side, and a count belongs to its offset.
+        var gap = DiamondPair.With(good, DiamondLeg.EastLink, T, item => item with { Volume = 1025 });
+        var link = DiamondPair.Analyze(gap).Links[0];
+        double Entry(DiamondPairInput input, int part) => DiamondPair.Analyze(input).Links[0].Parts[part].Volume;
+        Require(Entry(DiamondPair.Balance(gap, link, keepLeaving: true), 2) == 1085 && Entry(DiamondPair.Balance(gap, link, keepLeaving: false), 0) == 1040, "교통량 맞추기");
+        var little = DiamondPair.With(DiamondPair.With(good, DiamondLeg.WestRoad, T, item => item with { Volume = 50 }), DiamondLeg.EastLink, T, item => item with { Volume = 10 });
+        var taken = DiamondPair.Balance(little, DiamondPair.Analyze(little).Links[0], keepLeaving: false);
+        Require(DiamondPair.Analyze(taken).Links[0].Matches && Entry(taken, 0) == 25, "적은 교통량 맞추기");
+        var none = DiamondPair.With(DiamondPair.With(good, DiamondLeg.WestRoad, T, item => item with { Volume = 5 }), DiamondLeg.EastLink, T, item => item with { Volume = 0 });
+        none = DiamondPair.With(none, DiamondLeg.EastLink, L, item => item with { Volume = 100 });
+        var cleared = DiamondPair.Balance(none, DiamondPair.Analyze(none).Links[0], keepLeaving: false);
+        Require(DiamondPair.Analyze(cleared).Links[0].Matches && Entry(cleared, 0) == 0 && Entry(cleared, 1) == 100, "직진으로 모자란 교통량");
+        var recounted = DiamondPair.Count(good with { Offset = 20 }, DiamondLeg.WestRoad, T, 1);
+        Require(recounted.CountedOffset == 20 && recounted.Movements.Count(item => item.Standing is not null) == 1 && DiamondPair.Counted(recounted) && DiamondPair.Count(good, DiamondLeg.WestRoad, T, 1).Movements.Count(item => item.Standing is not null) == 6, "다시 조사");
+
+        var folder = Directory.CreateTempSubdirectory("khca-pair-");
+        try
+        {
+            var file = Path.Combine(folder.FullName, "pair.khca26");
+            var kept = DiamondPair.With(recounted, DiamondLeg.EastRoad, T, item => item with { LaneUse = 1.05 });
+            DiamondPairFiles.Write(file, kept);
+            var read = DiamondPairFiles.Read(file);
+            Require(DiamondPairFiles.IsPair(file) && DiamondFiles.IsDiamond(file) && !SignalFiles.IsSignal(file) && (read.Distance, read.Offset, read.CountedOffset) == (kept.Distance, kept.Offset, kept.CountedOffset) &&
+                read.Movements.SequenceEqual(kept.Movements) && DiamondPairFiles.Same(read.First!, kept.First!) && DiamondPairFiles.Same(read.Second!, kept.Second!), "저장 후 열기");
+            DiamondPairFiles.Write(file, new());
+            Require(DiamondPairFiles.Read(file) is { First: null, Second: null, Movements.Count: 0 }, "빈 결합부 저장");
+            DiamondFiles.Write(file, DiamondExamples.Load(2));
+            Require(!DiamondPairFiles.IsPair(file) && DiamondFiles.IsDiamond(file), "직접 입력 파일 구분");
+            var refused = false;
+            try { DiamondPairFiles.Write(file, good with { Distance = -1 }); } catch (InvalidDataException) { refused = true; }
+            Require(refused, "거리 범위");
+        }
+        finally { folder.Delete(true); }
     }
 }

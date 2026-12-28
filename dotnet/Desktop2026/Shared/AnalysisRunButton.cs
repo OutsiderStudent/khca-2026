@@ -12,12 +12,14 @@ internal sealed class AnalysisRunButton : ToolStripButton
 
     internal static AnalysisRunButton For<TInput, TResult>(Form owner, Func<int> revision, Func<Action, bool> guard,
         Func<TInput> capture, Func<TInput, TResult> calculate, Action<TResult> publish, bool useF5 = false,
-        Func<FacilityTableView?>? table = null) where TInput : class
+        Func<FacilityTableView?>? table = null, Func<bool>? sheet = null) where TInput : class
     {
         Task Run(AnalysisRunButton command)
         {
             // A visible table calculates its own lines.
             if (command.Enabled && table?.Invoke() is { } view) { view.Run(); return Task.CompletedTask; }
+            // A page that calculates as it is typed has its result already.
+            if (command.Enabled && sheet?.Invoke() == true) return Task.CompletedTask;
             TInput? input = null;
             if (!command.Enabled || !guard(() => input = capture()) || input is null) return Task.CompletedTask;
             var capturedRevision = revision();
@@ -27,7 +29,7 @@ internal sealed class AnalysisRunButton : ToolStripButton
         var command = new AnalysisRunButton(() =>
         {
             if (table?.Invoke() is { } view) view.Run();
-            else guard(() => publish(calculate(capture())));
+            else if (sheet?.Invoke() != true) guard(() => publish(calculate(capture())));
         }, Run);
         if (useF5)
         {

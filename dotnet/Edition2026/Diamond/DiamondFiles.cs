@@ -16,7 +16,7 @@ public static class DiamondFiles
             using var reader = File.OpenText(path);
             return reader.ReadLine()?.Trim() == OfficialHeader;
         }
-        return FacilityProject.IsFacility(path, Facility);
+        return FacilityProject.ReadFacility(path) is Facility or DiamondPairFiles.Facility;
     }
 
     public static SignalInput? ReadSinglePointSignalDraft(string path)
