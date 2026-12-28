@@ -41,9 +41,9 @@ public sealed class CorridorTable : FacilityTable
         Number("rampLanes", "연결로\n차로수", 46, "", 1, 2) with { Whole = true },
         Number("rampSpeed", "연결로 속도\n(km/h)", 70, "", 20, 120),
         Number("aux", "가·감속차로\n(m)", 72, "", 1, 3000),
-        Number("main", "본선\n(대/시)", 58, "", 0, 20000),
-        Number("entry", "유입\n(대/시)", 54, "", 0, 20000),
-        Number("exit", "유출\n(대/시)", 54, "", 0, 20000),
+        Number("main", "본선\n(대/시)", 58, "", 0, 20000) with { Rounded = true },
+        Number("entry", "유입\n(대/시)", 54, "", 0, 20000) with { Rounded = true },
+        Number("exit", "유출\n(대/시)", 54, "", 0, 20000) with { Rounded = true },
         Number("phf", "PHF", 42, "", .25, 1),
         Number("middle", "중차량\n(%)", 46, "", 0, 100) with { OneDecimal = true },
         Result("ratio", "V/c", 42),
@@ -55,22 +55,29 @@ public sealed class CorridorTable : FacilityTable
         Number("light", "소형 중차량 (%)", 0, "", 0, 100) with { Detail = true },
         Number("heavy", "대형 중차량 (%)", 0, "", 0, 100) with { Detail = true },
         Number("rampMiddle", "연결로 중형 중차량 (%)", 0, "", 0, 100) with { Detail = true },
+        Number("rampGrade", "연결로 경사 (%)", 0, "", 0, 30) with { Detail = true },
+        Number("rampGradeLength", "연결로 경사 길이 (m)", 0, "", 0, 20000) with { Detail = true },
         Number("grade", "본선 경사 (%)", 0, "", 0, 30) with { Detail = true },
         Number("gradeLength", "본선 경사 길이 (m)", 0, "", 0, 20000) with { Detail = true },
         Number("width", "차로폭 (m)", 0, "", 2.75, 10) with { Detail = true },
         Number("clearance", "측방여유 (m)", 0, "", 0, 20) with { Detail = true },
+        Choice("obstacle", "장애물", 0, "", "한쪽", "양쪽") with { Detail = true },
+        Number("tunnel", "터널 연장 (m)", 0, "", 0, 30000) with { Detail = true },
+        Number("other", "기타 보정계수", 0, "", .1, 1) with { Detail = true },
         Number("secondLength", "2차로 연결로 추가길이 L2 (m)", 0, "", 0, 3000) with { Detail = true },
         Choice("decelerationLanes", "2차로 분류의 감속차로 수", 0, "", "1개", "2개") with { Detail = true },
         Number("distance", "인접 연결로 거리 (m, 0은 독립)", 0, "", 0, 10000) with { Detail = true },
         Number("rampOut", "엇갈림 진출 연결로 차로수", 0, "", 1, 2) with { Detail = true, Whole = true },
         Number("through", "연결로→연결로 교통량 (대/시)", 0, "", 0, 20000) with { Detail = true },
+        Number("weavingSpeed", "조사속도 엇갈림 (km/h)", 0, "", 1, 150) with { Detail = true },
+        Number("nonweavingSpeed", "조사속도 비엇갈림 (km/h)", 0, "", 1, 150) with { Detail = true },
         Choice("link", "노선 혼잡 반영", 0, "", "함", Skip) with { Detail = true },
         Number("drop", "혼잡 시 용량 감소율 (%)", 0, "", 0, 30) with { Detail = true },
         Number("jam", "정지밀도 (pc/km/차로)", 0, "", 29, 300) with { Detail = true },
     ];
 
-    private static readonly string[] RampOnly = ["rampLanes", "rampSpeed", "aux", "rampMiddle", "secondLength", "decelerationLanes", "distance"];
-    private static readonly string[] WeavingOnly = ["rampOut", "through"];
+    private static readonly string[] RampOnly = ["rampLanes", "rampSpeed", "aux", "rampMiddle", "rampGrade", "rampGradeLength", "secondLength", "decelerationLanes", "distance"];
+    private static readonly string[] WeavingOnly = ["rampOut", "through", "nonweavingSpeed"], BasicOnly = ["obstacle", "tunnel", "other"];
 
     private static string Type(TableLine line) => line.T("type");
     private static bool Ramp(TableLine line) => Type(line) is Merge or Diverge;
@@ -78,19 +85,21 @@ public sealed class CorridorTable : FacilityTable
     protected override void Resolve(TableLine[] lines)
     {
         // A route is a road in one direction. Another direction under it starts a route of the same road.
-        string[] roads = Routes(lines, "route", 1), names = new string[lines.Length], ways = new string[lines.Length];
-        for (var i = 0; i < lines.Length; i++)
-        {
-            ways[i] = lines[i].T("direction") is { Length: > 0 } way ? way : i > 0 && !lines[i].Has("route") ? ways[i - 1] : "";
-            names[i] = string.Join(" ", new[] { roads[i].Length > 0 || ways[i].Length == 0 ? roads[i] : Unnamed, ways[i] }.Where(text => text.Length > 0));
-        }
-        foreach (var route in Enumerable.Range(0, lines.Length).Where(i => lines[i].Applied.Count > 0)
-            .GroupBy(i => names[i], StringComparer.OrdinalIgnoreCase))
-            Resolve(route.Key.Length > 0 ? route.Key : Unnamed, roads[route.First()], ways[route.First()], route.Select(i => lines[i]).ToArray(), route.Select(i => i + 1).ToArray());
+        string[] roads = Routes(lines, "route", 1), ways = new string[lines.Length];
+        for (var i = 0; i < lines.Length; i++) ways[i] = lines[i].T("direction") is { Length: > 0 } way ? way : i > 0 && !lines[i].Has("route") ? ways[i - 1] : "";
+        foreach (var route in Enumerable.Range(0, lines.Length).Where(i => lines[i].Applied.Count > 0).GroupBy(i => RouteKey(roads[i], ways[i])))
+            Resolve(route.Key, roads[route.First()], ways[route.First()], route.Select(i => lines[i]).ToArray(), route.Select(i => i + 1).ToArray());
     }
 
+    // The road and the direction stay apart: "가" in 상행 is not the road "가 상행". The name is for the screen only.
+    public static string RouteKey(string road, string way) => $"{road.Trim().ToUpperInvariant()}\n{way}";
+    private static string RouteName(string road, string way) => $"{(road.Length > 0 ? road : Unnamed)} {way}".TrimEnd();
+
+    // Only what the sections take from each other, without the results.
+    private bool Bare { get; init; }
+
     // The numbers are those of the rows in the table.
-    private static void Resolve(string name, string road, string way, TableLine[] route, int[] numbers)
+    private void Resolve(string key, string road, string way, TableLine[] route, int[] numbers)
     {
         var main = new List<TableLine>();
         TableLine? above = null, ramp = null;
@@ -99,10 +108,11 @@ public sealed class CorridorTable : FacilityTable
             var line = route[i];
             line.Inherit("route", road);
             line.Inherit("direction", way);
-            line.Name = line.Group = name;
+            line.Name = RouteName(road, way);
+            line.Group = key;
             if (i > 0) line.Unused.UnionWith(["link", "drop", "jam"]);
-            foreach (var key in new[] { "region", "phf", "middle", "light", "heavy" })
-                if (above is not null && !above.Defaults.Contains(key)) line.Inherit(key, above.T(key));
+            foreach (var shared in new[] { "region", "phf", "middle", "light", "heavy" })
+                if (above is not null && !above.Defaults.Contains(shared)) line.Inherit(shared, above.T(shared));
             above = line;
             var type = Type(line);
             if (type.Length == 0) continue;
@@ -118,7 +128,7 @@ public sealed class CorridorTable : FacilityTable
             }
             if (Ramp(line))
             {
-                if (ramp is not null) foreach (var key in new[] { "rampLanes", "rampSpeed" }) line.Inherit(key, ramp.T(key));
+                if (ramp is not null) foreach (var shared in new[] { "rampLanes", "rampSpeed" }) line.Inherit(shared, ramp.T(shared));
                 ramp = line;
                 line.Default("length", Influence);
             }
@@ -130,6 +140,7 @@ public sealed class CorridorTable : FacilityTable
             if (route.Take(i).LastOrDefault(line => Type(line) != Side) is { } before && Type(before) == Diverge) route[i].Inherit("exit", before.T("exit"));
             if (route.Skip(i + 1).FirstOrDefault(line => Type(line) != Side) is { } after && Type(after) == Merge) route[i].Inherit("entry", after.T("entry"));
         }
+        if (Bare) return;
         for (var i = 0; i < main.Count; i++) if (Ramp(main[i])) Neighbour(main, i);
         var sections = route.Select((line, i) => new Section(line, numbers[i])).ToArray();
         foreach (var section in sections) Analyze(section);
@@ -148,7 +159,7 @@ public sealed class CorridorTable : FacilityTable
         var type = Type(line);
         if (type is Merge or Weaving && !line.Has("entry") || type is Diverge or Weaving && !line.Has("exit")) return "";
         var flow = (decimal)line.N("main") + (type is Merge or Weaving ? (decimal)line.N("entry") : 0) - (type is Diverge or Weaving ? (decimal)line.N("exit") : 0);
-        return flow < 0 ? "" : flow.ToString("0.####", CultureInfo.InvariantCulture);
+        return flow < 0 ? "" : flow.ToString("0.##########", CultureInfo.InvariantCulture);
     }
 
     private static string LanesAfter(TableLine line) => Type(line) != Weaving ? line.T("lanes")
@@ -180,7 +191,7 @@ public sealed class CorridorTable : FacilityTable
     {
         public TableLine Line { get; } = line;
         public int Number { get; } = number;
-        public double Factor, RampFactor, Capacity;
+        public double Factor, RampFactor, Capacity, BesideFlow, BesideDistance;
         public double? Density;
         public string Los = "";
     }
@@ -193,6 +204,8 @@ public sealed class CorridorTable : FacilityTable
         if (type.Length == 0) { line.Fail("유형을 고르세요.", "type"); return; }
         if (type is not (Merge or Diverge)) line.Unused.UnionWith(RampOnly.Where(key => key != "rampLanes" || type != Weaving));
         if (type != Weaving) line.Unused.UnionWith(WeavingOnly);
+        if (type is not (Weaving or Side)) line.Unused.Add("weavingSpeed");
+        if (type != Basic) line.Unused.UnionWith(BasicOnly);
         if (type == Side) line.Unused.UnionWith(["speed", "lanes", "main", "width", "clearance"]);
         if (type is Merge or Diverge) line.Unused.UnionWith(["width", "clearance"]);
         if (type is Basic or Diverge) line.Unused.Add("entry");
@@ -220,10 +233,8 @@ public sealed class CorridorTable : FacilityTable
         if (line.N("grade") >= 2 && line.N("gradeLength") <= 0) { line.Fail("경사 길이를 넣으세요.", "gradeLength"); return; }
         if (line.N("light") + line.N("middle") + line.N("heavy") > 100) { line.Fail("소형·중형·대형 합은 100% 이하여야 합니다."); return; }
         var phf = line.Default("phf", line.T("region") == "도시" ? .9 : .95);
-        double Heavy(double middle) => phf * HighwayAnalysis.HeavyVehicles((decimal)line.N("grade"), (decimal)line.N("gradeLength"),
-            (decimal)line.N("light"), (decimal)middle, (decimal)line.N("heavy")).Factor;
-        section.Factor = Heavy(line.N("middle"));
-        section.RampFactor = line.Has("rampMiddle") ? Heavy(line.N("rampMiddle")) : section.Factor;
+        section.Factor = Factor(line, phf, "middle", "grade");
+        section.RampFactor = Ramp(line) ? Factor(line, phf, "rampMiddle", "rampGrade") : section.Factor;
         switch (type)
         {
             case Basic: BasicResult(section); break;
@@ -231,12 +242,26 @@ public sealed class CorridorTable : FacilityTable
             default: WeavingResult(section); break;
         }
         if (!line.Calculated) return;
+        line.Capacity = section.Capacity;
         line.Results["ownLos"] = section.Los;
         line.Results["ownDensity"] = section.Density is { } density ? density.ToString("0.0", CultureInfo.InvariantCulture) : None;
         line.Results["queue"] = None;
         line.Results["density"] = line.Results["ownDensity"];
         line.Results["los"] = section.Los;
     }
+
+    // A ramp without its own share of heavy vehicles or its own grade has those of the mainline.
+    private static double Factor(TableLine line, double phf, string middle, string grade)
+    {
+        if (!line.Has(middle)) middle = "middle";
+        if (!line.Has(grade)) grade = "grade";
+        return phf * HighwayAnalysis.HeavyVehicles((decimal)line.N(grade), (decimal)line.N(grade + "Length"),
+            (decimal)line.N("light"), (decimal)line.N(middle), (decimal)line.N("heavy")).Factor;
+    }
+
+    private static readonly (string Own, SectionField Field)[] SectionKeys = [("phf", SectionField.Phf), ("middle", SectionField.Middle), ("light", SectionField.Light),
+        ("heavy", SectionField.Heavy), ("grade", SectionField.Slope), ("gradeLength", SectionField.SlopeLength), ("width", SectionField.Width),
+        ("clearance", SectionField.Clearance), ("obstacle", SectionField.Obstacle), ("tunnel", SectionField.Tunnel), ("other", SectionField.Other)];
 
     private static void BasicResult(Section section)
     {
@@ -246,9 +271,7 @@ public sealed class CorridorTable : FacilityTable
             [SectionField.Road] = "고속국도", [SectionField.Area] = line.Has("region") ? line.T("region") : "지방", [SectionField.Flow] = "연속류",
             [SectionField.Lanes] = $"{2 * (int)line.N("lanes")}", [SectionField.Design] = line.T("speed"), [SectionField.Hour] = line.T("main"),
         };
-        foreach (var (key, field) in new[] { ("phf", SectionField.Phf), ("middle", SectionField.Middle), ("light", SectionField.Light), ("heavy", SectionField.Heavy),
-            ("grade", SectionField.Slope), ("gradeLength", SectionField.SlopeLength), ("width", SectionField.Width), ("clearance", SectionField.Clearance) })
-            if (line.Has(key)) row[field] = line.T(key);
+        foreach (var (key, field) in SectionKeys) if (line.Has(key)) row[field] = line.T(key);
         var analysis = new SectionAnalysis(row, null, SectionLayout.Freeway);
         if (analysis.Result is not { } result) { line.Fail(analysis.Message); return; }
         line.Calculated = true;
@@ -261,7 +284,7 @@ public sealed class CorridorTable : FacilityTable
 
     private static readonly (string Own, string Point)[] PointKeys = [("region", "region"), ("speed", "speed"), ("lanes", "lanes"), ("rampLanes", "rampLanes"),
         ("rampSpeed", "rampSpeed"), ("aux", "length"), ("main", "main"), ("phf", "phf"), ("middle", "middle"), ("light", "light"), ("heavy", "heavy"),
-        ("rampMiddle", "rampMiddle"), ("grade", "grade"), ("gradeLength", "gradeLength"), ("secondLength", "secondLength"), ("decelerationLanes", "decelerationLanes")];
+        ("rampMiddle", "rampMiddle"), ("rampGrade", "rampGrade"), ("rampGradeLength", "rampGradeLength"), ("grade", "grade"), ("gradeLength", "gradeLength"), ("secondLength", "secondLength"), ("decelerationLanes", "decelerationLanes")];
 
     // 5.4: an entrance or an exit is analysed alone and with the ramp beside it, and the lower level counts.
     private static void RampResult(Section section)
@@ -283,10 +306,13 @@ public sealed class CorridorTable : FacilityTable
             row["distance"] = distance.ToString("0.####", CultureInfo.InvariantCulture);
             row["adjacent"] = beside.T(merge ? "exit" : "entry");
             if (beside.Has("rampMiddle")) row["adjacentMiddle"] = beside.T("rampMiddle");
+            if (beside.Has("rampGrade")) (row["adjacentGrade"], row["adjacentGradeLength"]) = (beside.T("rampGrade"), beside.Has("rampGradeLength") ? beside.T("rampGradeLength") : "0");
             var paired = table.Analyze([row])[0];
             if (Worse(paired, used))
             {
                 used = paired;
+                section.BesideDistance = distance;
+                section.BesideFlow = paired.N("adjacent") / Factor(paired, line.N("phf"), paired.Has("adjacentMiddle") ? "adjacentMiddle" : "rampMiddle", "adjacentGrade");
                 line.AddNote(true, $"{distance:0}m {(merge ? "앞 분류" : "뒤 합류")}와 연계한 결과가 더 낮아 적용했습니다.");
             }
         }
@@ -295,7 +321,7 @@ public sealed class CorridorTable : FacilityTable
         section.Capacity = line.N("lanes") * ConnectorAnalysis.MainlineLaneCapacity((decimal)line.N("speed"));
         section.Los = used.Grade;
         section.Density = used.Results["density"] == None ? null : Parse(used.Results["density"]);
-        line.Results["ratio"] = new[] { "mainRatio", "rampRatio", "areaRatio" }.Select(key => used.Results[key]).MaxBy(Parse)!;
+        line.Results["ratio"] = Highest(used);
         line.AddNote(used.Note.Length > 0, used.Note);
     }
 
@@ -313,7 +339,8 @@ public sealed class CorridorTable : FacilityTable
         var table = new WeavingTable();
         var row = new TableRow { ["shape"] = side ? WeavingTable.RampRamp : WeavingTable.MainRamp };
         foreach (var key in new[] { "region", "length", "phf", "middle", "light", "heavy", "grade", "gradeLength" }) if (line.Has(key)) row[key] = line.T(key);
-        double through = line.N("through"), entry = line.N("entry") - through, exit = line.N("exit") - through;
+        foreach (var key in new[] { "weavingSpeed", "nonweavingSpeed" }) if (line.Has(key) && !line.Unused.Contains(key)) row[key] = line.T(key);
+        double through = side ? 0 : line.N("through"), entry = line.N("entry") - through, exit = line.N("exit") - through;
         var kept = table.Put(row, "entry", entry) && table.Put(row, "exit", exit);
         if (!side)
             kept &= table.Put(row, "up", line.N("lanes")) && table.Put(row, "down", Down(line)) && table.Put(row, "rampIn", line.N("rampLanes")) &&
@@ -322,7 +349,7 @@ public sealed class CorridorTable : FacilityTable
                 (!line.Has("clearance") || table.Put(row, "clearance", line.N("clearance")));
         if (!kept) { line.Fail("편람 4장의 범위를 넘습니다. 차로수, 길이, 교통량을 확인하세요."); return; }
         var used = table.Analyze([row])[0];
-        if (!used.Calculated) { line.Fail(used.Error.Length > 0 ? used.Error : "유입·유출 교통량을 넣으세요."); return; }
+        if (!used.Calculated) { line.Fail(used.Error.Length > 0 ? used.Error : "유입·유출 교통량을 넣으세요.", used.Needed.Where(key => key.EndsWith("weavingSpeed", StringComparison.Ordinal)).ToArray()); return; }
         line.Calculated = true;
         section.Capacity = side ? WeavingAnalysis.RampRampCapacity : line.N("lanes") * HighwayAnalysis.BasicLaneCapacity(SpeedClass(line));
         section.Los = used.Grade!;
@@ -375,6 +402,8 @@ public sealed class CorridorTable : FacilityTable
         var origin = sections[index].Line;
         try
         {
+            if (sections.FirstOrDefault(section => Type(section.Line) != Side && section.Line.N("lanes") > 5) is { } wide)
+                throw new InvalidDataException($"{wide.Number}번이 편도 {wide.Line.N("lanes"):0}차로입니다. 혼잡 연계는 편도 2~5차로만 계산합니다.");
             var input = new CorridorInput
             {
                 Mode = CorridorMode.Congestion, Bottleneck = index + 1, CapacityDrop = (decimal)first.Default("drop", 7), JamDensity = (decimal)first.Default("jam", 120),
@@ -391,6 +420,8 @@ public sealed class CorridorTable : FacilityTable
                 line.Queue = row.QueueLengthM / (double)row.Segment.LengthM;
             }
             origin.AddNote(true, "병목입니다. 용량을 넘는 15분이 한 번일 때 쓰는 편람 5.5절 방법으로 앞뒤 소구간에 혼잡을 반영했습니다.");
+            origin.AddNote(result.Warnings.Any(text => text.StartsWith("첨두 4개", StringComparison.Ordinal)), "용량을 넘는 15분이 한 번뿐인지는 이 표로 알 수 없으니 따로 확인하세요.");
+            origin.AddNote(result.Warnings.Any(text => text.StartsWith("충격파", StringComparison.Ordinal)), "대기행렬이 노선 상류 끝에 닿았습니다. 표시한 길이는 노선 안의 길이입니다.");
             return (sections[index].Number, result.BottleneckDischarge ?? 0, result.QueueLengthM);
         }
         catch (InvalidDataException error)
@@ -408,6 +439,7 @@ public sealed class CorridorTable : FacilityTable
         var line = section.Line;
         var type = Type(line);
         decimal Flow(string key, double factor) => (decimal)(line.N(key) / factor);
+        decimal? Speed(string key) => line.Has(key) ? (decimal)line.N(key) : null;
         var used = !line.Unused.Contains("main");
         var main = used ? Flow("main", section.Factor) : 0;
         var entry = line.Unused.Contains("entry") ? 0 : Flow("entry", section.RampFactor);
@@ -418,34 +450,37 @@ public sealed class CorridorTable : FacilityTable
         {
             Name = line.T("name"), LengthM = (decimal)line.N("length"), Main = main, Entry = entry, Exit = exit, MainCapacity = type == Side ? null : (decimal)capacity,
             Kind = type switch { Merge => CorridorKind.Merge, Diverge => CorridorKind.Diverge, Weaving => CorridorKind.Weaving, Side => CorridorKind.RampRamp, _ => CorridorKind.Basic },
-            Lanes = used ? Math.Min(5, (int)line.N("lanes")) : 3, MainDown = type == Weaving ? Down(line) : used ? Math.Min(5, (int)line.N("lanes")) : 3,
+            Lanes = used ? (int)line.N("lanes") : 3, MainDown = type == Weaving ? Down(line) : used ? (int)line.N("lanes") : 3,
             Speed = used ? SpeedClass(line) : 100, ConnectorMainSpeed = type is Merge or Diverge ? (decimal)Math.Max(90, line.N("speed")) : null,
             RampUp = type == Weaving || type == Merge ? (int)line.N("rampLanes") : 1,
             RampDown = type == Diverge ? (int)line.N("rampLanes") : type == Weaving ? (int)line.N("rampOut") : 1,
             RampSpeed = type is Merge or Diverge ? (decimal)line.N("rampSpeed") : 60, AuxiliaryLength = type is Merge or Diverge ? (decimal)line.N("aux") : 200,
-            SecondAuxiliaryLength = (decimal)line.N("secondLength"), RampThrough = type == Weaving ? Flow("through", section.RampFactor) : 0,
+            SecondAuxiliaryLength = line.Unused.Contains("secondLength") ? 0 : (decimal)line.N("secondLength"),
+            NeighborDistance = (decimal)section.BesideDistance, NeighborDemand = (decimal)section.BesideFlow,
+            ObservedSpeed = type == Side ? Speed("weavingSpeed") : null, ObservedWeaving = type == Weaving ? Speed("weavingSpeed") : null,
+            ObservedNonweaving = type == Weaving ? Speed("nonweavingSpeed") : null, RampThrough = type == Weaving ? Flow("through", section.RampFactor) : 0,
             Width = line.Has("width") ? (decimal)line.N("width") : 3.5m, Shoulder = line.Has("clearance") ? (decimal)line.N("clearance") : 1.5m,
             IndependentDensity = section.Los == "F" && section.Density is null ? null : (decimal?)section.Density, IndependentLos = section.Los,
         };
     }
 
     // The sections of an input of the detail page, whose volumes are already passenger cars at the peak rate.
+    // Null when a condition or a result of the page would be lost, because a save after that writes the table over the file.
     public static TableRow[]? FromDetail(CorridorInput input)
     {
-        if (input.Segments.Length is 0 or > 150 || input.PeakQuarterRates.Length > 0 || Try(() => CorridorAnalysis.Calculate(input)) is not { } expected) return null;
+        if (input.Segments.Length is 0 or > 150 || input.Mode == CorridorMode.Design || input.Target != new CorridorInput().Target || input.PeakQuarterRates.Length > 0 ||
+            Try(() => CorridorAnalysis.Calculate(input)) is not { } expected) return null;
         var table = new CorridorTable();
         var rows = new List<TableRow>();
         CorridorSegment? before = null;
         foreach (var segment in input.Segments)
         {
             var type = segment.Kind switch { CorridorKind.Merge => Merge, CorridorKind.Diverge => Diverge, CorridorKind.Weaving => Weaving, CorridorKind.RampRamp => Side, _ => Basic };
-            if (segment is not { Major: null, ChangesMainlineLanes: false, ConnectorSide: ConnectorSide.Right, MainCapacity: null, EffectiveExitRampCapacity: null,
-                    IndependentDensity: null, IndependentLos: null, WaveDensity: null, DischargeDensity: null, ObservedSpeed: null, ObservedWeaving: null, ObservedNonweaving: null } ||
-                segment.Kind == CorridorKind.Weaving && segment.MainDown != segment.Lanes + segment.RampUp - segment.RampDown) return null;
+            if (!Holds(segment)) return null;
             var row = new TableRow();
             var first = rows.Count == 0;
             var mainline = type != Side;
-            var kept = (!first || table.Put(row, "route", input.Name.Trim().Length > 0 ? input.Name : "고속도로") && table.Put(row, "phf", 1) && table.Put(row, "middle", 0) &&
+            var kept = (!first || table.Put(row, "route", input.Name) && table.Put(row, "phf", 1) && table.Put(row, "middle", 0) &&
                     table.Put(row, "drop", input.CapacityDrop) && table.Put(row, "jam", input.JamDensity) && (input.Mode == CorridorMode.Congestion || table.Put(row, "link", Skip))) &&
                 table.Put(row, "name", segment.Name) && table.Put(row, "type", type) && table.Put(row, "length", segment.LengthM) &&
                 (!mainline || table.Put(row, "speed", segment.Speed) && table.Put(row, "lanes", segment.Lanes) &&
@@ -454,34 +489,100 @@ public sealed class CorridorTable : FacilityTable
                 (type is not (Merge or Diverge) || table.Put(row, "rampLanes", type == Merge ? segment.RampUp : segment.RampDown) && table.Put(row, "rampSpeed", segment.RampSpeed) &&
                     table.Put(row, "aux", segment.AuxiliaryLength) && table.Put(row, "distance", segment.NeighborDistance) &&
                     (segment.SecondAuxiliaryLength == 0 || table.Put(row, "secondLength", segment.SecondAuxiliaryLength))) &&
-                (type != Weaving || table.Put(row, "rampLanes", segment.RampUp) && table.Put(row, "rampOut", segment.RampDown) && table.Put(row, "through", segment.RampThrough)) &&
+                (type != Weaving || table.Put(row, "rampLanes", segment.RampUp) && table.Put(row, "rampOut", segment.RampDown) && table.Put(row, "through", segment.RampThrough) &&
+                    (segment.ObservedWeaving is null || table.Put(row, "weavingSpeed", segment.ObservedWeaving)) && (segment.ObservedNonweaving is null || table.Put(row, "nonweavingSpeed", segment.ObservedNonweaving))) &&
+                (mainline || segment.ObservedSpeed is null || table.Put(row, "weavingSpeed", segment.ObservedSpeed)) &&
                 (type is not (Basic or Weaving) || (segment.Width == 3.5m || table.Put(row, "width", segment.Width)) && (segment.Shoulder == 1.5m || table.Put(row, "clearance", segment.Shoulder)));
             if (!kept) return null;
             rows.Add(row);
             if (mainline) before = segment;
         }
         var lines = table.Analyze(rows);
-        return lines.Zip(expected.Rows).All(pair => pair.First.Results.GetValueOrDefault("los") == pair.Second.Los) ? rows.ToArray() : null;
+        // The page names its bottleneck. The table takes the first section over its capacity.
+        if ((input.Mode == CorridorMode.Congestion ? Array.FindIndex(lines, line => line.Results.GetValueOrDefault("ownLos") == "F") + 1 : 1) != input.Bottleneck) return null;
+        return lines.Zip(expected.Rows).All(pair => Same(pair.First, pair.Second)) ? rows.ToArray() : null;
+
+        // A table has no density over the capacity.
+        static bool Shown(string text, double? density, string los) => text == (density is { } value ? Up(value, 1) : None) || los == "F" && text == None;
+        static bool Same(TableLine line, CorridorRow row) => line.Calculated && line.Results["los"] == row.Los && line.Results["ownLos"] == row.IndependentLos &&
+            Shown(line.Results["ownDensity"], row.IndependentDensity, row.IndependentLos) && Shown(line.Results["density"], row.Density, row.Los) &&
+            line.Results["queue"] == (row.QueueLengthM > 0 ? Up(row.QueueLengthM, 0) : None) &&
+            (row.Segment.NeighborDemand == 0 || line.Neighbour is { } beside && (decimal)beside.N(Type(beside) == Merge ? "entry" : "exit") == row.Segment.NeighborDemand);
+    }
+
+    // Every value of a segment that has no cell in the table is still the one of a new segment.
+    private static bool Holds(CorridorSegment segment)
+    {
+        CorridorSegment plain = new(), known = plain with { Name = segment.Name, Kind = segment.Kind, LengthM = segment.LengthM, Entry = segment.Entry, Exit = segment.Exit };
+        var through = segment.Kind == CorridorKind.Weaving ? segment.Lanes + segment.RampUp - segment.RampDown : segment.Lanes;
+        if (segment.Kind is CorridorKind.Basic or CorridorKind.Diverge && segment.Entry != 0 || segment.Kind is CorridorKind.Basic or CorridorKind.Merge && segment.Exit != 0) return false;
+        if (segment.Kind != CorridorKind.RampRamp) known = known with { Main = segment.Main, Lanes = segment.Lanes, Speed = segment.Speed, MainDown = through };
+        known = segment.Kind switch
+        {
+            CorridorKind.Basic => known with { Width = segment.Width, Shoulder = segment.Shoulder },
+            CorridorKind.Weaving => known with { Width = segment.Width, Shoulder = segment.Shoulder, RampUp = segment.RampUp, RampDown = segment.RampDown, RampThrough = segment.RampThrough,
+                ObservedWeaving = segment.ObservedWeaving, ObservedNonweaving = segment.ObservedNonweaving },
+            CorridorKind.RampRamp => known with { ObservedSpeed = segment.ObservedSpeed },
+            CorridorKind.Merge => Junction(known) with { RampUp = segment.RampUp },
+            _ => Junction(known) with { RampDown = segment.RampDown },
+        };
+        // The lanes below a section without a lane change are not an input.
+        return (segment.Kind == CorridorKind.Weaving ? segment : segment with { MainDown = known.MainDown }) == known;
+
+        CorridorSegment Junction(CorridorSegment value) => value with { RampSpeed = segment.RampSpeed, AuxiliaryLength = segment.AuxiliaryLength,
+            SecondAuxiliaryLength = segment.SecondAuxiliaryLength, NeighborDistance = segment.NeighborDistance, NeighborDemand = segment.NeighborDemand };
     }
 
     private static decimal Outflow(CorridorSegment segment) => segment.Main + (segment.Kind is CorridorKind.Merge or CorridorKind.Weaving ? segment.Entry : 0) -
         (segment.Kind is CorridorKind.Diverge or CorridorKind.Weaving ? segment.Exit : 0);
 
-    // Sections from the tables of the other freeway tools. Volumes, the region and the vehicle mix are kept as they were applied there.
-    internal static TableRow FromSection(SectionAnalysis source)
+    // Sections from the tables of the other freeway tools, with every condition as it was applied there.
+    // Rows are empty and the problem says why when this table cannot give the same result.
+    internal sealed record Import(TableRow[] Rows, string Problem);
+    private const string Differs = "이 표에 없는 조건이 있어 원래 결과와 같게 계산할 수 없습니다";
+
+    private sealed class Writer
     {
-        var table = new CorridorTable();
+        public CorridorTable Table { get; } = new();
+        public string Problem { get; private set; } = "";
+        public void Put(TableRow row, string key, object value)
+        {
+            var column = Table.Column(key);
+            if (!Table.Put(row, key, value) && Problem.Length == 0)
+                Problem = $"{column.Caption} 값 {Convert.ToString(value, CultureInfo.InvariantCulture)}이(가) 종합분석의 입력 범위({column.Accepted})를 벗어납니다";
+        }
+        // What was not entered there counted as none. It must not be taken from the section above here.
+        public void Mix(TableRow row, Func<string, string> applied)
+        {
+            foreach (var key in new[] { "phf", "middle", "light", "heavy" }) Put(row, key, applied(key) is { Length: > 0 } text ? text : "0");
+        }
+        public Import Close(TableRow[] rows, Func<TableLine[], bool> same)
+        {
+            if (Problem.Length > 0) return new([], Problem);
+            // The length of a basic section comes later and has no part in its own result.
+            var trial = rows.Select(row => new TableRow(row)).ToArray();
+            foreach (var row in trial) if (row.Text("type") == Basic) row.TryAdd("length", "1000");
+            return same(Table.Analyze(trial)) ? new(rows, "") : new([], Differs);
+        }
+    }
+
+    internal static Import FromSection(SectionAnalysis source)
+    {
+        if (source.Result is not { } result || source.Volume is not { } volume) return new([], "분석되지 않은 구간입니다");
+        var writer = new Writer();
         TableRow row = new() { ["type"] = Basic };
         var applied = source.Applied;
-        table.Put(row, "name", applied.Text(SectionField.Segment));
-        table.Put(row, "lanes", applied.Value(SectionField.Lanes) / 2);
-        if (source.Volume is { } volume) table.Put(row, "main", Math.Round(volume, 1));
-        foreach (var (key, field) in new[] { ("region", SectionField.Area), ("speed", SectionField.Design), ("phf", SectionField.Phf), ("middle", SectionField.Middle),
-            ("light", SectionField.Light), ("heavy", SectionField.Heavy), ("grade", SectionField.Slope), ("gradeLength", SectionField.SlopeLength) })
-            if (applied.ContainsKey(field)) table.Put(row, key, applied.Text(field));
-        if (applied.Value(SectionField.Width) != 3.5m) table.Put(row, "width", applied.Text(SectionField.Width));
-        if (applied.Value(SectionField.Clearance) != 1.5m) table.Put(row, "clearance", applied.Text(SectionField.Clearance));
-        return row;
+        writer.Put(row, "name", applied.Text(SectionField.Segment));
+        writer.Put(row, "region", applied.Text(SectionField.Area));
+        writer.Put(row, "speed", applied.Text(SectionField.Design));
+        writer.Put(row, "lanes", applied.Value(SectionField.Lanes) / 2);
+        writer.Put(row, "main", volume);
+        writer.Mix(row, key => applied.Text(SectionKeys.First(pair => pair.Own == key).Field));
+        foreach (var (key, field) in SectionKeys)
+            if (!row.Has(key) && applied.ContainsKey(field) && applied.Text(field) != key switch { "width" => "3.5", "clearance" => "1.5", "obstacle" => "한쪽", "other" => "1", _ => "0" })
+                writer.Put(row, key, applied.Text(field));
+        return writer.Close([row], lines => lines[0] is { Calculated: true } line && line.Results["ownLos"] == result.Los && line.Results["ratio"] == Up(result.Vc, 2) &&
+            Math.Abs(line.Capacity * result.Fhv - result.Capacity) < 1e-6 && line.Results["ownDensity"] == (result.DensityValue is { } density ? Up(density, 1) : None));
     }
 
     // The name of a place, without the interchange when the place already names it.
@@ -489,74 +590,116 @@ public sealed class CorridorTable : FacilityTable
         point.Contains(interchange, StringComparison.Ordinal) ? point : point.Length == 0 ? interchange : $"{interchange} {point}";
 
     // The points of one direction of an interchange, with the mainline between them.
-    internal static TableRow[] FromPoints(IReadOnlyList<TableLine> points)
+    internal static Import FromPoints(IReadOnlyList<TableLine> points)
     {
-        var table = new CorridorTable();
+        var writer = new Writer();
         var rows = new List<TableRow>();
-        foreach (var point in points)
+        var places = new List<int>();
+        for (var i = 0; i < points.Count; i++)
         {
+            var point = points[i];
             // The distance is measured between the noses. The influence areas take 100 m of it at each end.
             var merge = point.T("type") == ConnectorTable.Merge;
-            if (rows.Count > 0)
+            var distance = point.N("distance");
+            var overlaps = point.Has("distance") && distance <= 2 * Influence * ShortSide;
+            if (rows.Count > 0 && !(merge && overlaps))
             {
                 var between = new TableRow { ["type"] = Basic };
-                if (point.Has("ic")) table.Put(between, "name", point.T("ic") + " 안");
-                if (merge && point.N("distance") is > 2 * Influence * ShortSide and var distance) table.Put(between, "length", distance - 2 * Influence * ShortSide);
+                if (point.Has("ic")) writer.Put(between, "name", point.T("ic") + " 안");
+                if (merge && point.Has("distance")) writer.Put(between, "length", distance - 2 * Influence * ShortSide);
                 rows.Add(between);
             }
             var row = new TableRow { ["type"] = merge ? Merge : Diverge };
-            table.Put(row, "name", Place(point.T("ic"), point.T("point").Length > 0 ? point.T("point") : point.T("type")));
-            table.Put(row, merge ? "entry" : "exit", point.T("ramp"));
+            writer.Put(row, "name", Place(point.T("ic"), point.T("point").Length > 0 ? point.T("point") : point.T("type")));
+            writer.Put(row, merge ? "entry" : "exit", point.T("ramp"));
+            writer.Mix(row, point.T);
             foreach (var (own, key) in PointKeys)
-                if (point.Has(key) && !point.Unused.Contains(key) && !(key == "phf" && point.Defaults.Contains(key))) table.Put(row, own, point.T(key));
+                if (!row.Has(own) && point.Has(key) && !point.Unused.Contains(key)) writer.Put(row, own, point.T(key));
+            // The length between them cannot tell a distance that the influence areas already cover.
+            if (overlaps) writer.Put(row, "distance", point.T("distance"));
+            places.Add(rows.Count);
             rows.Add(row);
         }
-        return rows.ToArray();
+        var result = writer.Close(rows.ToArray(), lines => points.Zip(places.Select(place => lines[place])).All(pair => Same(pair.First, pair.Second)));
+        return result.Problem == Differs && points.Any(Paired)
+            ? new([], "인접 연결로를 직접 넣은 지점이라 원래 결과와 같게 계산할 수 없습니다. 접속부 분석에 앞뒤 두 지점을 함께 넣으세요") : result;
+
+        static bool Paired(TableLine point) => point.N("distance") is > 0 and <= AdjacentLimit;
+        // 5.4: this table takes the lower of the point alone and with the ramp beside it.
+        static bool Same(TableLine point, TableLine line)
+        {
+            var expected = point;
+            if (Paired(point))
+            {
+                var alone = new TableRow(point.Applied);
+                foreach (var key in new[] { "distance", "adjacent" }) alone.Remove(key);
+                if (new ConnectorTable().Analyze([alone])[0] is { Calculated: true } single && Worse(single, point)) expected = single;
+            }
+            return line.Calculated && line.Results["ownLos"] == expected.Grade && line.Results["ownDensity"] == expected.Results["density"] &&
+                line.Results["ratio"] == Highest(expected);
+        }
     }
 
-    internal static TableRow FromWeaving(TableLine source)
+    private static string Highest(TableLine point) => new[] { "mainRatio", "rampRatio", "areaRatio" }.Select(key => point.Results[key]).MaxBy(Parse)!;
+
+    internal static Import FromWeaving(TableLine source)
     {
-        var table = new CorridorTable();
+        var writer = new Writer();
         var side = source.T("shape") == WeavingTable.RampRamp;
         TableRow row = new() { ["type"] = side ? Side : Weaving };
-        double through = side ? 0 : source.N("through"), entry = source.N("entry") + through, exit = source.N("exit") + through;
-        table.Put(row, "name", Place(source.T("ic"), source.T("point")));
-        table.Put(row, "entry", entry);
-        table.Put(row, "exit", exit);
-        foreach (var key in new[] { "region", "length", "phf", "middle", "light", "heavy", "grade", "gradeLength" })
-            if (source.Has(key) && !source.Defaults.Contains(key)) table.Put(row, key, source.T(key));
-        if (side) return row;
-        table.Put(row, "main", source.N("main") + source.N("exit"));
-        foreach (var (own, key) in new[] { ("speed", "speed"), ("lanes", "up"), ("rampLanes", "rampIn"), ("rampOut", "rampOut"), ("width", "width"), ("clearance", "clearance") })
-            if (source.Has(key) && !source.Defaults.Contains(key)) table.Put(row, own, source.T(key));
-        if (through > 0) table.Put(row, "through", through);
-        return row;
+        decimal N(string key) => (decimal)source.N(key);
+        var through = side ? 0 : N("through");
+        writer.Put(row, "name", Place(source.T("ic"), source.T("point")));
+        writer.Put(row, "entry", N("entry") + through);
+        writer.Put(row, "exit", N("exit") + through);
+        writer.Mix(row, source.T);
+        string[] shared = ["region", "length", "grade", "gradeLength", "weavingSpeed"];
+        foreach (var key in shared) if (source.Has(key)) writer.Put(row, key, source.T(key));
+        if (!side)
+        {
+            writer.Put(row, "main", N("main") + N("exit"));
+            foreach (var (own, key) in new[] { ("speed", "speed"), ("lanes", "up"), ("rampLanes", "rampIn"), ("rampOut", "rampOut"), ("width", "width"), ("clearance", "clearance"), ("nonweavingSpeed", "nonweavingSpeed") })
+                if (source.Has(key) && !source.Defaults.Contains(key)) writer.Put(row, own, source.T(key));
+            if (through > 0) writer.Put(row, "through", through);
+        }
+        return writer.Close([row], lines => lines[0] is { Calculated: true } line && line.Results["ownLos"] == source.Grade &&
+            line.Results["ownDensity"] == source.Results["density"] && line.Results["ratio"] == source.Results["ratio"]);
     }
 
     private static readonly string[] Continued = ["region", "speed", "lanes", "rampLanes", "rampSpeed", "main", "phf", "middle", "light", "heavy"];
 
     // Moves a section of a route to a gap between the others, or puts a new one there, and lets the volumes run on along the new order.
-    // Every section keeps its own road. The volume at the start of the route stays at the start.
+    // Every section keeps its own road and the volume that was typed on it. The volume at the start of the route stays at the start,
+    // unless the section that comes there has a typed volume of its own.
+    // The names of the routes stay in their rows, so a route between the rows of another one keeps its sections.
     internal static TableRow[] Arrange(IReadOnlyList<TableRow> source, int[] route, int from, string type, int gap)
     {
         var rows = source.Select(row => new TableRow(row)).ToList();
         if (route.Length == 0) return [new() { ["type"] = type }, .. rows.Where(row => row.Count > 0)];
         var before = new CorridorTable().Analyze(source);
-        var start = Array.FindIndex(route, i => before[i].Has("main") && Type(before[i]) != Side);
-        var volume = start < 0 ? "" : before[route[start]].T("main");
-        var order = new List<(TableRow Row, TableLine? Old)>();
-        for (var i = 0; i < route.Length; i++)
+        string[] naming = ["route", "direction"];
+        var names = route.Select(i => naming.Where(rows[i].Has).Select(key => (Key: key, Value: rows[i][key])).ToArray()).ToList();
+        var start = Array.FindIndex(route, i => Type(before[i]) is { Length: > 0 } and not Side);
+        var derived = new Dictionary<TableRow, HashSet<string>>();
+        var order = new List<TableRow>();
+        foreach (var i in route)
         {
-            var (row, old) = (rows[route[i]], before[route[i]]);
-            row.Remove("route");
-            row.Remove("direction");
-            if (i == start) row.Remove("main");
+            var (row, old) = (rows[i], before[i]);
+            foreach (var key in naming) row.Remove(key);
+            var kept = derived[row] = [];
             foreach (var key in Continued)
-                if (key != "main" && old.Inherited.Contains(key) && !old.Unused.Contains(key)) row[key] = old.T(key);
-            order.Add((row, old));
+            {
+                if (key == "main" || row.Has(key) || old.Unused.Contains(key)) continue;
+                // An empty share of heavy vehicles counted as none, and an empty PHF as that of the region.
+                if (old.Has(key) ? !old.Inherited.Contains(key) && !(key == "phf" && old.Defaults.Contains(key)) : !old.Calculated || key is not ("light" or "heavy")) continue;
+                row[key] = old.Has(key) ? old.T(key) : "0";
+                kept.Add(key);
+            }
+            order.Add(row);
         }
         // What belongs to the route stays with its first section.
-        var settings = new[] { "link", "drop", "jam" }.Select(key => (Key: key, Value: order[0].Row.Remove(key, out var value) ? value : "")).Where(item => item.Value.Length > 0).ToArray();
+        var settings = new[] { "link", "drop", "jam" }.Select(key => (Key: key, Value: order[0].Remove(key, out var value) ? value : "")).Where(item => item.Value.Length > 0).ToArray();
+        var origin = start < 0 ? null : order[start];
         if (from >= 0)
         {
             var moved = order[from];
@@ -565,21 +708,30 @@ public sealed class CorridorTable : FacilityTable
         }
         else
         {
-            order.Insert(gap, (new TableRow { ["type"] = type }, null));
+            var added = new TableRow { ["type"] = type };
+            // A new first section has the conditions of the one below it. A collector road says nothing about the mainline.
+            if (gap == 0)
+                foreach (var key in new[] { "region", "speed", "lanes", "phf", "middle", "light", "heavy" })
+                {
+                    var next = key is not ("speed" or "lanes") ? before[route[0]] : type != Side && start >= 0 ? before[route[start]] : null;
+                    if (next is not null && next.Has(key) && !next.Defaults.Contains(key) && !next.Unused.Contains(key)) added[key] = next.T(key);
+                }
+            order.Insert(gap, added);
             var place = gap < route.Length ? route[gap] : route[^1] + 1;
             rows.Insert(place, []);
+            // The new row takes the names of the row that it pushes down, which goes on with them.
+            if (gap < route.Length) names.Insert(gap + 1, []); else names.Add([]);
             route = [.. route.Take(gap), place, .. route.Skip(gap).Select(i => i + 1)];
         }
-        var head = order[0].Row;
-        if (order[0].Old is null)
-            foreach (var key in new[] { "region", "speed", "lanes", "phf", "middle", "light", "heavy" })
-                if (before[route[1] - 1] is var next && next.Has(key) && !next.Defaults.Contains(key) && !next.Unused.Contains(key)) head[key] = next.T(key);
-        var named = before[from < 0 && gap == 0 ? route[1] - 1 : route[0]];
-        foreach (var key in new[] { "route", "direction" }) if (named.Has(key)) head[key] = named.T(key);
-        foreach (var (key, value) in settings) head[key] = value;
-        if (volume.Length > 0) order.First(item => item.Row.Text("type") != Side).Row["main"] = volume;
-        for (var i = 0; i < route.Length; i++) rows[route[i]] = order[i].Row;
-        LeaveOut(rows, route);
+        foreach (var (key, value) in settings) order[0][key] = value;
+        if (origin is not null && order.First(row => row.Text("type") is { Length: > 0 } and not Side) is var head && head != origin && !head.Has("main") && origin.Remove("main", out var volume))
+            head["main"] = volume;
+        for (var i = 0; i < route.Length; i++)
+        {
+            rows[route[i]] = order[i];
+            foreach (var (key, value) in names[i]) order[i][key] = value;
+        }
+        LeaveOut(rows, route, derived);
         return rows.ToArray();
     }
 
@@ -587,19 +739,25 @@ public sealed class CorridorTable : FacilityTable
     internal static TableRow[] Continue(IReadOnlyList<TableRow> above, IReadOnlyList<TableRow> added)
     {
         var rows = above.Concat(added).Select(row => new TableRow(row)).ToList();
-        LeaveOut(rows, Enumerable.Range(above.Count, added.Count));
+        LeaveOut(rows, Enumerable.Range(above.Count, added.Count), []);
         return rows.Skip(above.Count).ToArray();
     }
 
-    private static void LeaveOut(List<TableRow> rows, IEnumerable<int> places)
+    // A derived value was not typed. It is written only where the row would get another one.
+    private static void LeaveOut(List<TableRow> rows, IEnumerable<int> places, Dictionary<TableRow, HashSet<string>> derived)
     {
-        var table = new CorridorTable();
+        var table = new CorridorTable { Bare = true };
         foreach (var i in places)
         {
-            var own = Continued.Where(rows[i].ContainsKey).Select(key => (Key: key, Value: rows[i][key])).ToArray();
-            foreach (var (key, _) in own) rows[i].Remove(key);
+            var row = rows[i];
+            var own = Continued.Where(row.ContainsKey).Select(key => (Key: key, Value: row[key])).ToArray();
+            foreach (var (key, _) in own) row.Remove(key);
             var line = table.Analyze(rows.GetRange(0, i + 1))[i];
-            foreach (var (key, value) in own) if (!line.Inherited.Contains(key) || line.T(key) != value) rows[i][key] = value;
+            foreach (var (key, value) in own)
+            {
+                var given = line.Has(key) ? line.T(key) : key is "light" or "heavy" ? "0" : key == "phf" ? line.T("region") == "도시" ? "0.9" : "0.95" : "";
+                if (given != value || !line.Inherited.Contains(key) && !(derived.GetValueOrDefault(row)?.Contains(key) ?? false)) row[key] = value;
+            }
         }
     }
 }

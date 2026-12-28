@@ -43,9 +43,9 @@ internal sealed class CorridorDrawing(FacilityTableView view) : RoadDrawing(view
     {
         parts.Clear();
         // An empty row below a route goes on with it.
-        var name = Enumerable.Range(0, View.CurrentRow + 1).Reverse().Select(i => View.Lines[i]).FirstOrDefault(line => line.Applied.Count > 0)?.Name ??
-            View.Lines.FirstOrDefault(line => line.Applied.Count > 0)?.Name;
-        var rows = Enumerable.Range(0, View.Lines.Length).Where(i => View.Lines[i].Applied.Count > 0 && View.Lines[i].Name == name).ToArray();
+        var group = Enumerable.Range(0, View.CurrentRow + 1).Reverse().Select(i => View.Lines[i]).FirstOrDefault(line => line.Applied.Count > 0)?.Group ??
+            View.Lines.FirstOrDefault(line => line.Applied.Count > 0)?.Group;
+        var rows = Enumerable.Range(0, View.Lines.Length).Where(i => View.Lines[i].Applied.Count > 0 && View.Lines[i].Group == group).ToArray();
         back = rows.Length > 0 && View.Lines[rows[0]].T("direction") == CorridorTable.Upward;
         if (rows.Length == 0) return;
         Areas.Add((new(Edge, 7, 92, 26), ChooseDirection));

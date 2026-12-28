@@ -81,10 +81,10 @@ internal sealed partial class CorridorWindow
     {
         var table = tables[0];
         var above = table.Snapshot();
-        var names = table.Lines.Select(line => line.Name).Where(name => name.Length > 0).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var taken = table.Lines.Select(line => line.Group).Where(group => group.Length > 0).ToHashSet(StringComparer.Ordinal);
         var number = 1;
-        while (names.Any(name => name == $"노선 {number}" || name.StartsWith($"노선 {number} ", StringComparison.Ordinal))) number++;
-        using var dialog = new CorridorBuildDialog(Sources(), names, $"노선 {number}");
+        while (table.Lines.Any(line => line.Applied.Text("route") == $"노선 {number}")) number++;
+        using var dialog = new CorridorBuildDialog(Sources(), taken, $"노선 {number}");
         if (dialog.ShowDialog(TopLevelControl) != DialogResult.OK) return;
         var rows = CorridorTable.Continue(above, dialog.Rows);
         if (above.Length + rows.Length > table.Table.Limit)

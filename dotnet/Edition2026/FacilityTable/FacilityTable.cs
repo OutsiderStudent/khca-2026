@@ -59,8 +59,10 @@ public sealed record TableColumn(string Key, string Title, int Width, TableCell 
     // The stored text as the table shows it.
     public string Display(string text) => Kind == TableCell.Number &&
         decimal.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var value)
-        ? value.ToString(Max <= 1 ? "0.00##" : OneDecimal ? "0.0###" : "#,0.####", CultureInfo.InvariantCulture) : text;
+        ? value.ToString(Max <= 1 ? "0.00##" : OneDecimal ? "0.0###" : Rounded ? "#,0.#" : "#,0.####", CultureInfo.InvariantCulture) : text;
     public bool OneDecimal { get; init; }
+    // Shown with one decimal at most. The stored value keeps the rest.
+    public bool Rounded { get; init; }
     // A column of service levels, drawn as a coloured chip.
     public bool IsGrade => Kind == TableCell.Result && Key.EndsWith("los", StringComparison.OrdinalIgnoreCase);
     public bool Centered => IsGrade || Key is "source" or "type";
@@ -108,9 +110,10 @@ public sealed class TableLine
     public IReadOnlyList<(string Label, string Value)> Metrics { get; internal set; } = [];
     // The first figures are enough for a line that is not selected.
     public int KeyMetrics { get; internal set; } = 2;
-    // The ramp beside this one along a freeway, and the share of the section that a queue fills.
+    // The ramp beside this one along a freeway, the share of the section that a queue fills and the capacity in passenger cars.
     internal TableLine? Neighbour { get; set; }
     internal double Queue { get; set; }
+    internal double Capacity { get; set; }
 
     internal bool Has(string key) => Applied.Has(key);
     internal double N(string key) => Applied.Value(key);

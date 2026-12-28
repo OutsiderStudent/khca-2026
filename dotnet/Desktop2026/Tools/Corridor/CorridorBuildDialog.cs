@@ -17,10 +17,13 @@ internal sealed class CorridorBuildDialog : ThemedDialog
     private readonly RoundedButton up = DialogButton("위로", DialogResult.None), down = DialogButton("아래로", DialogResult.None), remove = DialogButton("빼기", DialogResult.None);
     private readonly RoundedButton accept = DialogButton("노선 만들기", DialogResult.None, main: true), cancel = DialogButton("취소", DialogResult.Cancel);
     private readonly Label message = Line(""), verdict = Line("");
-    private bool filling;
+    private readonly CancellationTokenSource closing = new();
+    private bool filling, reading;
 
     internal TableRow[] Rows { get; private set; } = [];
     internal string RouteName => name.Text.Trim() is { Length: > 0 } road ? $"{road} {way.Text}" : "";
+    // Routes are told apart by the road and the direction, not by the text on the screen.
+    private bool Taken => taken.Contains(CorridorTable.RouteKey(name.Text, way.Text));
 
     internal CorridorBuildDialog(CorridorSource[] opened, HashSet<string> taken, string suggested) : base("분석한 구간으로 노선 만들기")
     {
@@ -67,12 +70,14 @@ internal sealed class CorridorBuildDialog : ThemedDialog
         CancelButton = cancel;
 
         List(opened);
-        browse.Click += (_, _) => Browse();
+        browse.Click += async (_, _) => await Browse();
         AllowDrop = true;
-        DragEnter += (_, e) => e.Effect = Dropped(e.Data).Length > 0 ? DragDropEffects.Copy : DragDropEffects.None;
-        DragDrop += (_, e) => ReadFiles(Dropped(e.Data));
+        DragEnter += (_, e) => e.Effect = !reading && CorridorSource.Accepts(Dropped(e.Data)) ? DragDropEffects.Copy : DragDropEffects.None;
+        DragDrop += async (_, e) => await ReadFiles(Dropped(e.Data));
+        FormClosed += (_, _) => closing.Cancel();
         add.Click += (_, _) => { if (found.CurrentRow is { } row) Append(sources[row.Index]); };
         all.Click += (_, _) => Append(sources.ToArray());
+        found.CurrentCellChanged += (_, _) => { if (!filling && found.CurrentRow is { } row && row.Index < sources.Count && sources[row.Index].Problem.Length > 0) Say(Refusal(sources[row.Index]), true); };
         found.CellDoubleClick += (_, e) => { if (e.RowIndex >= 0) Append(sources[e.RowIndex]); };
         found.KeyDown += (_, e) =>
         {
@@ -87,9 +92,8 @@ internal sealed class CorridorBuildDialog : ThemedDialog
         route.SelectionChanged += (_, _) => { if (!filling) Enable(); };
         route.CellValidating += (_, e) =>
         {
-            if (filling || e.ColumnIndex != 3 || !route.IsCurrentCellDirty || table.Column("length").Normalize($"{e.FormattedValue}", out var value)) return;
-            e.Cancel = true;
-            Say("길이는 1~100,000m로 넣으세요.", true);
+            if (filling || e.ColumnIndex != 3 || !route.IsCurrentCellDirty) return;
+            e.Cancel = !Accepts($"{e.FormattedValue}");
         };
         route.CellEndEdit += (_, e) => EndLength(e.RowIndex);
         name.TextChanged += (_, _) => Update(Current);
@@ -135,58 +139,78 @@ internal sealed class CorridorBuildDialog : ThemedDialog
 
     private void List(IReadOnlyCollection<CorridorSource> added)
     {
+        var rows = new List<DataGridViewRow>();
         foreach (var source in added)
         {
             sources.Add(source);
-            found.Rows.Add(source.Kind, source.Name, source.Los, source.From);
+            var row = new DataGridViewRow();
+            row.CreateCells(found, source.Kind, source.Name, source.Los, source.Problem.Length > 0 ? "넣을 수 없음" : source.From);
+            if (source.Problem.Length > 0)
+            {
+                foreach (DataGridViewCell cell in row.Cells) cell.ToolTipText = source.Problem;
+                if (DesktopTheme.CustomColors) row.DefaultCellStyle.ForeColor = DesktopTheme.Muted;
+            }
+            rows.Add(row);
         }
-        add.Enabled = all.Enabled = sources.Count > 0;
+        filling = true;
+        found.Rows.AddRange(rows.ToArray());
+        filling = false;
+        Enable();
     }
 
-    private static string[] Dropped(IDataObject? data) => data?.GetData(DataFormats.FileDrop) is string[] paths ? CorridorSource.Files(paths) : [];
+    private static string[] Dropped(IDataObject? data) => data?.GetData(DataFormats.FileDrop) as string[] ?? [];
+    private static string Refusal(CorridorSource source) => $"{source.Name}: {source.Problem}.";
 
-    private void Browse()
+    private async Task Browse()
     {
         using var dialog = new OpenFileDialog { Filter = "분석 파일|*.khca26;*.khcs", Multiselect = true };
-        if (dialog.ShowDialog(this) == DialogResult.OK) ReadFiles(CorridorSource.Files(dialog.FileNames));
+        if (dialog.ShowDialog(this) == DialogResult.OK) await ReadFiles(dialog.FileNames);
     }
 
     // Dropped files go to the list of analysed sections. The user still chooses the order of the route.
-    internal void ReadFiles(string[] files)
+    // The list changes once, when every file is read.
+    internal async Task ReadFiles(string[] paths)
     {
+        if (reading || paths.Length == 0) return;
+        reading = true;
+        Enable();
+        Say("파일을 읽는 중입니다.");
+        var progress = new Progress<(int Done, int All)>(at => { if (reading && !IsDisposed) Say($"파일을 읽는 중입니다. {at.Done + 1}/{at.All}"); });
+        CorridorSource.Reading result;
+        try { result = await Task.Run(() => CorridorSource.ReadAll(paths, read, progress, closing.Token), closing.Token); }
+        catch (OperationCanceledException) { return; }
+        finally { reading = false; }
+        if (IsDisposed) return;
         var first = sources.Count;
-        var problems = new List<string>();
-        var again = 0;
-        UseWaitCursor = true;
-        try
-        {
-            foreach (var file in files)
-            {
-                if (read.Contains(file)) { again++; continue; }
-                var (sections, problem) = CorridorSource.Read(file);
-                if (problem.Length > 0) { problems.Add($"{Path.GetFileName(file)}: {problem}"); continue; }
-                read.Add(file);
-                List(sections);
-            }
-        }
-        finally { UseWaitCursor = false; }
+        read.UnionWith(result.Files);
+        List(result.Found);
+        Enable();
+        Judge(table.Analyze(Rows));
         if (sources.Count > first) found.CurrentCell = found[0, first];
-        var text = sources.Count > first ? $"구간 {sources.Count - first}개를 목록에 넣었습니다. " : "";
-        if (again > 0) text += $"이미 불러온 파일 {again}개는 건너뛰었습니다. ";
-        if (problems.Count > 0) text += problems[0] + (problems.Count > 1 ? $" 외 {problems.Count - 1}개" : "") + ".";
-        if (text.Length > 0) Say(text.Trim(), problems.Count > 0);
+        var refused = result.Found.Where(source => source.Problem.Length > 0).Select(source => Refusal(source).TrimEnd('.')).ToArray();
+        string[] problems = [.. result.Problems, .. refused];
+        var count = result.Found.Length - refused.Length;
+        var text = count > 0 ? $"구간 {count}개를 목록에 넣었습니다. " : "";
+        if (result.Again > 0) text += $"이미 불러온 파일 {result.Again}개는 건너뛰었습니다. ";
+        if (problems.Length > 0) text += problems[0] + (problems.Length > 1 ? $" 외 {problems.Length - 1}개" : "") + ".";
+        if (text.Length > 0) Say(text.Trim(), problems.Length > 0);
     }
 
     private int Current => route.CurrentRow?.Index ?? -1;
 
     private void Append(params CorridorSource[] added)
     {
+        var refused = added.Where(source => source.Problem.Length > 0).ToArray();
         var rows = added.SelectMany(source => source.Rows).ToArray();
-        if (chosen.Count + rows.Length > table.Limit) { Say($"소구간은 {table.Limit}개까지입니다.", true); return; }
-        // The new sections come after the selected one.
-        var at = Current < 0 ? chosen.Count : Current + 1;
-        chosen.InsertRange(at, rows.Select(row => new TableRow(row)));
-        Update(at + rows.Length - 1);
+        if (chosen.Count + rows.Length > table.Limit) { Say($"소구간은 {table.Limit}개까지입니다. 넣지 않았습니다.", true); return; }
+        if (rows.Length > 0)
+        {
+            // The new sections come after the selected one.
+            var at = Current < 0 ? chosen.Count : Current + 1;
+            chosen.InsertRange(at, rows.Select(row => new TableRow(row)));
+            Update(at + rows.Length - 1);
+        }
+        if (refused.Length > 0) Say((refused.Length > 1 ? $"{refused.Length}개를 넣지 못했습니다. " : "") + Refusal(refused[0]), true);
     }
 
     private void Shift(int step)
@@ -202,6 +226,13 @@ internal sealed class CorridorBuildDialog : ThemedDialog
         if (Current is not (>= 0 and var at)) return;
         chosen.RemoveAt(at);
         Update(Math.Min(at, chosen.Count - 1));
+    }
+
+    private bool Accepts(string length)
+    {
+        if (table.Column("length").Normalize(length, out _)) return true;
+        Say("길이는 1~100,000m로 넣으세요.", true);
+        return false;
     }
 
     private void EndLength(int row)
@@ -234,6 +265,9 @@ internal sealed class CorridorBuildDialog : ThemedDialog
 
     private void Enable()
     {
+        add.Enabled = all.Enabled = !reading && sources.Count > 0;
+        browse.Enabled = !reading;
+        accept.Enabled = !reading && chosen.Count > 0 && RouteName.Length > 0 && !Taken;
         up.Enabled = Current > 0;
         down.Enabled = Current >= 0 && Current < chosen.Count - 1;
         remove.Enabled = Current >= 0;
@@ -241,7 +275,6 @@ internal sealed class CorridorBuildDialog : ThemedDialog
 
     private void Judge(TableLine[] lines)
     {
-        accept.Enabled = lines.Length > 0 && RouteName.Length > 0 && !taken.Contains(RouteName);
         verdict.ForeColor = DesktopTheme.CustomColors ? DesktopTheme.Text : SystemColors.WindowText;
         if (lines.Length == 0)
         {
@@ -255,7 +288,7 @@ internal sealed class CorridorBuildDialog : ThemedDialog
         verdict.Text = held >= 0 ? $"노선 서비스수준 보류 · {held + 1}번 {lines[held].Error}"
             : $"노선 서비스수준 {worst} · 가장 낮은 소구간 {Array.FindIndex(lines, line => line.Results["los"] == worst) + 1}번 · 길이 {lines.Where(line => line.T("type") != CorridorTable.Side).Sum(line => line.N("length")) / 1000:0.00#}km";
         if (RouteName.Length == 0) { Say("만들 노선의 이름을 넣으세요.", true); return; }
-        if (taken.Contains(RouteName)) { Say("표에 같은 이름의 노선이 있습니다. 이름이나 방향을 바꾸세요.", true); return; }
+        if (Taken) { Say("표에 같은 이름의 노선이 있습니다. 이름이나 방향을 바꾸세요.", true); return; }
         var broken = Array.FindIndex(lines, line => line.Note.Contains("앞 소구간에서 나오는", StringComparison.Ordinal));
         if (broken >= 0) Say($"{broken + 1}번의 본선 교통량이 앞 소구간에서 나오는 교통량과 다릅니다. 순서를 확인하세요.", true);
         else if (held >= 0) Say("빠진 값은 여기서 길이를 넣거나, 노선을 만든 뒤 표에서 넣을 수 있습니다.");
@@ -270,7 +303,8 @@ internal sealed class CorridorBuildDialog : ThemedDialog
 
     private void Finish()
     {
-        route.EndEdit();
+        // Ending the edit does not check the value. A refused length stays in its cell with the reason below.
+        if (route.IsCurrentCellInEditMode && route.IsCurrentCellDirty && !Accepts($"{route.CurrentCell?.EditedFormattedValue}") || !route.EndEdit()) return;
         Update(Current);
         if (!accept.Enabled) return;
         DialogResult = DialogResult.OK;
