@@ -26,11 +26,17 @@ public sealed class TransitCardService(string key, HttpMessageHandler handler) :
 {
     private const string Root = "https://apis.data.go.kr/1613000/";
     private const int PageSize = 1000, PageLimit = 100;
+    // The portal is slow to answer, so a few questions are asked at the same time.
+    private readonly SemaphoreSlim line = new(4);
     private readonly HttpClient http = new(handler) { Timeout = TimeSpan.FromSeconds(40) };
     // The portal shows the key both as it is and encoded for an address.
     private readonly string key = Uri.EscapeDataString(key.Contains('%') ? Uri.UnescapeDataString(key.Trim()) : key.Trim());
 
-    public void Dispose() => http.Dispose();
+    public void Dispose()
+    {
+        http.Dispose();
+        line.Dispose();
+    }
 
     public async Task<TransitCardRoute[]> Routes(DateOnly date, TransitCardProvince province, CancellationToken token)
     {
@@ -53,15 +59,22 @@ public sealed class TransitCardService(string key, HttpMessageHandler handler) :
     {
         async Task<List<JsonElement>> All(string path, string title)
         {
-            var rows = new List<JsonElement>();
-            foreach (var code in region.Codes)
-                rows.AddRange(await Read(path, title,
-                    $"opr_ymd={date:yyyyMMdd}&ctpv_cd={province.Code}&sgg_cd={code}&rte_id={Uri.EscapeDataString(route.Id)}", progress, token));
-            return rows;
+            var parts = await Together(region.Codes.Select(code => Read(path, title,
+                $"opr_ymd={date:yyyyMMdd}&ctpv_cd={province.Code}&sgg_cd={code}&rte_id={Uri.EscapeDataString(route.Id)}", progress, token)));
+            return parts.SelectMany(part => part).ToList();
         }
 
         var onboard = new Dictionary<(int Order, string Name), Dictionary<int, decimal>>();
-        var riding = await All("NumberofOnBoardPassengersbyRoute/getNumberofOnBoardPassengersbyRoute", "노선별 차내 재차인원");
+        var ridingTask = All("NumberofOnBoardPassengersbyRoute/getNumberofOnBoardPassengersbyRoute", "노선별 차내 재차인원");
+        var movingTask = All("RoutebyStopTripVolume/getDailyRoutebyStopTripVolume", "노선별 경유 정류장별 이용량");
+        List<JsonElement> riding;
+        try { riding = await ridingTask; }
+        catch
+        {
+            // The other question ends before its connection is closed. Its own error does not matter any more.
+            try { await movingTask; } catch (Exception error) when (error is TransitCardException or OperationCanceledException) { }
+            throw;
+        }
         if (riding.Count > 0 && riding.All(row => Hour(row) is null || Part(row, "avg_scdtm_nope") is null)) throw Unknown(riding[0]);
         foreach (var row in riding)
         {
@@ -73,19 +86,18 @@ public sealed class TransitCardService(string key, HttpMessageHandler handler) :
         }
         var moved = new Dictionary<(int Order, string Name, int Hour), (decimal On, decimal Off)>();
         var missing = "";
-        if (onboard.Count > 0)
         try
         {
             var seen = new HashSet<string>(StringComparer.Ordinal);
             // One row for each kind of passenger.
-            foreach (var row in await All("RoutebyStopTripVolume/getDailyRoutebyStopTripVolume", "노선별 경유 정류장별 이용량"))
+            foreach (var row in await movingTask)
             {
                 if (Other(row, route) || Hour(row) is not { } hour || !seen.Add(row.GetRawText())) continue;
                 var (order, name) = Stop(row);
                 var sum = moved.GetValueOrDefault((order, name, hour));
                 moved[(order, name, hour)] = (sum.On + (Value(row, "ride_nope") ?? 0), sum.Off + (Value(row, "goff_nope") ?? 0));
             }
-            if (moved.Count == 0) missing = "승차·하차 자료가 없습니다.";
+            if (onboard.Count > 0 && moved.Count == 0) missing = "승차·하차 자료가 없습니다.";
         }
         catch (TransitCardException error)
         {
@@ -115,12 +127,22 @@ public sealed class TransitCardService(string key, HttpMessageHandler handler) :
 
     private async Task<List<JsonElement>> Read(string path, string title, string query, Action<int>? progress, CancellationToken token)
     {
-        var rows = new List<JsonElement>();
-        for (var page = 1; page <= PageLimit; page++)
+        var got = 0;
+        var (first, total) = await Page(1);
+        if (first.Length == 0 || first.Length >= total) return [.. first];
+        // The service can give fewer rows to a page than were asked for.
+        var pages = (total + first.Length - 1) / first.Length;
+        if (pages > PageLimit) throw new TransitCardException("자료가 너무 많아 모두 받지 못했습니다. 노선과 지역을 확인하세요.");
+        var rest = await Together(Enumerable.Range(2, pages - 1).Select(async page => (await Page(page)).Items));
+        return [.. first, .. rest.SelectMany(items => items)];
+
+        async Task<(JsonElement[] Items, int Total)> Page(int page)
         {
+            await line.WaitAsync(token);
             string text;
             try
             {
+                token.ThrowIfCancellationRequested();
                 using var response = await http.GetAsync($"{Root}{path}?serviceKey={key}&pageNo={page}&numOfRows={PageSize}&dataType=JSON&{query}", token);
                 text = await response.Content.ReadAsStringAsync(token);
                 if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden) throw Refused(title);
@@ -129,13 +151,20 @@ public sealed class TransitCardService(string key, HttpMessageHandler handler) :
             }
             catch (OperationCanceledException) when (!token.IsCancellationRequested) { throw new TransitCardException("응답이 늦어 중단했습니다. 잠시 뒤 다시 하세요."); }
             catch (HttpRequestException) { throw new TransitCardException("공공데이터포털에 연결하지 못했습니다. 인터넷 연결을 확인하세요."); }
+            finally { line.Release(); }
             if (Failure(text, title) is { } failure) throw failure;
-            var (items, total) = Items(text);
-            rows.AddRange(items);
-            progress?.Invoke(rows.Count);
-            if (items.Length == 0 || rows.Count >= total) return rows;
+            var answer = Items(text);
+            progress?.Invoke(Interlocked.Add(ref got, answer.Items.Length));
+            return answer;
         }
-        throw new TransitCardException("자료가 너무 많아 모두 받지 못했습니다. 노선과 지역을 확인하세요.");
+    }
+
+    // Every question is over before an error goes on, so none is left on a closed connection.
+    private static async Task<T[]> Together<T>(IEnumerable<Task<T>> questions)
+    {
+        var all = questions.ToArray();
+        try { return await Task.WhenAll(all); }
+        catch { await Task.WhenAll(all.Select(task => task.ContinueWith(_ => { }, TaskScheduler.Default))); throw; }
     }
 
     private static TransitCardException Refused(string title) =>
