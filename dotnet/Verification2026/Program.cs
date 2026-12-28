@@ -36,7 +36,7 @@ internal static partial class VerificationRunner
             RunSignalLeftRightExchange();
             RunSignalExclusiveRightQueue();
         }
-        if (Include("diamond")) RunDiamondHandbookChecks(args);
+        if (Include("diamond")) { RunDiamondHandbookChecks(args); DiamondPairChecks.Run(); }
         if (Include("arterial")) RunArterialHandbookChecks(args);
         var pedestrianCases = Include("pedestrian") ? RunPedestrianChecks(args) : null;
         if (Include("pedestrian") || Include("bicycle") || Include("arterial")) RunFacilityExchange(selected, pedestrianCases, args);
