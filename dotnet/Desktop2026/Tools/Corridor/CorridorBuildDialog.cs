@@ -19,6 +19,7 @@ internal sealed class CorridorBuildDialog : ThemedDialog
     private readonly Label message = Line(""), verdict = Line("");
     private readonly CancellationTokenSource closing = new();
     private bool filling, reading;
+    private readonly string suggested;
 
     internal TableRow[] Rows { get; private set; } = [];
     internal string RouteName => name.Text.Trim() is { Length: > 0 } road ? $"{road} {way.Text}" : "";
@@ -28,6 +29,7 @@ internal sealed class CorridorBuildDialog : ThemedDialog
     internal CorridorBuildDialog(CorridorSource[] opened, HashSet<string> taken, string suggested) : base("분석한 구간으로 노선 만들기")
     {
         this.taken = taken;
+        this.suggested = suggested;
         ShowClose = true;
         name.Text = suggested;
         Body.AutoSize = false;
@@ -207,6 +209,9 @@ internal sealed class CorridorBuildDialog : ThemedDialog
         {
             // The new sections come after the selected one.
             var at = Current < 0 ? chosen.Count : Current + 1;
+            // The road of the first sections names the route until the user does.
+            if (chosen.Count == 0 && name.Text == suggested && added.FirstOrDefault(source => source.Problem.Length == 0 && source.Road.Length > 0) is { } known &&
+                !taken.Contains(CorridorTable.RouteKey(known.Road, way.Text))) name.Text = known.Road;
             chosen.InsertRange(at, rows.Select(row => new TableRow(row)));
             Update(at + rows.Length - 1);
         }
@@ -256,6 +261,7 @@ internal sealed class CorridorBuildDialog : ThemedDialog
         {
             string Shown(string key) => lines[i].Unused.Contains(key) ? "" : table.Column(key).Display(lines[i].T(key));
             route.Rows.Add(i + 1, lines[i].T("type"), lines[i].T("name"), Shown("length"), Shown("main"), lines[i].Results.GetValueOrDefault("los") ?? "");
+            if (lines[i].Needed.Contains("length") && DesktopTheme.CustomColors) route[3, i].Style.BackColor = TablePaint.MissingFill;
         }
         if (select >= 0 && select < route.Rows.Count) route.CurrentCell = route[3, select];
         filling = false;
@@ -290,7 +296,11 @@ internal sealed class CorridorBuildDialog : ThemedDialog
         if (RouteName.Length == 0) { Say("만들 노선의 이름을 넣으세요.", true); return; }
         if (Taken) { Say("표에 같은 이름의 노선이 있습니다. 이름이나 방향을 바꾸세요.", true); return; }
         var broken = Array.FindIndex(lines, line => line.Note.Contains("앞 소구간에서 나오는", StringComparison.Ordinal));
-        if (broken >= 0) Say($"{broken + 1}번의 본선 교통량이 앞 소구간에서 나오는 교통량과 다릅니다. 순서를 확인하세요.", true);
+        if (broken >= 0)
+        {
+            var flow = System.Text.RegularExpressions.Regex.Match(lines[broken].Note, @"앞 소구간에서 나오는 ([\d,.]+)대/시").Groups[1].Value;
+            Say($"{broken + 1}번의 본선 교통량 {table.Column("main").Display(lines[broken].T("main"))}대/시가 앞 소구간에서 나오는 {flow}대/시와 다릅니다. 순서를 확인하세요.", true);
+        }
         else if (held >= 0) Say("빠진 값은 여기서 길이를 넣거나, 노선을 만든 뒤 표에서 넣을 수 있습니다.");
         else Say("교통량이 앞뒤로 이어집니다. 원래 분석은 바뀌지 않습니다.");
     }
