@@ -7,8 +7,8 @@ namespace Khcm.Desktop;
 // Reads the people on the buses of one route from the transit card data and hands the chosen stops to the table.
 internal sealed class TransitCardDialog : ThemedDialog
 {
-    // The data of a day is published about two weeks later.
-    private const int PublishDays = 14;
+    // On 2026-12-28 the data of 2026-12-01 was published and that of 2026-12-14 was not.
+    private const int PublishDays = 28;
     private const string PeakHour = "가장 붐비는 시간";
 
     // Replaced by a check that has no connection.
@@ -30,9 +30,9 @@ internal sealed class TransitCardDialog : ThemedDialog
     };
     private readonly Label message = new() { AutoSize = false, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, UseMnemonic = false };
     private TransitCardStop[] loaded = [];
-    private string missing = "";
+    private string missing = "", note = "";
     private CancellationTokenSource? work;
-    private bool filling;
+    private bool filling, moving;
 
     internal (string Key, string Text)[][] Rows { get; private set; } = [];
     internal bool WithoutPassengers { get; private set; }
@@ -81,7 +81,7 @@ internal sealed class TransitCardDialog : ThemedDialog
             e.SuppressKeyPress = true;
             await FindRoutes();
         };
-        date.TextChanged += (_, _) => { FillProvinces(); ClearRoutes(); };
+        date.TextChanged += (_, _) => { FillProvinces(); if (!moving) ClearRoutes(); };
         province.SelectedIndexChanged += (_, _) => { if (!filling) { FillRegions(); ClearRoutes(); } };
         region.SelectedIndexChanged += async (_, _) => { if (!filling) await LoadStops(); };
         route.SelectedIndexChanged += async (_, _) => { if (!filling) await LoadStops(); };
@@ -184,10 +184,25 @@ internal sealed class TransitCardDialog : ThemedDialog
         if (!date.TryGetDate(out var day)) { Say("조사일을 YYYY-MM-DD로 넣으세요.", true); return; }
         if (number.Text.Trim().Length == 0) { Say("노선번호를 넣으세요.", true); number.Focus(); return; }
         ClearRoutes();
+        note = "";
         var place = Province;
         await Run("노선을 찾는 중입니다.", async (service, token) =>
         {
-            var routes = known is { } saved && saved.Date == day && saved.Province == place.Code ? saved.Routes : await service.Routes(day, place, token);
+            async Task<TransitCardRoute[]> Of(DateOnly at) => known is { } saved && saved.Date == at && saved.Province == place.Code ? saved.Routes : await service.Routes(at, place, token);
+            var routes = await Of(day);
+            var moved = "";
+            // A recent day may not be published yet. The same weekday of an earlier week takes its place.
+            var today = DateOnly.FromDateTime(DateTime.Today);
+            for (var at = day.AddDays(-7); routes.Length == 0 && day <= today && at >= today.AddDays(-63) && at >= day.AddDays(-35); at = at.AddDays(-7))
+            {
+                Say($"{day:M월 d일} 자료가 아직 없어 {at:M월 d일}을 찾는 중입니다.");
+                routes = await Of(at);
+                if (routes.Length == 0) continue;
+                moved = $"{day:M월 d일} 자료가 아직 없어 {at:M월 d일}로 바꿨습니다. ";
+                day = at;
+                moving = true;
+                try { date.SetDate(at); } finally { moving = false; }
+            }
             token.ThrowIfCancellationRequested();
             if (routes.Length == 0) { Say("이 날짜의 자료가 없습니다. 다른 날짜로 찾아보세요.", true); return; }
             known = (day, place.Code, routes);
@@ -195,12 +210,14 @@ internal sealed class TransitCardDialog : ThemedDialog
             if (found.Length == 0) { Say($"{place.Name}에서 '{number.Text.Trim()}' 노선을 찾지 못했습니다.", true); return; }
             filling = true;
             route.Items.AddRange(found.Take(200).Select(item => new Item<TransitCardRoute>(item.ToString(), item)).ToArray<object>());
-            if (found.Length == 1) route.SelectedIndex = 0;
+            // One route with exactly this number is the one that is meant. The others stay in the list.
+            if (found.Length == 1 || found.Count(item => item.Number.Trim() == number.Text.Trim()) == 1) route.SelectedIndex = 0;
             filling = false;
-            Say($"노선 {found.Length}개를 찾았습니다. 노선을 고르세요.");
+            Say(moved + $"노선 {found.Length}개를 찾았습니다. 노선을 고르세요.");
+            note = moved;
         });
         if (IsDisposed) return;
-        if (route.Items.Count == 1) await LoadStops();
+        if (route.SelectedIndex >= 0) await LoadStops();
         else if (route.Items.Count > 1) route.Focus();
     }
 
@@ -210,7 +227,7 @@ internal sealed class TransitCardDialog : ThemedDialog
         ShowStops();
         if (route.SelectedItem is not Item<TransitCardRoute> line || region.SelectedItem is not Item<TransitCardRegion> area || !date.TryGetDate(out var day)) return;
         var place = Province;
-        await Run("재차인원을 받는 중입니다.", async (service, token) =>
+        await Run("재차인원과 승차·하차를 받는 중입니다. 1분쯤 걸릴 수 있습니다.", async (service, token) =>
         {
             var (found, reason) = await service.Stops(day, place, area.Value, line.Value, null, token);
             token.ThrowIfCancellationRequested();
@@ -237,13 +254,18 @@ internal sealed class TransitCardDialog : ThemedDialog
         var source = work = new CancellationTokenSource();
         find.Enabled = false;
         Say(doing);
+        // The seconds show that the portal is still being waited for.
+        var since = Environment.TickCount64;
+        using var clock = new System.Windows.Forms.Timer { Interval = 1000 };
+        clock.Tick += (_, _) => { if (work == source && !IsDisposed) message.Text = $"{message.AccessibleDescription} {(Environment.TickCount64 - since) / 1000}초"; };
+        clock.Start();
         try
         {
             using var service = Connect(key);
             await action(service, source.Token);
         }
         catch (OperationCanceledException) { }
-        catch (TransitCardException error) { if (work == source && !IsDisposed) Say(error.Message, true); }
+        catch (TransitCardException error) { clock.Stop(); if (work == source && !IsDisposed) Say(error.Message, true); }
         finally
         {
             if (work == source) { work = null; if (!IsDisposed) find.Enabled = true; }
@@ -289,7 +311,7 @@ internal sealed class TransitCardDialog : ThemedDialog
         var count = stops.Rows.Cast<DataGridViewRow>().Count(row => row.Cells[0].Value is true);
         add.Enabled = count > 0;
         if (loaded.Length == 0) { Say(TransitCardKey.Read().Length == 0 ? "왼쪽 아래에서 인증키를 먼저 넣으세요." : "노선번호를 넣고 찾으세요."); return; }
-        Say($"정류장 {stops.Rows.Count}곳 중 {count}곳 선택. " +
+        Say(note + $"정류장 {stops.Rows.Count}곳 중 {count}곳 선택. " +
             (missing.Length > 0 ? "승차·하차는 0으로 넣습니다. " + missing : Headway is null ? "배차간격을 넣으면 버스 1대당 승차·하차도 들어갑니다." : "승차·하차는 배차간격으로 나눈 1대당 값입니다."));
     }
 
