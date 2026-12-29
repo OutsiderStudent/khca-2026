@@ -32,8 +32,9 @@ internal static partial class NativeChrome
         void Colour(int part, Color color) => PopupMessage(calendar, setColor, part, ColorTranslator.ToWin32(color));
         Colour(0, DesktopTheme.Surface);
         Colour(1, DesktopTheme.Text);
-        Colour(2, DesktopTheme.AccentTint);
-        Colour(3, DesktopTheme.AccentText);
+        // Windows writes the names of the days in the colour behind the title.
+        Colour(2, Color.FromArgb(0x8F, 0x79, 0xE6));
+        Colour(3, Color.White);
         Colour(4, DesktopTheme.Surface);
         Colour(5, DesktopTheme.DisabledText);
         if (NeededSize(calendar, neededSize, IntPtr.Zero, out var needed) == IntPtr.Zero) return;
