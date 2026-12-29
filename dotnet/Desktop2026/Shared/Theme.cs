@@ -258,6 +258,7 @@ internal static class Theme
         if (IsDark && control.BackColor == SystemColors.Control && Explicit(control, nameof(System.Windows.Forms.Control.BackColor))) control.BackColor = Control;
         ApplyScrollBars(control);
         control.HandleCreated += (_, _) => ApplyScrollBars(control);
+        if (control is DataGridView table) table.Paint += (_, e) => PaintScrollCorner(table, e.Graphics);
     }
 
     internal static void StyleGrid(DataGridView grid)
@@ -317,6 +318,15 @@ internal static class Theme
 
     [DllImport("kernel32.dll")]
     private static extern uint GetCurrentThreadId();
+
+    // Windows leaves the square between the two scroll bars of a table in the light colour.
+    private static void PaintScrollCorner(DataGridView table, Graphics graphics)
+    {
+        if (!IsDark || table.Controls.OfType<VScrollBar>().FirstOrDefault(bar => bar.Visible) is not { } down ||
+            table.Controls.OfType<HScrollBar>().FirstOrDefault(bar => bar.Visible) is not { } across) return;
+        using var fill = new SolidBrush(DesktopTheme.Background);
+        graphics.FillRectangle(fill, down.Left, across.Top, down.Width, across.Height);
+    }
 
     private static bool darkApplied;
 
