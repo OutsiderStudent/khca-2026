@@ -37,7 +37,7 @@ internal sealed class ReferenceField : TableLayoutPanel
         {
             if (glyph is null || !DesktopTheme.CustomColors) return;
             var size = DesktopTheme.Px(caption, 14); // grid-exempt: 필드 아이콘 내부
-            Glyphs.Draw(e.Graphics, glyph, new RectangleF(0, (caption.Height - caption.Padding.Bottom - size) / 2f, size, size), DesktopTheme.Accent);
+            Glyphs.Draw(e.Graphics, glyph, new RectangleF(0, (caption.Height - caption.Padding.Bottom - size) / 2f, size, size), DesktopTheme.AccentLine);
         };
         if (DesktopTheme.CustomColors) caption.ForeColor = DesktopTheme.Muted;
         frame = new FieldFrame(editor)
