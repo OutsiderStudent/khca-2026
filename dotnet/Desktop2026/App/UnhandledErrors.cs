@@ -45,6 +45,7 @@ internal static class UnhandledErrors
     {
         var heading = terminating ? "프로그램이 종료됩니다." : "작업 중 오류가 발생했습니다. 작업 내용을 확인해 주세요.";
         var details = log is null ? "" : $"\n\n오류 기록: {log}";
+        if (!terminating) details += "\n\n도움말 > 오류·의견 보내기로 알려 주시면 고치겠습니다.";
         try { AppMessage.Show($"{heading}\n\n{error.Message}{details}", "KHCA 2026 오류", icon: MessageBoxIcon.Error); }
         catch (Exception dialogError) { WriteAppError(dialogError); }
     }

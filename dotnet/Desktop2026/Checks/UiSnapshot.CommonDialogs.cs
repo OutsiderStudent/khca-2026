@@ -25,6 +25,36 @@ internal static partial class UiSnapshot
             Save(dialog, folder, $"workspace-licenses-{size.Width}x{size.Height}", log, includePopups: true);
         }, DialogResult.OK))
             log.AppendLine("미실행 · 제3자 고지 대화상자를 열지 못했습니다.");
+        CheckFeedbackReport(folder);
+        var feedback = help.DropDownItems.OfType<ToolStripMenuItem>().Single(item => item.Text == "오류·의견 보내기");
+        if (!Modal<FeedbackDialog>(feedback.PerformClick, dialog =>
+        {
+            DesktopTheme.Descendants(dialog).OfType<TextBox>().Single().Text = "분석 실행을 누르면 결과가 나오지 않습니다.";
+            Save(dialog, folder, $"workspace-feedback-{size.Width}x{size.Height}", log, includePopups: true);
+        }, DialogResult.Cancel))
+            log.AppendLine("미실행 · 오류·의견 보내기 대화상자를 열지 못했습니다.");
+    }
+
+    // The links must carry the whole text, or say that it was copied, and the folder must hold what was chosen.
+    private static void CheckFeedbackReport(string folder)
+    {
+        void Require(bool condition, string what) { if (!condition) throw new InvalidOperationException($"오류·의견 보내기: {what}"); }
+        const string text = "좌회전 1&2차로 50% + 결과가\r\n#다릅니다?";
+        var report = new FeedbackReport(true, text, "신호교차로");
+        foreach (var link in new[] { report.MailLink(96), report.GmailLink(96) })
+        {
+            Require(link.Contains(FeedbackReport.Address) || link.Contains(Uri.EscapeDataString(FeedbackReport.Address)), "받는 사람이 다릅니다.");
+            Require(Uri.UnescapeDataString(link[(link.IndexOf("body=", StringComparison.Ordinal) + 5)..]) == report.Body(96), "메일 내용이 다릅니다.");
+        }
+        Require(report.Subject.StartsWith("[KHCA 오류]", StringComparison.Ordinal), "제목이 다릅니다.");
+        var tooLong = new FeedbackReport(false, new string('가', 3000), "");
+        Require(tooLong.Shortened(96) && tooLong.MailLink(96).Length <= FeedbackReport.LinkLimit, "긴 내용의 주소가 줄지 않았습니다.");
+        var root = Path.Combine(folder, "feedback-check");
+        using var picture = new Bitmap(4, 4);
+        Require(report.Collect(null, null, null, root) is null, "고르지 않은 파일의 폴더를 만들었습니다.");
+        var made = report.Collect(picture, null, "기록", root)!;
+        Require(Directory.GetFiles(made).Select(Path.GetFileName).Order(StringComparer.Ordinal).SequenceEqual(new[] { "오류 기록.txt", "화면.png" }), "첨부할 파일이 다릅니다.");
+        Directory.Delete(root, recursive: true);
     }
 
     private static void CaptureNativeFileDialogs(WorkspaceWindow workspace, string folder, StringBuilder log, Size size,
