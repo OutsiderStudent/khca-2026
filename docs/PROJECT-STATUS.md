@@ -1,6 +1,6 @@
 # KHCA 2026 현재 상태
 
-최신 배포는 **1.0.0** Windows x64 정식판입니다. [다운로드와 Windows 배율 캡처](https://github.com/OutsiderStudent/khca-2026/releases/tag/v1.0.0)
+최신 배포는 **1.1.0** Windows x64 정식판입니다. [다운로드와 Windows 배율 캡처](https://github.com/OutsiderStudent/khca-2026/releases/tag/v1.1.0)
 
 | 도구 | 상태 | 검증 근거 |
 | --- | --- | --- |
@@ -18,7 +18,7 @@
 
 ## 진행 중
 
-정식 1.0.0 배포 뒤 입체화검토 이식과 실무 의견 반영이 남았습니다. [공통 기반 다음 단계](SHARED-FOUNDATION.md)도 함께 봅니다.
+1.1.0 배포 뒤 입체화검토 이식과 실무 의견 반영이 남았습니다. [공통 기반 다음 단계](SHARED-FOUNDATION.md)도 함께 봅니다.
 
 ## 남은 확인
 
@@ -30,6 +30,12 @@
 
 - 배율 변경 직후 실행 시 창 미표시는 실기기·CI에서 미재현. 로그 유지, 재발 시 확인.
 
+## 1.1.0 확인
+
+- Windows 11, 1920×1080, 100%에서 시험판 6까지 확인했습니다. 다크 모드로 도구 14개의 예제 분석, 오류·의견 보내기, 끌기 중 Esc 취소, 결합부의 주기 다름 안내와 다시 가져오기, Tab·F5·Alt 키 조작이 정상입니다.
+- 표가 특정 크기일 때 창이 멈추던 문제([#225](https://github.com/OutsiderStudent/khca-2026/pull/225))는 멈췄던 크기에서 다시 나타나지 않았습니다.
+- 다크에서 표의 두 막대가 만나는 모서리 색은 실기기 확인이 미실행입니다.
+
 ## 1.0.0 확인
 
 - 1920×1080, 100% 배율의 Windows PC에서 시험판을 검토하고, 찾은 결함을 고쳤습니다. 교통카드 자료는 실제 인증키로 조회했습니다.
@@ -39,4 +45,4 @@
 ## 참조
 
 - [문서 목록](README.md) · [사용자 결정](DECISIONS.md) · [배포 절차](RELEASING.md) · [저작권 점검](COPYRIGHT-REVIEW.md)
-- 최근 릴리스 노트 [1.0.0](release-notes/1.0.0.md) · [베타 2.0.0](release-notes/2.0.0-beta.md) · [베타 1.1.1](release-notes/1.1.1-beta.md)
+- 최근 릴리스 노트 [1.1.0](release-notes/1.1.0.md) · [1.0.0](release-notes/1.0.0.md) · [베타 2.0.0](release-notes/2.0.0-beta.md)
