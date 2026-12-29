@@ -625,7 +625,32 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
                     MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
         };
-        helpMenu.DropDownItems.AddRange([check, automatic, releases, new ToolStripSeparator(), keys, notices, about]);
+        var feedback = new ToolStripMenuItem("오류·의견 보내기");
+        feedback.Click += (_, _) => ShowFeedback();
+        helpMenu.DropDownItems.AddRange([feedback, new ToolStripSeparator(), check, automatic, releases, new ToolStripSeparator(), keys, notices, about]);
+    }
+
+    private void ShowFeedback()
+    {
+        // The picture shows the screen the user is writing about, so it is taken before the dialog covers it.
+        Bitmap? screen = null;
+        try
+        {
+            Refresh();
+            var bounds = WindowState == FormWindowState.Maximized ? Screen.FromControl(this).WorkingArea : Bounds;
+            screen = new Bitmap(bounds.Width, bounds.Height);
+            using var graphics = Graphics.FromImage(screen);
+            graphics.CopyFromScreen(bounds.Location, Point.Empty, bounds.Size);
+        }
+        catch (Exception error) when (error is System.ComponentModel.Win32Exception or ArgumentException)
+        {
+            screen?.Dispose();
+            screen = null;
+        }
+        var document = ActiveAnalysis as IAnalysisDocument;
+        var project = document?.DocumentPath is { } path && File.Exists(path) ? path : null;
+        using var dialog = new FeedbackDialog(ActiveAnalysis is { } active ? ToolTitle(active.GetType()) : "", screen, project, document?.IsDirty == true);
+        dialog.ShowDialog(this);
     }
 
     // Closing asks about unsaved input in every analysis. Only when the window really closes does the
