@@ -4,7 +4,7 @@ using static Khcm.Edition2026.SectionField;
 namespace Khcm.Desktop;
 
 // The result panel lists one card for each section.
-internal sealed partial class SectionTableView
+internal sealed partial class SectionTableView : IThemeParts
 {
     private readonly ResultCardPanel detailPanel;
     private int previousRow=-1;
@@ -18,6 +18,7 @@ internal sealed partial class SectionTableView
     }
 
     public void ShowPanel(Panel? host) => detailPanel.Mount(host);
+    IEnumerable<Control> IThemeParts.ThemeParts => [detailPanel];
     public void FocusTable()
     {
         if (grid.CanFocus && !grid.ContainsFocus) grid.Focus();

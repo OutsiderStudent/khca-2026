@@ -24,13 +24,13 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnaly
     private readonly VolumeEntryGrid traffic = new()
     {
         IsVolumeEntry = true, Dock = DockStyle.Fill, AllowUserToAddRows = false, AllowUserToDeleteRows = false,
-        AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill, BackgroundColor = SystemColors.Window,
+        AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill, BackgroundColor = Theme.Window,
     };
     private readonly List<List<RoundaboutMovement>> movements = [];
     private bool loadingInput;
     private readonly TextBox name = new() { Width = 128 };
     private readonly ComboBox kind = new() { Width = 88, DropDownStyle = ComboBoxStyle.DropDownList };
-    private readonly Label laneWarning = new() { AutoSize = true, ForeColor = Color.Firebrick, Visible = false };
+    private readonly Label laneWarning = new() { AutoSize = true, ForeColor = Theme.Alert, Visible = false };
     private bool implicitCirculation;
     private int TypeLanes => kind.SelectedIndex == 2 ? 2 : 1;
 
@@ -245,7 +245,7 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnaly
     private static DataGridView Grid(params string[] headings)
     {
         var grid = new DataGridView { Dock = DockStyle.Fill, AllowUserToAddRows = false, AllowUserToDeleteRows = false,
-            RowHeadersVisible = false, AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill, BackgroundColor = SystemColors.Window };
+            RowHeadersVisible = false, AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill, BackgroundColor = Theme.Window };
         foreach (var heading in headings)
             grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = heading, SortMode = DataGridViewColumnSortMode.NotSortable });
         return grid;

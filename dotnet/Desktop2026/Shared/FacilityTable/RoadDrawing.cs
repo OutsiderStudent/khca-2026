@@ -4,15 +4,17 @@ using Khcm.Edition2026;
 namespace Khcm.Desktop;
 
 // A plan of a road with the values of the table on it. A white box is typed in place and goes to the table.
-internal abstract class RoadDrawing : Control
+internal abstract class RoadDrawing : Control, IThemeParts
 {
     internal const int MinimumWidth = 900;
     // Row -1 is a label that cannot be edited.
     protected sealed record Box(RectangleF Bounds, int Row, string Key, string Text, bool Own, Color Ink);
 
-    protected static readonly Color Ground = Color.FromArgb(0xF0, 0xF6, 0xF8), Road = Color.FromArgb(0x25, 0x37, 0x44),
-        Leaving = Color.FromArgb(0x8E, 0xC5, 0xFF), Joining = Color.FromArgb(0xFF, 0xB2, 0x7D),
-        LeavingInk = Color.FromArgb(0x1F, 0x5F, 0xA8), JoiningInk = Color.FromArgb(0xA4, 0x48, 0x0F);
+    protected static Color Ground => Theme.Tone(Color.FromArgb(0xF0, 0xF6, 0xF8));
+    protected static Color LeavingInk => Theme.Tone(Color.FromArgb(0x1F, 0x5F, 0xA8));
+    protected static Color JoiningInk => Theme.Tone(Color.FromArgb(0xA4, 0x48, 0x0F));
+    protected static readonly Color Road = Color.FromArgb(0x25, 0x37, 0x44),
+        Leaving = Color.FromArgb(0x8E, 0xC5, 0xFF), Joining = Color.FromArgb(0xFF, 0xB2, 0x7D);
 
     protected readonly FacilityTableView View;
     protected readonly List<Box> Boxes = [];
@@ -65,6 +67,8 @@ internal abstract class RoadDrawing : Control
         Arrange();
         Redraw();
     }
+
+    void IThemeParts.ThemeChanged() => Rebuild();
 
     private void Redraw()
     {
@@ -126,7 +130,7 @@ internal abstract class RoadDrawing : Control
             var bounds = Device(box.Bounds);
             var editable = box.Row >= 0;
             var missing = editable && box != editing && View.Lines[box.Row].Needed.Contains(box.Key);
-            var fill = missing ? TablePaint.MissingFill : editable && box.Own ? Color.White : Color.FromArgb(0xE9, 0xEB, 0xEF);
+            var fill = missing ? TablePaint.MissingFill : editable && box.Own ? DesktopTheme.Surface : Theme.Tone(Color.FromArgb(0xE9, 0xEB, 0xEF));
             DesktopTheme.Round(g, bounds, (int)(8 * Scaling), fill, missing ? TablePaint.MissingEdge : editable ? DesktopTheme.InputBorder : DesktopTheme.Border);
             TablePaint.DrawText(g, box.Text, Rectangle.Inflate(bounds, -(int)(6 * Scaling), 0), box.Own && editable ? box.Ink : DesktopTheme.Muted,
                 editable && !box.Own || box.Key == "derived" ? italic : Font, TextFormatFlags.HorizontalCenter);

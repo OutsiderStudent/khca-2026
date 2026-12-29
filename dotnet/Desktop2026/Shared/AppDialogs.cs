@@ -558,8 +558,8 @@ internal static class AppMessage
             e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
             var (fill, ink, glyph) = icon switch
             {
-                MessageBoxIcon.Warning => (Color.FromArgb(0xFF, 0xF4, 0xE0), Color.FromArgb(0xB4, 0x6A, 0x00), (string?)null),
-                MessageBoxIcon.Error => (Color.FromArgb(0xFD, 0xEB, 0xEC), Color.FromArgb(0xC2, 0x2B, 0x36), "×"),
+                MessageBoxIcon.Warning => (Theme.Tone(Color.FromArgb(0xFF, 0xF4, 0xE0)), Theme.Tone(Color.FromArgb(0xB4, 0x6A, 0x00)), (string?)null),
+                MessageBoxIcon.Error => (Theme.Tone(Color.FromArgb(0xFD, 0xEB, 0xEC)), Theme.Tone(Color.FromArgb(0xC2, 0x2B, 0x36)), "×"),
                 MessageBoxIcon.Question => (DesktopTheme.AccentTint, DesktopTheme.AccentText, "?"),
                 _ => (DesktopTheme.AccentTint, DesktopTheme.AccentText, (string?)null),
             };

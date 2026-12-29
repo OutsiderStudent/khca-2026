@@ -154,7 +154,7 @@ internal sealed class FacilityDetails : TableLayoutPanel
             summary.SetChangeCount(changed.Length);
         }
         summary.ForeColor = DesktopTheme.CustomColors && changed.Length > 0 && !reportMetadata
-            ? DesktopTheme.AccentText : SystemColors.WindowText;
+            ? DesktopTheme.AccentText : Theme.WindowText;
         header.AccessibleName = $"{header.Text} · {summary.Text}";
         summaryTip.SetToolTip(summary, reportMetadata && items.Count > 0 ? string.Join(" · ", items) : summary.Text);
         header.PerformLayout();

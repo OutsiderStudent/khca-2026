@@ -37,7 +37,7 @@ internal sealed class ReferenceField : TableLayoutPanel
         {
             if (glyph is null || !DesktopTheme.CustomColors) return;
             var size = DesktopTheme.Px(caption, 14); // grid-exempt: 필드 아이콘 내부
-            Glyphs.Draw(e.Graphics, glyph, new RectangleF(0, (caption.Height - caption.Padding.Bottom - size) / 2f, size, size), DesktopTheme.Accent);
+            Glyphs.Draw(e.Graphics, glyph, new RectangleF(0, (caption.Height - caption.Padding.Bottom - size) / 2f, size, size), DesktopTheme.AccentLine);
         };
         if (DesktopTheme.CustomColors) caption.ForeColor = DesktopTheme.Muted;
         frame = new FieldFrame(editor)
@@ -128,8 +128,8 @@ internal sealed class ReferenceField : TableLayoutPanel
             Fit();
         }
         hint.ForeColor = DesktopTheme.CustomColors
-            ? validation ? Color.Firebrick : DesktopTheme.Muted
-            : SystemColors.WindowText;
+            ? validation ? Theme.Alert : DesktopTheme.Muted
+            : Theme.WindowText;
         hint.AccessibleRole = validation ? AccessibleRole.Alert : AccessibleRole.StaticText;
         hint.Text = message ?? "";
         hint.Visible = message is not null;
@@ -378,10 +378,10 @@ internal sealed class ReferenceField : TableLayoutPanel
                 DesktopTheme.Round(e.Graphics, ClientRectangle, DesktopTheme.Px(this, DesktopTheme.Radius + 3), halo, halo);
             }
             var border = DesktopTheme.Blend(DesktopTheme.InputBorder, DesktopTheme.Accent, ring);
-            if (Invalid) border = Color.Firebrick;
+            if (Invalid) border = Theme.Alert;
             if (FacilityInputError.HasInlineError(editor))
             {
-                border = Color.Firebrick;
+                border = Theme.Alert;
                 bounds.Offset(FacilityInputError.OutlineOffset(editor), 0);
             }
             // A disabled field is filled grey as a whole, matching its box.

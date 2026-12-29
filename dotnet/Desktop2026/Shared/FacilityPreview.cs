@@ -13,7 +13,7 @@ internal sealed class FacilityPreview : UserControl
     {
         Dock = DockStyle.Top;
         Height = 264;
-        BackColor = SystemColors.Window;
+        BackColor = Theme.Window;
         Padding = new Padding(8, 8, 8, 8);
         if (Program.UiFontFamily is { } family && Font.Name != family.Name)
         {
@@ -58,7 +58,7 @@ internal sealed class FacilityPreview : UserControl
         {
             base.OnPaint(e);
             var g = e.Graphics;
-            g.Clear(SystemColors.Window);
+            g.Clear(Theme.Window);
             g.SmoothingMode = SmoothingMode.AntiAlias;
             if (ClientSize.Width < 45 || ClientSize.Height < 25) return;
             using var caption = new Font(Font.FontFamily, Math.Max(12f * DeviceDpi / 96, Font.SizeInPoints * DeviceDpi / 72), GraphicsUnit.Pixel);

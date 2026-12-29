@@ -122,7 +122,7 @@ internal sealed partial class RoundaboutWindow
         var mark = new Label
         {
             Name = "phfDefaultMark", Text = "(기본값)", AutoSize = true,
-            ForeColor = SystemColors.GrayText, BackColor = phf.BackColor, Font = phf.Font,
+            ForeColor = Theme.GrayText, BackColor = phf.BackColor, Font = phf.Font,
         };
         frame.Controls.Add(mark);
         mark.BringToFront();

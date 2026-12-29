@@ -71,7 +71,7 @@ internal sealed partial class SignalWindow
         foreach (var road in roads)
             graphics.DrawLine(roadPen, center, Anchor(FiveClock(road), radius, 0));
         using var arrow = new System.Drawing.Drawing2D.AdjustableArrowCap(2.6f, 3.1f);
-        using var movementPen = new Pen(highContrast ? SystemColors.WindowText : ProtectedInk, Math.Max(1.2f, radius * .075f))
+        using var movementPen = new Pen(highContrast ? SystemColors.WindowText : ProtectedLine, Math.Max(1.2f, radius * .075f))
             { CustomEndCap = arrow };
         foreach (var road in roads.Where(road => road.Cells[19].Value is true))
         {
@@ -370,8 +370,8 @@ internal sealed partial class SignalWindow
         {
             var available = Turn != SignalTurn.None || Branch != SignalThroughRoutes.None;
             var fill = !available ? DesktopTheme.Background : !Checked ? DesktopTheme.Surface :
-                Conditional ? Color.FromArgb(0xFF, 0xF1, 0xD6) : ProtectedInk;
-            var ink = Conditional ? Color.FromArgb(0x9A, 0x5B, 0x00) : Checked ? Color.White : DesktopTheme.Text;
+                Conditional ? Theme.Tone(Color.FromArgb(0xFF, 0xF1, 0xD6)) : ProtectedInk;
+            var ink = Conditional ? Theme.Tone(Color.FromArgb(0x9A, 0x5B, 0x00)) : Checked ? Color.White : DesktopTheme.Text;
             if (prohibited && !Checked) (fill, ink) = (RightProhibitionFill, RightProhibitionInk);
             return DesktopTheme.CustomColors ? (fill, ink)
                 : Checked ? (SystemColors.Highlight, SystemColors.HighlightText) : (SystemColors.Window, SystemColors.WindowText);

@@ -308,7 +308,7 @@ internal sealed class CorridorBuildDialog : ThemedDialog
     private void Say(string text, bool problem = false)
     {
         message.Text = text;
-        message.ForeColor = !DesktopTheme.CustomColors ? SystemColors.WindowText : problem ? Color.Firebrick : DesktopTheme.Muted;
+        message.ForeColor = !DesktopTheme.CustomColors ? SystemColors.WindowText : problem ? Theme.Alert : DesktopTheme.Muted;
     }
 
     private void Finish()

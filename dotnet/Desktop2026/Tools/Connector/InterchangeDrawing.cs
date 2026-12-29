@@ -117,7 +117,7 @@ internal sealed class InterchangeDrawing(FacilityTableView view) : RoadDrawing(v
 
     protected override void DrawRoads(Graphics g)
     {
-        using (var crossing = new SolidBrush(Color.FromArgb(0xD3, 0xDE, 0xE8))) g.FillRectangle(crossing, W / 2 - 20, 0, 40, Depth);
+        using (var crossing = new SolidBrush(Theme.Tone(Color.FromArgb(0xD3, 0xDE, 0xE8)))) g.FillRectangle(crossing, W / 2 - 20, 0, 40, Depth);
         foreach (var way in ways)
         {
             var state = g.Save();
@@ -215,7 +215,7 @@ internal sealed class InterchangeDrawing(FacilityTableView view) : RoadDrawing(v
         var line = View.Lines[row];
         var active = row == View.CurrentRow;
         var merge = Merges(line);
-        DesktopTheme.Round(g, Device(card), DesktopTheme.Px(this, 10), Color.White, active ? DesktopTheme.Accent : DesktopTheme.Border, active ? 2 : 1);
+        DesktopTheme.Round(g, Device(card), DesktopTheme.Px(this, 10), DesktopTheme.Surface, active ? DesktopTheme.Accent : DesktopTheme.Border, active ? 2 : 1);
         var letter = new RectangleF(card.X + 12, card.Y + 11, 24, 24);
         DesktopTheme.Round(g, Device(letter), DesktopTheme.Px(this, 12), active ? DesktopTheme.Accent : DesktopTheme.Text, active ? DesktopTheme.Accent : DesktopTheme.Text);
         Write(g, View.Table.RowName(row), letter, Color.White, TextFormatFlags.HorizontalCenter);

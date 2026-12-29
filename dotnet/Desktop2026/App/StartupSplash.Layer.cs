@@ -38,7 +38,7 @@ internal sealed partial class StartupSplash
             graphics.FillPath(ink, shape);
         }
         using var face = RoundedRectangle(panel, radius);
-        graphics.FillPath(Brushes.White, face);
+        using (var surface = new SolidBrush(DesktopTheme.Surface)) graphics.FillPath(surface, face);
         return bitmap;
     }
 

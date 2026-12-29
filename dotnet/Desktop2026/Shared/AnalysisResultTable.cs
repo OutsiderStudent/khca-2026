@@ -9,7 +9,7 @@ internal static class AnalysisResultTable
             HoverOnly = hoverOnly, Dock = DockStyle.Fill, AllowUserToAddRows = false, AllowUserToDeleteRows = false, AllowUserToResizeRows = false,
             RowHeadersVisible = false, AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill, MultiSelect = false,
             ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.AutoSize, ReadOnly = true,
-            ColumnHeadersDefaultCellStyle = new() { WrapMode = DataGridViewTriState.True }, BackgroundColor = SystemColors.Window,
+            ColumnHeadersDefaultCellStyle = new() { WrapMode = DataGridViewTriState.True }, BackgroundColor = Theme.Window,
         };
         foreach (var text in headers)
             grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = text, SortMode = DataGridViewColumnSortMode.NotSortable });

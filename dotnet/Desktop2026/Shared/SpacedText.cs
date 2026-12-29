@@ -87,7 +87,7 @@ internal sealed class SpacedLabel : Label
         var width = Math.Max(1, Width - Padding.Horizontal);
         foreach (var line in Lines(width))
         {
-            CenteredText.Draw(e.Graphics, line, Font, new Rectangle(Padding.Left, y, width, height), Enabled ? ForeColor : SystemColors.GrayText,
+            CenteredText.Draw(e.Graphics, line, Font, new Rectangle(Padding.Left, y, width, height), Enabled ? ForeColor : Theme.GrayText,
                 TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter);
             y += height;
         }

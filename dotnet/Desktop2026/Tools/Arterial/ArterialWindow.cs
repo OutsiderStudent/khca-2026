@@ -165,7 +165,7 @@ internal sealed partial class ArterialWindow : Form, IFacilityTableDocument, IAn
         grid.AllowUserToAddRows = grid.AllowUserToDeleteRows = grid.RowHeadersVisible = editable;
         grid.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
         grid.SelectionMode = editable ? DataGridViewSelectionMode.RowHeaderSelect : DataGridViewSelectionMode.FullRowSelect;
-        grid.BackgroundColor = SystemColors.Window;
+        grid.BackgroundColor = Theme.Window;
         foreach (var column in columns)
             grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = column, SortMode = DataGridViewColumnSortMode.NotSortable });
         return grid;

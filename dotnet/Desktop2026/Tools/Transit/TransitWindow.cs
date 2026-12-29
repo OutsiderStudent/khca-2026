@@ -126,7 +126,7 @@ internal sealed partial class TransitWindow : Form, IFacilityTableDocument, IAna
     private static DataGridView Grid(params string[] labels)
     {
         var grid = new BufferedInputGrid { Dock = DockStyle.Fill, AllowUserToAddRows = false, AllowUserToDeleteRows = false,
-            RowHeadersVisible = false, AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill, BackgroundColor = SystemColors.Window };
+            RowHeadersVisible = false, AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill, BackgroundColor = Theme.Window };
         foreach (var label in labels)
             grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = label, SortMode = DataGridViewColumnSortMode.NotSortable });
         return grid;

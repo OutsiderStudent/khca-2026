@@ -352,7 +352,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
             row.Cells[1].Value = ++numbers[(int)direction];
             var throughQueue = row.Cells[ThroughQueueColumn];
             throughQueue.ReadOnly = Turn(row, 2) != sharedThroughRight;
-            throughQueue.Style.BackColor = throughQueue.ReadOnly ? SystemColors.Control : SystemColors.Window;
+            throughQueue.Style.BackColor = throughQueue.ReadOnly ? Theme.Control : Theme.Window;
             if (throughQueue.ReadOnly && Cell(row, ThroughQueueColumn).Length > 0)
                 throughQueue.Value = "";
         }
@@ -377,11 +377,11 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
             {
                 var timingCell = rightTraffic[column, i];
                 timingCell.ReadOnly = dedicated || (column is 5 or RightIslandColumn) && !shared;
-                timingCell.Style.BackColor = timingCell.ReadOnly ? SystemColors.Control : SystemColors.Window;
+                timingCell.Style.BackColor = timingCell.ReadOnly ? Theme.Control : Theme.Window;
             }
             var khcsGreen = rightTraffic[KhcsRightGreenColumn, i];
             khcsGreen.ReadOnly = !dedicated;
-            khcsGreen.Style.BackColor = dedicated ? SystemColors.Window : SystemColors.Control;
+            khcsGreen.Style.BackColor = dedicated ? Theme.Window : Theme.Control;
             var hasBay = TryTime(rightTraffic.Rows[i], 5, out var auxiliary) && auxiliary > 0 ||
                 Cell(rightTraffic.Rows[i], 5).Length == 0 &&
                 rightGeometries.GetValueOrDefault((SignalDirection)i) is { AuxiliaryMetres: 0, AuxiliaryLaneMetres: not null };
@@ -389,7 +389,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
             {
                 var auxiliaryCell = rightTraffic[column, i];
                 auxiliaryCell.ReadOnly = dedicated || !shared || !hasBay;
-                auxiliaryCell.Style.BackColor = auxiliaryCell.ReadOnly ? SystemColors.Control : SystemColors.Window;
+                auxiliaryCell.Style.BackColor = auxiliaryCell.ReadOnly ? Theme.Control : Theme.Window;
             }
             var enabled = geometry.ContainsKey((SignalDirection)i);
             var exclusiveU = markings?.Contains(SignalTurn.UTurn) == true;
@@ -408,7 +408,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
             {
                 var timingCell = uTurnTraffic[column, i];
                 timingCell.ReadOnly = !pedestrianU || column >= UTurnZoneColumn && !sharedU;
-                timingCell.Style.BackColor = timingCell.ReadOnly ? SystemColors.Control : SystemColors.Window;
+                timingCell.Style.BackColor = timingCell.ReadOnly ? Theme.Control : Theme.Window;
             }
             traffic.Rows[i].Visible = enabled;
             traffic[LeftModeColumn, i].ReadOnly = markings?.Any(m => m.HasFlag(SignalTurn.Left)) != true;
@@ -661,7 +661,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         Dock = DockStyle.Fill, AllowUserToAddRows = false, AllowUserToDeleteRows = false, AllowUserToResizeRows = false,
         RowHeadersVisible = false, AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill, MultiSelect = false,
         ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.AutoSize,
-        ColumnHeadersDefaultCellStyle = new() { WrapMode = DataGridViewTriState.True }, BackgroundColor = SystemColors.Window,
+        ColumnHeadersDefaultCellStyle = new() { WrapMode = DataGridViewTriState.True }, BackgroundColor = Theme.Window,
         // These tables hold values behind the cards. Their keyboard tooltips would appear over the visible fields.
         ShowCellToolTips = false,
     };

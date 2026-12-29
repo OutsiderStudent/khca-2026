@@ -120,7 +120,7 @@ internal sealed partial class SignalPlanSketch : IntersectionDrawing
         AccessibleName = "신호교차로 평면도";
         AccessibleDescription = "차로를 누르면 그 차로의 입력으로, 접근로 이름을 누르면 그 접근로로 이동합니다.";
         SetStyle(ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.AllPaintingInWmPaint, true);
-        BackColor = Color.FromArgb(233, 239, 235);
+        BackColor = Theme.Tone(Color.FromArgb(233, 239, 235));
     }
 
     private int ClockOf(SignalDirection direction) =>
@@ -255,7 +255,7 @@ internal sealed partial class SignalPlanSketch : IntersectionDrawing
             TextRenderer.MeasureText(caption, Font).Width > ClientSize.Width - DesktopTheme.Px(this, 16))
             caption = "차로 클릭 노면표시 · + 추가 · 우클릭 삭제";
         TextRenderer.DrawText(graphics, caption, Font, new Point(DesktopTheme.Px(this, 8), DesktopTheme.Px(this, 5)), // grid-exempt: 도면 내부 및 렌더 기준 크기
-            SystemInformation.HighContrast ? SystemColors.WindowText : Color.FromArgb(35, 56, 58));
+            SystemInformation.HighContrast ? SystemColors.WindowText : Theme.Tone(Color.FromArgb(35, 56, 58)));
         foreach (var (direction, bounds) in MissingApproaches()) DrawAddPill(graphics, bounds, $"+ {DirectionName(direction)} 접근로", ghost: true);
         foreach (var (clock, bounds) in DiagonalApproaches()) DrawAddPill(graphics, bounds, $"+ {DiagonalLabel(clock)}", ghost: true);
         if (legs.Length == 0 || legs[0].Arm.LaneWidth < 1) return;
@@ -1102,9 +1102,9 @@ internal sealed partial class SignalPlanSketch : IntersectionDrawing
         var size = graphics.MeasureString(label, small);
         var at = arm.Map(arm.OutboundWidth + arm.LaneWidth * 0.4f + size.Height, arm.Junction + arm.LaneWidth * 0.6f);
         var box = new RectangleF(at.X - size.Width / 2 - 3, at.Y - size.Height / 2 - 1, size.Width + 6, size.Height + 2);
-        using var fill = new SolidBrush(Color.FromArgb(235, 255, 255, 255));
+        using var fill = new SolidBrush(Color.FromArgb(235, DesktopTheme.Surface));
         graphics.FillRectangle(fill, box);
-        using var ink = new SolidBrush(Color.FromArgb(60, 64, 72));
+        using var ink = new SolidBrush(Theme.Tone(Color.FromArgb(60, 64, 72)));
         graphics.DrawString(label, small, ink, box.X + 3, box.Y + 1);
     }
 

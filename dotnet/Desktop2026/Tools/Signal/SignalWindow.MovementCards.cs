@@ -81,8 +81,8 @@ internal sealed partial class SignalWindow
         legend.Controls.AddRange([
             Chip("정지", DesktopTheme.DisabledFill, DesktopTheme.Muted),
             Chip("통행", Color.FromArgb(0x13, 0x72, 0x56), Color.White),
-            Chip("비보호 좌회전·우회전", Color.FromArgb(0xFF, 0xF1, 0xD6), Color.FromArgb(0x9A, 0x5B, 0x00)),
-            Chip("보호·비보호 겸용 좌회전", Color.FromArgb(0xDF, 0xF3, 0xF4), Color.FromArgb(0x0B, 0x62, 0x6A)),
+            Chip("비보호 좌회전·우회전", Theme.Tone(Color.FromArgb(0xFF, 0xF1, 0xD6)), Theme.Tone(Color.FromArgb(0x9A, 0x5B, 0x00))),
+            Chip("보호·비보호 겸용 좌회전", Theme.Tone(Color.FromArgb(0xDF, 0xF3, 0xF4)), Theme.Tone(Color.FromArgb(0x0B, 0x62, 0x6A))),
             RightProhibitionLegend(),
         ]);
         foreach (Control chip in legend.Controls) chip.Margin = new Padding(0, 4, 4, 4);

@@ -16,9 +16,38 @@ internal static partial class NativeChrome
     private static void BindPopupMotion(DateTimePicker picker)
     {
         var motion = new NativePopupMotion(picker);
-        picker.DropDown += (_, _) => motion.Open(() => PopupHandle(picker));
+        picker.DropDown += (_, _) => { DarkenCalendar(picker); motion.Open(() => PopupHandle(picker)); };
         picker.CloseUp += (_, _) => motion.Close();
     }
+
+    // The month calendar takes colours only without the Windows look, and it is larger then.
+    private static void DarkenCalendar(DateTimePicker picker)
+    {
+        if (!Theme.IsDark) return;
+        var calendar = PopupMessage(picker.Handle, DtmGetMonthCal, IntPtr.Zero, IntPtr.Zero);
+        if (calendar == IntPtr.Zero) return;
+        const int setColor = 0x100A, neededSize = 0x1009;
+        const uint keepPlace = 0x0016; // no move, z-order or activation
+        _ = SetWindowTheme(calendar, "", "");
+        void Colour(int part, Color color) => PopupMessage(calendar, setColor, part, ColorTranslator.ToWin32(color));
+        Colour(0, DesktopTheme.Surface);
+        Colour(1, DesktopTheme.Text);
+        // Windows writes the names of the days in the colour behind the title.
+        Colour(2, Color.FromArgb(0x8F, 0x79, 0xE6));
+        Colour(3, Color.White);
+        Colour(4, DesktopTheme.Surface);
+        Colour(5, DesktopTheme.DisabledText);
+        if (NeededSize(calendar, neededSize, IntPtr.Zero, out var needed) == IntPtr.Zero) return;
+        var popup = GetAncestor(calendar, 1);
+        if (popup == IntPtr.Zero || !PopupRectangle(popup, out var frame) || !PopupRectangle(calendar, out var inner)) return;
+        int width = needed.Right - needed.Left, height = needed.Bottom - needed.Top;
+        SetWindowPos(popup, IntPtr.Zero, 0, 0, width + (frame.Right - frame.Left) - (inner.Right - inner.Left),
+            height + (frame.Bottom - frame.Top) - (inner.Bottom - inner.Top), keepPlace);
+        SetWindowPos(calendar, IntPtr.Zero, 0, 0, width, height, keepPlace);
+    }
+
+    [DllImport("user32.dll", EntryPoint = "SendMessageW")]
+    private static extern IntPtr NeededSize(IntPtr window, int message, IntPtr wParam, out RECT size);
 
     private static IntPtr PopupHandle(Control owner)
     {

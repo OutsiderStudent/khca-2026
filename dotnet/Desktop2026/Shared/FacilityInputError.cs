@@ -155,7 +155,7 @@ internal sealed class FacilityInputError(string message, Control field, DataGrid
         {
             var hint = addedHint = new InlineHint
             {
-                Text = Message, AutoSize = true, ForeColor = DesktopTheme.CustomColors ? Color.Firebrick : SystemColors.WindowText,
+                Text = Message, AutoSize = true, ForeColor = DesktopTheme.CustomColors ? Theme.Alert : SystemColors.WindowText,
                 MaximumSize = new Size(Math.Max(100, parentControl.ClientSize.Width - 20), 0),
                 Margin = new Padding(4, 4, 4, 8), AccessibleName = Message, AccessibleRole = AccessibleRole.Alert,
                 UseMnemonic = false,

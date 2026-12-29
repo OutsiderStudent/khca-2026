@@ -19,6 +19,7 @@ internal sealed partial class FacilityTableView
     }
 
     public void ShowPanel(Panel? host) => detailPanel.Mount(host);
+    IEnumerable<Control> IThemeParts.ThemeParts => [detailPanel];
 
     private bool Marked(int row) => detailPanel.Highlighted != null && lines[row].Grade == detailPanel.Highlighted;
 

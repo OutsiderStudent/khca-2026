@@ -30,7 +30,7 @@ internal sealed partial class StartupSplash : Form
         ClientSize = new Size(506, 296);
         StartPosition = FormStartPosition.CenterScreen;
         FormBorderStyle = FormBorderStyle.None;
-        BackColor = Color.White;
+        BackColor = DesktopTheme.Surface;
         ShowInTaskbar = false;
 
         timer.Tick += (_, _) =>
@@ -109,7 +109,7 @@ internal sealed partial class StartupSplash : Form
             var reveal = RevealAt(milliseconds - i * LetterDelay, RevealDuration);
             if (reveal > 0)
             {
-                var color = i >= 4 ? DesktopTheme.Accent : Color.Black;
+                var color = i >= 4 ? DesktopTheme.Accent : Theme.WindowText;
                 var offset = (float)((1 - reveal) * Scale(6, dpi));
                 using var letter = CreateOutline(letters[i], FontStyle.Bold, emSize, new PointF(x, y + offset), format);
                 using var ink = new SolidBrush(DesktopTheme.Blend(BackColor, color, reveal));
@@ -143,14 +143,14 @@ internal sealed partial class StartupSplash : Form
         var opacity = (int)Math.Round(20 * Math.Sin(Math.PI * progress));
         if (opacity > 0)
         {
-            using var feather = new Pen(Color.FromArgb(opacity, Color.Black), blur) { LineJoin = LineJoin.Round };
+            using var feather = new Pen(Color.FromArgb(opacity, Theme.WindowText), blur) { LineJoin = LineJoin.Round };
             for (var layer = 3; layer > 0; layer--)
             {
                 feather.Width = blur * layer / 3;
                 graphics.DrawPath(feather, subtitle);
             }
         }
-        using var ink = new SolidBrush(DesktopTheme.Blend(BackColor, Color.Black, reveal * reveal));
+        using var ink = new SolidBrush(DesktopTheme.Blend(BackColor, Theme.WindowText, reveal * reveal));
         graphics.FillPath(ink, subtitle);
     }
 
@@ -181,7 +181,7 @@ internal sealed partial class StartupSplash : Form
         var inset = Scale(14, dpi);
         var bounds = Rectangle.Inflate(new Rectangle(Point.Empty, content), -inset, -inset);
         using var format = new StringFormat { Alignment = StringAlignment.Far, LineAlignment = StringAlignment.Far };
-        using var ink = new SolidBrush(Color.FromArgb(111, 118, 128));
+        using var ink = new SolidBrush(Theme.Tone(Color.FromArgb(111, 118, 128)));
         var size = graphics.MeasureString(version, versionFont);
         VersionFits = size.Width <= bounds.Width && size.Height <= bounds.Height;
         graphics.DrawString(version, versionFont, ink, bounds, format);

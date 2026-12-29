@@ -376,6 +376,7 @@ internal static partial class UiSnapshot
                     else log.AppendLine($"{title}: 오른쪽 결과 없음");
                 }
                 else log.AppendLine($"{title}: 분석 실행 버튼 없음 또는 비활성");
+                if (size == sizes[0]) await CheckThemes(workspace, folder, name, log);
                 if (fullReview && workspace.ActiveAnalysis is SignalWindow)
                     CaptureNativeFileDialogs(workspace, folder, log, size, dialogCloser);
                 if (workspace.ActiveAnalysis is UnsignalizedWindow unsignalized &&

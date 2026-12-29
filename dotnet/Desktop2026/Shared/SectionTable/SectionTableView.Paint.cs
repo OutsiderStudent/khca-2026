@@ -136,7 +136,7 @@ internal sealed partial class SectionTableView
         TablePaint.DrawGroups(e.Graphics,grid,GroupIndex,index=>groups[index].Label);
         if(gap>=0 && dragging!=null)
         {
-            using var veil=new SolidBrush(Color.FromArgb(155,Color.White));
+            using var veil=new SolidBrush(Color.FromArgb(155,DesktopTheme.Surface));
             foreach(int index in dragging)
                 if(grid.Rows[index].Displayed) e.Graphics.FillRectangle(veil,grid.GetRowDisplayRectangle(index,true));
             using var line=new SolidBrush(DesktopTheme.Accent);
@@ -171,14 +171,14 @@ internal sealed partial class SectionTableView
         bool marked=a!=null && Marked(a);
         var fill=i<0 ? (GroupIndex(c)%2==1 ? TablePaint.DarkHeader : DesktopTheme.HeaderFill) :
             a!.Applied.Unused(field) ? DesktopTheme.DisabledFill :
-            missing ? TablePaint.MissingFill : focus ? Color.White :
+            missing ? TablePaint.MissingFill : focus ? DesktopTheme.Surface :
             i==Current || grid[c,i].Selected ? DesktopTheme.AccentTint :
             marked ? TablePaint.HighlightFill(detailPanel.Highlighted!) :
             field>=Peak || field==Hour && !rows[i].ContainsKey(Hour) ? DesktopTheme.HeaderFill : DesktopTheme.Surface;
         using var brush=new SolidBrush(fill);
         g.FillRectangle(brush,rect);
         bool wrong=refused.Count>0 && i>=0 && refused.Contains((rows[i],field)) && !detail;
-        using var pen=new Pen(wrong ? Color.Firebrick : focus ? DesktopTheme.Accent : missing ? TablePaint.MissingEdge : TablePaint.CellLine,
+        using var pen=new Pen(wrong ? Theme.Alert : focus ? DesktopTheme.Accent : missing ? TablePaint.MissingEdge : TablePaint.CellLine,
             focus || wrong ? Px(2) : 1) { Alignment=System.Drawing.Drawing2D.PenAlignment.Inset };
         if(focus || missing || wrong) g.DrawRectangle(pen,rect.X,rect.Y,rect.Width-1,rect.Height-1);
         else
@@ -199,7 +199,7 @@ internal sealed partial class SectionTableView
             {
                 bool shown=strips.ContainsKey(rows[i]);
                 var box=new Rectangle(rect.X+(rect.Width-Px(20))/2,rect.Y+Px(10),Px(20),Px(20));
-                DesktopTheme.Round(g,box,Px(6),shown ? DesktopTheme.Accent : Color.White,DesktopTheme.InputBorder);
+                DesktopTheme.Round(g,box,Px(6),shown ? DesktopTheme.Accent : DesktopTheme.Surface,DesktopTheme.InputBorder);
                 DesktopTheme.Sign(g,this,box,!shown,shown ? Color.White : DesktopTheme.AccentText);
                 if(rows[i].Keys.Any(f=>f>=Light))
                 {

@@ -54,10 +54,10 @@ internal static class ApproachPlanButtons
         Color? grade = null, TextFormatFlags extraFlags = 0, (string Text, Color? Grade, double Progress)? previous = null)
     {
         var box = Rectangle.Round(bounds);
-        var normalFill = selected ? Color.FromArgb(29, 83, 114) : Color.White;
+        var normalFill = selected ? Color.FromArgb(29, 83, 114) : DesktopTheme.Surface;
         var fill = grade ?? normalFill;
-        var border = selected && grade.HasValue ? DesktopTheme.Accent : Color.FromArgb(115, 134, 127);
-        var ink = selected && !grade.HasValue ? Color.White : Color.FromArgb(35, 56, 58);
+        var border = selected && grade.HasValue ? DesktopTheme.Accent : Theme.Tone(Color.FromArgb(115, 134, 127));
+        var ink = selected && !grade.HasValue ? Color.White : Theme.Tone(Color.FromArgb(35, 56, 58));
         if (previous is { } prior && prior.Progress < 1)
         {
             fill = DesktopTheme.Blend(prior.Grade ?? normalFill, fill, prior.Progress);
@@ -67,7 +67,7 @@ internal static class ApproachPlanButtons
                 Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center,
                 FormatFlags = StringFormatFlags.NoWrap, Trimming = StringTrimming.EllipsisCharacter,
             };
-            var priorInk = selected && !prior.Grade.HasValue ? Color.White : Color.FromArgb(35, 56, 58);
+            var priorInk = selected && !prior.Grade.HasValue ? Color.White : Theme.Tone(Color.FromArgb(35, 56, 58));
             using var from = new SolidBrush(Color.FromArgb((int)Math.Round(255 * (1 - prior.Progress)), priorInk));
             using var to = new SolidBrush(Color.FromArgb((int)Math.Round(255 * prior.Progress), ink));
             box = box with { Y = box.Y + CenteredText.Shift(graphics, owner.Font, box.Height) };
@@ -91,17 +91,17 @@ internal static class ApproachPlanButtons
     internal static void DrawAddPill(Control owner, Graphics graphics, RectangleF bounds, string text, bool ghost)
     {
         var box = Rectangle.Round(bounds);
-        var accent = Color.FromArgb(0x6C, 0x47, 0xE8);
+        var accent = Theme.Tone(Color.FromArgb(0x6C, 0x47, 0xE8));
         if (ghost)
         {
-            using var fill = new SolidBrush(Color.FromArgb(235, 255, 255, 255));
+            using var fill = new SolidBrush(Color.FromArgb(235, DesktopTheme.Surface));
             using var path = Pill(box);
             graphics.FillPath(fill, path);
-            using var dashed = new Pen(accent, 1.2f) { DashStyle = DashStyle.Dash };
+            using var dashed = new Pen(DesktopTheme.AccentLine, 1.2f) { DashStyle = DashStyle.Dash };
             graphics.DrawPath(dashed, path);
         }
         else RoundedChrome.Draw(graphics, box, owner.DeviceDpi, accent, accent);
-        CenteredText.Draw(graphics, text, owner.Font, box, ghost ? accent : Color.White,
+        CenteredText.Draw(graphics, text, owner.Font, box, ghost ? DesktopTheme.AccentLine : Color.White,
             TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.SingleLine);
     }
 

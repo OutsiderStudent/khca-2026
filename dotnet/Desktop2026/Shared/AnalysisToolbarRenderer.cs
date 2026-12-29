@@ -84,6 +84,12 @@ internal sealed class AnalysisToolbarRenderer(ToolStripButton? primary = null) :
         var button = (ToolStripSplitButton)e.Item;
         DrawArrow(new ToolStripArrowRenderEventArgs(e.Graphics, button, button.DropDownButtonBounds, Ink(button), ArrowDirection.Down));
     }
+    protected override void OnRenderArrow(ToolStripArrowRenderEventArgs e)
+    {
+        if (Theme.IsDark && e.Item is ToolStripDropDownButton) e.ArrowColor = Ink(e.Item);
+        base.OnRenderArrow(e);
+    }
+
     protected override void OnRenderItemImage(ToolStripItemImageRenderEventArgs e)
     {
         if (ToolbarActivity.Paint(e.Item, e.Graphics, e.ImageRectangle, Ink(e.Item))) return;
@@ -122,7 +128,7 @@ internal sealed class AnalysisToolbarRenderer(ToolStripButton? primary = null) :
         double hover, double compression)
     {
         var active = item.Enabled && item == primary;
-        var fill = active ? DesktopTheme.Blend(DesktopTheme.Accent, DesktopTheme.AccentText, compression * .12) :
+        var fill = active ? DesktopTheme.Blend(DesktopTheme.Accent, DesktopTheme.AccentDeep, compression * .12) :
             !item.Enabled ? DesktopTheme.DisabledFill :
             DesktopTheme.Blend(DesktopTheme.Blend(DesktopTheme.Surface, DesktopTheme.Hover, hover), DesktopTheme.AccentTint, compression);
         var border = active || item.Selected && item.Enabled ? DesktopTheme.Accent :

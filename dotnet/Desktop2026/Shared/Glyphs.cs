@@ -156,8 +156,17 @@ internal static class Glyphs
         using var graphics = Graphics.FromImage(bitmap);
         graphics.Clear(Color.Transparent);
         Draw(graphics, name, new RectangleF(0, 0, size, size), color);
+        Drawn.Add(bitmap, new(name, color));
         return bitmap;
     }
+
+    private sealed record Source(string Name, Color Color);
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Image, Source> Drawn = new();
+
+    // The same pictogram in the colour of a newly chosen theme, or null for another picture.
+    internal static Bitmap? Repaint(Image image, Func<Color, bool, Color> move) =>
+        Drawn.TryGetValue(image, out var source) && move(source.Color, true) is var color && color != source.Color
+            ? Bitmap(source.Name, image.Width, color) : null;
 
     private static void Line(GraphicsPath p, float x1, float y1, float x2, float y2)
     {

@@ -5,12 +5,13 @@ namespace Khcm.Desktop;
 // Colours and drawing shared by the analysis tables.
 internal static class TablePaint
 {
-    internal static readonly Color MissingFill = Color.FromArgb(255, 241, 220), MissingEdge = Color.FromArgb(224, 160, 74);
-    internal static readonly Color DefaultInk = Color.FromArgb(102, 112, 128);
-    internal static readonly Color CellLine = Color.FromArgb(225, 229, 235);
-    internal static readonly Color GroupLine = Color.FromArgb(140, 116, 224);
-    internal static readonly Color DarkHeader = Color.FromArgb(243, 239, 253);
-    internal static readonly Color OptionFill = Color.FromArgb(249, 248, 255);
+    internal static Color MissingFill => Theme.Tone(Color.FromArgb(255, 241, 220));
+    internal static Color MissingEdge => Theme.Tone(Color.FromArgb(224, 160, 74));
+    internal static Color DefaultInk => Theme.Tone(Color.FromArgb(102, 112, 128));
+    internal static Color CellLine => Theme.Tone(Color.FromArgb(225, 229, 235));
+    internal static Color GroupLine => Theme.Tone(Color.FromArgb(140, 116, 224));
+    internal static Color DarkHeader => Theme.Tone(Color.FromArgb(243, 239, 253));
+    internal static Color OptionFill => Theme.Tone(Color.FromArgb(249, 248, 255));
 
     internal static void DrawText(Graphics graphics, string text, Rectangle box, Color ink, Font font, TextFormatFlags align)
     {
@@ -52,7 +53,7 @@ internal static class TablePaint
     {
         int Px(int value) => DesktopTheme.Px(owner, value);
         var check = new Rectangle(box.X + Px(16), box.Y + (box.Height - Px(16)) / 2, Px(16), Px(16));
-        DesktopTheme.Round(g, check, Px(4), on ? DesktopTheme.Accent : Color.White, on ? DesktopTheme.Accent : DesktopTheme.Muted);
+        DesktopTheme.Round(g, check, Px(4), on ? DesktopTheme.Accent : DesktopTheme.Surface, on ? DesktopTheme.Accent : DesktopTheme.Muted);
         if (!on) return;
         if (partly) { DesktopTheme.Sign(g, owner, check, false, Color.White); return; }
         var smoothing = g.SmoothingMode;
@@ -86,10 +87,10 @@ internal static class TablePaint
             x += width;
             if (right <= start || start >= grid.ClientSize.Width) continue;
             var dark = group.Key % 2 == 1;
-            using var brush = new SolidBrush(dark ? Color.FromArgb(216, 205, 250) : Color.FromArgb(239, 234, 253));
+            using var brush = new SolidBrush(dark ? Theme.Tone(Color.FromArgb(216, 205, 250)) : Theme.Tone(Color.FromArgb(239, 234, 253)));
             var band = new Rectangle(start, 0, right - start, Px(28));
             g.FillRectangle(brush, band);
-            var ink = dark ? Color.FromArgb(56, 33, 143) : Color.FromArgb(75, 47, 184);
+            var ink = dark ? Theme.Tone(Color.FromArgb(56, 33, 143)) : Theme.Tone(Color.FromArgb(75, 47, 184));
             var saved = g.Save();
             g.SetClip(band, CombineMode.Intersect);
             // A partly scrolled group keeps its title centred in the visible part while it fits there.
@@ -135,7 +136,7 @@ internal static class TablePaint
     }
 
     // Grade marks in the table.
-    internal static Color HighlightFill(string grade) => DesktopTheme.Blend(Color.White, DesktopTheme.GradeColor(grade) ?? DesktopTheme.HeaderFill, .36);
+    internal static Color HighlightFill(string grade) => DesktopTheme.Blend(DesktopTheme.Surface, DesktopTheme.GradeColor(grade) ?? DesktopTheme.HeaderFill, .36);
     internal static Color HighlightBar(string grade) => grade switch
     {
         "A" => Color.FromArgb(34, 135, 95), "B" => Color.FromArgb(120, 155, 40),

@@ -87,12 +87,12 @@ internal sealed class CorridorSketch : Control
         if (Width < 250 || Height < 80 || rows is null || rows.Count == 0) return;
         var g = e.Graphics;
         g.SmoothingMode = SmoothingMode.AntiAlias;
-        RoundedChrome.Draw(g, ClientRectangle, DeviceDpi, Color.FromArgb(241, 247, 249), Color.FromArgb(204, 219, 226));
+        RoundedChrome.Draw(g, ClientRectangle, DeviceDpi, Theme.Tone(Color.FromArgb(241, 247, 249)), Theme.Tone(Color.FromArgb(204, 219, 226)));
         const int edge = Edge, top = BarTop;
         var scale = ScaleFor(rows);
-        using var ink = new SolidBrush(Color.FromArgb(29, 59, 76));
+        using var ink = new SolidBrush(Theme.Tone(Color.FromArgb(29, 59, 76)));
         using var shade = new HatchBrush(HatchStyle.ForwardDiagonal, Color.FromArgb(165, 255, 246, 218), Color.Transparent);
-        using var merge = new Pen(Color.FromArgb(55, 104, 126), 2);
+        using var merge = new Pen(Theme.Tone(Color.FromArgb(55, 104, 126)), 2);
         g.DrawString("상류 → 하류 · 길이 비례", Font, ink, edge, 9);
         if (rows.Any(row => row.Segment.Kind == CorridorKind.RampRamp))
         {

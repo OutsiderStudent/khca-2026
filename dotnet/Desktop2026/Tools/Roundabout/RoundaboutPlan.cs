@@ -64,7 +64,7 @@ internal sealed class RoundaboutPlan : IntersectionDrawing
         this.selected = selected;
         SetStyle(ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.AllPaintingInWmPaint | ControlStyles.Selectable, true);
         TabStop = true;
-        BackColor = Color.FromArgb(233, 239, 235);
+        BackColor = Theme.Tone(Color.FromArgb(233, 239, 235));
         geometryFade = new(this, sampleInCapture: true);
         approachMotion = new(Invalidate, animateTabs: true, owner: this, sampleInCapture: true);
         Disposed += (_, _) => badgeMotion?.Dispose();
@@ -183,7 +183,7 @@ internal sealed class RoundaboutPlan : IntersectionDrawing
         markingHints.Clear();
         graphics.SmoothingMode = SmoothingMode.AntiAlias;
         graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
-        var ink = SystemInformation.HighContrast ? SystemColors.WindowText : Color.FromArgb(35, 56, 58);
+        var ink = SystemInformation.HighContrast ? SystemColors.WindowText : Theme.Tone(Color.FromArgb(35, 56, 58));
         var rows = shape.Legs;
         var movement = interactive ? TrafficMovement?.Invoke() : null;
         var hint = movement is { } move

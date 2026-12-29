@@ -10,7 +10,7 @@ internal sealed partial class CalculationDialog : ThemedDialog
         Dock = DockStyle.Top, ReadOnly = true, AllowUserToAddRows = false, AllowUserToDeleteRows = false, AllowUserToResizeRows = false,
         RowHeadersVisible = false, AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill, MultiSelect = false,
         SelectionMode = DataGridViewSelectionMode.FullRowSelect, ScrollBars = ScrollBars.Both,
-        AutoSizeRowsMode = DataGridViewAutoSizeRowsMode.AllCells, BackgroundColor = SystemColors.Window,
+        AutoSizeRowsMode = DataGridViewAutoSizeRowsMode.AllCells, BackgroundColor = Theme.Window,
         DefaultCellStyle = new DataGridViewCellStyle { WrapMode = DataGridViewTriState.True },
     };
     private readonly Explanation explanation;
