@@ -67,7 +67,7 @@ internal static class AutoHideScroll
             foreach (var bar in grid.Controls.OfType<VScrollBar>())
                 bar.VisibleChanged += (_, _) =>
                 {
-                    if (host.IsHandleCreated && !host.IsDisposed && !grid.IsDisposed)
+                    if (host.IsHandleCreated && !host.IsDisposed && !grid.IsDisposed && entry.MayFollow())
                         host.BeginInvoke(() => { if (!host.IsDisposed && !grid.IsDisposed) entry.Fit(); });
                 };
         entry.Fit();
@@ -113,13 +113,30 @@ internal static class AutoHideScroll
         // Native bar showing → make the control wider by its width so the host hides it.
         internal void Fit()
         {
-            var extra = BarVisible() ? BarWidth() : 0;
+            var extra = BarVisible() && !OnlyForHorizontal() ? BarWidth() : 0;
             var size = new Size(host.ClientSize.Width + extra, host.ClientSize.Height);
             if (target.Size != size) target.Size = size;
         }
 
+        // Rows that fit until the horizontal bar takes their place, in columns that fit once the grid is wider: each
+        // width would then ask for the other one without end (the window stopped answering, 2026-12-29).
+        // Such a grid keeps the width of the host.
+        private bool OnlyForHorizontal()
+        {
+            if (target is not DataGridView grid) return false;
+            var room = host.ClientSize - (grid.Size - grid.ClientSize);
+            var columns = grid.Columns.GetColumnsWidth(DataGridViewElementStates.Visible) + (grid.RowHeadersVisible ? grid.RowHeadersWidth : 1); // the outer line takes a pixel
+            return columns > room.Width && columns <= room.Width + BarWidth() &&
+                grid.Rows.GetRowsHeight(DataGridViewElementStates.Visible) + (grid.ColumnHeadersVisible ? grid.ColumnHeadersHeight : 1) <= room.Height;
+        }
+
+        // A bar that keeps coming and going is left to the next tick, so that the window goes on answering.
+        private int followed;
+        internal bool MayFollow() => ++followed <= 8;
+
         internal void Tick()
         {
+            followed = 0;
             if (!host.Visible || host.IsDisposed || !target.IsHandleCreated) return;
             Fit();
             var thumb = ((ScrollHost)host).Thumb;
