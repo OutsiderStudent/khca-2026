@@ -22,7 +22,7 @@ internal sealed class AnalysisToolbarRenderer(ToolStripButton? primary = null) :
         base.OnRenderToolStripBackground(e);
         if (primary is not { Enabled: true, Placement: ToolStripItemPlacement.Main } ||
             primary.GetCurrentParent() != e.ToolStrip) return;
-        var bounds = primary.Bounds;
+        var bounds = RunMark.Fit(primary, primary.Bounds);
         bounds.Height -= 2;
         DesktopTheme.DrawShadow(e.Graphics, bounds, bounds.Height / 2, DesktopTheme.Px(e.ToolStrip, 8),
             DesktopTheme.Px(e.ToolStrip, 2), DesktopTheme.Accent, 89); // grid-exempt: 선·글리프 내부 및 그림자
@@ -57,7 +57,7 @@ internal sealed class AnalysisToolbarRenderer(ToolStripButton? primary = null) :
         // Paint inside the same padded display area as the other commands.
         var bounds = OverflowFace(strip);
         var item = e.Item;
-        PaintButton(e.Graphics, item, strip, bounds, item.Selected ? 1 : 0, item.Pressed ? 1 : 0);
+        PaintButton(e.Graphics, item, strip, bounds, item.Selected ? 1 : 0, item.Pressed ? 1 : 0, null);
         var size = DesktopTheme.Px(strip, 16);
         Glyphs.Draw(e.Graphics, "more", new RectangleF(
             bounds.Left + (bounds.Width - size) / 2f, bounds.Top + (bounds.Height - size) / 2f, size, size),
@@ -92,8 +92,11 @@ internal sealed class AnalysisToolbarRenderer(ToolStripButton? primary = null) :
 
     protected override void OnRenderItemImage(ToolStripItemImageRenderEventArgs e)
     {
-        if (ToolbarActivity.Paint(e.Item, e.Graphics, e.ImageRectangle, Ink(e.Item))) return;
+        var icon = e.Item == primary ? RunMark.Icon(e.Item, e.ImageRectangle) : e.ImageRectangle;
+        if (e.Item == primary && RunMark.PaintCheck(e.Item, e.Graphics, icon, Ink(e.Item))) return;
+        if (ToolbarActivity.Paint(e.Item, e.Graphics, icon, Ink(e.Item))) return;
         if (e.ToolStrip is ToolStripOverflow) OverflowMenu.DrawItemImage(e);
+        else if (!e.Item.Enabled && e.Item == primary && e.Image is { } image && RunMark.Busy(e.Item)) e.Graphics.DrawImage(image, icon);
         else base.OnRenderItemImage(e);
     }
 
@@ -105,12 +108,19 @@ internal sealed class AnalysisToolbarRenderer(ToolStripButton? primary = null) :
             OverflowMenu.DrawItemText(e);
             return;
         }
+        if (e.Item == primary && RunMark.HidesText(e.Item)) return;
         if (e.Item is ToolStripButton or ToolStripDropDownButton or ToolStripSplitButton) e.TextColor = Ink(e.Item);
         CenteredText.Lower(e);
+        if (!e.Item.Enabled && e.Item == primary && RunMark.Busy(e.Item))
+        {
+            // The base draws the text of a disabled command in grey, which is hard to read on the accent colour.
+            TextRenderer.DrawText(e.Graphics, e.Text, e.TextFont, e.TextRectangle, e.TextColor, e.TextFormat);
+            return;
+        }
         base.OnRenderItemText(e);
     }
 
-    private Color Ink(ToolStripItem item) => !item.Enabled ? DesktopTheme.DisabledText :
+    private Color Ink(ToolStripItem item) => item == primary && RunMark.Busy(item) ? Color.White : !item.Enabled ? DesktopTheme.DisabledText :
         item == primary ? Color.White : DesktopTheme.Text;
 
     private void DrawButton(Graphics graphics, ToolStripItem item)
@@ -121,20 +131,24 @@ internal sealed class AnalysisToolbarRenderer(ToolStripButton? primary = null) :
         var interaction = motion.TryGetValue(item, out var value) ? value : null;
         var compression = interaction?.Pressed ?? (item.Pressed ? 1 : 0);
         var hover = interaction?.Hovered ?? (item.Selected ? 1 : 0);
-        PaintButton(graphics, item, parent, bounds, hover, compression);
+        PaintButton(graphics, item, parent, bounds, hover, compression, interaction);
     }
 
     private void PaintButton(Graphics graphics, ToolStripItem item, ToolStrip parent, Rectangle bounds,
-        double hover, double compression)
+        double hover, double compression, ButtonMotion? interaction)
     {
-        var active = item.Enabled && item == primary;
-        var fill = active ? DesktopTheme.Blend(DesktopTheme.Accent, DesktopTheme.AccentDeep, compression * .12) :
-            !item.Enabled ? DesktopTheme.DisabledFill :
-            DesktopTheme.Blend(DesktopTheme.Blend(DesktopTheme.Surface, DesktopTheme.Hover, hover), DesktopTheme.AccentTint, compression);
-        var border = active || item.Selected && item.Enabled ? DesktopTheme.Accent :
+        var active = item == primary && (item.Enabled || RunMark.Busy(item));
+        var accent = active ? RunMark.Fill(item, DesktopTheme.Accent) : DesktopTheme.Accent;
+        var border = active ? accent : item.Selected && item.Enabled ? DesktopTheme.Accent :
             item.Enabled ? DesktopTheme.InputBorder : DesktopTheme.DisabledBorder;
+        if (active) bounds = RunMark.Fit(item, bounds);
+        // The button draws in a little while it is held down.
+        if (item.Enabled) bounds.Inflate(-(int)Math.Round(bounds.Width * compression * .025), -(int)Math.Round(bounds.Height * compression * .025));
         // Pill buttons, as in the layout reference ("새 분석" and "분석 실행" filled with the accent).
-        DesktopTheme.Round(graphics, bounds, bounds.Height / 2, fill, border);
+        if (!active && !item.Enabled) DesktopTheme.Round(graphics, bounds, bounds.Height / 2, DesktopTheme.DisabledFill, border);
+        else PressMotion.Fill(graphics, bounds, bounds.Height / 2, active ? accent : DesktopTheme.Surface,
+            active ? DesktopTheme.Blend(accent, DesktopTheme.AccentDeep, .45) : DesktopTheme.Hover, border, hover, interaction?.Origin ?? default,
+            interaction?.Spreads == true, active ? DesktopTheme.AccentDeep : DesktopTheme.AccentTint, compression);
         if (item.Selected && item.Enabled && (parent.Focused || parent.ContainsFocus))
             DesktopTheme.FocusRing(graphics, parent, bounds, active ? Color.White : null);
     }
@@ -367,29 +381,39 @@ internal sealed class AnalysisToolbarRenderer(ToolStripButton? primary = null) :
             this.item = item;
             hover = new MotionClock(item.Invalidate, animateTabs: true, owner: owner);
             press = new MotionClock(item.Invalidate, animateTabs: true, owner: owner);
-            item.MouseEnter += (_, _) => SetHover(1);
+            item.MouseEnter += (_, _) =>
+            {
+                var at = owner.PointToClient(Cursor.Position);
+                Origin = item.Bounds.Contains(at) ? new PointF(at.X - item.Bounds.X, at.Y - item.Bounds.Y) : new PointF(item.Width / 2f, item.Height / 2f);
+                SetHover(1);
+            };
             item.MouseLeave += (_, _) => { SetHover(0); SetPress(0); };
             item.MouseDown += (_, e) => { if (e.Button == MouseButtons.Left) SetPress(1); };
             item.MouseUp += (_, _) => SetPress(0);
             item.Disposed += (_, _) => { hover.Dispose(); press.Dispose(); };
         }
 
-        internal double Hovered => hoverFrom + (hoverTo - hoverFrom) * hover.At(MotionClock.Short, 0, MotionClock.Out);
-        internal double Pressed => pressFrom + (pressTo - pressFrom) * press.At(MotionClock.Short, 0, MotionClock.Out);
+        internal PointF Origin { get; private set; }
+        internal bool Spreads => hoverTo == 1 && hoverFrom == 0;
+        internal double Hovered => hoverFrom + (hoverTo - hoverFrom) * hover.At(HoverTime, 0, MotionClock.Out);
+        internal double Pressed => pressTo == 1 ? pressFrom + (1 - pressFrom) * press.At(PressMotion.Down, 0, MotionClock.Out)
+            : Math.Abs(pressFrom * (1 - press.At(PressMotion.Up, 0, MotionClock.Spring)));
+        private int HoverTime => hoverTo == 1 ? PressMotion.Spread : PressMotion.Leave;
 
         private void SetHover(double target)
         {
             hoverFrom = Hovered;
             hoverTo = target;
-            hover.Start(MotionClock.Short);
+            hover.Start(HoverTime);
             item.Invalidate();
         }
 
         private void SetPress(double target)
         {
+            if (pressTo == target) return;
             pressFrom = Pressed;
             pressTo = target;
-            press.Start(MotionClock.Short);
+            press.Start(target == 1 ? PressMotion.Down : PressMotion.Up);
             item.Invalidate();
         }
     }

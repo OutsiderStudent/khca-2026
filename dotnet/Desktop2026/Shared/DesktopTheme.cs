@@ -143,13 +143,7 @@ internal static class DesktopTheme
         e.Graphics.Clear(button.Parent?.BackColor ?? Background);
         var enabled = button.Enabled;
         var main = button is AccentButton;
-        var fill = !enabled ? DisabledFill : main ? (pressed ? AccentDeep : hovered ? Blend(Accent, AccentDeep, .45) : Accent)
-            : pressed ? AccentTint : hovered ? Hover : Surface;
-        var border = !enabled ? DisabledBorder : main ? (button.Focused && button.ShowKeyboardCues() ? AccentText : fill)
-            : hovered || button.Focused && button.ShowKeyboardCues() ? Accent : InputBorder;
-        var bounds = new Rectangle(0, 0, button.Width - 1, button.Height - 1);
-        if (pressed) bounds.Inflate(-(int)Math.Round(button.Width * .015), -(int)Math.Round(button.Height * .015));
-        Round(e.Graphics, bounds, bounds.Height / 2, fill, border);
+        var bounds = PaintPill(e.Graphics, button, main, hovered, pressed);
         if (enabled && button.Focused && button.ShowKeyboardCues())
             FocusRing(e.Graphics, button, bounds, main ? Color.White : null);
         if (button.Image is { } image && button.Text.Length == 0)
@@ -179,6 +173,29 @@ internal static class DesktopTheme
             // No automatic wrapping ("결과 CSV 내보내기" broke into two lines); explicit line breaks still apply.
             TextFormatFlags.VerticalCenter | horizontal |
             (button.ShowKeyboardCues() ? 0 : TextFormatFlags.HidePrefix));
+    }
+
+    // Fill and border of a pill button. Returns its bounds, which are smaller while it is held down.
+    private static Rectangle PaintPill(Graphics graphics, Control button, bool main, bool hovered, bool pressed)
+    {
+        var bounds = new Rectangle(0, 0, button.Width - 1, button.Height - 1);
+        var motion = PressMotion.For(button);
+        if (!button.Enabled)
+        {
+            motion.Follow(false, false);
+            Round(graphics, bounds, bounds.Height / 2, DisabledFill, DisabledBorder);
+            return bounds;
+        }
+        motion.Follow(hovered, pressed);
+        bounds = motion.Fit(bounds);
+        var focused = button.Focused && button.ShowKeyboardCues();
+        if (main)
+        {
+            var over = Blend(Accent, AccentDeep, .45);
+            motion.Paint(graphics, bounds, Accent, over, AccentDeep, focused ? AccentText : Accent, focused ? AccentText : over);
+        }
+        else motion.Paint(graphics, bounds, Surface, Hover, AccentTint, focused ? Accent : InputBorder, Accent);
+        return bounds;
     }
 
     private const int GroupTopSpace = 8;
@@ -481,11 +498,7 @@ internal static class DesktopTheme
             graphics.Clear(button.Parent?.BackColor ?? Background);
             var main = button.FindForm()?.AcceptButton == button;
             var enabled = button.Enabled;
-            var fill = !enabled ? DisabledFill : main ? (state.Pressed ? AccentDeep : state.Hovered ? Blend(Accent, AccentDeep, .45) : Accent)
-                : state.Pressed ? AccentTint : state.Hovered ? Hover : Surface;
-            var border = !enabled ? DisabledBorder : main ? fill : state.Hovered || button.Focused && button.ShowKeyboardCues() ? Accent : InputBorder;
-            var bounds = new Rectangle(0, 0, button.Width - 1, button.Height - 1);
-            Round(graphics, bounds, bounds.Height / 2, fill, border);
+            var bounds = PaintPill(graphics, button, main, state.Hovered, state.Pressed);
             if (enabled && button.Focused && button.ShowKeyboardCues())
                 FocusRing(graphics, button, bounds, main ? Color.White : null);
             CenteredText.Draw(graphics, button.Text, button.Font, bounds, !enabled ? DisabledText : main ? Color.White : Text,

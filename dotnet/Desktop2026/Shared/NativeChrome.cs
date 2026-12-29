@@ -702,10 +702,11 @@ internal static partial class NativeChrome
         internal TabStripPainter(TabControl tabs) : base(tabs)
         {
             this.tabs = tabs;
-            pill = new SlidingTabPill();
+            // Painted straight onto the strip: a native repaint of the header for each frame would flicker.
+            pill = new SlidingTabPill(() => { if (Handle != IntPtr.Zero && tabs.Visible) PaintOver(); }, tabs);
             tabs.SelectedIndexChanged += (_, _) =>
             {
-                pill.MoveTo(SelectedBounds());
+                pill.SlideTo(SelectedBounds());
                 tabs.Invalidate();
             };
         }
@@ -750,17 +751,32 @@ internal static partial class NativeChrome
                 DesktopTheme.Round(canvas, button, button.Height / 2, background, DesktopTheme.InputBorder);
             }
             pill.MoveTo(SelectedBounds());
-            var moving = pill.Bounds;
+            var moving = pill.Shown;
+            var sliding = moving != pill.Bounds;
+            const TextFormatFlags caption = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine |
+                TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix;
+            // While the pill is on its way each name is dark outside it and white inside it.
+            if (sliding)
+                for (var i = 0; i < all.Length; i++)
+                    CenteredText.Draw(canvas, tabs.TabPages[i].Text, tabs.SelectedIndex == i ? DesktopTheme.Bold(tabs) : tabs.Font, all[i], DesktopTheme.Text, caption);
             DesktopTheme.Round(canvas, moving, moving.Height / 2, DesktopTheme.Accent, DesktopTheme.Accent);
             for (var i = 0; i < all.Length; i++)
             {
                 var tab = all[i];
                 var selected = tabs.SelectedIndex == i;
+                if (sliding)
+                {
+                    if (!tab.IntersectsWith(moving)) continue;
+                    var state = canvas.Save();
+                    canvas.SetClip(moving);
+                    CenteredText.Draw(canvas, tabs.TabPages[i].Text, selected ? DesktopTheme.Bold(tabs) : tabs.Font, tab, Color.White,
+                        caption | TextFormatFlags.PreserveGraphicsClipping);
+                    canvas.Restore(state);
+                    continue;
+                }
                 var overPill = moving.Contains(tab.Left + tab.Width / 2, tab.Top + tab.Height / 2);
                 CenteredText.Draw(canvas, tabs.TabPages[i].Text, selected ? DesktopTheme.Bold(tabs) : tabs.Font, tab,
-                    overPill ? Color.White : selected ? DesktopTheme.AccentText : DesktopTheme.Text,
-                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine |
-                    TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+                    overPill ? Color.White : selected ? DesktopTheme.AccentText : DesktopTheme.Text, caption);
                 if (selected && tabs.Focused && tabs.ShowKeyboardCues())
                     DesktopTheme.Round(canvas, Rectangle.Inflate(tab, -1, -2), tab.Height / 2,
                         Color.Transparent, DesktopTheme.Accent, DesktopTheme.Px(tabs, 2)); // grid-exempt: 네이티브 편집 영역 보정

@@ -17,7 +17,12 @@ internal sealed class AnalysisRunButton : ToolStripButton
         Task Run(AnalysisRunButton command)
         {
             // A visible table calculates its own lines.
-            if (command.Enabled && table?.Invoke() is { } view) { view.Run(); return Task.CompletedTask; }
+            if (command.Enabled && table?.Invoke() is { } view)
+            {
+                view.Run();
+                if (view.Lines.Any(line => line.Calculated)) RunMark.Show(command, slow: false);
+                return Task.CompletedTask;
+            }
             // A page that calculates as it is typed has its result already.
             if (command.Enabled && sheet?.Invoke() == true) return Task.CompletedTask;
             TInput? input = null;
@@ -68,15 +73,17 @@ internal sealed class AnalysisRunButton : ToolStripButton
 
             void Finish()
             {
+                var succeeded = false;
                 try
                 {
                     if (!owner.IsDisposed && !IsDisposed && isCurrent())
-                        guard(() => { failure?.Throw(); publish(result); });
+                        succeeded = guard(() => { failure?.Throw(); publish(result); });
                     else if (failure is not null) System.Diagnostics.Trace.WriteLine(failure.SourceException);
                 }
                 finally
                 {
                     if (!IsDisposed) Enabled = true;
+                    if (succeeded && !IsDisposed) RunMark.Show(this, slow: ToolbarActivity.RunningFor(this) is not null);
                     activity.Dispose();
                 }
             }

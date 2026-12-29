@@ -30,6 +30,7 @@ internal sealed class LaneRoadStrip : Control
     internal LaneRoadStrip(bool showLaneInputs = true)
     {
         ShowsLaneInputs = showLaneInputs;
+        slide = new MotionClock(Invalidate, animateTabs: true, owner: this);
         SetStyle(ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint |
             ControlStyles.Selectable | ControlStyles.ResizeRedraw, true);
         TabStop = true;
@@ -37,7 +38,7 @@ internal sealed class LaneRoadStrip : Control
         AccessibleRole = AccessibleRole.List;
         Dock = DockStyle.Top;
         FitSize();
-        Disposed += (_, _) => detailTip.Dispose();
+        Disposed += (_, _) => { detailTip.Dispose(); slide.Dispose(); };
     }
 
     internal void SetDetails(IReadOnlyList<string?> details)
@@ -56,6 +57,7 @@ internal sealed class LaneRoadStrip : Control
     internal void SetLanes(SignalTurn[] markings, int current, string approach, DataGridViewRow[] source,
         int queue, int width, int through = -1)
     {
+        SlideRoad(markings.Length, approach);
         lanes = markings;
         selected = current;
         rows = source;
@@ -203,6 +205,22 @@ internal sealed class LaneRoadStrip : Control
         }
     }
 
+    // A lane that is added comes out of the edge of the road and a removed one goes back in. The inputs change at once.
+    private readonly MotionClock slide;
+    private string shownApproach = "";
+    private double lanesFrom;
+    private double ShownLanes => lanesFrom + (lanes.Length - lanesFrom) * slide.At(MotionClock.Normal, 0, MotionClock.Out);
+
+    private void SlideRoad(int count, string approach)
+    {
+        var from = approach == shownApproach && lanes.Length > 0 && count > 0 ? ShownLanes : count;
+        shownApproach = approach;
+        if (count == lanes.Length && from == count) { lanesFrom = count; return; }
+        if (count == lanes.Length) return;
+        lanesFrom = from;
+        if (from != count) slide.Start(MotionClock.Normal);
+    }
+
     private RectangleF Road
     {
         get
@@ -267,6 +285,9 @@ internal sealed class LaneRoadStrip : Control
         var road = Road;
         var lane = LaneWidth;
         var surface = DesktopTheme.CustomColors ? DesktopTheme.Surface : SystemColors.Window;
+        var shown = ShownLanes;
+        if (!PlainRoad && shown > lanes.Length)
+            using (var leaving = new SolidBrush(Asphalt)) graphics.FillRectangle(leaving, road.Left, road.Top, (float)(shown * lane), road.Height);
         using (var pavement = new SolidBrush(PlainRoad ? surface : Asphalt)) graphics.FillRectangle(pavement, road);
         var highlight = selected >= 0 ? selected : -1;
         for (var i = 0; i < lanes.Length; i++)
@@ -328,6 +349,14 @@ internal sealed class LaneRoadStrip : Control
             using (var dash = new Pen(Color.WhiteSmoke, DesktopTheme.Px(this, 2)) { DashPattern = [4, 3] }) // grid-exempt: 선·글리프 내부 및 그림자
                 for (var i = 1; i < lanes.Length; i++)
                     graphics.DrawLine(dash, road.Left + i * lane, road.Top, road.Left + i * lane, road.Bottom);
+        }
+        if (!PlainRoad && shown < lanes.Length)
+        {
+            var end = road.Left + (float)(shown * lane);
+            using (var cover = new SolidBrush(ShowsLaneInputs ? surface : Parent?.BackColor ?? surface))
+                graphics.FillRectangle(cover, end, road.Top - 1, road.Right - end + 2, road.Height + 2);
+            using var edge = new Pen(Color.WhiteSmoke, DesktopTheme.Px(this, 2)); // grid-exempt: 선·글리프 내부 및 그림자
+            graphics.DrawLine(edge, end - 1, road.Top, end - 1, road.Bottom);
         }
         if (Focused)
         {

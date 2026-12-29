@@ -171,9 +171,11 @@ beta.57 main `dd453eea`를 기준으로 작성했습니다. 교차로 3종의 �
 
 | 위치 | 적용한 효과 | 시간 | 모션 줄이기 | 구현 |
 | --- | --- | --- | --- | --- |
-| 공용 입력 토글 | 노브 슬라이드와 트랙 색 전환 | 120ms | 즉시 전환 | `Shared/ToggleSwitch.cs` |
-| 툴바 호버·누름 | 배경색 전환 | 120ms | 즉시 색 변경 | `Shared/AnalysisToolbarRenderer.cs` |
-| 공용 탭 선택 | 활성 알약 슬라이드, 이즈 인 아웃 | 120ms | 즉시 이동 | `Shared/SlidingTabPill.cs` |
+| 단추 (`RoundedButton`, 대화상자, 툴바) | 마우스가 들어온 자리에서 색이 번진다. 누르면 5% 작아졌다가 튕겨 돌아온다 | 번짐 340ms, 누름 90ms, 되돌림 280ms | 즉시 | `Shared/PressMotion.cs`, `Shared/AnalysisToolbarRenderer.cs` |
+| 분석 실행 | 금방 끝나면 아이콘이 잠깐 완료 표시로 바뀐다. 300ms를 넘으면 동그랗게 모여 진행을 보이고, 완료 표시 뒤에 펼쳐진다 | 모임 220ms, 완료 520ms, 펼침 260ms | 정지 아이콘 + '분석 중' | `Shared/RunMark.cs` |
+| 차로 띠 | 늘린 차로가 도로 끝에서 밀려 나오고 줄인 차로는 들어간다. 입력칸은 바로 바뀐다 | 200ms | 즉시 | `Shared/Lanes/LaneRoadStrip.cs` |
+| 공용 입력 토글 | 노브의 앞쪽 끝이 먼저 가고 뒤쪽 끝이 따라붙는다. 트랙 색 전환 | 앞 150ms, 뒤 300ms | 즉시 전환 | `Shared/ToggleSwitch.cs` |
+| 입력·결과 탭 선택 | 알약의 앞쪽 끝이 먼저 가고 뒤쪽 끝이 따라붙는다. 탭 내용은 바로 바뀐다. 도구 목록과 아래 분석 탭은 움직이지 않는다 | 앞 150ms, 뒤 300ms | 즉시 이동 | `Shared/SlidingTabPill.cs` |
 | 확인 안 한 도구 탭의 배지 | 고정된 항목 안에서 배지 바운스 | 4초 간격 | 강조색 | `App/WorkspaceWindow.NavigationBadges.cs` |
 | 입력칸 포커스 | 테두리와 포커스 링 색 전환 | 120ms | 즉시 변경 | `Shared/ReferenceField.cs` |
 | 공용 모달 테마 창 열기 | 페이드 인과 가운데 기준 0.96→1 확대 | 200ms | 즉시 표시 | `Shared/AppDialogs.cs`, `Shared/AppDialogs.Entrance.cs` |
@@ -206,7 +208,6 @@ beta.57 main `dd453eea`를 기준으로 작성했습니다. 교차로 3종의 �
 | 배지 숫자 변경 (`App/WorkspaceWindow.NavigationBadges.cs`) | 새 숫자를 바로 표시하고 배율 1→1.15→1 | 짧게 | 즉시 |
 | 미확인 탭 배지 | 약 4초 간격 바운스. 확인하면 멈춤 | 보통 | 바운스 없이 강조색 |
 | 메뉴 막대·툴바 드롭다운 | 드롭다운 메뉴 페이드 + 4px 슬라이드 다운 · `Shared/MenuRenderer.cs` | 짧게 | 즉시 |
-| 툴바 버튼 호버·누름 | 색 전환. 누르면 살짝 어둡게 | 짧게 | 즉시 |
 | 분석 실행 버튼 | 14개 도구에서 300ms를 넘으면 버튼 안 인디케이터 표시, 끝나면 페이드 아웃. 기존 F5 지원 도구의 단축키도 같은 명령을 실행하며 분석지 생성은 동기 호출을 유지 (`Shared/AnalysisRunButton.cs`) | 짧게 | 정지 아이콘 + '분석 중' |
 | 하단 분석 탭: 새 탭 | 폭 확장 + 페이드 인 | 짧게 | 즉시 |
 | 하단 분석 탭: 닫기 | 폭 축소 + 페이드 아웃. 옆 탭이 슬라이드해 자리를 채움 | 짧게 | 즉시 |
