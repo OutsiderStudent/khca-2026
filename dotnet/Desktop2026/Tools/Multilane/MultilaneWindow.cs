@@ -75,7 +75,12 @@ internal sealed class MultilaneWindow : Form, IAnalysisDocument, IAnalysisSheetS
             else Guard(() => ShowResult(MultilaneAnalysis.Calculate(ReadAnalysisInput())));
         }, command =>
         {
-            if (ActiveTable != null) { sections.Run(); return Task.CompletedTask; }
+            if (ActiveTable != null)
+            {
+                sections.Run();
+                if (sections.HasResults) RunMark.Show(command, slow: false);
+                return Task.CompletedTask;
+            }
             MultilaneInput? captured = null;
             if (!Guard(() => captured = ReadAnalysisInput()) || captured == null) return Task.CompletedTask;
             var revision = analysisGeneration;

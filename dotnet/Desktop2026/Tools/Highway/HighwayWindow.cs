@@ -79,7 +79,12 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
             else Guard(() => ShowResult(HighwayAnalysis.Calculate(ReadAnalysisInput())));
         }, command =>
         {
-            if (ActiveTable != null) { sections.Run(); return Task.CompletedTask; }
+            if (ActiveTable != null)
+            {
+                sections.Run();
+                if (sections.HasResults) RunMark.Show(command, slow: false);
+                return Task.CompletedTask;
+            }
             HighwayInput? captured = null;
             if (!Guard(() => captured = ReadAnalysisInput()) || captured == null) return Task.CompletedTask;
             var revision = analysisGeneration;

@@ -40,6 +40,13 @@ internal sealed class ToolbarActivity : IDisposable
     }
 
     private void ActivityChanged(object? sender, EventArgs e) => Update();
+
+    // The soft shadow of the main command lies outside the button.
+    private void Repaint()
+    {
+        if (item.Owner is { } strip && item.Placement == ToolStripItemPlacement.Main) strip.Invalidate(Rectangle.Inflate(item.Bounds, 12, 12)); // grid-exempt: 선·글리프 내부 및 그림자
+        else item.Invalidate();
+    }
     private void ItemDisposed(object? sender, EventArgs e) => Finish();
 
     private bool OwnerActive => window is { WindowState: not FormWindowState.Minimized } && Form.ActiveForm == window;
@@ -57,7 +64,7 @@ internal sealed class ToolbarActivity : IDisposable
             var exitTime = MotionClock.ElapsedMillisecondsForCheck ?? (elapsed.Elapsed.TotalMilliseconds - end);
             opacity = 1 - MotionClock.Out.At(exitTime / MotionClock.Short);
             if (!active || !MotionClock.Allowed || opacity <= 0) Finish();
-            else item.Invalidate();
+            else Repaint();
             return;
         }
         visible = elapsed.ElapsedMilliseconds >= Delay;
@@ -69,7 +76,7 @@ internal sealed class ToolbarActivity : IDisposable
             if (!timer.Enabled) timer.Start();
         }
         else timer.Stop();
-        item.Invalidate();
+        Repaint();
     }
 
     internal static bool Paint(ToolStripItem item, Graphics graphics, Rectangle bounds, Color ink)
@@ -112,6 +119,13 @@ internal sealed class ToolbarActivity : IDisposable
     internal static (double Opacity, bool Animated) Snapshot(ToolStripItem item) =>
         Activities.TryGetValue(item, out var activity) && activity.visible ? (activity.opacity, activity.animated) : default;
 
+    internal static bool IsBusy(ToolStripItem item) => Activities.TryGetValue(item, out var activity) && activity.completedAt is null;
+
+    // Time since the progress sign appeared, while it turns.
+    internal static double? RunningFor(ToolStripItem item) =>
+        Activities.TryGetValue(item, out var activity) && activity is { animated: true, completedAt: null }
+            ? Math.Max(0, activity.elapsed.Elapsed.TotalMilliseconds - Delay) : null;
+
     internal static string? StillCaption(ToolStripItem item) =>
         Activities.TryGetValue(item, out var activity) && activity.visible && !activity.animated ? activity.stillCaption : null;
 
@@ -129,6 +143,6 @@ internal sealed class ToolbarActivity : IDisposable
             window.SizeChanged -= ActivityChanged;
         }
         Activities.Remove(item);
-        if (!item.IsDisposed) item.Invalidate();
+        if (!item.IsDisposed) Repaint();
     }
 }

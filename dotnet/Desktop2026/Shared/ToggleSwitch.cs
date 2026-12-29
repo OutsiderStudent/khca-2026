@@ -6,6 +6,8 @@ internal sealed class ToggleSwitch : CheckBox
     private const TextFormatFlags CaptionFlags = TextFormatFlags.Left | TextFormatFlags.VerticalCenter |
         TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix;
 
+    // The front edge of the thumb leaves first and the back edge follows, so it stretches on the way.
+    private const int Lead = 150, Trail = 300;
     private readonly MotionClock motion;
     private double from;
     private bool displayedChecked;
@@ -38,7 +40,7 @@ internal sealed class ToggleSwitch : CheckBox
     {
         from = ThumbPosition();
         displayedChecked = Checked;
-        if (IsHandleCreated) motion.Start(MotionClock.Short);
+        if (IsHandleCreated) motion.Start(Trail);
         base.OnCheckedChanged(e);
         Invalidate();
     }
@@ -52,7 +54,13 @@ internal sealed class ToggleSwitch : CheckBox
     private double ThumbPosition()
     {
         var target = displayedChecked ? 1 : 0;
-        return from + (target - from) * motion.At(MotionClock.Short, 0, MotionClock.Out);
+        return from + (target - from) * motion.At(Lead, 0, MotionClock.Out);
+    }
+
+    private double TrailPosition()
+    {
+        var target = displayedChecked ? 1 : 0;
+        return from + (target - from) * motion.At(Trail, 0, MotionClock.Out);
     }
 
     private static Color Blend(Color start, Color end, double amount)
@@ -85,11 +93,17 @@ internal sealed class ToggleSwitch : CheckBox
 
         var inset = DesktopTheme.Px(this, 3); // grid-exempt: 선·글리프 내부 및 그림자
         var diameter = height - 2 * inset;
-        var x = track.Left + inset + (int)Math.Round((track.Width - 2 * inset - diameter) * position);
+        int Edge(double at) => track.Left + inset + (int)Math.Round((track.Width - 2 * inset - diameter) * at);
+        int front = Edge(position), back = Edge(TrailPosition()), left = Math.Min(front, back), stretch = Math.Abs(front - back);
         using var thumb = new SolidBrush(Checked && Enabled ? (custom ? Color.White : SystemColors.HighlightText) :
             (custom ? DesktopTheme.Muted : SystemColors.WindowText));
         e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-        e.Graphics.FillEllipse(thumb, x, track.Top + inset, diameter, diameter);
+        if (stretch == 0) e.Graphics.FillEllipse(thumb, left, track.Top + inset, diameter, diameter);
+        else
+        {
+            using var shape = DesktopTheme.RoundedPath(new RectangleF(left, track.Top + inset, diameter + stretch, diameter), diameter / 2f);
+            e.Graphics.FillPath(thumb, shape);
+        }
 
         var caption = Rectangle.FromLTRB(DesktopTheme.Px(this, DesktopTheme.Space32 + DesktopTheme.Space8 + DesktopTheme.Space4) + padding, 0, Math.Max(0, Width - padding), Height);
         var ink = Enabled ? (custom ? DesktopTheme.Text : SystemColors.WindowText) : SystemColors.GrayText;

@@ -281,6 +281,8 @@ internal sealed partial class SectionTableView : UserControl, IResultTable
         RefreshSummary();
     }
 
+    internal bool HasResults => analyses.Any(a=>a.Result!=null);
+
     internal void Run()
     {
         FinishInput();
