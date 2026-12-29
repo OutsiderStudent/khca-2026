@@ -72,17 +72,17 @@ internal class RoundedButton : Button
             paint(this, e, hovered, pressed);
             return;
         }
-        var fill = BackColor == SystemColors.Control ? Color.White : BackColor;
-        if (!Enabled) fill = SystemColors.Control;
+        var fill = BackColor == SystemColors.Control ? DesktopTheme.Surface : BackColor;
+        if (!Enabled) fill = Theme.Control;
         else if (pressed) fill = ControlPaint.Dark(fill, 0.12f);
         else if (hovered) fill = ControlPaint.Dark(fill, 0.04f);
-        var outline = Enabled && (hovered || Focused) ? SystemColors.Highlight : Color.FromArgb(163, 175, 190);
+        var outline = Enabled && (hovered || Focused) ? SystemColors.Highlight : Theme.Tone(Color.FromArgb(163, 175, 190));
         RoundedChrome.Draw(e.Graphics, ClientRectangle, DeviceDpi, fill, outline);
         if (Text.Length != 0)
         {
             var bounds = Rectangle.FromLTRB(Padding.Left, Padding.Top, Width - Padding.Right, Height - Padding.Bottom);
             var vertical = TextAlign == ContentAlignment.BottomCenter ? TextFormatFlags.Bottom : TextFormatFlags.VerticalCenter;
-            CenteredText.Draw(e.Graphics, Text, Font, bounds, Enabled ? ForeColor : SystemColors.GrayText,
+            CenteredText.Draw(e.Graphics, Text, Font, bounds, Enabled ? ForeColor : Theme.GrayText,
                 vertical | TextFormatFlags.HorizontalCenter | TextFormatFlags.WordBreak |
                 (ShowKeyboardCues ? 0 : TextFormatFlags.HidePrefix));
         }
@@ -207,7 +207,7 @@ internal sealed class RoundedGroupBox : GroupBox
             return;
         }
         var outline = Rectangle.FromLTRB(0, Font.Height / 2, Width, Height);
-        RoundedChrome.Draw(e.Graphics, outline, DeviceDpi, BackColor, Color.FromArgb(201, 211, 221));
+        RoundedChrome.Draw(e.Graphics, outline, DeviceDpi, BackColor, Theme.Tone(Color.FromArgb(201, 211, 221)));
         var title = new Rectangle(LogicalToDeviceUnits(16), 0, TitleWidth, Font.Height + ExtraHeight());
         CenteredText.Draw(e.Graphics, Text, Font, title, ForeColor, BackColor, TitleFlags);
     }

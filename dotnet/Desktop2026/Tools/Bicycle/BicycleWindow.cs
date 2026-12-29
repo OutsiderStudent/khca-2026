@@ -175,7 +175,7 @@ internal sealed partial class BicycleWindow : Form, IFacilityTableDocument, IAna
     private static DataGridView Grid(params string[] labels)
     {
         var grid = new BufferedInputGrid { Dock = DockStyle.Fill, AllowUserToAddRows = false, AllowUserToDeleteRows = false,
-            RowHeadersVisible = false, AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill, BackgroundColor = SystemColors.Window };
+            RowHeadersVisible = false, AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill, BackgroundColor = Theme.Window };
         foreach (var heading in labels)
             grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = heading, SortMode = DataGridViewColumnSortMode.NotSortable });
         return grid;

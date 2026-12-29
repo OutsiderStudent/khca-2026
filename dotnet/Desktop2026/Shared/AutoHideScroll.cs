@@ -211,7 +211,7 @@ internal static class AutoHideScroll
             Visible = false;
             TabStop = false;
             Cursor = Cursors.Default;
-            BackColor = Color.FromArgb(0x9A, 0xA3, 0xAF);
+            BackColor = Theme.Tone(Color.FromArgb(0x9A, 0xA3, 0xAF));
             AccessibleRole = AccessibleRole.None;
         }
 
@@ -233,7 +233,7 @@ internal static class AutoHideScroll
                 path.CloseFigure();
                 Region = new Region(path);
             }
-            BackColor = wide ? Color.FromArgb(0x6F, 0x78, 0x85) : Color.FromArgb(0x9A, 0xA3, 0xAF);
+            BackColor = wide ? Theme.Tone(Color.FromArgb(0x6F, 0x78, 0x85)) : Theme.Tone(Color.FromArgb(0x9A, 0xA3, 0xAF));
         }
 
         protected override void OnMouseDown(MouseEventArgs e)

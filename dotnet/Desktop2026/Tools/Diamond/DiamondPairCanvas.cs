@@ -9,10 +9,15 @@ internal sealed class DiamondPairCanvas : Control
     // A box that is typed in, or a place that does something. Commit returns the reason of a refusal.
     private sealed record Item(string Key, RectangleF Bounds, string Name, string? Edit, Func<string, string?>? Commit, Action? Click);
 
-    private static readonly Color Ground = Color.FromArgb(0xF0, 0xF6, 0xF8), Asphalt = Color.FromArgb(0x25, 0x37, 0x44), Crossing = Color.FromArgb(0x3B, 0x50, 0x60), Freeway = Color.FromArgb(0xB9, 0xC3, 0xCC),
-        Centre = Color.FromArgb(0xF2, 0xC1, 0x4E), Go = Color.FromArgb(0x12, 0x80, 0x5C), Still = Color.FromArgb(0xC3, 0xCB, 0xD2), Street = Color.FromArgb(0xE6, 0xEA, 0xEE),
-        Alarm = Color.FromArgb(0xFB, 0xE3, 0xE6), AlarmInk = Color.FromArgb(0x8A, 0x1F, 0x30), Good = Color.FromArgb(0x1D, 0x7A, 0x46), Differs = Color.FromArgb(0xB4, 0x54, 0x0A),
-        RampInk = Color.FromArgb(0xA4, 0x48, 0x0F), LeftInk = Color.FromArgb(0x1F, 0x5F, 0xA8);
+    private static readonly Color Asphalt = Color.FromArgb(0x25, 0x37, 0x44), Crossing = Color.FromArgb(0x3B, 0x50, 0x60), Freeway = Color.FromArgb(0xB9, 0xC3, 0xCC), Centre = Color.FromArgb(0xF2, 0xC1, 0x4E), Go = Color.FromArgb(0x12, 0x80, 0x5C), Still = Color.FromArgb(0xC3, 0xCB, 0xD2);
+    private static Color Ground => Theme.Tone(Color.FromArgb(0xF0, 0xF6, 0xF8));
+    private static Color Street => Theme.Tone(Color.FromArgb(0xE6, 0xEA, 0xEE));
+    private static Color Alarm => Theme.Tone(Color.FromArgb(0xFB, 0xE3, 0xE6));
+    private static Color AlarmInk => Theme.Tone(Color.FromArgb(0x8A, 0x1F, 0x30));
+    private static Color Good => Theme.Tone(Color.FromArgb(0x1D, 0x7A, 0x46));
+    private static Color Differs => Theme.Tone(Color.FromArgb(0xB4, 0x54, 0x0A));
+    private static Color RampInk => Theme.Tone(Color.FromArgb(0xA4, 0x48, 0x0F));
+    private static Color LeftInk => Theme.Tone(Color.FromArgb(0x1F, 0x5F, 0xA8));
 
     private readonly DiamondPairView view;
     private readonly TextBox editor = new() { BorderStyle = BorderStyle.None, TextAlign = HorizontalAlignment.Center, Visible = false };
@@ -113,15 +118,15 @@ internal sealed class DiamondPairCanvas : Control
         if (g is null) { items.Add(new(key, box, name, edit, commit, null)); return; }
         if (editing?.Key == key) missing = false;
         if (cell && missing) Fill(new(box.X + 1, box.Y + 1, box.Width - 1, box.Height - 1), TablePaint.MissingFill);
-        if (cell && editing?.Key == key) Fill(box, Color.White, DesktopTheme.Accent, 4, 2);
-        if (!cell) Fill(box, missing ? TablePaint.MissingFill : Color.White, missing ? TablePaint.MissingEdge : editing?.Key == key ? DesktopTheme.Accent : DesktopTheme.InputBorder, 8);
+        if (cell && editing?.Key == key) Fill(box, DesktopTheme.Surface, DesktopTheme.Accent, 4, 2);
+        if (!cell) Fill(box, missing ? TablePaint.MissingFill : DesktopTheme.Surface, missing ? TablePaint.MissingEdge : editing?.Key == key ? DesktopTheme.Accent : DesktopTheme.InputBorder, 8);
         Write(shown, box.X + 4, box.Y, box.Width - 8, box.Height, derived ? DesktopTheme.Muted : ink ?? DesktopTheme.Text, TextFormatFlags.HorizontalCenter, bold: !derived && cell, slanted: derived);
     }
 
     private void Press(string key, RectangleF box, string text, Action click, bool accent = false, bool link = false)
     {
         if (g is null) { items.Add(new(key, box, text, null, null, click)); return; }
-        if (!link) Fill(box, hover == key ? DesktopTheme.Hover : Color.White, DesktopTheme.InputBorder, box.Height / 2);
+        if (!link) Fill(box, hover == key ? DesktopTheme.Hover : DesktopTheme.Surface, DesktopTheme.InputBorder, box.Height / 2);
         Write(text, box.X + 4, box.Y, box.Width - 8, box.Height, accent || link ? DesktopTheme.AccentText : DesktopTheme.Text, link ? TextFormatFlags.Left : TextFormatFlags.HorizontalCenter);
     }
 
@@ -196,7 +201,7 @@ internal sealed class DiamondPairCanvas : Control
             if (g is null) items.Add(new($"junction{side}", bounds, $"교차로 {side + 1} 고르기", null, null, () => view.ShowChoices(at, new Point(Device(bounds).Left, Device(bounds).Bottom))));
             else
             {
-                Fill(bounds, chosen is null ? TablePaint.MissingFill : hover == $"junction{side}" ? DesktopTheme.Hover : Color.White, chosen is null ? TablePaint.MissingEdge : DesktopTheme.InputBorder, 8);
+                Fill(bounds, chosen is null ? TablePaint.MissingFill : hover == $"junction{side}" ? DesktopTheme.Hover : DesktopTheme.Surface, chosen is null ? TablePaint.MissingEdge : DesktopTheme.InputBorder, 8);
                 Write(chosen is null ? "신호교차로 고르기" : view.JunctionName(side), x + 12, y + 32, box - 40, 32, DesktopTheme.Text, bold: chosen is not null);
                 DesktopTheme.Chevron(g, this, Device(new(x + box - 28, y + 38, 20, 20)), ArrowDirection.Down, DesktopTheme.Muted);
             }
@@ -336,7 +341,7 @@ internal sealed class DiamondPairCanvas : Control
         {
             var phase = Result.Phases[i];
             var box = new RectangleF(16 + i % across * (size + gap), y + 8 + i / across * (height + gap), size, height);
-            Fill(box, Color.White, DesktopTheme.Border, 10);
+            Fill(box, DesktopTheme.Surface, DesktopTheme.Border, 10);
             Write($"{i + 1}현시", box.X + 10, box.Y + 6, 80, 24, DesktopTheme.Text, bold: true);
             Write($"{Show(phase.Start)}~{Show(phase.End)}초", box.Right - 130, box.Y + 6, 120, 24, DesktopTheme.AccentText, TextFormatFlags.Right, bold: true);
             Plan(new(box.X + 10, box.Y + 32, box.Width - 20, plan), phase);
@@ -407,7 +412,7 @@ internal sealed class DiamondPairCanvas : Control
         float[] parts = [.18f, .17f, .11f, .15f, .13f, .14f, .12f];
         var rows = Result.Greens.Where(row => DiamondPair.AtFirst(row.Leg) == (side == 0)).ToArray();
         var height = Row * (rows.Length + 1);
-        Fill(new(x, y, width, height), Color.White, DesktopTheme.Divider, 10);
+        Fill(new(x, y, width, height), DesktopTheme.Surface, DesktopTheme.Divider, 10);
         var edges = new float[8];
         for (var i = 0; i < 7; i++) edges[i + 1] = edges[i] + parts[i] * width;
         for (var i = 0; i < 7; i++) Write(titles[i], x + edges[i] + 4, y, parts[i] * width - 8, Row, DesktopTheme.Muted, TextFormatFlags.HorizontalCenter, bold: i == 0);

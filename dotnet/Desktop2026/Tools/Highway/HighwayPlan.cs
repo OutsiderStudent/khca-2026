@@ -31,11 +31,11 @@ internal sealed class HighwayPlan : Control
         var laneCount = designLanes is >= 1 and <= 8 ? (int)designLanes.Value : input.Lanes;
         var g = e.Graphics;
         g.SmoothingMode = SmoothingMode.AntiAlias;
-        RoundedChrome.Draw(g, ClientRectangle, DeviceDpi, Color.FromArgb(240, 246, 248), Color.FromArgb(203, 216, 226));
+        RoundedChrome.Draw(g, ClientRectangle, DeviceDpi, Theme.Tone(Color.FromArgb(240, 246, 248)), Theme.Tone(Color.FromArgb(203, 216, 226)));
         const int inset = 20;
         var road = new Rectangle(inset, 46, ClientSize.Width - inset * 2, ClientSize.Height - 77);
         var edgesAtFrame = LaneEdges(laneCount);
-        using var text = new SolidBrush(Color.FromArgb(28, 56, 77));
+        using var text = new SolidBrush(Theme.Tone(Color.FromArgb(28, 56, 77)));
         using var roadFill = new SolidBrush(Color.FromArgb(35, 54, 68));
         using var edges = new Pen(Color.FromArgb(223, 235, 242), 1.5f);
         using var middle = new Pen(edges.Color, 1.2f) { DashStyle = DashStyle.Dash };
@@ -75,7 +75,7 @@ internal sealed class HighwayPlan : Control
                 var label = $"폐쇄 {index + 1}차로";
                 var size = g.MeasureString(label, Font);
                 var labelBox = new RectangleF(workStart + 9, y - size.Height / 2, size.Width + 4, size.Height);
-                g.FillRectangle(Brushes.White, labelBox);
+                using (var plate = new SolidBrush(DesktopTheme.Surface)) g.FillRectangle(plate, labelBox);
                 g.DrawString(label, Font, closedText, labelBox.X + 2, labelBox.Y);
             }
             var endX = input.UsesWorkZone && index >= input.OpenLanes ? workStart - 14 : road.Right - 14;

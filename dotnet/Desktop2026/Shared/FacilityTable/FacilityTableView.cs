@@ -4,7 +4,7 @@ namespace Khcm.Desktop;
 
 // The table of an analysis tool. The columns, the rules and the results come from its FacilityTable.
 // A section with a line for each direction takes two rows of the grid, and its shared cells are drawn over both.
-internal sealed partial class FacilityTableView : UserControl, IResultTable
+internal sealed partial class FacilityTableView : UserControl, IResultTable, IThemeParts
 {
     // AutoHideScroll reparents the grid. Its type remains stable when its parent changes.
     private sealed class Grid(FacilityTableView table) : TableGrid
@@ -483,7 +483,7 @@ internal sealed partial class FacilityTableView : UserControl, IResultTable
         targets.AddRange(Enumerable.Range(0, rows.Count).Where(row => Filled(row / Span) && Message(row).Length > 0 &&
             (lines[row].Error.Length > 0 || lines[row].Calculated || lines[row].Group.Length == 0 || noted.Add((lines[row].Group, Message(row))))));
         notices.Present($"확인할 {(Span > 1 ? "행" : table.Unit)} {targets.Count}{(Span > 1 ? "개" : table.Counter)}", targets.Select(row => new TableNotices.Notice(Place(row), Message(row),
-            !lines[row].Calculated ? Color.FromArgb(255, 224, 174) : DesktopTheme.GradeColor(lines[row].Grade) ?? DesktopTheme.DisabledFill,
+            TableNotices.FillFor(!lines[row].Calculated, lines[row].Grade),
             NoticeAction?.Invoke(lines[row]) ?? "")).ToArray());
         FillViewport();
         RefreshDetails();

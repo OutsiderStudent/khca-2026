@@ -168,7 +168,7 @@ internal sealed partial class SignalWindow
         individualColumn.ReadOnly = false;
         individualColumn.Visible = false;
         individualColumn.ToolTipText = "공란이면 공통 한도가 적용됩니다. 0은 지체 증가를 허용하지 않는 한도입니다.";
-        if (!SystemInformation.HighContrast) individualColumn.DefaultCellStyle.BackColor = Color.FromArgb(230, 244, 245);
+        if (!SystemInformation.HighContrast) individualColumn.DefaultCellStyle.BackColor = Theme.Tone(Color.FromArgb(230, 244, 245));
         var individualNote = Note("개별 한도를 비워 두면 상단의 공통 한도를 적용합니다.");
         individualNote.Visible = false;
         approachGrid.Name = "optimizationApproaches";
@@ -933,7 +933,7 @@ internal sealed partial class SignalWindow
         private void UpdateFill()
         {
             BackColor = !DesktopTheme.CustomColors
-                ? Enabled ? SystemColors.Window : SystemColors.Control
+                ? Enabled ? Theme.Window : Theme.Control
                 : Enabled ? DesktopTheme.Surface : DesktopTheme.DisabledFill;
             foreach (Control child in Controls) child.BackColor = BackColor;
         }

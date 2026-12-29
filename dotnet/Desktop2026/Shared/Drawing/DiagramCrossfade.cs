@@ -13,6 +13,7 @@ internal sealed class DiagramCrossfade<TInput, TKind> : IDisposable where TInput
     private Bitmap? previousImage;
     private Bitmap? still;
     private Color background;
+    private ThemeName theme;
     private Font? font;
 
     internal DiagramCrossfade(Control owner, bool sampleInCapture = false)
@@ -26,7 +27,7 @@ internal sealed class DiagramCrossfade<TInput, TKind> : IDisposable where TInput
     {
         var size = owner.ClientSize;
         if (still != null && stable && previousSize == size && previousDpi == owner.DeviceDpi &&
-            background == owner.BackColor && font == owner.Font && Equals(input, previousInput) && Equals(kind, previousKind))
+            background == owner.BackColor && theme == Theme.Current && font == owner.Font && Equals(input, previousInput) && Equals(kind, previousKind))
         {
             graphics.DrawImageUnscaled(still, 0, 0);
             return;
@@ -68,6 +69,7 @@ internal sealed class DiagramCrossfade<TInput, TKind> : IDisposable where TInput
             {
                 font = owner.Font;
                 background = owner.BackColor;
+                theme = Theme.Current;
                 bitmap.SetResolution(owner.DeviceDpi, owner.DeviceDpi);
                 using (var canvas = Graphics.FromImage(bitmap))
                 {

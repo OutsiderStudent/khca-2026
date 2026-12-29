@@ -5,7 +5,7 @@ namespace Khcm.Desktop;
 
 // 결합부 from two signalised junctions: the junctions and their distance, the volumes between them, and the signals that are on together.
 // Everything is painted on one canvas. A white box is typed in place.
-internal sealed class DiamondPairView : Panel, IResultTable
+internal sealed class DiamondPairView : Panel, IResultTable, IThemeParts
 {
     // The junction that a side was taken from, while its tab is open.
     private WeakReference<SignalWindow>?[] sources = new WeakReference<SignalWindow>?[2];
@@ -16,6 +16,7 @@ internal sealed class DiamondPairView : Panel, IResultTable
     private readonly Stack<(DiamondPairInput Input, WeakReference<SignalWindow>?[] Sources)> undone = new(), done = new();
     private DiamondRoute[] routes = [];
 
+    IEnumerable<Control> IThemeParts.ThemeParts => [panel];
     internal DiamondPairInput Input { get; private set; } = new();
     internal DiamondPairResult Result { get; private set; } = DiamondPair.Analyze(new());
     // The route whose movements are marked. 0 stands for the whole junction.

@@ -120,7 +120,7 @@ internal static class SpecialInputCard
 
             BindRowTint(toggle, () => DesktopTheme.CustomColors
                 ? !toggle.Enabled ? DesktopTheme.DisabledFill : toggle.Checked ? DesktopTheme.AccentTint : DesktopTheme.Surface
-                : SystemColors.Control, color => row.BackColor = toggle.BackColor = color);
+                : Theme.Control, color => row.BackColor = toggle.BackColor = color);
         }
         var card = new RoundedGroupBox { Text = "특수 입력", Dock = DockStyle.Top, AutoSize = true, Controls = { guide } };
         card.BackColorChanged += (_, _) => guide.BackColor = card.BackColor;

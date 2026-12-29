@@ -116,7 +116,7 @@ internal sealed partial class FacilityTableView
     {
         TablePaint.DrawGroups(e.Graphics, grid, GroupIndex, index => table.Groups[index].Title);
         if (gap < 0 || dragging == null) return;
-        using var veil = new SolidBrush(Color.FromArgb(155, Color.White));
+        using var veil = new SolidBrush(Color.FromArgb(155, DesktopTheme.Surface));
         foreach (var row in dragging.SelectMany(section => Enumerable.Range(section * Span, Span)))
             if (grid.Rows[row].Displayed) e.Graphics.FillRectangle(veil, grid.GetRowDisplayRectangle(row, true));
         using var line = new SolidBrush(DesktopTheme.Accent);
@@ -191,12 +191,12 @@ internal sealed partial class FacilityTableView
         var marked = detailPanel.Highlighted != null && (merged ? Range(row, true).Any(Marked) : Marked(row));
         var active = Range(row, merged).Any(i => i == Current || Grouped(i) && lines[i].Group == lines[Current].Group);
         var selected = Range(row, merged).Any(i => grid[index, i].Selected);
-        var fill = unused ? DesktopTheme.DisabledFill : missing ? TablePaint.MissingFill : focus ? Color.White
+        var fill = unused ? DesktopTheme.DisabledFill : missing ? TablePaint.MissingFill : focus ? DesktopTheme.Surface
             : active || selected ? DesktopTheme.AccentTint : marked ? TablePaint.HighlightFill(detailPanel.Highlighted!)
             : calculated ? DesktopTheme.HeaderFill : DesktopTheme.Surface;
         using (var brush = new SolidBrush(fill)) g.FillRectangle(brush, rect);
         var wrong = refused.Contains((rows[row], key));
-        using (var pen = new Pen(wrong ? Color.Firebrick : focus ? DesktopTheme.Accent : missing ? TablePaint.MissingEdge : TablePaint.CellLine,
+        using (var pen = new Pen(wrong ? Theme.Alert : focus ? DesktopTheme.Accent : missing ? TablePaint.MissingEdge : TablePaint.CellLine,
             focus || wrong ? Px(2) : 1) { Alignment = PenAlignment.Inset })
         {
             if (focus || missing || wrong) g.DrawRectangle(pen, rect.X, rect.Y, rect.Width - 1, rect.Height - 1);
@@ -222,7 +222,7 @@ internal sealed partial class FacilityTableView
     // Every line of a route is shown together with its result.
     private bool Grouped(int row) => Span > 1 && lines[row].Group.Length > 0;
 
-    private static readonly Color SectionLine = Color.FromArgb(190, 197, 209);
+    private static Color SectionLine => Theme.Tone(Color.FromArgb(190, 197, 209));
 
     private void PaintValue(Graphics g, Rectangle cell, int row, int index, TableColumn column, Color fill, bool focus, bool own)
     {
@@ -267,7 +267,7 @@ internal sealed partial class FacilityTableView
     {
         var shown = strips.ContainsKey(rows[row]);
         var box = new Rectangle(rect.X + (rect.Width - Px(20)) / 2, rect.Y + (rect.Height - Px(20)) / 2, Px(20), Px(20));
-        DesktopTheme.Round(g, box, Px(6), shown ? DesktopTheme.Accent : Color.White, DesktopTheme.InputBorder);
+        DesktopTheme.Round(g, box, Px(6), shown ? DesktopTheme.Accent : DesktopTheme.Surface, DesktopTheme.InputBorder);
         DesktopTheme.Sign(g, this, box, !shown, shown ? Color.White : DesktopTheme.AccentText);
         if (!details.Any(column => rows[row].Has(column.Key))) return;
         using var dot = new SolidBrush(DesktopTheme.Accent);

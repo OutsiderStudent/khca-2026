@@ -128,9 +128,9 @@ internal sealed class SignalTimeline : Control
         base.OnPaint(e);
         var g = e.Graphics;
         var contrast = SystemInformation.HighContrast;
-        var ink = contrast ? SystemColors.WindowText : Color.FromArgb(33, 56, 72);
-        var border = contrast ? SystemColors.WindowFrame : Color.FromArgb(202, 220, 223);
-        var background = contrast ? SystemColors.Window : Color.FromArgb(247, 250, 250);
+        var ink = contrast ? SystemColors.WindowText : Theme.Tone(Color.FromArgb(33, 56, 72));
+        var border = contrast ? SystemColors.WindowFrame : Theme.Tone(Color.FromArgb(202, 220, 223));
+        var background = contrast ? SystemColors.Window : Theme.Tone(Color.FromArgb(247, 250, 250));
         RoundedChrome.Draw(g, ClientRectangle, DeviceDpi, background, border);
         Font labelFont = Font;
         using var compact = new Font(Font.FontFamily, Math.Max(7, Font.Size - 1), FontStyle.Regular, Font.Unit);
@@ -149,8 +149,8 @@ internal sealed class SignalTimeline : Control
         var rowHeight = Math.Clamp((ClientSize.Height - rowTop - labelFont.Height - 12) / Math.Max(1, movements.Count), 9, 25);
         var rowBottom = rowTop + rowHeight * movements.Count;
         using var divider = new Pen(border);
-        using var neutral = new SolidBrush(contrast ? SystemColors.Control : Color.FromArgb(224, 231, 234));
-        using var selection = new Pen(contrast ? SystemColors.Highlight : Color.FromArgb(23, 89, 145), Focused ? 2 : 1);
+        using var neutral = new SolidBrush(contrast ? SystemColors.Control : Theme.Tone(Color.FromArgb(224, 231, 234)));
+        using var selection = new Pen(contrast ? SystemColors.Highlight : Theme.Tone(Color.FromArgb(23, 89, 145)), Focused ? 2 : 1);
         var fills = Legend.ToDictionary(k => k.Kind, k => CreateFill(k.Kind, contrast));
         try
         {
@@ -240,7 +240,7 @@ internal sealed class SignalTimeline : Control
                 Indication.Permissive => HatchStyle.BackwardDiagonal,
                 Indication.Pedestrian => HatchStyle.DottedGrid,
                 _ => HatchStyle.Horizontal,
-            }, SystemColors.WindowText, SystemColors.Window);
+            }, Theme.WindowText, Theme.Window);
         return new SolidBrush(contrast ? SystemColors.Highlight : indication switch
         {
             Indication.Green => Color.FromArgb(19, 114, 86),

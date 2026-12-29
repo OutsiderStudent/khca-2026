@@ -148,7 +148,7 @@ internal sealed class CorridorDrawing(FacilityTableView view) : RoadDrawing(view
         var first = View.Lines[parts[0].Row];
         var way = first.T("direction");
         var chip = Device(new(Edge, 7, 92, 26));
-        DesktopTheme.Round(g, chip, chip.Height / 2, way.Length > 0 ? DesktopTheme.Accent : Color.White, way.Length > 0 ? DesktopTheme.Accent : DesktopTheme.InputBorder);
+        DesktopTheme.Round(g, chip, chip.Height / 2, way.Length > 0 ? DesktopTheme.Accent : DesktopTheme.Surface, way.Length > 0 ? DesktopTheme.Accent : DesktopTheme.InputBorder);
         Write(g, way.Length == 0 ? "방향 선택 →" : back ? $"← {way}" : $"{way} →", new(Edge, 7, 92, 26), way.Length > 0 ? Color.White : DesktopTheme.Text, TextFormatFlags.HorizontalCenter, true);
         Write(g, first.T("route").Length > 0 ? first.T("route") : first.Name, new(Edge + 100, 8, Math.Min(left - 100, 160), 24), DesktopTheme.Text, bold: true);
         if (left > 820) Write(g, (queued ? "빗금은 15분 뒤 대기행렬 · " : "") + "도로 위 숫자는 본선(대/시)", new(Edge + 264, 8, left - 440, 24), DesktopTheme.Muted);
@@ -173,13 +173,13 @@ internal sealed class CorridorDrawing(FacilityTableView view) : RoadDrawing(view
             if (grade.Length == 0 || part.Width < 16) continue;
             var own = line.Results.GetValueOrDefault("ownLos") ?? "";
             Write(g, wide && own != grade ? $"{own} → {grade}" : grade, Turn(new(part.X + 1, 196, part.Width - 2, 28)),
-                DesktopTheme.GradeColor(grade) is null ? DesktopTheme.Muted : Color.FromArgb(0x1B, 0x24, 0x30), TextFormatFlags.HorizontalCenter, true);
+                DesktopTheme.GradeColor(grade) is null ? DesktopTheme.Muted : DesktopTheme.Text, TextFormatFlags.HorizontalCenter, true);
         }
     }
 
     private void DrawBlock(Graphics g, string text, Color ink, RectangleF bounds, bool lifted)
     {
-        DesktopTheme.Round(g, Device(bounds), Device(new(0, 0, 7, 0)).Width, Color.White, lifted ? DesktopTheme.Accent : DesktopTheme.InputBorder, lifted ? 2 : 1);
+        DesktopTheme.Round(g, Device(bounds), Device(new(0, 0, 7, 0)).Width, DesktopTheme.Surface, lifted ? DesktopTheme.Accent : DesktopTheme.InputBorder, lifted ? 2 : 1);
         DesktopTheme.Round(g, Device(new(bounds.X + 8, bounds.Y + bounds.Height / 2 - 4, 8, 8)), Device(new(0, 0, 2, 0)).Width, ink, ink);
         Write(g, text, new(bounds.X + 18, bounds.Y, bounds.Width - 20, bounds.Height), lifted ? DesktopTheme.AccentText : DesktopTheme.Text, bold: lifted);
     }

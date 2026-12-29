@@ -298,7 +298,7 @@ internal sealed partial class DiamondWindow : Form, IAnalysisDocument, IAnalysis
             RowHeadersVisible = false, AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill,
             ColumnHeadersDefaultCellStyle = new() { WrapMode = DataGridViewTriState.True },
             ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.AutoSize,
-            BackgroundColor = SystemColors.Window };
+            BackgroundColor = Theme.Window };
         foreach (var header in headers)
             grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = header, SortMode = DataGridViewColumnSortMode.NotSortable });
         return grid;

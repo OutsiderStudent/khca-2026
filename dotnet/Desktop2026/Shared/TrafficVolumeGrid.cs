@@ -16,7 +16,7 @@ internal sealed class TrafficVolumeGrid : VolumeEntryGrid
         AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
         ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.AutoSize;
         ColumnHeadersDefaultCellStyle.WrapMode = DataGridViewTriState.True;
-        BackgroundColor = SystemColors.Window;
+        BackgroundColor = Theme.Window;
         // The system's automatic cell-content popups can float over the guide plan after editing.
         // Keep topology explanations, with no automatic numeric tooltip for ordinary cells.
         ShowCellToolTips = false;
@@ -33,8 +33,8 @@ internal sealed class TrafficVolumeGrid : VolumeEntryGrid
         cell.Tag = missing;
         cell.ReadOnly = missing is not null && !invalid;
         cell.ErrorText = invalid ? missing + " 기존 값을 0으로 수정하세요." : missing is null ? Problem(stored) ?? "" : "";
-        cell.Style.BackColor = missing is null ? SystemColors.Window : DesktopTheme.CustomColors ? DesktopTheme.DisabledFill : SystemColors.Control;
-        cell.Style.ForeColor = cell.ReadOnly ? DesktopTheme.DisabledText : SystemColors.WindowText;
+        cell.Style.BackColor = missing is null ? Theme.Window : DesktopTheme.CustomColors ? DesktopTheme.DisabledFill : SystemColors.Control;
+        cell.Style.ForeColor = cell.ReadOnly ? DesktopTheme.DisabledText : Theme.WindowText;
         var value = cell.ReadOnly ? EmptyMovement : stored ?? "";
         if (!Equals(cell.Value, value)) cell.Value = value;
     }

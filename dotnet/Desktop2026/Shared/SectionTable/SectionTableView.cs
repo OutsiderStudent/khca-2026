@@ -311,8 +311,7 @@ internal sealed partial class SectionTableView : UserControl, IResultTable
         for(int i=0;i<rows.Count;i++)
             if(analyses[i].Message.Length>0) targets.Add(i);
         notices.Present($"확인할 구간 {targets.Count}개",targets.Select(i=>new TableNotices.Notice($"{i+1}행",analyses[i].Message.Trim(),
-            analyses[i].Invalid ? Color.FromArgb(255,224,174) :
-            DesktopTheme.GradeColor(analyses[i].Result?.Reference==null ? analyses[i].Result?.Los : null) ?? DesktopTheme.DisabledFill)).ToArray());
+            TableNotices.FillFor(analyses[i].Invalid,analyses[i].Result?.Reference==null ? analyses[i].Result?.Los : null))).ToArray());
         FillViewport();
         RefreshDetails();
     }

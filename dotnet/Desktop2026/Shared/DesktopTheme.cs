@@ -14,21 +14,23 @@ internal static class DesktopTheme
     // pill buttons, 10px fields, cards and list items. Widths from the KHCA boards.
     internal const int NavigationWidth = 220, SummaryWidth = 340, Radius = 10; // grid-exempt: UI-GRID-01 목록·결과 폭과 반경
     internal const int Stagger = 60;
-    internal static readonly Color Accent = Color.FromArgb(0x6C, 0x47, 0xE8);
-    internal static readonly Color AccentTint = Color.FromArgb(0xEF, 0xEA, 0xFD);
-    internal static readonly Color AccentText = Color.FromArgb(0x4B, 0x2F, 0xB8);
-    internal static readonly Color Text = Color.FromArgb(0x1B, 0x24, 0x30);
-    internal static readonly Color Muted = Color.FromArgb(0x5B, 0x66, 0x75);
-    internal static readonly Color Surface = Color.White;
-    internal static readonly Color Background = Color.FromArgb(0xF4, 0xF5, 0xF7);
-    internal static readonly Color Border = Color.FromArgb(0xD5, 0xD9, 0xE0);
-    internal static readonly Color InputBorder = Color.FromArgb(0xC5, 0xCB, 0xD4);
-    internal static readonly Color Divider = Color.FromArgb(0xE1, 0xE5, 0xEB);
-    internal static readonly Color Hover = Color.FromArgb(0xF3, 0xF0, 0xFD);
-    internal static readonly Color HeaderFill = Color.FromArgb(0xF9, 0xFA, 0xFB);
-    internal static readonly Color DisabledFill = Color.FromArgb(0xEE, 0xF0, 0xF3);
-    internal static readonly Color DisabledBorder = Divider;
-    internal static readonly Color DisabledText = Color.FromArgb(0x6F, 0x78, 0x85);
+    internal static Color Accent => Theme.Tone(Color.FromArgb(0x6C, 0x47, 0xE8));
+    internal static Color AccentTint => Theme.Tone(Color.FromArgb(0xEF, 0xEA, 0xFD));
+    internal static Color AccentText => Theme.Tone(Color.FromArgb(0x4B, 0x2F, 0xB8));
+    internal static Color Text => Theme.Tone(Color.FromArgb(0x1B, 0x24, 0x30));
+    internal static Color Muted => Theme.Tone(Color.FromArgb(0x5B, 0x66, 0x75));
+    internal static Color Surface => Theme.Tone(Color.White);
+    internal static Color Background => Theme.Tone(Color.FromArgb(0xF4, 0xF5, 0xF7));
+    internal static Color Border => Theme.Tone(Color.FromArgb(0xD5, 0xD9, 0xE0));
+    internal static Color InputBorder => Theme.Tone(Color.FromArgb(0xC5, 0xCB, 0xD4));
+    internal static Color Divider => Theme.Tone(Color.FromArgb(0xE1, 0xE5, 0xEB));
+    internal static Color Hover => Theme.Tone(Color.FromArgb(0xF3, 0xF0, 0xFD));
+    internal static Color HeaderFill => Theme.Tone(Color.FromArgb(0xF9, 0xFA, 0xFB));
+    internal static Color DisabledFill => Theme.Tone(Color.FromArgb(0xEE, 0xF0, 0xF3));
+    internal static Color DisabledBorder => Divider;
+    // Fill of a pressed main button: darker than the accent. In the dark theme the accent text is lighter than the accent.
+    internal static Color AccentDeep => Theme.IsDark ? Color.FromArgb(0x2C, 0x5F, 0x96) : AccentText;
+    internal static Color DisabledText => Theme.Tone(Color.FromArgb(0x6F, 0x78, 0x85));
     internal static bool CustomColors => !SystemInformation.HighContrast;
     internal static void FocusRing(Graphics graphics, Control owner, Rectangle bounds, Color? ink = null)
     {
@@ -43,9 +45,9 @@ internal static class DesktopTheme
 
     internal static Color? GradeColor(string? grade) => grade switch
     {
-        "A" => Color.FromArgb(0xDC, 0xEF, 0xE6), "B" => Color.FromArgb(0xE8, 0xF0, 0xD4),
-        "C" => Color.FromArgb(0xF6, 0xEB, 0xC2), "D" => Color.FromArgb(0xF9, 0xDD, 0xBD),
-        "E" => Color.FromArgb(0xF5, 0xC9, 0xBE), "F" or "FF" or "FFF" => Color.FromArgb(0xE9, 0xB5, 0xBE),
+        "A" => Theme.Tone(Color.FromArgb(0xDC, 0xEF, 0xE6)), "B" => Theme.Tone(Color.FromArgb(0xE8, 0xF0, 0xD4)),
+        "C" => Theme.Tone(Color.FromArgb(0xF6, 0xEB, 0xC2)), "D" => Theme.Tone(Color.FromArgb(0xF9, 0xDD, 0xBD)),
+        "E" => Theme.Tone(Color.FromArgb(0xF5, 0xC9, 0xBE)), "F" or "FF" or "FFF" => Theme.Tone(Color.FromArgb(0xE9, 0xB5, 0xBE)),
         _ => null,
     };
 
@@ -141,7 +143,7 @@ internal static class DesktopTheme
         e.Graphics.Clear(button.Parent?.BackColor ?? Background);
         var enabled = button.Enabled;
         var main = button is AccentButton;
-        var fill = !enabled ? DisabledFill : main ? (pressed ? AccentText : hovered ? Blend(Accent, AccentText, .45) : Accent)
+        var fill = !enabled ? DisabledFill : main ? (pressed ? AccentDeep : hovered ? Blend(Accent, AccentDeep, .45) : Accent)
             : pressed ? AccentTint : hovered ? Hover : Surface;
         var border = !enabled ? DisabledBorder : main ? (button.Focused && button.ShowKeyboardCues() ? AccentText : fill)
             : hovered || button.Focused && button.ShowKeyboardCues() ? Accent : InputBorder;
@@ -316,6 +318,7 @@ internal static class DesktopTheme
                 if (grid.ReadOnly) grid.CellBorderStyle = DataGridViewCellBorderStyle.SingleHorizontal;
                 grid.ColumnHeadersBorderStyle = DataGridViewHeaderBorderStyle.Single;
                 grid.BackgroundColor = Surface;
+                Theme.StyleGrid(grid);
                 grid.GridColor = Divider;
                 grid.ForeColor = Text;
                 grid.ColumnHeadersDefaultCellStyle.BackColor = HeaderFill;
@@ -373,7 +376,7 @@ internal static class DesktopTheme
                 heading.Padding = new Padding(Px(heading, 16), Px(heading, 16), Px(heading, 8), Px(heading, 8));
                 break;
             case Label label when label.Font.Bold && (label.ForeColor == Text || label.ForeColor == SystemColors.ControlText ||
-                label.ForeColor == Color.Black || label.ForeColor == SystemColors.WindowText):
+                label.ForeColor == Color.Black || label.ForeColor == Theme.WindowText || label.ForeColor == SystemColors.WindowText):
                 label.ForeColor = AccentText;
                 break;
             case StatusStrip status:
@@ -421,6 +424,7 @@ internal static class DesktopTheme
             FitButton();
             button.DpiChangedAfterParent += (_, _) => FitButton();
         }
+        Theme.Attach(root);
         NativeChrome.Attach(root);
         foreach (Control child in root.Controls) Apply(child);
         // Result tables and field collections can be rebuilt when an analysis runs.
@@ -431,7 +435,13 @@ internal static class DesktopTheme
     // colours: white bar, dark text, light border. Windows 10 ignores these attributes.
     internal static void TitleBar(Form form)
     {
-        void Paint()
+        if (form.IsHandleCreated) PaintTitleBar(form);
+        form.HandleCreated += (_, _) => PaintTitleBar(form);
+    }
+
+    internal static void PaintTitleBar(Form form)
+    {
+        if (!CustomColors || !form.IsHandleCreated || form.FormBorderStyle == FormBorderStyle.None || !form.TopLevel) return;
         {
             int Rgb(Color color) => color.R | color.G << 8 | color.B << 16;
             var caption = Rgb(Surface);
@@ -439,10 +449,10 @@ internal static class DesktopTheme
             var border = Rgb(Border);
             _ = DwmSetWindowAttribute(form.Handle, 35, ref caption, sizeof(int));
             _ = DwmSetWindowAttribute(form.Handle, 36, ref text, sizeof(int));
+            var dark = Theme.IsDark ? 1 : 0;
+            _ = DwmSetWindowAttribute(form.Handle, 20, ref dark, sizeof(int));
             _ = DwmSetWindowAttribute(form.Handle, 34, ref border, sizeof(int));
         }
-        if (form.IsHandleCreated) Paint();
-        form.HandleCreated += (_, _) => Paint();
     }
 
     [DllImport("dwmapi.dll")]
@@ -471,7 +481,7 @@ internal static class DesktopTheme
             graphics.Clear(button.Parent?.BackColor ?? Background);
             var main = button.FindForm()?.AcceptButton == button;
             var enabled = button.Enabled;
-            var fill = !enabled ? DisabledFill : main ? (state.Pressed ? AccentText : state.Hovered ? Blend(Accent, AccentText, .45) : Accent)
+            var fill = !enabled ? DisabledFill : main ? (state.Pressed ? AccentDeep : state.Hovered ? Blend(Accent, AccentDeep, .45) : Accent)
                 : state.Pressed ? AccentTint : state.Hovered ? Hover : Surface;
             var border = !enabled ? DisabledBorder : main ? fill : state.Hovered || button.Focused && button.ShowKeyboardCues() ? Accent : InputBorder;
             var bounds = new Rectangle(0, 0, button.Width - 1, button.Height - 1);

@@ -66,15 +66,15 @@ internal sealed class WeavingSketch : Control
     private void DrawDiagram(Graphics g, WeavingInput input, WeavingInput first, float fraction)
     {
         g.SmoothingMode = SmoothingMode.AntiAlias;
-        RoundedChrome.Draw(g, ClientRectangle, DeviceDpi, Color.FromArgb(240, 246, 248), Color.FromArgb(203, 216, 226));
+        RoundedChrome.Draw(g, ClientRectangle, DeviceDpi, Theme.Tone(Color.FromArgb(240, 246, 248)), Theme.Tone(Color.FromArgb(203, 216, 226)));
         using var surface = new SolidBrush(Color.FromArgb(36, 55, 69));
         using var section = new SolidBrush(Color.FromArgb(53, 86, 104));
-        using var title = new SolidBrush(Color.FromArgb(27, 56, 76));
+        using var title = new SolidBrush(Theme.Tone(Color.FromArgb(27, 56, 76)));
         using var cap = new AdjustableArrowCap(3, 4);
         using var straight = new Pen(Color.White, 1.6f) { CustomEndCap = cap };
         using var entry = new Pen(Color.FromArgb(105, 226, 244), 2.4f) { CustomEndCap = cap };
         using var exit = new Pen(Color.FromArgb(255, 199, 94), 2.4f) { CustomEndCap = cap };
-        using var dimensions = new Pen(Color.FromArgb(48, 107, 136), 1.1f);
+        using var dimensions = new Pen(Theme.Tone(Color.FromArgb(48, 107, 136)), 1.1f);
 
         const int outer = 20;
         var drawing = g.Save();

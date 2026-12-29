@@ -57,10 +57,10 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
     private int pedestrianDirectionWidth;
     private readonly MotionToolTip pedestrianHelp = new();
     private readonly Label warning = new() { Dock = DockStyle.Top, Visible = false, UseMnemonic = false,
-        ForeColor = Color.FromArgb(0x83, 0x4D, 0x00), BackColor = Color.FromArgb(0xFF, 0xF4, 0xE0),
+        ForeColor = Theme.Tone(Color.FromArgb(0x83, 0x4D, 0x00)), BackColor = Theme.Tone(Color.FromArgb(0xFF, 0xF4, 0xE0)),
         Padding = new Padding(8, 4, 8, 4), AccessibleName = "보행녹색 겹침 안내" };
     private readonly Label timingError = new() { Dock = DockStyle.Bottom, Visible = false, UseMnemonic = false,
-        AutoEllipsis = true, ForeColor = Color.Firebrick, Padding = new Padding(8, 0, 8, 0), AccessibleRole = AccessibleRole.Alert };
+        AutoEllipsis = true, ForeColor = Theme.Alert, Padding = new Padding(8, 0, 8, 0), AccessibleRole = AccessibleRole.Alert };
 
     internal Func<IReadOnlyList<PedestrianGreen>>? ReadPedestrianGreens { get; set; }
     internal Func<string>? ReadPedestrianWarning { get; set; }
@@ -267,7 +267,7 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
                     graphics.FillEllipse(fill, row.Left + LogicalToDeviceUnits(2), row.Top + (row.Height - lamp) / 2f, lamp, lamp); // grid-exempt: 현시 아이콘·테두리 및 표시선
                 var label = field == count - 1 ? TimeNames[field] + " (초)" : TimeNames[field];
                 CenteredText.Draw(graphics, label, Font, Rectangle.FromLTRB(row.Left + lamp + LogicalToDeviceUnits(6), row.Top, row.Right, row.Bottom), // grid-exempt: 현시 아이콘·테두리 및 표시선
-                    Color.FromArgb(0x1B, 0x24, 0x30), TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.NoPadding);
+                    Theme.Tone(Color.FromArgb(0x1B, 0x24, 0x30)), TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.NoPadding);
             }
             var pedestrianTop = cardTop + cardHeight + strip.LogicalToDeviceUnits(PedestrianTopInset);
             var icon = LogicalToDeviceUnits(14); // grid-exempt: 현시 아이콘·테두리 및 표시선
@@ -575,7 +575,7 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
                 captions[field] = new Label
                 {
                     Text = TimeNames[field], AutoSize = false, TextAlign = ContentAlignment.MiddleLeft, BackColor = Color.Transparent,
-                    ForeColor = Color.FromArgb(0x5B, 0x66, 0x75), Cursor = Cursors.Default,
+                    ForeColor = Theme.Tone(Color.FromArgb(0x5B, 0x66, 0x75)), Cursor = Cursors.Default,
                 };
                 times[field] = new TextBox
                 {
@@ -763,9 +763,9 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
             AccessibleName = $"{data.Title} · {timesText}";
             var picked = strip.selected() == Index;
             var contrast = SystemInformation.HighContrast;
-            var fill = contrast ? SystemColors.Window : picked ? Color.FromArgb(0xEF, 0xEA, 0xFD) : hovered ? Color.FromArgb(0xF8, 0xF7, 0xFD) : Color.White;
+            var fill = contrast ? SystemColors.Window : picked ? Theme.Tone(Color.FromArgb(0xEF, 0xEA, 0xFD)) : hovered ? Theme.Tone(Color.FromArgb(0xF8, 0xF7, 0xFD)) : DesktopTheme.Surface;
             var border = contrast ? (picked ? SystemColors.Highlight : SystemColors.WindowText)
-                : picked ? Color.FromArgb(0x6C, 0x47, 0xE8) : !data.Valid && !data.Pending ? Color.FromArgb(0xC2, 0x2B, 0x36) : Color.FromArgb(0xD5, 0xD9, 0xE0);
+                : picked ? Theme.Tone(Color.FromArgb(0x6C, 0x47, 0xE8)) : !data.Valid && !data.Pending ? Theme.Tone(Color.FromArgb(0xC2, 0x2B, 0x36)) : Theme.Tone(Color.FromArgb(0xD5, 0xD9, 0xE0));
             RoundedChrome.Draw(graphics, new Rectangle(0, 0, Width - 1, Height - 1), DeviceDpi, fill, border);
             if (picked && !contrast)
             {
@@ -775,12 +775,12 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
             }
             // The button and native combo paint their rounded corners over the parent background.
             if (BackColor != fill) BackColor = fill;
-            var ink = contrast ? SystemColors.WindowText : Color.FromArgb(0x1B, 0x24, 0x30);
+            var ink = contrast ? SystemColors.WindowText : Theme.Tone(Color.FromArgb(0x1B, 0x24, 0x30));
             using var bold = new Font(Font, FontStyle.Bold);
             var flags = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis;
             var line = Font.Height + 1;
             CenteredText.Draw(graphics, data.Title, bold, new Rectangle(4, LogicalToDeviceUnits(8), Width - 8, line),
-                picked && !contrast ? Color.FromArgb(0x4B, 0x2F, 0xB8) : ink, flags);
+                picked && !contrast ? Theme.Tone(Color.FromArgb(0x4B, 0x2F, 0xB8)) : ink, flags);
             for (var field = 0; field < times.Length; field++)
             {
                 if (!times[field].Visible) continue;
@@ -790,7 +790,7 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
                 var editor = times[field];
                 var fieldBounds = TimeFrameBounds(editor);
                 var invalid = !string.IsNullOrEmpty(editor.AccessibleDescription);
-                var fieldBorder = contrast ? SystemColors.WindowText : invalid ? Color.Firebrick
+                var fieldBorder = contrast ? SystemColors.WindowText : invalid ? Theme.Alert
                     : editor.Focused ? DesktopTheme.Accent : DesktopTheme.InputBorder;
                 if (field == 0 && !contrast && !invalid && strip.optimizedGreens.Contains(Index))
                     fieldBorder = DesktopTheme.Blend(fieldBorder, DesktopTheme.AccentText, strip.TimingHighlightOpacity);
@@ -894,16 +894,16 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
             graphics.SmoothingMode = SmoothingMode.AntiAlias;
             graphics.Clear(Parent?.BackColor ?? SystemColors.Control);
             var box = new Rectangle(0, 0, Width - 1, Height - 1);
-            var red = Color.FromArgb(0xC2, 0x2B, 0x36);
+            var red = Theme.Tone(Color.FromArgb(0xC2, 0x2B, 0x36));
             if (bin)
             {
-                RoundedChrome.Draw(graphics, box, DeviceDpi, over ? Color.FromArgb(0xFD, 0xE7, 0xE9) : Color.FromArgb(0xFE, 0xF4, 0xF5), red);
+                RoundedChrome.Draw(graphics, box, DeviceDpi, over ? Theme.Tone(Color.FromArgb(0xFD, 0xE7, 0xE9)) : Theme.Tone(Color.FromArgb(0xFE, 0xF4, 0xF5)), red);
                 DrawBin(graphics, new RectangleF(Width / 2f - Width * .22f, Height / 2f - Width * .3f, Width * .44f, Width * .52f), red);
                 CenteredText.Draw(graphics, "삭제", Font, new Rectangle(0, Height / 2 + (int)(Width * .3f), Width, Font.Height + 6), red,
                     TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPadding);
                 return;
             }
-            var accent = Color.FromArgb(0x6C, 0x47, 0xE8);
+            var accent = Theme.Tone(Color.FromArgb(0x6C, 0x47, 0xE8));
             using (var path = new GraphicsPath())
             {
                 var r = LogicalToDeviceUnits(10) * 2; // grid-exempt: 현시 아이콘·테두리 및 표시선
@@ -912,7 +912,7 @@ internal sealed class PhaseCardStrip : FlowLayoutPanel
                 path.AddArc(box.Right - r, box.Bottom - r, r, r, 0, 90);
                 path.AddArc(box.X, box.Bottom - r, r, r, 90, 90);
                 path.CloseFigure();
-                using var fill = new SolidBrush(hovered || Focused ? Color.FromArgb(0xEF, 0xEA, 0xFD) : Color.White);
+                using var fill = new SolidBrush(hovered || Focused ? Theme.Tone(Color.FromArgb(0xEF, 0xEA, 0xFD)) : DesktopTheme.Surface);
                 graphics.FillPath(fill, path);
                 using var dashed = new Pen(accent, 1.4f) { DashStyle = DashStyle.Dash };
                 graphics.DrawPath(dashed, path);

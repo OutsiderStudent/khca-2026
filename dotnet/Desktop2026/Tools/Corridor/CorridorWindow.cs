@@ -560,7 +560,7 @@ internal sealed partial class CorridorWindow : Form, IFacilityTableDocument, IAn
         RowHeadersVisible = false, AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill,
         SelectionMode = DataGridViewSelectionMode.FullRowSelect, ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.AutoSize,
         ColumnHeadersDefaultCellStyle = new DataGridViewCellStyle { WrapMode = DataGridViewTriState.True },
-        BackgroundColor = SystemColors.Window,
+        BackgroundColor = Theme.Window,
     };
     private static void AddColumns(DataGridView table, string[] names)
     {

@@ -218,7 +218,7 @@ internal sealed partial class SignalWindow
         var geometry = Geometry();
         var center = new PointF(box.X + box.Width / 2, box.Y + box.Height / 2);
         var radius = box.Width / 2 - 2;
-        using (var road = new SolidBrush(Color.FromArgb(0xEE, 0xF0, 0xF3)))
+        using (var road = new SolidBrush(Theme.Tone(Color.FromArgb(0xEE, 0xF0, 0xF3))))
         {
             var half = radius * 0.32f;
             foreach (var direction in geometry.Keys)
@@ -243,7 +243,7 @@ internal sealed partial class SignalWindow
                 var rightWithoutSignal = turn == SignalTurn.Right && !UsesDedicatedRight(direction);
                 var color = turn == SignalTurn.Left && permissive || rightWithoutSignal ? PermissiveInk
                     : turn == SignalTurn.Left && combined ? CombinedInk
-                    : turn == SignalTurn.UTurn ? Color.FromArgb(0x6C, 0x47, 0xE8) : ProtectedInk;
+                    : turn == SignalTurn.UTurn ? Theme.Tone(Color.FromArgb(0x6C, 0x47, 0xE8)) : ProtectedLine;
                 DrawMove(graphics, center, radius, direction, turn, color,
                     dashed: turn == SignalTurn.Left && (permissive || combined) || rightWithoutSignal);
             }
@@ -258,8 +258,10 @@ internal sealed partial class SignalWindow
     // Movement colours (user requests 2026-11-30): protected green, permissive left and right turns without a
     // right-turn signal amber, the permissive part of a protected/permissive left turn teal.
     private static readonly Color ProtectedInk = Color.FromArgb(0x13, 0x72, 0x56);
-    private static readonly Color PermissiveInk = Color.FromArgb(0xB4, 0x6A, 0x00);
-    private static readonly Color CombinedInk = Color.FromArgb(0x0E, 0x7C, 0x86);
+    // The same green as a line. On the dark screen it is lighter; as a fill under white text it stays.
+    private static Color ProtectedLine => Theme.Tone(ProtectedInk);
+    private static Color PermissiveInk => Theme.Tone(Color.FromArgb(0xB4, 0x6A, 0x00));
+    private static Color CombinedInk => Theme.Tone(Color.FromArgb(0x0E, 0x7C, 0x86));
 
     private static void DrawMove(Graphics graphics, PointF center, float radius, SignalDirection direction, SignalTurn turn, Color color,
         bool dashed, bool faint = false)
@@ -662,12 +664,12 @@ internal sealed partial class SignalWindow
             internal (Color Fill, Color Ink) Palette => (State, HighlightedRight, Prohibited) switch
             {
                 (State.Allowed, _, _) => (Color.FromArgb(0x13, 0x72, 0x56), Color.White),
-                (State.Permissive, _, _) => (Color.FromArgb(0xFF, 0xF1, 0xD6), Color.FromArgb(0x9A, 0x5B, 0x00)),
-                (State.Combined, _, _) => (Color.FromArgb(0xDF, 0xF3, 0xF4), Color.FromArgb(0x0B, 0x62, 0x6A)),
-                (State.WithThrough or State.OnRed, true, _) => (Color.FromArgb(0xFF, 0xF1, 0xD6), Color.FromArgb(0x9A, 0x5B, 0x00)),
-                (State.WithThrough or State.OnRed, false, _) => (Color.White, Color.FromArgb(0x9A, 0x5B, 0x00)),
+                (State.Permissive, _, _) => (Theme.Tone(Color.FromArgb(0xFF, 0xF1, 0xD6)), Theme.Tone(Color.FromArgb(0x9A, 0x5B, 0x00))),
+                (State.Combined, _, _) => (Theme.Tone(Color.FromArgb(0xDF, 0xF3, 0xF4)), Theme.Tone(Color.FromArgb(0x0B, 0x62, 0x6A))),
+                (State.WithThrough or State.OnRed, true, _) => (Theme.Tone(Color.FromArgb(0xFF, 0xF1, 0xD6)), Theme.Tone(Color.FromArgb(0x9A, 0x5B, 0x00))),
+                (State.WithThrough or State.OnRed, false, _) => (DesktopTheme.Surface, Theme.Tone(Color.FromArgb(0x9A, 0x5B, 0x00))),
                 (State.Stopped, _, true) => (RightProhibitionFill, RightProhibitionInk),
-                _ => (Color.White, Color.FromArgb(0x5B, 0x66, 0x75)),
+                _ => (DesktopTheme.Surface, Theme.Tone(Color.FromArgb(0x5B, 0x66, 0x75))),
             };
         }
 
@@ -726,7 +728,7 @@ internal sealed partial class SignalWindow
             var contrast = SystemInformation.HighContrast;
             if (state == State.None)
             {
-                using var dashed = new Pen(Color.FromArgb(0xC5, 0xCB, 0xD4)) { DashStyle = DashStyle.Dash };
+                using var dashed = new Pen(Theme.Tone(Color.FromArgb(0xC5, 0xCB, 0xD4))) { DashStyle = DashStyle.Dash };
                 using var path = RoundedPath(card, LogicalToDeviceUnits(8));
                 graphics.DrawPath(dashed, path);
                 return;
@@ -741,8 +743,8 @@ internal sealed partial class SignalWindow
             }
             if (contrast) (fill, ink) = (state == State.Allowed ? SystemColors.Highlight : SystemColors.Window,
                 state == State.Allowed ? SystemColors.HighlightText : SystemColors.WindowText);
-            var border = Focused || hovered && Enabled ? Color.FromArgb(0x6C, 0x47, 0xE8) : state == State.Stopped ? Color.FromArgb(0xD5, 0xD9, 0xE0)
-                : state is State.WithThrough or State.OnRed ? Color.FromArgb(0xE6, 0xB8, 0x6A) : fill;
+            var border = Focused || hovered && Enabled ? Theme.Tone(Color.FromArgb(0x6C, 0x47, 0xE8)) : state == State.Stopped ? Theme.Tone(Color.FromArgb(0xD5, 0xD9, 0xE0))
+                : state is State.WithThrough or State.OnRed ? Theme.Tone(Color.FromArgb(0xE6, 0xB8, 0x6A)) : fill;
             RoundedChrome.Draw(graphics, card, DeviceDpi, fill, border);
             var textHeight = Font.Height;
             var art = Math.Min(Width - 8, Height - textHeight - 8);

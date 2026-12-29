@@ -319,7 +319,7 @@ internal sealed class TransitCardDialog : ThemedDialog
     {
         message.Text = text;
         message.AccessibleDescription = text;
-        message.ForeColor = !DesktopTheme.CustomColors ? SystemColors.WindowText : problem ? Color.Firebrick : DesktopTheme.Muted;
+        message.ForeColor = !DesktopTheme.CustomColors ? SystemColors.WindowText : problem ? Theme.Alert : DesktopTheme.Muted;
     }
 
     private void Accept()

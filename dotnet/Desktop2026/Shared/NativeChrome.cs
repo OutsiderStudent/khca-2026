@@ -130,7 +130,7 @@ internal static partial class NativeChrome
             var horizontal = DesktopTheme.Px(input, DesktopTheme.Space8);
             var field = Rectangle.FromLTRB(input.Left - horizontal, input.Top - above,
                 input.Right + horizontal - 1, input.Bottom + below - 1);
-            var fill = !input.Enabled ? DesktopTheme.DisabledFill : input is DateTimePicker ? SystemColors.Window : input.BackColor;
+            var fill = !input.Enabled ? DesktopTheme.DisabledFill : input is DateTimePicker ? Theme.Window : input.BackColor;
             var focus = input.Enabled ? FocusAmount() : 0;
             var line = !input.Enabled ? DesktopTheme.DisabledBorder : DesktopTheme.Blend(DesktopTheme.InputBorder, DesktopTheme.Accent, focus);
             if (focus > 0)
@@ -140,7 +140,7 @@ internal static partial class NativeChrome
             }
             if (input.Enabled && FacilityInputError.HasInlineError(input))
             {
-                line = Color.Firebrick;
+                line = Theme.Alert;
                 field.Offset(FacilityInputError.OutlineOffset(input), 0);
             }
             DesktopTheme.Round(e.Graphics, field, DesktopTheme.Px(input, DesktopTheme.Radius), fill, line);
@@ -588,9 +588,9 @@ internal static partial class NativeChrome
             var edge = Math.Max(0, (width - control.ClientSize.Width) / 2);
             if (edge == 0 || width < 4 || height < 4) return;
             var framed = control.Parent?.Parent is ReferenceField || Pilled.TryGetValue(control, out _);
-            var inside = control.Enabled ? SystemColors.Window : DesktopTheme.DisabledFill;
+            var inside = control.Enabled ? Theme.Window : DesktopTheme.DisabledFill;
             var line = framed ? inside : !control.Enabled ? DesktopTheme.DisabledBorder : control.Focused ? DesktopTheme.Accent : DesktopTheme.InputBorder;
-            if (!framed && control.Enabled && FacilityInputError.HasInlineError(control)) line = Color.Firebrick;
+            if (!framed && control.Enabled && FacilityInputError.HasInlineError(control)) line = Theme.Alert;
             var dc = GetWindowDC(control.Handle);
             if (dc == IntPtr.Zero) return;
             try
@@ -615,9 +615,9 @@ internal static partial class NativeChrome
         {
             using var graphics = Graphics.FromHwnd(spin.Handle);
             var line = !spin.Enabled ? DesktopTheme.DisabledBorder : spin.ContainsFocus ? DesktopTheme.Accent : DesktopTheme.InputBorder;
-            if (spin.Enabled && FacilityInputError.HasInlineError(spin)) line = Color.Firebrick;
+            if (spin.Enabled && FacilityInputError.HasInlineError(spin)) line = Theme.Alert;
             using var outer = new Pen(line);
-            using var inner = new Pen(spin.Enabled ? SystemColors.Window : DesktopTheme.DisabledFill);
+            using var inner = new Pen(spin.Enabled ? Theme.Window : DesktopTheme.DisabledFill);
             graphics.DrawRectangle(outer, 0, 0, spin.Width - 1, spin.Height - 1);
             if (spin.BorderStyle == BorderStyle.Fixed3D) graphics.DrawRectangle(inner, 1, 1, spin.Width - 3, spin.Height - 3);
         }
@@ -653,10 +653,12 @@ internal static partial class NativeChrome
 
         protected override void WndProc(ref Message m)
         {
+            if (m.Msg == WM_PAINT) BeforePaint();
             base.WndProc(ref m);
             if (m.Msg == WM_PAINT) PaintOver();
         }
 
+        protected virtual void BeforePaint() { }
         protected abstract void PaintOver();
     }
 
@@ -783,14 +785,44 @@ internal static partial class NativeChrome
     {
         private const int DTM_GETDATETIMEPICKERINFO = 0x100E;
 
+        // Windows has no colours for the text of a date picker. On the dark screen its picture is turned from
+        // black on white to light on dark, so all of it must be fresh each time.
+        protected override void BeforePaint()
+        {
+            if (Theme.IsDark) _ = InvalidateRect(picker.Handle, IntPtr.Zero, false);
+        }
+
+        private void Darken(Graphics graphics, Color inside)
+        {
+            var size = picker.ClientSize;
+            if (size.Width <= 0 || size.Height <= 0) return;
+            using var copy = new Bitmap(size.Width, size.Height, System.Drawing.Imaging.PixelFormat.Format32bppRgb);
+            using (var target = Graphics.FromImage(copy))
+            {
+                IntPtr to = target.GetHdc(), from = graphics.GetHdc();
+                _ = BitBlt(to, 0, 0, size.Width, size.Height, from, 0, 0, 0x00CC0020);
+                graphics.ReleaseHdc(from);
+                target.ReleaseHdc(to);
+            }
+            var ink = DesktopTheme.Text;
+            float Scale(byte paper, byte text) => (paper - text) / 255f;
+            var colors = new System.Drawing.Imaging.ColorMatrix([
+                [Scale(inside.R, ink.R), 0, 0, 0, 0], [0, Scale(inside.G, ink.G), 0, 0, 0], [0, 0, Scale(inside.B, ink.B), 0, 0], [0, 0, 0, 1, 0],
+                [ink.R / 255f, ink.G / 255f, ink.B / 255f, 0, 1]]);
+            using var change = new System.Drawing.Imaging.ImageAttributes();
+            change.SetColorMatrix(colors);
+            graphics.DrawImage(copy, new Rectangle(Point.Empty, size), 0, 0, size.Width, size.Height, GraphicsUnit.Pixel, change);
+        }
+
         protected override void PaintOver()
         {
             var info = new DATETIMEPICKERINFO { cbSize = Marshal.SizeOf<DATETIMEPICKERINFO>() };
             SendMessage(picker.Handle, DTM_GETDATETIMEPICKERINFO, IntPtr.Zero, ref info);
             var button = Rectangle.FromLTRB(info.rcButton.Left, info.rcButton.Top, info.rcButton.Right, info.rcButton.Bottom);
-            if (button.Width <= 2 || button.Height <= 2) return;
             using var graphics = Graphics.FromHwnd(picker.Handle);
-            var inside = picker.Enabled ? SystemColors.Window : DesktopTheme.DisabledFill;
+            var inside = picker.Enabled ? Theme.Window : DesktopTheme.DisabledFill;
+            if (Theme.IsDark) Darken(graphics, inside);
+            if (button.Width <= 2 || button.Height <= 2) return;
             // Themed pickers draw a boxed frame and a button separator inside the client area. Inside a
             // field frame both disappear; on its own the picker keeps one light line (user request 2026-11-30).
             var framed = picker.Parent?.Parent is ReferenceField || Pilled.TryGetValue(picker, out _);
@@ -813,6 +845,12 @@ internal static partial class NativeChrome
     }
 
     private const int WM_PAINT = 0x000F;
+
+    [DllImport("user32.dll")]
+    private static extern bool InvalidateRect(IntPtr window, IntPtr area, [MarshalAs(UnmanagedType.Bool)] bool erase);
+
+    [DllImport("gdi32.dll")]
+    private static extern bool BitBlt(IntPtr target, int x, int y, int width, int height, IntPtr source, int sourceX, int sourceY, int operation);
 
     [StructLayout(LayoutKind.Sequential)]
     private struct RECT { public int Left, Top, Right, Bottom; }

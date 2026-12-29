@@ -692,8 +692,8 @@ internal sealed class TwoLaneSketch : Control
         if (Width < 420 || Height < 100) return;
         var g = e.Graphics;
         g.SmoothingMode = SmoothingMode.AntiAlias;
-        RoundedChrome.Draw(g, ClientRectangle, DeviceDpi, Color.FromArgb(242, 247, 250), Color.FromArgb(202, 219, 227));
-        using var ink = new SolidBrush(Color.FromArgb(28, 55, 71));
+        RoundedChrome.Draw(g, ClientRectangle, DeviceDpi, Theme.Tone(Color.FromArgb(242, 247, 250)), Theme.Tone(Color.FromArgb(202, 219, 227)));
+        using var ink = new SolidBrush(Theme.Tone(Color.FromArgb(28, 55, 71)));
         using var road = new SolidBrush(Color.FromArgb(43, 60, 71));
         using var analysis = new SolidBrush(Color.FromArgb(26, 102, 116));
         using var stripe = new Pen(Color.FromArgb(246, 195, 67), 2);

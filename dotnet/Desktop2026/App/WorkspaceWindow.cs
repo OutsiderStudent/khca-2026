@@ -65,8 +65,8 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         private TreeNode? lastItem;
     }
 
-    private readonly AnalysisHost content = new() { Dock = DockStyle.Fill, BackColor = SystemColors.Window };
-    private readonly Panel emptyPage = new() { Dock = DockStyle.Fill, BackColor = SystemColors.Window, AutoScroll = true };
+    private readonly AnalysisHost content = new() { Dock = DockStyle.Fill, BackColor = Theme.Window };
+    private readonly Panel emptyPage = new() { Dock = DockStyle.Fill, BackColor = Theme.Window, AutoScroll = true };
     // Open analyses per tool in tab order (user request 2026-12-01: several analyses of a tool as bottom tabs).
     private readonly Dictionary<Type, List<Form>> documents = new();
     private readonly Dictionary<Type, Func<Form>> factories = new();
@@ -74,7 +74,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
     private readonly Dictionary<Form, int> untitledNumbers = new();
     private readonly Dictionary<Type, int> untitledCounters = new();
     private readonly DocumentTabStrip tabStrip = new();
-    private readonly Panel toolEmpty = new() { Dock = DockStyle.Fill, BackColor = SystemColors.Window, Visible = false };
+    private readonly Panel toolEmpty = new() { Dock = DockStyle.Fill, BackColor = Theme.Window, Visible = false };
     private readonly Label toolEmptyTitle = new() { AutoSize = true, Anchor = AnchorStyles.None };
     private readonly System.Windows.Forms.Timer documentWatch = new() { Interval = 400 };
     private Type? currentTool;
@@ -124,6 +124,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         if (Program.AppIcon is { } icon) Icon = icon;
         Program.UseTitleIcon(this);
         if (DesktopTheme.CustomColors) DesktopTheme.TitleBar(this);
+        if (Theme.IsDark) ForeColor = Theme.WindowText;
         Text = Program.ProductName;
         var workArea = Screen.PrimaryScreen?.WorkingArea.Size ?? new Size(1440, 900);
         ClientSize = new Size(Math.Min(1440, workArea.Width - 24), Math.Min(900, workArea.Height - 54));
@@ -226,6 +227,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
             AppSettings.ReduceMotion = reduceMotion.Checked;
             UpdateBadgeTimer();
         };
+        BuildThemeMenu(viewMenu);
         viewMenu.DropDownItems.Add(reduceMotion);
         fileMenu.DropDownOpening += (_, _) => FillMenu(fileMenu, item =>
             item.Text is "파일 열기" or "열기" || (item.Text ?? "").StartsWith("새 ") || (item.Text ?? "").Contains("저장") || item.Text is Program.ConvertKhcsCommand or "KHCS 환산 조건 내보내기" or "KHCS 운영 입력 내보내기");

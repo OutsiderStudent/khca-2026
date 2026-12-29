@@ -485,7 +485,8 @@ internal sealed class SignalGuidePathDialog : ThemedDialog
             var circle = new RectangleF(ClientSize.Width / 2f - r, ClientSize.Height / 2f - r, 2 * r, 2 * r);
             graphic.FillEllipse(junction, circle);
             graphic.DrawEllipse(boundary, circle);
-            using var road = new Pen(Color.FromArgb(221, 227, 232), .48f * r);
+            using var labelInk = new SolidBrush(Theme.WindowText);
+            using var road = new Pen(Theme.Tone(Color.FromArgb(221, 227, 232)), .48f * r);
             using var divider = new Pen(Color.FromArgb(150, 133, 90));
             using var laneConnector = new Pen(DesktopTheme.InputBorder);
             using var laneLabel = new Font(Font.FontFamily, Math.Max(6, Font.Size * .7f), FontStyle.Bold);
@@ -504,7 +505,7 @@ internal sealed class SignalGuidePathDialog : ThemedDialog
                 var y = Math.Min(ClientSize.Height / 2f, labelSize.Height / 2f + inset);
                 position.X = Math.Clamp(position.X, x, ClientSize.Width - x);
                 position.Y = Math.Clamp(position.Y, y, ClientSize.Height - y);
-                graphic.DrawString(label, Font, SystemBrushes.ControlText, position, center);
+                graphic.DrawString(label, Font, labelInk, position, center);
                 if (!leg.HasEntry) continue;
                 for (var lane = 1; lane <= lanes[leg.Id].Length; lane++)
                 {
@@ -517,7 +518,7 @@ internal sealed class SignalGuidePathDialog : ThemedDialog
                     graphic.FillEllipse(brush, marker.X - size, marker.Y - size, size * 2, size * 2);
                     graphic.DrawEllipse(boundary, marker.X - size, marker.Y - size, size * 2, size * 2);
                     if (active || r >= 140)
-                        graphic.DrawString(lane.ToString(), laneLabel, active ? Brushes.White : SystemBrushes.ControlText, marker, center);
+                        graphic.DrawString(lane.ToString(), laneLabel, active ? Brushes.White : labelInk, marker, center);
                 }
             }
             foreach (var connection in paths())

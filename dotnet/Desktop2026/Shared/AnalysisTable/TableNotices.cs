@@ -3,9 +3,13 @@ namespace Khcm.Desktop;
 // The rows to look at again, listed under a table. A click goes to the row.
 internal sealed class TableNotices : Panel
 {
-    internal sealed record Notice(string Place, string Text, Color Fill, string Action = "");
+    internal sealed record Notice(string Place, string Text, Func<Color> Fill, string Action = "");
 
-    private static readonly Color NoticeFill = Color.FromArgb(255, 251, 244);
+    // Read when the notice is painted, so it follows a change of theme.
+    internal static Func<Color> FillFor(bool missing, string? grade) => () =>
+        missing ? Theme.Tone(Color.FromArgb(255, 224, 174)) : DesktopTheme.GradeColor(grade) ?? DesktopTheme.DisabledFill;
+
+    private static Color NoticeFill => Theme.Tone(Color.FromArgb(255, 251, 244));
     private readonly Panel card = new() { BackColor = DesktopTheme.Background, Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
     private readonly ListBox list = new() { IntegralHeight = false, BorderStyle = BorderStyle.None, DrawMode = DrawMode.OwnerDrawFixed, BackColor = NoticeFill };
     private Notice[] notices = [];
@@ -31,7 +35,7 @@ internal sealed class TableNotices : Panel
             var box = card.ClientRectangle;
             DesktopTheme.Round(e.Graphics, box, Px(10), NoticeFill, TablePaint.MissingEdge);
             TablePaint.DrawText(e.Graphics, title, new Rectangle(Px(16), 0, box.Width - Px(32), Px(36)),
-                Color.FromArgb(148, 75, 9), DesktopTheme.Bold(this), TextFormatFlags.Left);
+                Theme.Tone(Color.FromArgb(148, 75, 9)), DesktopTheme.Bold(this), TextFormatFlags.Left);
         };
         card.SizeChanged += (_, _) => card.Invalidate();
         list.DrawItem += DrawNotice;
@@ -137,7 +141,7 @@ internal sealed class TableNotices : Panel
         using var brush = new SolidBrush(hovered == e.Index || list.Focused && e.Index == list.SelectedIndex ? DesktopTheme.Hover : NoticeFill);
         e.Graphics.FillRectangle(brush, box);
         var chip = new Rectangle(Px(4), box.Y + (box.Height - Px(20)) / 2, Px(44), Px(20));
-        DesktopTheme.Round(e.Graphics, chip, Px(6), item.Fill, item.Fill);
+        DesktopTheme.Round(e.Graphics, chip, Px(6), item.Fill(), item.Fill());
         TablePaint.DrawText(e.Graphics, item.Place, chip, DesktopTheme.Text, bold, TextFormatFlags.HorizontalCenter);
         SpacedText.Draw(e.Graphics, this, item.Text, Font, new Rectangle(Px(56), box.Y, TextWidth(e.Index), box.Height),
             DesktopTheme.Text, center: true);

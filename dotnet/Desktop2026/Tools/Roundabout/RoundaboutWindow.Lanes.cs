@@ -32,7 +32,7 @@ internal sealed partial class RoundaboutWindow
         {
             AccessibleName = "허용 진입 차로 없음", Dock = DockStyle.Top, Height = 0,
             AutoEllipsis = true, TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(4, 0, 4, 0), Visible = false,
-            BackColor = DesktopTheme.CustomColors ? Color.FromArgb(0xFF, 0xF4, 0xE0) : SystemColors.Info,
+            BackColor = DesktopTheme.CustomColors ? Theme.Tone(Color.FromArgb(0xFF, 0xF4, 0xE0)) : SystemColors.Info,
         };
         var warningTarget = "";
         var warningStart = 0;

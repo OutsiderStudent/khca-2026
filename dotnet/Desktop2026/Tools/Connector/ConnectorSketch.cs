@@ -73,7 +73,7 @@ internal sealed class ConnectorSketch : Control
         g.SmoothingMode = SmoothingMode.AntiAlias;
         var merge = input.Type == ConnectorType.Merge;
         var leftSide = input.Side == ConnectorSide.Left;
-        RoundedChrome.Draw(g, ClientRectangle, DeviceDpi, Color.FromArgb(240, 246, 248), Color.FromArgb(203, 216, 226));
+        RoundedChrome.Draw(g, ClientRectangle, DeviceDpi, Theme.Tone(Color.FromArgb(240, 246, 248)), Theme.Tone(Color.FromArgb(203, 216, 226)));
         if (input.Major is { } major)
         {
             DrawMajor(g, major, first.Major ?? major, merge, leftSide, fraction);
@@ -99,7 +99,7 @@ internal sealed class ConnectorSketch : Control
         var caption = $"{(leftSide ? "좌측" : "우측")} {(merge ? "합류" : "분류")} · 분석 방향 →    |    본선 {input.MainLanes}차로 · 연결로 {input.RampLanes}차로";
         if (input.ChangesMainlineLanes) caption += merge ? "    |    차로 추가" : "    |    차로 축소";
         else if (input.HasAdjacentRamp) caption += $"    |    {(merge ? "상류 분류" : "하류 합류")} 연결로까지 {input.Distance:0.##}m";
-        using var text = new SolidBrush(Color.FromArgb(26, 53, 75));
+        using var text = new SolidBrush(Theme.Tone(Color.FromArgb(26, 53, 75)));
         using var surface = new SolidBrush(Color.FromArgb(37, 55, 68));
         using var area = new SolidBrush(Color.FromArgb(50, 66, 166, 215));
         using var divider = new Pen(Color.White, 1.2f) { DashStyle = DashStyle.Dash };
@@ -165,7 +165,7 @@ internal sealed class ConnectorSketch : Control
         var junction = new PointF(Width / 2f, west.Y);
         var branch = new PointF(merge ? west.X : east.X, Height * (leftSide ? .30f : .70f));
         var roadColor = Color.FromArgb(37, 55, 68);
-        using var text = new SolidBrush(Color.FromArgb(26, 53, 75));
+        using var text = new SolidBrush(Theme.Tone(Color.FromArgb(26, 53, 75)));
         using var upstream = new Pen(roadColor, 3 * Between(first.Main.Lanes, geometry.Main.Lanes, fraction) + 3);
         using var downstream = new Pen(roadColor, 3 * Between(first.Through.Lanes, geometry.Through.Lanes, fraction) + 3);
         using var branchRoad = new Pen(roadColor, 3 * Between(first.Branch.Lanes, geometry.Branch.Lanes, fraction) + 3);

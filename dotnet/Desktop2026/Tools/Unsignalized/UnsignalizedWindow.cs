@@ -494,9 +494,9 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
     private static void SetTrafficCellEnabled(DataGridViewCell cell, bool enabled)
     {
         cell.ReadOnly = !enabled;
-        cell.Style.BackColor = enabled ? SystemColors.Window
+        cell.Style.BackColor = enabled ? Theme.Window
             : DesktopTheme.CustomColors ? DesktopTheme.DisabledFill : SystemColors.Control;
-        cell.Style.ForeColor = enabled ? SystemColors.WindowText
+        cell.Style.ForeColor = enabled ? Theme.WindowText
             : DesktopTheme.CustomColors ? DesktopTheme.DisabledText : SystemColors.GrayText;
     }
 
@@ -958,7 +958,7 @@ internal sealed partial class UnsignalizedWindow : Form, IAnalysisDocument, IAna
     private static PresentationGrid Grid(bool readOnly = true) => new()
     {
         HoverOnly = false, HideIdleSelection = readOnly,
-        Dock = DockStyle.Fill, BackgroundColor = SystemColors.Window, ReadOnly = readOnly, RowHeadersVisible = false,
+        Dock = DockStyle.Fill, BackgroundColor = Theme.Window, ReadOnly = readOnly, RowHeadersVisible = false,
         AllowUserToAddRows = false, AllowUserToDeleteRows = false, AllowUserToResizeRows = false,
         AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill, AutoSizeRowsMode = DataGridViewAutoSizeRowsMode.AllCells,
         ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.AutoSize,

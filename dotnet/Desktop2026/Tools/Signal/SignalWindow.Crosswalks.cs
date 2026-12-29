@@ -57,8 +57,8 @@ internal sealed partial class SignalWindow
         AutoSize = true, Margin = new Padding(8, 0, 0, 0),
     };
 
-    internal static readonly Color RightProhibitionInk = Color.FromArgb(0xA8, 0x28, 0x35);
-    private static readonly Color RightProhibitionFill = Color.FromArgb(0xFF, 0xE8, 0xEB);
+    internal static Color RightProhibitionInk => Theme.Tone(Color.FromArgb(0xA8, 0x28, 0x35));
+    private static Color RightProhibitionFill => Theme.Tone(Color.FromArgb(0xFF, 0xE8, 0xEB));
 
     private static Label RightProhibitionLegend() => new()
     {

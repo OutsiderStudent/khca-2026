@@ -28,12 +28,12 @@ internal sealed class MultilaneSketch : Control
 
         var g = e.Graphics;
         g.SmoothingMode = SmoothingMode.AntiAlias;
-        RoundedChrome.Draw(g, ClientRectangle, DeviceDpi, Color.FromArgb(242, 247, 250), Color.FromArgb(202, 219, 227));
+        RoundedChrome.Draw(g, ClientRectangle, DeviceDpi, Theme.Tone(Color.FromArgb(242, 247, 250)), Theme.Tone(Color.FromArgb(202, 219, 227)));
         const int edge = 15;
         const int top = 40;
         var x = (float)edge;
         var scale = (Width - edge * 2) / (float)sections.Sum(s => s.Item1);
-        using var ink = new SolidBrush(Color.FromArgb(28, 55, 71));
+        using var ink = new SolidBrush(Theme.Tone(Color.FromArgb(28, 55, 71)));
         using var pavement = new SolidBrush(Color.FromArgb(38, 58, 71));
         using var line = new Pen(Color.FromArgb(213, 227, 231)) { DashStyle = DashStyle.Dash };
         using var cap = new AdjustableArrowCap(3, 4);

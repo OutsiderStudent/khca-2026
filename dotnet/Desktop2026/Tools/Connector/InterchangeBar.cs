@@ -176,11 +176,11 @@ internal sealed class InterchangeBar : Panel
     protected override void OnPaint(PaintEventArgs e)
     {
         using var pen = new Pen(DesktopTheme.Border);
-        if (renaming) DesktopTheme.Round(e.Graphics, renameFrame, Height / 2, Color.White, DesktopTheme.Accent);
+        if (renaming) DesktopTheme.Round(e.Graphics, renameFrame, Height / 2, DesktopTheme.Surface, DesktopTheme.Accent);
         e.Graphics.DrawLine(pen, rule, P(4), rule, Height - P(4));
         TablePaint.DrawText(e.Graphics, "지역", regionLabel, DesktopTheme.Muted, Font, TextFormatFlags.Left);
         TablePaint.DrawText(e.Graphics, "본선 속도", speedLabel, DesktopTheme.Muted, Font, TextFormatFlags.Left);
-        DesktopTheme.Round(e.Graphics, speedFrame, P(8), Color.White, DesktopTheme.InputBorder);
+        DesktopTheme.Round(e.Graphics, speedFrame, P(8), DesktopTheme.Surface, DesktopTheme.InputBorder);
         TablePaint.DrawText(e.Graphics, "km/h", unitLabel, DesktopTheme.Muted, Font, TextFormatFlags.Left);
     }
 }
