@@ -77,9 +77,14 @@ internal static class Theme
             {
                 value = (current == ThemeName.Dark ? Darken(key) : Recolour(key)).ToArgb() & 0xFFFFFF;
                 // Every colour keeps its own result, so a control can be taken back to the default colour (Recolor).
-                while (sources.ContainsKey(value)) value = (value & 0xFF) == 0xFF ? value - 0x80 : value + 1;
+                // Neighbours in blue are not seen as different. When all of them are taken the colour is shared.
+                for (var step = 1; step <= 24 && sources.ContainsKey(value); step++)
+                {
+                    var blue = (value & 0xFF) + (step % 2 == 0 ? -step : step);
+                    if (blue is >= 0 and <= 0xFF) value = value & 0xFFFF00 | blue;
+                }
                 toned[key] = value;
-                sources[value] = key;
+                sources.TryAdd(value, key);
             }
             return Color.FromArgb(color.A, Rgb(value));
         }
@@ -282,6 +287,36 @@ internal static class Theme
         }
         catch (Exception error) when (error is EntryPointNotFoundException or DllNotFoundException) { }
     }
+
+    // Tips and the lists of combo boxes are windows of Windows itself. They are dressed as they appear.
+    internal static void WatchPopups()
+    {
+        if (popupHook != IntPtr.Zero || Environment.OSVersion.Version.Build < 18362) return;
+        const uint show = 0x8002;
+        popupHook = SetWinEventHook(show, show, IntPtr.Zero, popupShown, (uint)Environment.ProcessId, GetCurrentThreadId(), 0);
+    }
+
+    private static IntPtr popupHook;
+    private static readonly WinEvent popupShown = (_, _, window, part, _, _, _) =>
+    {
+        if (part != 0 || window == IntPtr.Zero || !IsDark && !darkApplied) return;
+        var kind = new System.Text.StringBuilder(64);
+        if (GetClassName(window, kind, kind.Capacity) == 0) return;
+        var name = kind.ToString();
+        if (name == "ComboLBox" || name.Contains("tooltips_class32", StringComparison.OrdinalIgnoreCase))
+            _ = SetWindowTheme(window, IsDark ? "DarkMode_Explorer" : null, null);
+    };
+
+    private delegate void WinEvent(IntPtr hook, uint type, IntPtr window, int part, int child, uint thread, uint time);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr SetWinEventHook(uint first, uint last, IntPtr module, WinEvent handler, uint process, uint thread, uint flags);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetClassName(IntPtr window, System.Text.StringBuilder name, int capacity);
+
+    [DllImport("kernel32.dll")]
+    private static extern uint GetCurrentThreadId();
 
     private static bool darkApplied;
 

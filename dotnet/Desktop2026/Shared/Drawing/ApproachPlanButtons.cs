@@ -97,11 +97,11 @@ internal static class ApproachPlanButtons
             using var fill = new SolidBrush(Color.FromArgb(235, DesktopTheme.Surface));
             using var path = Pill(box);
             graphics.FillPath(fill, path);
-            using var dashed = new Pen(accent, 1.2f) { DashStyle = DashStyle.Dash };
+            using var dashed = new Pen(DesktopTheme.AccentLine, 1.2f) { DashStyle = DashStyle.Dash };
             graphics.DrawPath(dashed, path);
         }
         else RoundedChrome.Draw(graphics, box, owner.DeviceDpi, accent, accent);
-        CenteredText.Draw(graphics, text, owner.Font, box, ghost ? accent : Color.White,
+        CenteredText.Draw(graphics, text, owner.Font, box, ghost ? DesktopTheme.AccentLine : Color.White,
             TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.SingleLine);
     }
 

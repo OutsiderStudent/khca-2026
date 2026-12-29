@@ -16,6 +16,8 @@ internal static class DesktopTheme
     internal const int Stagger = 60;
     internal static Color Accent => Theme.Tone(Color.FromArgb(0x6C, 0x47, 0xE8));
     internal static Color AccentTint => Theme.Tone(Color.FromArgb(0xEF, 0xEA, 0xFD));
+    // Thin lines and small pictograms. The accent colour itself is too dim for them on the dark screen.
+    internal static Color AccentLine => Theme.IsDark ? Color.FromArgb(0xA9, 0x93, 0xFF) : Accent;
     internal static Color AccentText => Theme.Tone(Color.FromArgb(0x4B, 0x2F, 0xB8));
     internal static Color Text => Theme.Tone(Color.FromArgb(0x1B, 0x24, 0x30));
     internal static Color Muted => Theme.Tone(Color.FromArgb(0x5B, 0x66, 0x75));

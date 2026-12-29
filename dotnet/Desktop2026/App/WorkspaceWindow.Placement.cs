@@ -9,6 +9,7 @@ internal sealed partial class WorkspaceWindow
     protected override void OnLoad(EventArgs e)
     {
         base.OnLoad(e);
+        Theme.WatchPopups();
         var area = Screen.FromControl(this).WorkingArea;
         var preferred = new Size((int)Math.Round(area.Width * .9), (int)Math.Round(area.Height * .9));
 
