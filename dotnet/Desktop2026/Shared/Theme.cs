@@ -21,7 +21,7 @@ internal static class Theme
     internal static readonly (ThemeName Name, string Text, Color Sample)[] Choices =
     [
         (ThemeName.Purple, "퍼플 (기본)", Rgb(0x6C47E8)), (ThemeName.Green, "그린", Rgb(0x22573F)), (ThemeName.Navy, "네이비", Rgb(0x1F3A68)),
-        (ThemeName.Black, "블랙", Rgb(0x24282F)), (ThemeName.Dark, "다크", Rgb(0x3B78B8)),
+        (ThemeName.Black, "블랙", Rgb(0x24282F)), (ThemeName.Dark, "다크", Rgb(0x7A5AF0)),
     ];
 
     // The light theme to return to when the dark screen is turned off.
@@ -55,8 +55,8 @@ internal static class Theme
         [0x1B2430] = 0xE8EAED, [0x000000] = 0xF1F3F4, [0x5B6675] = 0xAAB1BB, [0x6F7885] = 0x8B929C, [0x6D6D6D] = 0x8A919B, [0x667080] = 0x9BA3AE,
         [0x9AA3AF] = 0x6E7681, [0xB22222] = 0xF28B82, [0xC22B36] = 0xF08A90,
         // Accent
-        [0x6C47E8] = 0x3B78B8, [0x4B2FB8] = 0xA9D0F5, [0x38218F] = 0xC4DFF9, [0xEFEAFD] = 0x32414F, [0xF3EFFD] = 0x35404B, [0xD8CDFA] = 0x3A4C5D,
-        [0xF3F0FD] = 0x3A4048, [0xF8F7FD] = 0x353940, [0xF9F8FF] = 0x33363C, [0x8C74E0] = 0x5D8FC0,
+        [0x6C47E8] = 0x7A5AF0, [0x4B2FB8] = 0xC9B9FF, [0x38218F] = 0xDCD1FF, [0xEFEAFD] = 0x3E385A, [0xF3EFFD] = 0x3B3850, [0xD8CDFA] = 0x4B4372,
+        [0xF3F0FD] = 0x3C3B48, [0xF8F7FD] = 0x36353F, [0xF9F8FF] = 0x34343C, [0x8C74E0] = 0x8F79E6,
         // Required and warning cells
         [0xFFF1DC] = 0x4C3D26, [0xE0A04A] = 0xB98536, [0xFFFBF4] = 0x3B362D,
         // Grades

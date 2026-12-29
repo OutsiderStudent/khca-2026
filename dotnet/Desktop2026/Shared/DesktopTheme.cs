@@ -29,7 +29,7 @@ internal static class DesktopTheme
     internal static Color DisabledFill => Theme.Tone(Color.FromArgb(0xEE, 0xF0, 0xF3));
     internal static Color DisabledBorder => Divider;
     // Fill of a pressed main button: darker than the accent. In the dark theme the accent text is lighter than the accent.
-    internal static Color AccentDeep => Theme.IsDark ? Color.FromArgb(0x2C, 0x5F, 0x96) : AccentText;
+    internal static Color AccentDeep => Theme.IsDark ? Color.FromArgb(0x5D, 0x40, 0xCC) : AccentText;
     internal static Color DisabledText => Theme.Tone(Color.FromArgb(0x6F, 0x78, 0x85));
     internal static bool CustomColors => !SystemInformation.HighContrast;
     internal static void FocusRing(Graphics graphics, Control owner, Rectangle bounds, Color? ink = null)
