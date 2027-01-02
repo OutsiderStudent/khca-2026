@@ -1,6 +1,6 @@
 # KHCA 2026 현재 상태
 
-최신 배포는 **1.1.0** Windows x64 정식판입니다. [다운로드와 Windows 배율 캡처](https://github.com/OutsiderStudent/khca-2026/releases/tag/v1.1.0)
+최신 배포는 **1.1.1** Windows x64 정식판입니다. [다운로드와 Windows 배율 캡처](https://github.com/OutsiderStudent/khca-2026/releases/tag/v1.1.1)
 
 | 도구 | 상태 | 검증 근거 |
 | --- | --- | --- |
@@ -18,7 +18,7 @@
 
 ## 진행 중
 
-1.1.0 배포 뒤 입체화검토 이식과 실무 의견 반영이 남았습니다. [공통 기반 다음 단계](SHARED-FOUNDATION.md)도 함께 봅니다.
+1.1.1 배포 뒤 입체화검토 이식과 실무 의견 반영이 남았습니다. [공통 기반 다음 단계](SHARED-FOUNDATION.md)도 함께 봅니다.
 
 ## 남은 확인
 
@@ -29,6 +29,10 @@
 ## 최종 검증 단계
 
 - 배율 변경 직후 실행 시 창 미표시는 실기기·CI에서 미재현. 로그 유지, 재발 시 확인.
+
+## 1.1.1 확인
+
+- [편람 예제 화면 수정](https://github.com/OutsiderStudent/khca-2026/pull/229)의 공사구간 칸과 오르막차로 칸은 실제 Windows 화면 확인이 미실행입니다.
 
 ## 1.1.0 확인
 
@@ -45,4 +49,4 @@
 ## 참조
 
 - [문서 목록](README.md) · [사용자 결정](DECISIONS.md) · [배포 절차](RELEASING.md) · [저작권 점검](COPYRIGHT-REVIEW.md)
-- 최근 릴리스 노트 [1.1.0](release-notes/1.1.0.md) · [1.0.0](release-notes/1.0.0.md) · [베타 2.0.0](release-notes/2.0.0-beta.md)
+- 최근 릴리스 노트 [1.1.1](release-notes/1.1.1.md) · [1.1.0](release-notes/1.1.0.md) · [1.0.0](release-notes/1.0.0.md)
