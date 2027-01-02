@@ -128,7 +128,7 @@ public sealed record SectionClipboard(int First, string?[][] Cells, SectionRow?[
                     Write(i,f,value);
                 }
                 if(whole)
-                    for(var f=Light;f<=Maximum;f++)
+                    for(var f=Light;f<=WorkLength;f++)
                         if(origin.Accepts(f)) Write(i,f,clip!.Options[n]!.Text(f));
             }
             above=layout.Resolve(row,above);

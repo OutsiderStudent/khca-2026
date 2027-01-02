@@ -114,7 +114,13 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
             examples.DropDownItems.Add(example.Name, null, (_, _) =>
             {
                 if (!ConfirmLeave()) return;
-                OpenSections(example,[],null);
+                OpenSections(example,FreewaySectionProject.ExampleRows(n),null);
+                UpdateTitle(n switch
+                {
+                    3 => "연도별 교통량을 구간으로 넣었습니다. 서비스수준 D를 넘는 해에 확장합니다.",
+                    4 => "차로수별로 비교합니다. 서비스수준 C 이상인 차로수를 고르세요.",
+                    _ => OpenedRow(example),
+                });
             });
         }
         var toolbar = new ToolStrip { Dock = DockStyle.Fill, GripStyle = ToolStripGripStyle.Hidden };
@@ -214,13 +220,17 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         LoadInput(new(), null, true);
     }
 
+    private static string OpenedRow(HighwayInput input) => "분석표 한 구간으로 열었습니다. 도로구분 고속국도 · 지역 지방 적용"+
+        (input.MedianClearance==input.ShoulderClearance ? "" : input.Obstacle==HighwayObstacle.Both
+            ? " · 측방여유는 양쪽 평균" : $" · 측방여유는 장애물이 있는 {(input.Obstacle==HighwayObstacle.Median ? "중앙분리대" : "길어깨")}측 값");
+
     private void OpenSections(HighwayInput detail,SectionRow[] rows,string? file,bool imported=false)
     {
-        var single=rows.Length==0 ? LegacySection.Project(detail) : null;
+        var single=rows.Length==0 ? FreewaySectionProject.FromDetail(detail) : null;
         sections.LoadRows(single==null ? rows : [single]);
         LoadInput(detail,imported ? null : file,rows.Length>0 || single!=null);
         string notice=imported ? $"{Path.GetFileName(file)} 가져오기 완료 · .khca26으로 저장할 수 있습니다." : "";
-        if(single!=null) notice+=(imported ? " " : "")+"분석표 한 구간으로 열었습니다. 도로구분 고속국도 · 지역 지방 적용";
+        if(single!=null) notice+=(imported ? " " : "")+OpenedRow(detail);
         if(notice.Length>0) UpdateTitle(notice);
     }
 

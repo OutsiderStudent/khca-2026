@@ -19,29 +19,6 @@ internal static class LegacySection
         return row;
     }
 
-    internal static SectionRow? Project(HighwayInput input)
-    {
-        if(input.Mode!=HighwayMode.Operation || input.WorkZone || input.Bridge || input.Night ||
-            input.Weather!=HighwayWeather.Clear || input.MedianClearance!=input.ShoulderClearance) return null;
-        var row=Create((Route,input.RouteName),(Segment,input.Name),(Area,"지방"),(Lanes,input.Lanes*2),
-            (Design,input.DesignSpeed),(Hour,input.Volume),(Phf,input.Phf),(Middle,input.MiddlePercent),
-            (Light,input.LightPercent),(Heavy,input.HeavyPercent),(Width,input.LaneWidth),
-            (Clearance,input.ShoulderClearance),(Obstacle,input.Obstacle==HighwayObstacle.Both ? "양쪽" : "한쪽"),
-            (Slope,input.GradePercent),(SlopeLength,input.GradeLengthM),(Tunnel,input.TunnelLengthM));
-        if(row==null) return null;
-        try
-        {
-            var analysis=new SectionAnalysis(row,null,SectionLayout.Freeway);
-            if(analysis.Result is not { Reference:null } result ||
-                FreewaySectionProject.ToDetail(analysis,row.Text(Route))!=input) return null;
-            var original=HighwayAnalysis.Calculate(input);
-            return original.Grade==result.Los && original.EstimatedDensity==result.DensityValue &&
-                original.PeakFlow==result.PeakFlow && original.Capacity==result.Capacity &&
-                original.VolumeCapacityRatio==result.Vc && original.HeavyVehicleFactor==result.Fhv ? row : null;
-        }
-        catch(InvalidDataException) { return null; }
-    }
-
     // A single uninterrupted section is judged by density alone. Its length, grade separation, speed limit,
     // signal timing and a KHCS header repeating the same lanes and volume do not enter the calculation,
     // so they must not keep the file out of the table. The source input is still saved with the project.

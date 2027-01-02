@@ -93,7 +93,56 @@ internal static class FreewaySectionChecks
             reopened.Rows.Length==rows.Length && reopened.Rows.Zip(rows).All(pair=>pair.First.SequenceEqual(pair.Second)),
             "직접 입력과 상세 입력 저장 왕복");
         CheckPaste();
+        CheckExamples(folder);
         Require(failures.Count==0,string.Join(Environment.NewLine,failures));
+    }
+
+    private static SectionAnalysis[] Analyze(SectionRow[] rows)
+    {
+        var found=new List<SectionAnalysis>();
+        foreach(var row in rows) found.Add(new(row,found.LastOrDefault()?.Applied,Freeway));
+        return found.ToArray();
+    }
+
+    // Every handbook example opens in the table with the figures of the original input.
+    private static void CheckExamples(string folder)
+    {
+        string Shown(int number)=>string.Join(" ",Analyze(FreewaySectionProject.ExampleRows(number)).Select(a=>a.Result?.Los ?? a.Message));
+        foreach(int n in new[]{1,2,5,6})
+        {
+            var row=FreewaySectionProject.FromDetail(HighwayExamples.Load(n));
+            var original=HighwayAnalysis.Calculate(HighwayExamples.Load(n));
+            Require(row!=null && Shown(n)==original.Grade,$"편람 예제 {n} 한 구간으로 열기");
+            SectionReport.Freeway(Analyze([row!])[0],"");
+        }
+        Require(Shown(3)=="C D D D D D E",$"편람 예제 3 확장 시기 5.6년 · {Shown(3)}");
+        Require(Shown(4)=="F D C",$"편람 예제 4 편도 4차로 · {Shown(4)}");
+
+        var work=FreewaySectionProject.ExampleRows(6)[0];
+        string Problem(SectionField field,string? value)
+        {
+            var row=new SectionRow(work);
+            if(value==null) row.Remove(field); else row[field]=value;
+            var a=Analyze([row])[0];
+            Require(a.Result==null,$"공사 조건 {field}={value}");
+            return a.Message;
+        }
+        Require(Problem(WorkLength,null).Contains("공사 연장") && Problem(OpenLanes,null).Contains("공사 개방차로") &&
+            Problem(OpenLanes,"3").Contains("표 2-14") && Problem(Lanes,"10").Contains("표 2-14"),"공사 조건 안내");
+        var path=Path.Combine(folder,"work.khca26");
+        new FreewaySectionProject(HighwayExamples.Load(6),[work]).Save(path);
+        Require(FreewaySectionProject.Open(path).Rows[0].SequenceEqual(work),"공사 조건 저장 왕복");
+        var old=Path.Combine(folder,"work-detail.khca26");
+        HighwayFiles.Write(old,HighwayExamples.Load(6));
+        Require(Math.Abs(CorridorFiles.ImportSpillbackCapacity(path)-CorridorFiles.ImportSpillbackCapacity(old))<1e-6m,"종합분석 공사구간 용량");
+        var copied=new List<SectionRow> { new() };
+        var data=SectionClipboard.Copy([work],Enumerable.Range(1,Freeway.FirstResult-1).Select(c=>(0,c)),Freeway);
+        Require(SectionClipboard.Paste(copied,[(0,1)],"",data,[],Freeway)==0 && copied[0].Value(OpenLanes)==2 && copied[0].Value(WorkLength)==6,"공사 조건 복사");
+        try { SectionWorkbook.Save(Path.Combine(folder,"work.xlsx"),[work],Freeway); throw new InvalidOperationException("공사 구간 엑셀 저장"); }
+        catch(InvalidDataException error) when(error.Message.Contains("공사 칸")) { }
+        foreach(var other in new[]{ HighwayExamples.Load(1) with { Night=true }, HighwayExamples.Load(1) with { Bridge=true },
+            HighwayExamples.Load(1) with { Weather=HighwayWeather.RainLight }, HighwayExamples.Load(3), HighwayExamples.Load(4) })
+            Require(FreewaySectionProject.FromDetail(other)==null,"표에 없는 조건은 상세 화면");
     }
 
     private static void CheckPaste()

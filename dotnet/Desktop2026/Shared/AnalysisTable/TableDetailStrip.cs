@@ -230,7 +230,7 @@ internal sealed class TableDetailStrip : Panel
         var shift = P(2); // a typed value stands where the painted ones do
         int FieldWidth(DetailField field)
         {
-            if (field.Choices.Length > 0) return field.Choices.Max(choice => Measure(choice + field.Unit + " ▾")) + P(24);
+            if (field.Choices.Length > 0) return field.Choices.Append(line.Applied(field.Key)).Max(choice => Measure(choice + field.Unit + " ▾")) + P(24);
             var value = line.Own(field.Key) is { Length: > 0 } own ? own : line.Applied(field.Key);
             return Math.Max(Measure(value), Measure(field.Sample)) + P(16) + Measure(field.Unit);
         }

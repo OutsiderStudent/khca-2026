@@ -23,7 +23,7 @@ public sealed class SectionLayout
     // The view appends its button column, then sets DisplayIndex after Design.
     internal bool DataColumn(int index) => index>=0 && index<Fields.Count;
 
-    public bool Accepts(SectionField f) => f>=Light ? f<=(IsFreeway ? Other : Maximum) :
+    public bool Accepts(SectionField f) => f>=Light ? (IsFreeway ? f is <=Other or OpenLanes or WorkLength : f<=Maximum) :
         f>Number && f<Peak && Fields.Contains(f);
 
     public SectionRow Resolve(SectionRow source,SectionRow? above)

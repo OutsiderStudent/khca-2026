@@ -77,7 +77,7 @@ internal sealed partial class SectionTableView : IThemeParts
             if(active)
             {
                 metrics=[..metrics,("첨두교통류율",values[1]+" 대/시"),("용량 (한 방향)",values[2]+" 대/시"),
-                    ("차로당 용량",ResultNumber.Format(r.Capacity*2/(double)applied.Value(Lanes),0,ResultMeasure.Supply)+" 대/시")];
+                    ("차로당 용량",ResultNumber.Format(r.Capacity/(double)(applied.WorkZone ? applied.Value(OpenLanes) : applied.Value(Lanes)/2),0,ResultMeasure.Supply)+" 대/시")];
                 if(applied.Interrupted) metrics=[..metrics,("g/C",r.GreenRatio?.ToString("0.000") ?? "–")];
                 note=r.Reference ?? "";
             }

@@ -8,11 +8,12 @@ internal sealed partial class SectionTableView
     private readonly Dictionary<SectionRow,TableDetailStrip> strips=[];
     private bool placing, pinQueued;
     private DetailField[] StripFields=>Details.Where(item=>schema.Accepts(item.Field)).Select(item=>new DetailField(item.Field.ToString(),item.Name,item.Unit,
-        item.Field is SlopeLength or Tunnel ? "00000" : "0.00",SectionRow.Choices(item.Field),item.Field is SectionField.Width or Slope or Other or Bend)).ToArray();
+        item.Field is SlopeLength or Tunnel ? "00000" : "0.00",SectionRow.Choices(item.Field),item.Field is SectionField.Width or Slope or Other or Bend or OpenLanes)).ToArray();
     private static readonly (SectionField Field,string Name,string Unit)[] Details=[
         (Light,"소형","%"),(Heavy,"대형","%"),(SectionField.Width,"차로폭","m"),(Clearance,"측방여유","m"),
         (Obstacle,"장애물",""),(Slope,"종단경사","%"),(SlopeLength,"경사 길이","m"),(Tunnel,"터널","m"),
-        (Other,"보정계수",""),(Bend,"굴곡도","°/km"),(Hill,"경사도","m/km"),(Access,"유출입","개"),(Maximum,"관측속도","km/h")];
+        (Other,"보정계수",""),(Bend,"굴곡도","°/km"),(Hill,"경사도","m/km"),(Access,"유출입","개"),(Maximum,"관측속도","km/h"),
+        (OpenLanes,"공사 개방차로",""),(WorkLength,"공사 연장","km")];
 
     // Scrolling and restoring a cached tool can finish moving child windows after Scroll.
     private void QueuePin()
@@ -133,8 +134,8 @@ internal sealed partial class SectionTableView
         private static SectionField Field(string key)=>Enum.Parse<SectionField>(key);
         private SectionRow Resolved=>table.analyses[table.rows.IndexOf(row)].Applied;
         public string Own(string key)=>row.Text(Field(key));
-        public string Applied(string key)=>Resolved.Text(Field(key)) is { Length:>0 } text ? text : "0";
-        public bool Uses(string key)=>!Resolved.Unused(Field(key)) && (Resolved.Interrupted || Field(key)<=Other);
+        public string Applied(string key)=>Resolved.Text(Field(key)) is { Length:>0 } text ? text : Field(key)==OpenLanes ? "없음" : "0";
+        public bool Uses(string key)=>!Resolved.Unused(Field(key)) && (Resolved.Interrupted || Field(key) is <=Other or >Maximum);
         public void Commit(string key,Control editor,string text)=>table.CommitOption(row,Field(key),editor,text);
         public void ApplyToChecked()=>table.ApplyOptions(row);
         public void Leave()=>table.grid.Focus();

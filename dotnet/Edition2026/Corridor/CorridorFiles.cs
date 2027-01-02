@@ -55,10 +55,25 @@ public static class CorridorFiles
 
     public static decimal ImportSpillbackCapacity(string path)
     {
-        var input = HighwayFiles.Read(path);
+        var input = FreewaySectionProject.IsTable(path) ? WorkZoneRow(path) : HighwayFiles.Read(path);
         if (!input.UsesWorkZone)
             throw new InvalidDataException("공사구간 조건을 적용한 고속도로 기본구간 분석 파일을 선택하세요.");
         return PassengerCarCapacity(HighwayAnalysis.Calculate(input with { Mode = HighwayMode.Operation }));
+    }
+
+    // The one row of a section table that has work zone conditions.
+    private static HighwayInput WorkZoneRow(string path)
+    {
+        var found = new List<SectionAnalysis>();
+        SectionRow? above = null;
+        foreach (var row in FreewaySectionProject.Open(path).Rows)
+        {
+            var analysis = new SectionAnalysis(row, above, SectionLayout.Freeway);
+            above = row.Count == 0 ? null : analysis.Applied;
+            if (row.WorkZone) found.Add(analysis);
+        }
+        return found.Count == 1 ? FreewaySectionProject.ToDetail(found[0], "")
+            : throw new InvalidDataException("공사 조건을 넣은 구간이 하나인 고속도로 기본구간 분석 파일을 선택하세요.");
     }
 
     private static decimal PassengerCarCapacity(HighwayResult result) =>

@@ -8,7 +8,8 @@ public enum SectionField
 {
     Number, Route, Segment, Road, Area, Lanes, Flow, Design, Cycle, Green, Length, Signals,
     Daily, K, D, Hour, Phf, Middle, Peak, Ratio, Density, Speed, Grade,
-    Light, Heavy, Width, Clearance, Obstacle, Slope, SlopeLength, Tunnel, Other, Bend, Hill, Access, Maximum
+    Light, Heavy, Width, Clearance, Obstacle, Slope, SlopeLength, Tunnel, Other, Bend, Hill, Access, Maximum,
+    OpenLanes, WorkLength // work zone of a freeway section
 }
 
 public sealed class SectionRow : Dictionary<SectionField, string>
@@ -18,13 +19,15 @@ public sealed class SectionRow : Dictionary<SectionField, string>
     public static readonly string[] Labels = ["번호","노선","구간","도로구분","지역","차로수","종류","설계속도",
         "주기","녹색","길이","신호 수","일교통량","K","D","시간교통량","PHF","중차량","첨두교통류율","V/c","밀도","통행속도","서비스수준",
         "소형 (%)","대형 (%)","차로폭 (m)","측방여유 (m)","장애물","종단경사 (%)","경사 길이 (m)","터널 연장 (m)","기타 보정계수",
-        "굴곡도 (°/km)","경사도 (m/km)","유출입 지점수","관측 최대속도 (km/h)"];
+        "굴곡도 (°/km)","경사도 (m/km)","유출입 지점수","관측 최대속도 (km/h)",
+        "공사 개방차로 (편도)","공사 연장 (km)"];
     public SectionRow() { }
     public SectionRow(SectionRow source) : base(source) { }
     public string Text(SectionField f) => this.GetValueOrDefault(f) ?? "";
     public decimal Value(SectionField f) => TryNumber(Text(f), out var n) ? n : 0;
     public bool HasTraffic => ContainsKey(Hour) || ContainsKey(Daily);
     public bool Continues => !ContainsKey(Route) && (ContainsKey(Segment) || HasTraffic);
+    public bool WorkZone => ContainsKey(OpenLanes) || ContainsKey(WorkLength);
     public bool Interrupted => Text(Flow) == "단속류";
     public bool Unused(SectionField f) => f switch
     {
@@ -41,6 +44,7 @@ public sealed class SectionRow : Dictionary<SectionField, string>
         Lanes => ["4","6","8","10","12"],
         Flow => ["연속류","단속류"],
         Obstacle => ["한쪽","양쪽"],
+        OpenLanes => ["1","2","3"],
         _ => []
     };
 
@@ -78,7 +82,7 @@ public sealed class SectionRow : Dictionary<SectionField, string>
             Design => (40,140), Cycle => (20,400), Green => (1,400), Length => (.01m,300), Signals => (0,200),
             Daily => (0,500000), Hour => (0,30000), K => (.01m,1), D => (.5m,1), Phf => (.25m,1),
             Light or Middle or Heavy => (0,100), Width => (2.75m,10), Clearance => (0,20), Slope => (0,30),
-            SlopeLength => (0,20000), Tunnel => (0,30000), Other => (.1m,1), Maximum => (1,150),
+            SlopeLength => (0,20000), Tunnel => (0,30000), Other => (.1m,1), Maximum => (1,150), WorkLength => (.01m,100),
             _ => (0,1000)
         };
 
