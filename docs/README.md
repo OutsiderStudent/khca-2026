@@ -26,4 +26,5 @@
 - [beta.60 통합 작업 보고](archive/WORK-REPORT.md) — 통합 초안의 결과와 남은 검증
 - [분석지 동일화 인계](archive/HANDOFF-REPORTS.md) — 도구별 잔여 차이, 대조 명령과 검증 링크
 
-- [입체화검토 함수 대응과 파일 제약](archive/GRADE-SEPARATION-MAP.md)
+- [입체화검토](tools/grade-separation.md) — 기타 도구의 입체화검토 안내
+- [이전 입체화검토의 함수 대응과 파일 제약](archive/GRADE-SEPARATION-MAP.md)

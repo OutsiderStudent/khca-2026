@@ -132,7 +132,9 @@ def scope():
     changes = subprocess.check_output(["git", "diff", "--name-only", "HEAD^", "HEAD"], text=True).splitlines()
     with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as stream:
         stream.write(f"changed={str(bool(POLICY_FILES.intersection(changes))).lower()}\n")
-        stream.write(f"tools={json.dumps(list(TOOLS), separators=(',', ':'))}\n")
+        # 편람 예제와 분석지가 없는 입체화검토는 build.yml의 화면 검사에서 확인한다.
+        tools = [tool for tool in TOOLS if tool != "grade-separation"]
+        stream.write(f"tools={json.dumps(tools, separators=(',', ':'))}\n")
 
 
 def performance(args):

@@ -2,11 +2,9 @@ namespace Khcm.Desktop;
 
 internal sealed partial class WorkspaceWindow
 {
-    // GS-05. Project save and chart copy/PNG remain independent of report commands.
-    private static bool SupportsCommand(Form? tool, string? command) => tool switch
-    {
-        _ => true
-    };
+    // 입체화검토는 분석지, KHCS 변환, 일괄 분석이 없고 도표를 복사하거나 PNG로 저장한다 (GS-07).
+    private static bool SupportsCommand(Form? tool, string? command) => tool is not GradeWindow ||
+        command is not ("분석지 내보내기" or "결과 CSV" or "일괄 분석" or Program.ConvertKhcsCommand);
 
     private void FillMenu(ToolStripMenuItem menu, Predicate<ToolStripItem> include)
     {

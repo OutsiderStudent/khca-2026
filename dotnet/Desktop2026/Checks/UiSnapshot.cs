@@ -261,7 +261,7 @@ internal static partial class UiSnapshot
                 preview.Save(Path.Combine(folder, name + ".png"));
             }
         }
-        var targets = workspace.SnapshotTargets().Where(target => tool is null || target.Name == tool).ToArray();
+        var targets = workspace.SnapshotTargets().Where(target => tool is null ? target.Name != nameof(GradeWindow) : target.Name == tool).ToArray(); // 입체화검토는 GradeScreenCheck에서 촬영한다.
         if (targets.Length == 0) throw new ArgumentException($"캡처할 분석 도구를 확인하세요. {tool}");
         log.AppendLine($"DPI {workspace.DeviceDpi}, 화면 {Screen.PrimaryScreen?.Bounds.Size}, 글꼴 {workspace.Font.Name} {workspace.Font.SizeInPoints}pt");
         var index = 0;
@@ -475,7 +475,7 @@ internal static partial class UiSnapshot
     private static async Task CaptureFacilityResults(WorkspaceWindow workspace, string folder, StringBuilder log)
     {
         var targets = workspace.SnapshotTargets().Where(tool =>
-            tool.Name is not (nameof(SignalWindow) or nameof(UnsignalizedWindow) or nameof(RoundaboutWindow))).ToArray();
+            tool.Name is not (nameof(SignalWindow) or nameof(UnsignalizedWindow) or nameof(RoundaboutWindow) or nameof(GradeWindow))).ToArray();
         if (targets.Length != 11) throw new InvalidOperationException("공용 결과 화면 검사 대상은 11개 도구여야 합니다.");
         var desktop = Screen.PrimaryScreen?.WorkingArea.Size ?? Size.Empty;
         var sizes = desktop.Width >= 1280 && desktop.Height >= 800

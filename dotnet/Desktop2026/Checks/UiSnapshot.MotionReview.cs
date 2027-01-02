@@ -814,7 +814,7 @@ internal static partial class UiSnapshot
                     try
                     {
                         await Task.Delay(240);
-                        var group = DesktopTheme.Descendants(picker).OfType<AnalysisToolDialog.AccordionHeader>().Last();
+                        var group = DesktopTheme.Descendants(picker).OfType<AnalysisToolDialog.AccordionHeader>().Single(header => header.Text == "기타시설");
                         var timer = Stopwatch.StartNew();
                         group.PerformClick();
                         SaveFrame($"tool-picker-{mode}-start", timer, includePopups: true);

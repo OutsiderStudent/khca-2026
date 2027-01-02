@@ -2025,10 +2025,10 @@ internal static class SignalPhaseCheck
         {
             var headers = Descendants(dialog).OfType<AnalysisToolDialog.AccordionHeader>().ToArray();
             var tools = Descendants(dialog).OfType<AnalysisToolDialog.ToolButton>().ToArray();
-            check(headers.Select(header => header.Text).SequenceEqual(new[] { "교차로", "고속도로", "일반도로", "기타시설" }) &&
+            check(headers.Select(header => header.Text).SequenceEqual(new[] { "교차로", "고속도로", "일반도로", "기타시설", "기타 도구" }) &&
                 tools.Select(button => button.Text).SequenceEqual(expectedTools.Select(tool => tool.Title)),
-                "시작 화면 새 분석 → 아코디언 분류 4개와 도구 14개");
-            check(tools.Length == 14 && tools.Zip(expectedTools).All(pair => pair.First.Glyph is { } glyph && glyph == Glyphs.ForAnalysis(pair.Second.Name)),
+                "시작 화면 새 분석 → 아코디언 분류 5개와 도구 15개");
+            check(tools.Length == 15 && tools.Zip(expectedTools).All(pair => pair.First.Glyph is { } glyph && glyph == Glyphs.ForAnalysis(pair.Second.Name)),
                 "분석 도구 버튼의 픽토그램이 탐색 목록과 일치");
             if (DesktopTheme.CustomColors)
             {
@@ -2038,7 +2038,7 @@ internal static class SignalPhaseCheck
                     using var image = new Bitmap(header.Width, header.Height);
                     header.DrawToBitmap(image, header.ClientRectangle);
                     return fills.Contains(image.GetPixel(image.Width / 2, image.Height / 2));
-                }), "상위 분류 4개에 보라색 배경 표시");
+                }), "상위 분류 5개에 보라색 배경 표시");
             }
             var pickerBounds = dialog.RectangleToScreen(dialog.ClientRectangle);
             foreach (var header in headers.Skip(1).Append(headers[0]))

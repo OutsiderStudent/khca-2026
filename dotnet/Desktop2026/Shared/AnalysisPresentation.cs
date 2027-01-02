@@ -40,7 +40,7 @@ internal sealed class AnalysisPresentation
         var wasAnalyzed = state.ResultVersion > 0;
         state.Grade = grade;
         state.Basis = basis;
-        state.Metrics = form is SignalWindow or UnsignalizedWindow or RoundaboutWindow ? metrics
+        state.Metrics = form is SignalWindow or UnsignalizedWindow or RoundaboutWindow or GradeWindow ? metrics
             : metrics.Select(metric => (metric.Label, FacilityResultNumbers.Display(metric.Label, metric.Value))).ToArray();
         if (basis is not null) state.ResultVersion++;
         foreach (var grid in DesktopTheme.Descendants(form).OfType<PresentationGrid>().Where(grid => grid.ReadOnly))
@@ -137,6 +137,13 @@ internal sealed class AnalysisPresentation
     }
 }
 
+// A tool that keeps its copy and save buttons in the result panel, or in its own page while the panel is hidden.
+internal interface IResultActions
+{
+    bool HasResult { get; }
+    void ShowActions(Control? host);
+}
+
 internal sealed class ResultSidebar : Panel
 {
     private readonly BufferedLayout body = new() { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 1 };
@@ -198,7 +205,7 @@ internal sealed class ResultSidebar : Panel
         export.Click += (_, _) => ExportRequested?.Invoke(this, EventArgs.Empty);
         metrics.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 55));
         metrics.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 45));
-        foreach (var control in new Control[] { header, status, list, badge, grades, metrics }) body.Controls.Add(control);
+        foreach (var control in new Control[] { header, status, list, actionHost, badge, grades, metrics }) body.Controls.Add(control);
         list.Margin = new Padding(0, 0, 0, 8);
         Controls.Add(body);
         motion = new MotionClock(Animate);
@@ -279,6 +286,20 @@ internal sealed class ResultSidebar : Panel
         }
         export.Visible = resultsTab && canExport;
         RefreshList();
+    }
+
+    // Buttons of a tool that exports its result from the panel (입체화검토).
+    private readonly Panel actionHost = new() { Dock = DockStyle.Top, Visible = false, Margin = new Padding(0, 0, ScrollbarGutter, 8) };
+    private IResultActions? actions;
+
+    internal void MountActions(IResultActions? source, bool visible)
+    {
+        actions = visible ? source : null;
+        actionHost.Visible = actions is not null;
+        actionHost.Width = ResultCardWidth;
+        source?.ShowActions(actions is null ? null : actionHost);
+        if (actions is null) actionHost.Controls.Clear();
+        else if (actions.HasResult) title.Text = "결과 및 내보내기";
     }
 
     // The list replaces the single result (badge and figures) once there is something to list.
@@ -396,6 +417,7 @@ internal sealed class ResultSidebar : Panel
 
         private static (string Label, string Value)[] VisibleMetrics(Entry entry)
         {
+            if (entry.Key is GradeWindow) return entry.Metrics;
             var observed = entry.Metrics.Where(metric => metric.Label.Contains("교통량", StringComparison.Ordinal))
                 .OrderBy(metric => metric.Label.Contains("보정", StringComparison.Ordinal)).Take(1);
             var intersectionMetrics = observed.Concat(entry.Metrics.Where(metric => metric.Label.Contains("지체", StringComparison.Ordinal)).Take(1));
@@ -407,7 +429,7 @@ internal sealed class ResultSidebar : Panel
                 .Distinct().Take(2).ToArray();
         }
 
-        private void UpdateAccessibleName() => AccessibleName = $"{entry.Title}, 서비스수준 {entry.Grade ?? "없음"}, " +
+        private void UpdateAccessibleName() => AccessibleName = $"{entry.Title}, {(entry.Key is GradeWindow ? "영역" : "서비스수준")} {entry.Grade ?? "없음"}, " +
             string.Join(", ", shown.Select(metric => $"{metric.Label} {metric.Value}"));
 
         private Rectangle TitleBounds()
@@ -463,8 +485,12 @@ internal sealed class ResultSidebar : Panel
             if (entry.Grade is { Length: > 0 } grade)
             {
                 var chipBounds = new Rectangle(Width - pad - chip, pad + (HeaderHeight - chip) / 2, chip, chip);
+                // The A-D of 입체화검토 is an area of the capacity chart, not a level of service, so it has no grade colour.
+                var area = entry.Key is GradeWindow;
                 var color = DesktopTheme.GradeColor(grade) ?? surface;
-                DesktopTheme.Round(g, chipBounds, DesktopTheme.Px(this, 5), color, DesktopTheme.Blend(color, Color.Black, .25f)); // grid-exempt: 선·글리프 내부 및 그림자
+                if (area) CenteredText.Draw(g, grade, GradeUi.Font(this, 1.5f, bold: true), chipBounds,
+                    DesktopTheme.CustomColors ? DesktopTheme.AccentText : ink, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+                else DesktopTheme.Round(g, chipBounds, DesktopTheme.Px(this, 5), color, DesktopTheme.Blend(color, Color.Black, .25f)); // grid-exempt: 선·글리프 내부 및 그림자
                 using var letters = new System.Drawing.Drawing2D.GraphicsPath();
                 using var format = StringFormat.GenericTypographic;
                 letters.AddString(grade, Font.FontFamily, (int)FontStyle.Bold, Font.SizeInPoints * g.DpiY / 72f, PointF.Empty, format);
@@ -474,7 +500,7 @@ internal sealed class ResultSidebar : Panel
                     chipBounds.Y + (chipBounds.Height - visible.Height) / 2f - visible.Y);
                 letters.Transform(center);
                 using var fillLetter = new SolidBrush(DesktopTheme.CustomColors ? DesktopTheme.Text : SystemColors.WindowText);
-                g.FillPath(fillLetter, letters);
+                if (!area) g.FillPath(fillLetter, letters);
             }
             using (var heading = new Font(Font, FontStyle.Bold))
                 CenteredText.Draw(g, entry.Title, heading, TitleBounds(), ink,
