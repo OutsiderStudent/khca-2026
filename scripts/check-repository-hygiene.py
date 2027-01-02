@@ -12,6 +12,7 @@ ROOT_FILES = {
     ".rgignore",
     "AGENTS.md",
     "CLAUDE.md",
+    "GEMINI.md",
     "HANDOFF.md",
     "README.md",
     "THIRD-PARTY-NOTICES.txt",

@@ -1,22 +1,22 @@
 # KHCA 2026 공동 작업 지침
 
-Codex와 Claude는 이 문서와 [현재 상태](docs/PROJECT-STATUS.md)를 공통으로 사용합니다. [빌드·배포 인계](HANDOFF.md)에는 과거 베타의 패키징 방식과 재현 명령이 있습니다.
+Codex(ChatGPT), Claude, Gemini 등 이 저장소에서 작업하는 모든 AI는 이 문서와 [AI 작업 안내](docs/AI-GUIDE.md), [현재 상태](docs/PROJECT-STATUS.md)를 공통으로 사용합니다. [빌드·배포 인계](HANDOFF.md)에는 과거 베타의 패키징 방식과 재현 명령이 있습니다.
 
 ## 작업 시작
 
 1. `git fetch origin main --depth=50`으로 최신 main을 받는다. 기록용 release-screens는 받지 않는다.
-2. 도구 X 작업은 docs/tools/X.md와 해당 폴더만 읽는다. 공통 파일(App/, Shared/)은 수정이 필요할 때만 읽는다.
+2. 처음 참여하는 AI는 [AI 작업 안내](docs/AI-GUIDE.md)에서 코드 구조·도구 매핑·검증 명령·CI 차단 규칙을 확인한다. 도구 X 작업은 docs/tools/X.md와 해당 폴더만 읽는다. 공통 파일(App/, Shared/)은 수정이 필요할 때만 읽는다.
 3. UI는 WinForms 공통 테마와 [UI 시안 이식 기준](design-references/khca-2026-ui-spec.md)을 따른다.
 
 ## 작업 방식
 
 - 한 PR은 도구 하나 또는 공통 기능 하나다. 병합된 작업 브랜치는 삭제한다.
-- 보관한 작업 브랜치는 `git push origin archive/<이름>:refs/heads/codex/<이름>`으로 복원한다.
+- 새 작업 브랜치는 작업 AI·기능에 맞춰 `codex/`, `claude/`, `gemini/` 등으로 짓는다. 보관한 작업 브랜치는 `git push origin archive/<이름>:refs/heads/codex/<이름>`으로 복원한다.
 - 일반 PR은 도구별 `--only` 검증, 해당 Windows 화면 검사, PR 본문(변경 / 검증 / 남은 일)로 마친다. PROJECT-STATUS는 건드리지 않는다.
-- 검증 전 도구의 화면·배율·성능 검사 실패는 기록만 하며 고치지 않는다. 도구가 검증을 마치면 .github/verified-tools.txt에 추가한다.
+- 검증 전 도구의 화면·배율·성능 검사 실패는 기록만 하며 고치지 않는다. 도구가 검증을 마치면 .github/verified-tools.txt에 추가한다. (기존 14개 도구는 모두 `required`이며 향후 신규 도구에 적용한다.)
 - 작은 UI 수정에는 새 화면 검사(픽셀·경계 비교)를 만들지 않는다. 기존 CI 화면 캡처로 확인한다. 새 검사는 계산·파일 왕복·결함 재발 방지에만 추가한다.
 - 로컬 검증(빌드, --only, 1,726줄)은 수정을 마친 뒤 한 번만 실행한다.
-- push와 PR 작성 후 CI를 기다리지 않고 세션을 끝낸다. CI 확인과 실패 분석은 Claude가 하고, 필요하면 별도 수정 지시가 온다.
+- push와 PR 작성 후 CI를 기다리지 않고 세션을 끝낸다. CI 확인과 실패 분석은 검토 담당 AI(기본 Claude 또는 대행 AI)가 하고, 필요하면 별도 수정 지시가 온다.
 - 배포는 사용자가 지시할 때만 한다.
 - 배포 PR은 기본 1,726줄, 분석지 13개 도구 엄격 대조, 왕복 108건, 96·120·144 DPI 및 성능 판정을 완료한다. PROJECT-STATUS와 릴리스 노트를 갱신한다.
 - 공개한 릴리스의 내용과 자산은 수정하지 않는다. 공개 베타 릴리스는 게시일 기준 최신 3개를 유지하며 지난 릴리스는 기록 후 삭제한다. 태그는 삭제하거나 옮기지 않는다.

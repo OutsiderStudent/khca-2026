@@ -1,5 +1,7 @@
 # KHCA 2026 Claude 인계
 
+> 과거 베타(2026-11-29) 인계·재현 기록입니다. 현재 작업 규칙은 [AGENTS.md](AGENTS.md), 코드·검증 안내는 [docs/AI-GUIDE.md](docs/AI-GUIDE.md), 최신 배포 절차는 [docs/RELEASING.md](docs/RELEASING.md)를 따릅니다.
+
 기존 프로젝트 루트는 `/workspace/khcm`입니다. 인계 ZIP을 푼 뒤에는 `dotnet/Desktop2026`이 보이는 폴더를 루트로 엽니다. 당시 원본 경로는 Git 저장소로 인식되지 않았습니다. 인계 ZIP을 기준으로 만든 이 저장소의 첫 커밋은 `f5698ed`입니다. 공동 작업 규칙은 [AGENTS.md](AGENTS.md), 최신 검증 상태는 [현재 상태](docs/PROJECT-STATUS.md)를 확인합니다.
 
 ## 구성
