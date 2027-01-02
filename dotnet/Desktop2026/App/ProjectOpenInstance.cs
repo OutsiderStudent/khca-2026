@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Diagnostics;
 using System.IO.Pipes;
+using Khcm.Edition2026;
 using System.Runtime.InteropServices;
 using System.Security.Principal;
 using System.Text.Json;
@@ -81,7 +82,7 @@ internal sealed class ProjectOpenInstance : IDisposable
                 await pipe.ReadExactlyAsync(body, token).ConfigureAwait(false);
                 var paths = JsonSerializer.Deserialize<string[]>(body);
                 if (paths is null || paths.Any(p => string.IsNullOrEmpty(p) || !Path.IsPathFullyQualified(p) ||
-                    Path.GetExtension(p).ToLowerInvariant() is not (".khca26" or ".khcs")))
+                    Path.GetExtension(p).ToLowerInvariant() is not (".khca26" or ".khcs" or GradeFiles.LegacyExtension)))
                     throw new IOException("파일 열기 요청의 경로를 확인하세요.");
 
                 var accepted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);

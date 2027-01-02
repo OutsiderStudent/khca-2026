@@ -17,7 +17,7 @@ internal static partial class UiSnapshot
             // The pre-removal baseline has one extra tool. Match the released tool set.
             var omitted = Environment.GetEnvironmentVariable("KHCA_SWITCH_OMIT_TOOL");
             var tools = host.SnapshotTargets().Where(t => t.Name != omitted).ToArray();
-            if (tools.Length != 14) throw new InvalidOperationException("도구 14개가 필요합니다.");
+            if (tools.Length != (omitted is null ? 15 : 14)) throw new InvalidOperationException("전환 측정 도구 수가 다릅니다.");
             var requested = Environment.GetEnvironmentVariable("KHCA_SWITCH_TOOL");
             var measured = requested is null ? tools : tools.Where(t => t.Name == requested).ToArray();
             if (measured.Length == 0) throw new InvalidOperationException($"전환 측정 도구 없음: {requested}");

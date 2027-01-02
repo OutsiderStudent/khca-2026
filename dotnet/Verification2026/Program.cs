@@ -10,7 +10,7 @@ internal static partial class VerificationRunner
         if (args.Length > 0 && args[0] == "--only")
         {
             string[] tools = ["signal", "diamond", "arterial", "pedestrian", "transit", "bicycle",
-                "roundabout", "unsignalized", "highway", "connector", "weaving", "corridor", "multilane", "two-lane"];
+                "roundabout", "unsignalized", "highway", "connector", "weaving", "corridor", "multilane", "two-lane", "grade-separation"];
             if (args.Length != 2 || !tools.Contains(selected, StringComparer.Ordinal))
             {
                 Console.Error.WriteLine("Usage: Verification2026 [output-directory] | --only <" + string.Join("|", tools) + ">");
@@ -50,6 +50,7 @@ internal static partial class VerificationRunner
         if (Include("corridor")) { RunHighwayCorridorChecks(args); FacilityTableChecks.RunCorridor(); }
         if (Include("multilane")) RunMultilaneHandbookChecks(args);
         if (Include("two-lane")) RunTwoLaneHandbookChecks(args);
+        if (Include("grade-separation")) GradeSeparationChecks.Run(report: selected is not null); // 전체 실행의 기준 1,726줄은 늘리지 않는다.
         if (Include("signal"))
         {
             RunSignalManual(args);

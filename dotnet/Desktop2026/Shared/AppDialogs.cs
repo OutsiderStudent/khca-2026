@@ -402,6 +402,14 @@ internal static class AppMessage
         return dialog.ShowDialog(ThemedDialog.TopLevelOwner(owner));
     }
 
+    internal static bool Confirm(IWin32Window owner, string text, string caption, string action)
+    {
+        if (Automatic is { } answer) return answer(text, MessageBoxButtons.OKCancel) == DialogResult.OK;
+        using var dialog = new MessageDialog(text, caption, MessageBoxButtons.OKCancel, MessageBoxIcon.None,
+            MessageBoxDefaultButton.Button2, action);
+        return dialog.ShowDialog(ThemedDialog.TopLevelOwner(owner)) == DialogResult.OK;
+    }
+
     [ThreadStatic]
     private static (IWin32Window Owner, DialogResult Reply)? saveChoice;
 

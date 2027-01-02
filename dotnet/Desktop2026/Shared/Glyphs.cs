@@ -26,6 +26,7 @@ internal static class Glyphs
         },
         ["run"] = p => Poly(p, true, 8, 5, 19, 12, 8, 19),
         ["example"] = p => { Poly(p, true, 3, 5, 9, 5, 12, 7, 12, 20, 9, 18, 3, 18); Poly(p, true, 21, 5, 15, 5, 12, 7, 12, 20, 15, 18, 21, 18); },
+        ["copy"] = p => { Poly(p, true, 8, 8, 20, 8, 20, 21, 8, 21); Poly(p, false, 16, 8, 16, 3, 4, 3, 4, 16, 8, 16); },
         ["export"] = p => { Poly(p, false, 4, 11, 4, 20, 20, 20, 20, 11); Line(p, 12, 3, 12, 14); Poly(p, false, 8, 7, 12, 3, 16, 7); },
         ["table"] = p => { Poly(p, true, 3, 5, 21, 5, 21, 19, 3, 19); Line(p, 3, 10, 21, 10); Line(p, 3, 14.5f, 21, 14.5f); Line(p, 9, 5, 9, 19); },
         ["compare"] = p => { Line(p, 4, 8, 19, 8); Poly(p, false, 16, 5, 19, 8, 16, 11); Line(p, 20, 16, 5, 16); Poly(p, false, 8, 13, 5, 16, 8, 19); },
@@ -51,6 +52,8 @@ internal static class Glyphs
         ["walk"] = p => { Dot(p, 13.5f, 4, 2); Line(p, 12.8f, 7.5f, 11, 13.5f); Poly(p, false, 12.3f, 9, 15.5f, 12); Poly(p, false, 12.3f, 9, 8.8f, 11.5f);
             Poly(p, false, 11, 13.5f, 14, 17, 15.5f, 21); Poly(p, false, 11, 13.5f, 9.5f, 17.5f, 7, 21); },
         ["bike"] = p => { Dot(p, 6, 16, 4); Dot(p, 18, 16, 4); Poly(p, false, 6, 16, 10, 8, 16, 8, 18, 16); Line(p, 10, 8, 12, 16); Line(p, 9, 6, 12, 6); },
+        // 교차로 용량 관계 도표: axes, the capacity line and the traffic point.
+        ["capacity"] = p => { Poly(p, false, 4, 3, 4, 20, 21, 20); Line(p, 4, 7, 16, 20); Dot(p, 15.5f, 9, 2); },
         // Inputs and results
         ["car"] = p => { Poly(p, true, 3, 13, 6, 7, 18, 7, 21, 13, 21, 17, 3, 17); Line(p, 3, 13, 21, 13); Dot(p, 7.5f, 17, 2); Dot(p, 16.5f, 17, 2); },
         ["speed"] = p => { p.StartFigure(); p.AddArc(4, 6, 16, 16, 180, 180); Line(p, 12, 14, 16, 9); },
@@ -70,6 +73,7 @@ internal static class Glyphs
         [nameof(CorridorWindow)] = "corridor", [nameof(MultilaneWindow)] = "lanes", [nameof(TwoLaneWindow)] = "twolane",
         [nameof(ArterialWindow)] = "arterial", [nameof(DiamondWindow)] = "diamond", [nameof(TransitWindow)] = "bus",
         [nameof(PedestrianWindow)] = "walk", [nameof(BicycleWindow)] = "bike",
+        [nameof(GradeWindow)] = "capacity",
     };
 
     internal static string? ForAnalysis(string typeName) => Analyses.GetValueOrDefault(typeName);

@@ -36,8 +36,8 @@ internal static partial class UiSnapshot
             if (host.DeviceDpi != dpi)
                 throw new InvalidOperationException($"시작 화면의 배율이 {dpi} DPI가 아닙니다.");
 
-            var targets = host.SnapshotTargets().Where(t => t.Name != "GradeWindow").ToArray();
-            if (targets.Length != 14) throw new InvalidOperationException("첫 열기 검사 도구 14개가 필요합니다.");
+            var targets = host.SnapshotTargets().ToArray();
+            if (targets.Length != 15) throw new InvalidOperationException("첫 열기 검사 도구 15개가 필요합니다.");
             var state = maximized ? "maximized" : "restored";
             CheckFrame("start", null);
             var failuresBefore = errors?.Count;
@@ -54,7 +54,7 @@ internal static partial class UiSnapshot
                     CheckFrame(target.Name + "-return", target.Name);
                 });
             var status = errors?.Count == failuresBefore ? "통과" : "실패 기록";
-            log.AppendLine($"첫 열기·복귀 화면 · {dpi} DPI · {state} · 14개 도구 {status}");
+            log.AppendLine($"첫 열기·복귀 화면 · {dpi} DPI · {state} · 15개 도구 {status}");
 
             void CheckFrame(string label, string? expectedTool)
             {

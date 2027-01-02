@@ -8,7 +8,7 @@ namespace Khcm.Desktop;
 internal static partial class Program
 {
     internal const string ConvertKhcsCommand = "KHCS 파일로 변환하기";
-    internal const string OpenProjectFilter = "모든 분석 파일|*.khca26;*.khcs|KHCA 분석 파일 (*.khca26)|*.khca26|KHCS 분석 파일 (*.khcs)|*.khcs";
+    internal const string OpenProjectFilter = "모든 분석 파일|*.khca26;*.khcs;*.igr3|KHCA 분석 파일 (*.khca26)|*.khca26|KHCS 분석 파일 (*.khcs)|*.khcs|입체화검토 이전 파일 (*.igr3)|*.igr3";
     internal const string SaveProjectFilter = ProductName + " 분석 프로젝트|*.khca26";
     // Program font (user decision 2026-11-29): NAVER NanumSquare, bundled as "KHCA Square" (Fonts/README.md).
     // If it cannot be loaded, an installed Korean font is used as before.
@@ -140,7 +140,7 @@ internal static partial class Program
         ApplicationConfiguration.Initialize();
         var checkFolder = args.Length >= 2 && args[0] is
             "--ui-snapshot" or "--check-beta51-followups" or "--check-beta53-pedestrian" or
-            "--check-signal-phases" or "--check-signal-movements" or "--check-unsignalized" or "--check-roundabout" or
+            "--check-signal-phases" or "--check-signal-movements" or "--check-unsignalized" or "--check-roundabout" or "--check-grade-separation" or
             "--capture-signal-plan-comparison" or "--measure-signal-lanes" or "--measure-lanes" or "--render-signal-drawings"
             ? args[1] : null;
         DisplayScaleNotice.AutomatedSession = checkFolder is not null ||
@@ -227,13 +227,18 @@ internal static partial class Program
             Environment.ExitCode = UnsignalizedScreenCheck.Run(args[1]);
             return;
         }
+        if (args.Length >= 2 && args[0] == "--check-grade-separation")
+        {
+            Environment.ExitCode = GradeScreenCheck.Run(Path.GetFullPath(args[1]));
+            return;
+        }
         if (args.Length >= 2 && args[0] == "--check-roundabout")
         {
             Environment.ExitCode = RoundaboutScreenCheck.Run(args[1]);
             return;
         }
         var files = new List<string>();
-        foreach (var path in args.Where(path => Path.GetExtension(path).ToLowerInvariant() is ".khca26" or ".khcs"))
+        foreach (var path in args.Where(path => Path.GetExtension(path).ToLowerInvariant() is ".khca26" or ".khcs" or GradeFiles.LegacyExtension))
         {
             try { files.Add(Path.GetFullPath(path)); }
             catch (Exception error) when (error is ArgumentException or NotSupportedException or IOException)
@@ -263,7 +268,7 @@ internal sealed partial class AnalysisWindows : ApplicationContext
 
     // Compatibility for beta.65 projects. This does not register a tool in the workspace.
     private const string RetiredFacility = "grade-separation";
-    internal const string RetiredProjectMessage = "입체화검토는 KHCA에서 제외되었습니다. K-GSS 프로그램을 사용하세요.";
+    internal const string RetiredProjectMessage = "2026년 12월 베타의 입체화검토 파일은 구조가 달라 열 수 없습니다. 기타 도구의 입체화검토에서 새로 입력하세요.";
     private static readonly FileTool RetiredProject = new("", RetiredFacility, _ => false, (windows, _) =>
         AppMessage.Show(windows.EnsureWorkspace(), RetiredProjectMessage, Program.ProductName,
             MessageBoxButtons.OK, MessageBoxIcon.Information));
@@ -283,6 +288,7 @@ internal sealed partial class AnalysisWindows : ApplicationContext
         new(nameof(WeavingWindow), WeavingFiles.Facility, WeavingFiles.IsWeaving, (windows, path) => windows.ShowWeaving(path)),
         new(nameof(ConnectorWindow), ConnectorFiles.Facility, ConnectorFiles.IsConnector, (windows, path) => windows.ShowConnector(path)),
         new(nameof(HighwayWindow), HighwayFiles.Facility, HighwayFiles.IsHighway, (windows, path) => windows.ShowHighway(path)),
+        new(nameof(GradeWindow), GradeFiles.Facility, GradeFiles.IsGrade, (windows, path) => windows.ShowGrade(path)),
         new(nameof(UnsignalizedWindow), UnsignalizedFiles.Facility, UnsignalizedFiles.IsUnsignalized, (windows, path) => windows.ShowUnsignalized(path)),
     ];
 
@@ -363,6 +369,9 @@ internal sealed partial class AnalysisWindows : ApplicationContext
 
     public void ShowRoundabout(string? path = null) =>
         ShowAnalysis(() => new RoundaboutWindow(this), (window, file) => window.Open(file), path);
+
+    public void ShowGrade(string? path = null) =>
+        ShowAnalysis(() => new GradeWindow(this), (window, file) => window.Open(file), path);
 
     private WorkspaceWindow EnsureWorkspace()
     {

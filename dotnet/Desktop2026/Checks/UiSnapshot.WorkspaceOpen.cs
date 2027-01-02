@@ -180,7 +180,7 @@ internal static partial class UiSnapshot
         }
         log.AppendLine("통과 · 탭 넘침 화살표 스크롤과 모션 줄이기 즉시 이동");
 
-        var toolList = DesktopTheme.Descendants(workspace).OfType<TreeView>().Single(tree => tree.Nodes.Count == 4);
+        var toolList = DesktopTheme.Descendants(workspace).OfType<TreeView>().Single(tree => tree.Nodes.Count == 5);
         var groups = toolList.Nodes.Cast<TreeNode>().ToArray();
         var toolRows = groups.SelectMany(group => group.Nodes.Cast<TreeNode>()).ToArray();
         foreach (var group in groups.Skip(1))
@@ -189,10 +189,10 @@ internal static partial class UiSnapshot
         await Task.Delay(280);
         Require(workspace.SnapshotCompactNavigation && workspace.SnapshotBadgeCounts<SignalWindow>().Open == 13 &&
             groups.All(group => group.IsExpanded && group.FirstNode?.Text.Contains("열린 탭", StringComparison.Ordinal) == true),
-            "Icon mode shows all four groups with an open analysis per group");
-        Require(toolRows.Length == 14 && toolList.TopNode == groups[0] &&
+            "Icon mode shows all five groups with an open analysis per group");
+        Require(toolRows.Length == 15 && toolList.TopNode == groups[0] &&
             toolRows.All(row => row.Bounds.Top >= 0 && row.Bounds.Bottom <= toolList.ClientSize.Height),
-            "All 14 icons fit without scrolling at 1024×720");
+            "All 15 icons fit without scrolling at 1024×720");
         Require(toolRows.All(row => row.ToolTipText.Length > 0),
             "Tool names are available in the native tooltips");
         var (icon, badge) = workspace.SnapshotCompactBadgeBounds("99+");
@@ -200,7 +200,7 @@ internal static partial class UiSnapshot
             "The 99+ badge fits above and to the right of an icon during a bounce");
         workspace.SetSnapshotBadgeMotion(true);
         Require(workspace.SnapshotBadgeAnimation, "An unread icon-mode badge animates when motion is enabled");
-        Save(workspace, folder, "workspace-icons-four-groups-1024x720", log);
+        Save(workspace, folder, "workspace-icons-five-groups-1024x720", log);
         windows.OpenProjects([third]);
         Require(workspace.ActiveAnalysis == workspace.FindDocument(third), "The crowded signal tab strip is active");
         CaptureOverflowPlus("1024x720");
@@ -216,7 +216,7 @@ internal static partial class UiSnapshot
         workspace.Height = threshold + 1;
         await Task.Delay(280);
         Require(!workspace.SnapshotCompactNavigation && toolRows[^1].Bounds.Bottom <= toolList.ClientSize.Height,
-            "Expanded list shows the bicycle tool just above the height threshold");
+            "Expanded list shows the last tool just above the height threshold");
         Save(workspace, folder, "workspace-navigation-above-height-threshold", log);
         workspace.Height = threshold - 1;
         await Task.Delay(280);
@@ -237,7 +237,7 @@ internal static partial class UiSnapshot
         Require(navigationPanel.SplitterDistance == DesktopTheme.Px(workspace, DesktopTheme.NavigationWidth),
             $"Repeated workspace resizing restores the original named list width (actual={navigationPanel.SplitterDistance})");
         Save(workspace, folder, "workspace-tool-list-1280x800", log);
-        log.AppendLine("통과 · 아이콘 14개, 창 전환 기준과 여유값, 99+ 배지 위치");
+        log.AppendLine("통과 · 아이콘 15개, 창 전환 기준과 여유값, 99+ 배지 위치");
 
         await Launch(second);
         Require(workspace.SnapshotBadgeCounts<SignalWindow>() == (13, 10) &&
@@ -420,7 +420,7 @@ internal static partial class UiSnapshot
         {
             AppMessage.Automatic = (text, _) =>
             {
-                Require(text == AnalysisWindows.RetiredProjectMessage, "Expected K-GSS compatibility notice only");
+                Require(text == AnalysisWindows.RetiredProjectMessage, "Expected old grade separation file notice only");
                 retiredNotices++;
                 return DialogResult.OK;
             };
@@ -431,7 +431,7 @@ internal static partial class UiSnapshot
             workspace.FindDocument(supported) is SignalWindow, "Retired project skipped and signal project opened");
         SignalFiles.Write(roundtrip, SignalFiles.ReadForAnalysis(supported));
         Require(File.ReadAllText(roundtrip) == File.ReadAllText(supported), "Signal project survives mixed-open native roundtrip");
-        log.AppendLine("통과 · 입체화검토 파일 안내 후 건너뛰기와 신호 파일 왕복 1건");
+        log.AppendLine("통과 · 이전 베타 입체화검토 파일 안내 후 건너뛰기와 신호 파일 왕복 1건");
         await CheckWorkspaceSaveResults(folder, log);
         CheckTableScrollSettles(log);
 

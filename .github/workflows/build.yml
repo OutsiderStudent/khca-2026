@@ -58,7 +58,7 @@ jobs:
 
   windows:
     needs: scope
-    if: needs.scope.outputs.common == 'true'
+    if: needs.scope.outputs.common == 'true' || contains(needs.scope.outputs.verification, 'grade-separation')
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
@@ -82,9 +82,10 @@ jobs:
           $shared = $all -or @($paths -match '^dotnet/Desktop2026/(Shared|App)/').Count -ne 0
           $roundabout = $shared -or @($paths -match '^dotnet/(Desktop2026/Tools|Edition2026)/Roundabout/|^dotnet/Desktop2026/Checks/(Roundabout|LaneMeasure)|^dotnet/Verification2026/Fixtures/Roundabout/|^dotnet/Edition2026/Common/ResultNumber\.cs$|^scripts/check-package\.ps1$').Count -ne 0
           $unsignalized = $shared -or @($paths -match '^dotnet/(Desktop2026/Tools|Edition2026)/Unsignalized/|^dotnet/Desktop2026/Checks/Unsignalized|^dotnet/Verification2026/Fixtures/Unsignalized/').Count -ne 0
+          $grade = $shared -or @($paths -match '^dotnet/(Desktop2026/(Tools|Checks)|Edition2026)/GradeSeparation/').Count -ne 0
           $toolbar = $shared -or @($paths -match '^dotnet/Desktop2026/Tools/|^dotnet/Desktop2026/Checks/UiSnapshot\.cs$').Count -ne 0
           $cards = $roundabout -or $unsignalized -or @($paths -match '^dotnet/Desktop2026/Tools/Signal/|^dotnet/Desktop2026/Checks/MarkingCard').Count -ne 0
-          @{ all = $all; roundabout = $roundabout; unsignalized = $unsignalized; toolbar = $toolbar; cards = $cards }.GetEnumerator() |
+          @{ all = $all; roundabout = $roundabout; unsignalized = $unsignalized; grade = $grade; toolbar = $toolbar; cards = $cards }.GetEnumerator() |
             ForEach-Object { "$($_.Key)=$($_.Value.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT }
 
 
@@ -166,6 +167,33 @@ jobs:
         with:
           name: unsignalized-screen
           path: artifacts/unsignalized-screen
+          if-no-files-found: ignore
+
+      - name: 입체화검토 화면 검증
+        if: steps.scope.outputs.grade == 'true'
+        shell: pwsh
+        env:
+          PYTHONUTF8: "1"
+        run: |
+          ./scripts/set-check-desktop.ps1 -MinWidth 1440 -MinHeight 900
+          $app = (Resolve-Path 'dotnet/Desktop2026/bin/Release/net8.0-windows/KHCA-2026.exe').Path
+          $out = Join-Path $PWD 'artifacts/grade-separation-screen'
+          $process = Start-Process -FilePath $app -ArgumentList '--check-grade-separation', "`"$out`"" -PassThru
+          $timedOut = -not $process.WaitForExit(120000)
+          if ($timedOut) { $process.Kill(); $process.WaitForExit() }
+          Get-Content (Join-Path $out 'log.txt') -ErrorAction SilentlyContinue
+          if ($timedOut -or $process.ExitCode -ne 0) {
+            $detail = if ($timedOut) { '시간 초과' } else { "프로세스 종료 코드 $($process.ExitCode)" }
+            python .github/scripts/verified-tool-gate.py record '화면 검증' $detail --tool grade-separation --log (Join-Path $out 'log.txt')
+            exit $LASTEXITCODE
+          }
+
+      - name: 입체화검토 검증 로그와 화면
+        if: always() && steps.scope.outputs.grade == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: grade-separation-screen
+          path: artifacts/grade-separation-screen
           if-no-files-found: ignore
 
       - name: 회전교차로 화면 검증

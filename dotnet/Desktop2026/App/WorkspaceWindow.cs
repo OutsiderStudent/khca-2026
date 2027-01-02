@@ -1,3 +1,5 @@
+using Khcm.Edition2026;
+
 namespace Khcm.Desktop;
 
 internal sealed partial class WorkspaceWindow : Form, IMessageFilter
@@ -280,6 +282,8 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
             Item<TransitWindow>("대중교통", () => windows.ShowTransit()),
             Item<PedestrianWindow>("보행자시설", () => windows.ShowPedestrian()),
             Item<BicycleWindow>("자전거도로", () => windows.ShowBicycle()));
+        AddGroup(OtherTools,
+            Item<GradeWindow>(GradeWindow.ToolName, () => windows.ShowGrade()));
 
         // Arrow keys only move through the list, so passing over a large analysis does not build its window.
         // A click opens the item, and Enter or Space opens the focused item from the keyboard.
@@ -385,7 +389,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
             BeginInvoke(() =>
             {
                 if (IsDisposed) return;
-                navigation.ItemHeight = NavigationRowHeight(compactNavigation);
+                SetNavigationRowHeight(NavigationRowHeight(compactNavigation));
                 ResizeNavigation();
                 layout.PerformLayout();
                 content.PerformLayout();
@@ -705,11 +709,25 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
 
     private bool DrawCompactNavigation => compactNavigation || layout.SplitterDistance < DesktopTheme.Px(this, 150);
 
-    private int NavigationRowHeight(bool compact) => DesktopTheme.Px(navigation, compact ? 27 : 32);
+    // Rows close up a little when that keeps the whole list in view: 32 to 30 px with names, 27 to 25 px as icons.
+    private int NavigationRowHeight(bool compact)
+    {
+        var tallest = DesktopTheme.Px(navigation, compact ? 27 : 32);
+        if (NavigationRows == 0) return tallest;
+        var room = layout.ClientSize.Height - (compact ? DesktopTheme.Px(this, 20) : navigationHeader.Height + DesktopTheme.Px(this, 20));
+        return NavigationRows * tallest <= room ? tallest : DesktopTheme.Px(navigation, compact ? 25 : 30); // grid-exempt: 낮은 창의 도구 목록 줄 높이
+    }
 
+    // Changing between odd and even heights recreates the native tree, which closes its groups.
+    private void SetNavigationRowHeight(int height)
+    {
+        navigation.ItemHeight = height;
+        navigation.ExpandAll();
+        if (navigation.Nodes.Count > 0) navigation.TopNode = navigation.Nodes[0];
+    }
+    private int NavigationRows => navigation.Nodes.Count + navigation.Nodes.Cast<TreeNode>().Sum(group => group.Nodes.Count);
     private int ExpandedNavigationHeight =>
-        (navigation.Nodes.Count + navigation.Nodes.Cast<TreeNode>().Sum(group => group.Nodes.Count)) *
-        NavigationRowHeight(compact: false) + navigationHeader.Height + DesktopTheme.Px(this, 20);
+        NavigationRows * DesktopTheme.Px(navigation, 30) + navigationHeader.Height + DesktopTheme.Px(this, 20); // grid-exempt: 위와 같은 줄 높이
 
     private void ResizeNavigation()
     {
@@ -726,6 +744,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
             {
                 var minimum = DesktopTheme.Px(this, compact ? 76 : 150);
                 SetNavigationWidth(minimum, compact ? minimum : layout.SplitterDistance);
+                if (navigation.ItemHeight != NavigationRowHeight(compact)) SetNavigationRowHeight(NavigationRowHeight(compact));
                 return;
             }
 
@@ -737,9 +756,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
             navigation.BeginUpdate();
             try
             {
-                navigation.ItemHeight = NavigationRowHeight(compact);
-                navigation.ExpandAll();
-                if (navigation.Nodes.Count > 0) navigation.TopNode = navigation.Nodes[0];
+                SetNavigationRowHeight(NavigationRowHeight(compact));
             }
             finally { navigation.EndUpdate(); }
             SetNavigationWidth(DesktopTheme.Px(this, compact ? 76 : 150),
@@ -790,6 +807,9 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         if (mountedTable != table && mountedTable is { IsDisposed: false }) mountedTable.ShowPanel(null);
         mountedTable = table;
         sidebar.Visible = table == null;
+        var supplied = ActiveAnalysis as IResultActions;
+        if (mountedActions != supplied && mountedActions is Form { IsDisposed: false }) mountedActions.ShowActions(null);
+        mountedActions = supplied;
         if (table != null)
         {
             table.ShowPanel(summaryHost.Visible ? summaryHost : null);
@@ -798,9 +818,11 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         if (state is null)
         {
             sidebar.ClearCurrentResult();
+            sidebar.MountActions(null, false);
             return;
         }
         sidebar.Update(state, view?.Tabs?.SelectedTab?.Text.Contains("결과") == true, resultMenu.Enabled);
+        sidebar.MountActions(supplied, summaryHost.Visible);
         if (summaryHost.Visible) sidebar.Present();
     }
 
@@ -857,7 +879,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
 
     private static string[] DroppedProjects(IDataObject? data) =>
         data?.GetData(DataFormats.FileDrop) is string[] files ? files.Where(file =>
-            Path.GetExtension(file).ToLowerInvariant() is ".khca26" or ".khcs").ToArray() : [];
+            Path.GetExtension(file).ToLowerInvariant() is ".khca26" or ".khcs" or GradeFiles.LegacyExtension).ToArray() : [];
 
     private void Mount(Form? analysis)
     {
@@ -958,6 +980,9 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         navigationSelection.MoveTo(node is { IsVisible: true } ? NavigationRow(node.Bounds) : Rectangle.Empty);
     }
 
+    private const string OtherTools = "기타 도구";
+    private IResultActions? mountedActions;
+
     private void DrawNavigationItem(object? sender, DrawTreeNodeEventArgs e)
     {
         if (e.Node is not { } node || e.Bounds.Height <= 0) return;
@@ -983,7 +1008,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         }
         if (group && DrawCompactNavigation)
         {
-            using var divider = new Pen(DesktopTheme.Divider);
+            using var divider = new Pen(node.Text == OtherTools ? DesktopTheme.AccentLine : DesktopTheme.Divider);
             var center = bounds.Top + bounds.Height / 2;
             var inset = DesktopTheme.Px(navigation, 16);
             e.Graphics.DrawLine(divider, bounds.Left + inset, center, bounds.Right - inset, center);
@@ -1013,11 +1038,13 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
             textBounds.Height = Math.Max(1, textBounds.Height - DesktopTheme.Px(navigation, 4));
             flags = (flags & ~TextFormatFlags.VerticalCenter) | TextFormatFlags.Bottom;
         }
-        var font = group ? navigationGroup : selected ? navigationBold : null;
+        // "기타 도구" has the look of the "분석 도구" heading above the list.
+        var heading = group && node.Text == OtherTools;
+        var font = heading ? navigationHeader.Font : group ? navigationGroup : selected ? navigationBold : null;
         if (node is ToolNode item) DrawNavigationBadge(e.Graphics, item, bounds, ref textBounds);
         if (!DrawCompactNavigation)
         {
-            var ink = group ? DesktopTheme.Muted : selected ? DesktopTheme.AccentText : DesktopTheme.Text;
+            var ink = heading ? DesktopTheme.AccentText : group ? DesktopTheme.Muted : selected ? DesktopTheme.AccentText : DesktopTheme.Text;
             CenteredText.Draw(e.Graphics, text, font ?? navigation.Font, textBounds,
                 ink, flags);
         }

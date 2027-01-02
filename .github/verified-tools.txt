@@ -13,3 +13,4 @@ diamond|연결로–일반도로 결합부|required
 transit|대중교통|required
 pedestrian|보행자시설|required
 bicycle|자전거도로|required
+grade-separation|입체화검토|advisory
