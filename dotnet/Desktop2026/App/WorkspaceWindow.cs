@@ -709,13 +709,13 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
 
     private bool DrawCompactNavigation => compactNavigation || layout.SplitterDistance < DesktopTheme.Px(this, 150);
 
-    // Rows close up a little when that keeps the whole list in view: 32 to 30 px with names, 27 to 25 px as icons.
+    // Rows close up a little when that keeps the whole list in view: 32 to 29 px with names, 27 to 25 px as icons.
     private int NavigationRowHeight(bool compact)
     {
         var tallest = DesktopTheme.Px(navigation, compact ? 27 : 32);
         if (NavigationRows == 0) return tallest;
         var room = layout.ClientSize.Height - (compact ? DesktopTheme.Px(this, 20) : navigationHeader.Height + DesktopTheme.Px(this, 20));
-        return NavigationRows * tallest <= room ? tallest : DesktopTheme.Px(navigation, compact ? 25 : 30); // grid-exempt: 낮은 창의 도구 목록 줄 높이
+        return NavigationRows * tallest <= room ? tallest : DesktopTheme.Px(navigation, compact ? 25 : 29); // grid-exempt: 낮은 창의 도구 목록 줄 높이
     }
 
     // Changing between odd and even heights recreates the native tree, which closes its groups.
@@ -727,7 +727,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
     }
     private int NavigationRows => navigation.Nodes.Count + navigation.Nodes.Cast<TreeNode>().Sum(group => group.Nodes.Count);
     private int ExpandedNavigationHeight =>
-        NavigationRows * DesktopTheme.Px(navigation, 30) + navigationHeader.Height + DesktopTheme.Px(this, 20); // grid-exempt: 위와 같은 줄 높이
+        NavigationRows * DesktopTheme.Px(navigation, 29) + navigationHeader.Height + DesktopTheme.Px(this, 20); // grid-exempt: 위와 같은 줄 높이
 
     private void ResizeNavigation()
     {
