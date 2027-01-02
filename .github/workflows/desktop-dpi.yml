@@ -109,8 +109,8 @@ jobs:
           }
           if ($mode -eq 'dpi-layout') {
             foreach ($capture in @(
-              @{ Prefix = 'dpi-96-before-'; Count = 56 }, @{ Prefix = "dpi-$runtimeDpi-runtime-"; Count = 56 },
-              @{ Prefix = 'dpi-96-restored-'; Count = 56 }, @{ Prefix = "dpi-$highDpi-large-"; Count = 56 }
+              @{ Prefix = 'dpi-96-before-'; Count = 60 }, @{ Prefix = "dpi-$runtimeDpi-runtime-"; Count = 60 },
+              @{ Prefix = 'dpi-96-restored-'; Count = 60 }, @{ Prefix = "dpi-$highDpi-large-"; Count = 60 }
             )) {
               $actual = @(Get-ChildItem $folder -Filter "$($capture.Prefix)*.png").Count
               if ($actual -ne $capture.Count) { throw "필수 캡처 누락: $($capture.Prefix) $actual/$($capture.Count)" }
