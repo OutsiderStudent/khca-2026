@@ -411,7 +411,7 @@ internal sealed partial class SignalWindow
     {
         export.Enabled = true;
         tabs.SelectedTab = resultPage;
-        SetStatus(emptySignalSheet is null ? "분석 완료 · 신호교차로 운영분석" : EmptyTrafficNotice);
+        SetStatus();
     }
 
     internal static string ApproachLabel(SignalApproachResult approach) => ApproachName(approach);

@@ -94,7 +94,6 @@ internal sealed class DiamondPairView : Panel, IResultTable, IThemeParts
         undone.Clear();
         Take(input);
         Edited?.Invoke();
-        Status?.Invoke(Result.Result is not null ? "결합부를 분석했습니다. 2026 도로용량편람" : Result.Message);
     }
 
     internal void Step(bool back)
@@ -106,7 +105,6 @@ internal sealed class DiamondPairView : Panel, IResultTable, IThemeParts
         Take(input);
         CheckSources();
         Edited?.Invoke();
-        Status?.Invoke(back ? "되돌렸습니다." : "다시 적용했습니다.");
     }
 
     private void Take(DiamondPairInput input)

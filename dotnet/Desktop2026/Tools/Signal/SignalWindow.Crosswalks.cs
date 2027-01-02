@@ -225,7 +225,7 @@ internal sealed partial class SignalWindow
             !double.IsFinite(length) || length is < 0 or > 200))
             throw new InvalidDataException("횡단보도 길이는 0~200 m로 입력하세요. 비우면 횡단보도가 없습니다.");
         SetCrosswalk(cell, length > 0 ? (cell.Tag as bool? ?? true) : null, length > 0 ? text : "");
-        SetStatus(length == 0 ? $"{name} 횡단보도 지움" : $"{name} 횡단보도 {text} m");
+        SetStatus();
     }
 
     // While ‘보행녹색 시작·지속시간’ is not checked: 7초 + 횡단보도 길이 / 보행속도 on the approach's own crosswalk, from

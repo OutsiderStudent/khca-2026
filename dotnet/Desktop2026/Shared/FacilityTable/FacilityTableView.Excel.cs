@@ -28,7 +28,11 @@ internal sealed partial class FacilityTableView
                 var data = await Task.Run(() => tables.Select(item => FacilityWorkbook.Load(path, item)).ToArray());
                 if (IsDisposed || workspace.IsDisposed) return;
                 workspace.ImportTables(form, data, Path.GetFileNameWithoutExtension(path));
-                AppMessage.Show(workspace, string.Join("\n", data.Select(item => item.Message)), "엑셀 분석시트", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                var summary = string.Join("\n", data.Select(item => item.Message));
+                if (data.Any(item => item.Message.Contains('\n')))
+                    AppMessage.Show(workspace, summary, "엑셀 분석시트", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                else
+                    AnalysisToast.Notify(workspace, summary + " .khca26으로 저장하세요.");
             }
             else
             {

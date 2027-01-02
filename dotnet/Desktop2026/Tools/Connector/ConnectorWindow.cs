@@ -40,7 +40,6 @@ internal sealed partial class ConnectorWindow : Form, IFacilityTableDocument, IA
     private readonly Label trafficHeading = new() { AutoSize = true };
     private readonly SectionTabs tabs = new() { Dock = DockStyle.Fill };
     private readonly DataGridView capacities = AnalysisResultTable.StackedGrid(hoverOnly: true), calculations = AnalysisResultTable.StackedGrid(hoverOnly: true);
-    private readonly ToolStripStatusLabel status = new();
     private readonly ToolStripButton export = new("결과 CSV") { Enabled = false };
     private readonly Button openProcedure = new() { AutoSize = true, Anchor = AnchorStyles.Left, Visible = false };
     private readonly ConnectorSketch sketch;
@@ -109,11 +108,8 @@ internal sealed partial class ConnectorWindow : Form, IFacilityTableDocument, IA
         SectionTableView.PrepareDetailPage(input);
         tabs.AddPages(tables.Page, input, output);
         InitTable();
-        var bar = new StatusStrip();
-        bar.Items.Add(status);
         Controls.Add(FacilityInputLayout.View("고속도로 연결로 접속부", 3, resultView.WithTabCommand(tabs)));
         Controls.Add(toolbar);
-        Controls.Add(bar);
 
         foreach (var value in new[] { mainSpeed, rampSpeed, length, secondLength, distance, pairedDistance, slope, slopeLength, phf, k, d }
             .Concat(traffic.SelectMany(row => row)).Concat(gradePercent).Concat(gradeLengths)
@@ -312,7 +308,7 @@ internal sealed partial class ConnectorWindow : Form, IFacilityTableDocument, IA
         tabs.Present(showTable);
         RefreshInputs();
         FacilityDetails.AfterLoad(this, destination is not null);
-        SetStatus(destination is null ? "분석 조건을 입력하세요." : "파일 열기 완료 · 입력값을 확인하세요.");
+        SetStatus();
     }
 
     private void Changed()
@@ -321,7 +317,7 @@ internal sealed partial class ConnectorWindow : Form, IFacilityTableDocument, IA
         dirty = true;
         ClearResults();
         RefreshInputs();
-        SetStatus("입력 변경 · F5로 분석");
+        SetStatus();
     }
 
     private void RefreshInputs()
@@ -434,14 +430,14 @@ internal sealed partial class ConnectorWindow : Form, IFacilityTableDocument, IA
         export.Enabled = true;
         if (calculated.Procedure != ConnectorProcedure.InfluenceArea)
         {
-            SetStatus(ProcedureLabel(calculated.Procedure));
+            SetStatus();
             return;
         }
         var message = calculated.Design is { RecommendedLength: null }
             ? "검토 범위에서 목표 LOS를 충족하는 50m 단위 길이를 찾지 못했습니다."
-            : calculated.Los == "F" ? "용량 한계에 도달한 지점이 있어 LOS F입니다." : $"{Modes[(int)Mode]} 완료";
+            : calculated.Los == "F" ? "용량 한계에 도달한 지점이 있어 LOS F입니다." : "";
         if (input.HasAdjacentRamp && !calculated.Input.HasAdjacentRamp)
-            message += " · 연결로 간격이 500m를 초과해 독립 모형을 적용했습니다.";
+            message += (message.Length == 0 ? "" : " · ") + "연결로 간격이 500m를 초과해 독립 모형을 적용했습니다.";
         SetStatus(message);
     }
 
@@ -608,13 +604,13 @@ internal sealed partial class ConnectorWindow : Form, IFacilityTableDocument, IA
         });
     }
 
-    private bool Guard(Action action) => AppMessage.TryInputAction(this, action, message => status.Text = message);
+    private bool Guard(Action action) => AppMessage.TryInputAction(this, action);
 
-    private void SetStatus(string message)
+    private void SetStatus(string? message = null)
     {
         var title = path is null ? TableTitle ?? name.Text : Path.GetFileName(path);
         Text = $"연결로 접속부 · {Program.ProductName}{(title.Length == 0 ? "" : $" · {title}")}{(dirty ? " *" : "")}";
-        status.Text = message;
+        AnalysisToast.Notify(this, message);
     }
 
     private static Control Scrolling(Control content) => new Panel

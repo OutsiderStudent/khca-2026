@@ -16,7 +16,7 @@ internal sealed partial class DiamondWindow
         var page = new TabPage("← 두 교차로") { Padding = new Padding(16), Controls = { pair } };
         SectionTableView.PrepareDetailPage(page);
         pair.Edited += edits.MarkChanged;
-        pair.Status += message => status.Text = message;
+        pair.Status += message => AnalysisToast.Notify(this, message);
         edits.Pending = () => pair.Pending;
         return page;
     }
@@ -28,7 +28,6 @@ internal sealed partial class DiamondWindow
     {
         if (detail) { LoadInput(DiamondExamples.Load(number)); return; }
         ShowPair(DiamondPairExamples.Load(number), null);
-        if (pair.Result.Result is null) status.Text = $"편람 예제를 열었습니다. {pair.Result.Message}";
     }
 
     internal void ShowPair(DiamondPairInput input, string? file)
@@ -36,7 +35,6 @@ internal sealed partial class DiamondWindow
         FillDetail(DiamondExamples.Blank(), file, true);
         pair.LoadInput(input);
         mainTabs.Present(true);
-        status.Text = file is not null ? $"{Path.GetFileName(file)} 열기 완료" : input.First is null ? "교차로 두 개를 고르세요." : "편람 예제를 열었습니다.";
         edits.Reset(replaceInput: true);
     }
 

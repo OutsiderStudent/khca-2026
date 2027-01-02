@@ -63,7 +63,7 @@ internal sealed partial class SignalWindow
         var cards = applied.FiveLegGeometry is null ? phaseCards : fiveCards;
         cards?.MarkOptimizedTiming(changedGreens, cycleChanged);
         if (cycleChanged || changedGreens.Length > 0)
-            SetStatus("신호 현시 적용 완료 · 현시 탭에서 변경 시간을 확인할 수 있습니다.");
+            SetStatus();
     }
 
     private void ApplySignalTiming(SignalInput input, SignalResult result)
@@ -75,7 +75,7 @@ internal sealed partial class SignalWindow
             LoadInput(input, path);
             Changed();
             ShowResult(input, result);
-            SetStatus("신호 현시 적용 완료 · 저장할 수 있습니다.");
+            SetStatus();
             return;
         }
         loading = true;
@@ -104,7 +104,7 @@ internal sealed partial class SignalWindow
         finally { loading = false; }
         Changed();
         ShowResult(input, result);
-        SetStatus("신호 현시 적용 완료 · 저장할 수 있습니다.");
+        SetStatus();
     }
 
     private Form BuildTimingComparison(SignalInput input, SignalTimingResult timing)

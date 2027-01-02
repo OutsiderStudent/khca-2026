@@ -6,16 +6,16 @@ internal static class AnalysisBatchCommand
         Form owner, ToolStripItem command, string tool, Func<string, IReadOnlyList<string>> find,
         Func<string, IReadOnlyList<string>, Action<int, int, string>, CancellationToken,
             (IReadOnlyList<AnalysisBatch.Item<TInput, TResult>> Items, string Output)> run,
-        Action<string> status, Action<IReadOnlyList<AnalysisBatch.Item<TInput, TResult>>> publish)
+        Action<IReadOnlyList<AnalysisBatch.Item<TInput, TResult>>> publish)
         where TInput : class where TResult : class
     {
-        if (BatchJob.Cancel(command, status)) return;
+        if (BatchJob.Cancel(command, text => AnalysisToast.Notify(owner, text))) return;
 
         using var dialog = SaveLocation.CreateBatchDialog(tool);
         if (dialog.ShowDialog(owner) != DialogResult.OK) return;
 
         if (await BatchJob.Run(owner, command, dialog.SelectedPath, $"이 폴더에 {tool} 파일이 없습니다.",
-            find, run, status) is not { } completed) return;
+            find, run, text => command.ToolTipText = text) is not { } completed) return;
         var (items, output, total) = completed;
         if (Directory.Exists(output)) SaveLocation.RememberFolder(dialog.SelectedPath);
 
@@ -24,7 +24,6 @@ internal static class AnalysisBatchCommand
             var finished = items.Count == total;
             var failed = items.Where(item => item.Error is not null).ToArray();
             publish(items);
-            status($"일괄 분석 {(finished ? "완료" : "중단")} · {items.Count - failed.Length}/{total}");
             var message = finished && failed.Length > 0
                 ? $"{items.Count}개 파일 중 {items.Count - failed.Length}개를 분석했습니다."
                 : BatchJob.ProgressSummary(items.Count, total);

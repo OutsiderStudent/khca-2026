@@ -96,7 +96,7 @@ internal sealed partial class SignalWindow
             Assign(cells, Enumerable.Repeat<object?>(format, cells.Length).ToArray());
             phf.PulseOutline();
             var message = $"모든 접근로에 PHF {format}을 적용했습니다.";
-            SetStatus(message);
+            SetStatus();
             AnalysisToast.ShowUndo(this, message, undo.PerformClick);
         };
         undo.Click += (_, _) =>
@@ -105,7 +105,7 @@ internal sealed partial class SignalWindow
             if (!CanUndo(cells) || bulkPhfUndo is not { } edit) return;
             bulkPhfUndo = null;
             Assign(cells, edit.Before);
-            SetStatus("PHF 일괄 적용을 취소했습니다.");
+            SetStatus();
             AnalysisToast.Dismiss(this);
         };
         undo.EnabledChanged += (_, _) =>

@@ -110,7 +110,7 @@ internal sealed partial class SignalWindow
         var row = AddStage(new() { Green = 0 });
         phases.CurrentCell = phases[1, row];
         Changed();
-        SetStatus($"{row + 1}현시 추가");
+        SetStatus();
     }
 
     private void RemovePhase(int index)
@@ -118,7 +118,7 @@ internal sealed partial class SignalWindow
         if (phases.Rows.Count <= 1 || index < 0 || index >= phases.Rows.Count || !phases.EndEdit()) return;
         phases.Rows.RemoveAt(index);
         Changed();
-        SetStatus($"{index + 1}현시 삭제 · 사용 {phases.Rows.Count}현시");
+        SetStatus();
     }
 
     // Moves a phase by rotating the cell values between the two places; the choices of each cell are set again
@@ -145,7 +145,7 @@ internal sealed partial class SignalWindow
         finally { loading = false; }
         phases.CurrentCell = phases[1, to];
         Changed();
-        SetStatus($"{from + 1}현시를 {to + 1}번째로 이동");
+        SetStatus();
     }
 
     private RoundedGroupBox BuildMovementPanel()
@@ -467,7 +467,7 @@ internal sealed partial class SignalWindow
                 if (!selected.Remove(source)) selected.Add(source);
                 row.Tag = stage with { HighlightedConditionalRights = selected.Count == 0 ? null : selected.ToArray() };
                 Changed();
-                SetStatus($"{row.Index + 1}현시 · {Short(source)} 조건부 우회전 표시 {(highlightedRight ? "선택 해제" : "선택")}");
+                SetStatus();
                 movementTable.Controls.Cast<Control>().FirstOrDefault(control => control.AccessibleName == accessibleName)?.Focus();
                 return;
             }
@@ -490,7 +490,7 @@ internal sealed partial class SignalWindow
                 permissiveNotice.Show();
             }
             movementTable.Controls.Cast<Control>().FirstOrDefault(control => control.AccessibleName == movementName)?.Focus();
-            SetStatus($"{row.Index + 1}현시 · {SignalDrawingMap.DirectionLabel(source)} {(paired ? "좌·직" : name)} {(target.HasFlag(turn) ? "허용" : "정지")}");
+            SetStatus();
         };
         if (turn == SignalTurn.Right && exists && Choice(target) is { } rightChoice)
         {

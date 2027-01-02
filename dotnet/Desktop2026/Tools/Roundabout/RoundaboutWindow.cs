@@ -62,7 +62,6 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnaly
     private RoundaboutResult? evaluated;
     private readonly AnalysisRunButton runCommand;
     internal ToolStripItem AnalysisCommand => runCommand;
-    private readonly ToolStripStatusLabel status = new();
     private readonly ToolStripButton csv = new("결과 CSV") { Name = WorkspaceWindow.KeepResultCsv, Enabled = false,
         ToolTipText = "현재 분석 결과를 CSV로 저장합니다." };
     private string? path;
@@ -216,8 +215,6 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnaly
         };
         batch.Click += async (_, _) => await RunBatch(batch);
         toolbar.Items.Add(batch);
-        var strip = new StatusStrip { ShowItemToolTips = true };
-        strip.Items.Add(status);
         var heading = new Label { Text = "회전교차로 · 2026 도로용량편람 제11장", AutoSize = true };
         var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2 };
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
@@ -227,14 +224,13 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnaly
         layout.Controls.Add(tabs, 0, 1);
         Controls.Add(layout);
         Controls.Add(toolbar);
-        Controls.Add(strip);
         edits.Attach(this, () => Guard(Save), geometry, lanes, name, kind, circulation, diameter, phf, equivalent, period);
         edits.Changed += () =>
         {
             if (loadingInput) return;
             AnalysisPresentation.Clear(this);
             csv.Enabled = false;
-            UpdateTitle("입력 변경 · 분석 실행으로 결과를 갱신할 수 있습니다.");
+            UpdateTitle();
         };
         surveyDate.TextChanged += (_, _) => edits.MarkChanged();
         surveyTime.TextChanged += (_, _) => edits.MarkChanged();
@@ -321,7 +317,7 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnaly
         tabs.SelectedTab = inputPage;
         UpdateLaneCard();
         edits.Reset(replaceInput: true);
-        UpdateTitle(source is null ? "입력값을 확인하고 분석 실행(F5)을 누르세요." : $"{Path.GetFileName(source)} 열기 완료");
+        UpdateTitle();
     }
 
     private RoundaboutInput ReadInput()
@@ -454,7 +450,7 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnaly
         tabs.SelectedTab = resultPage;
         resultScroll.AutoScrollPosition = Point.Empty;
         csv.Enabled = true;
-        UpdateTitle("분석 완료");
+        UpdateTitle();
     }
 
     internal void Open(string? requested = null) => Guard(() =>
@@ -526,16 +522,15 @@ internal sealed partial class RoundaboutWindow : Form, IAnalysisDocument, IAnaly
         if (Program.ExportKhcs(this, path, destination => RoundaboutFiles.WriteOfficial(destination, input)))
         {
             var notice = RoundaboutFiles.KhcsNameNotice(input);
-            status.Text = notice is null ? "KHCS 파일 변환 완료" : $"KHCS 파일 변환 완료 · {notice}";
+            AnalysisToast.Notify(this, notice is null ? "KHCS 파일 변환 완료" : $"KHCS 파일 변환 완료 · {notice}");
         }
     }
 
-    private void UpdateTitle(string message)
+    private void UpdateTitle(string? message = null)
     {
         var document = path is null ? name.Text.Trim() : Path.GetFileName(path);
         Text = $"회전교차로 · {Program.ProductName}{(document.Length > 0 ? $" · {document}" : "")}{(edits.IsDirty ? " *" : "")}";
-        status.Text = message;
-        status.ToolTipText = message;
+        AnalysisToast.Notify(this, message);
     }
 
     private void ExportCsv()

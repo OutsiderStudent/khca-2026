@@ -20,7 +20,11 @@ internal sealed partial class SectionTableView
                 var data=await Task.Run(()=>SectionWorkbook.Load(path,schema));
                 if(IsDisposed || workspace.IsDisposed) return;
                 workspace.ImportSections(form,data,Path.GetFileNameWithoutExtension(path));
-                AppMessage.Show(workspace,data.Message,"엑셀 분석시트",MessageBoxButtons.OK,MessageBoxIcon.Information);
+                var summary = data.Message;
+                if (data.Message.Contains('\n'))
+                    AppMessage.Show(workspace, summary, "엑셀 분석시트", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                else
+                    AnalysisToast.Notify(workspace, summary + " .khca26으로 저장하세요.");
             }
             else
             {

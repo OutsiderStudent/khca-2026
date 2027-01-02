@@ -18,7 +18,7 @@ internal sealed partial class WeavingWindow
         path = null;
         tables.ImportedTitle = title;
         dirty = true;
-        SetStatus("엑셀 분석시트 불러오기 완료 · .khca26으로 저장하세요.");
+        SetStatus();
     }
 
     AnalysisSheet? ITableDocument.SectionSheet() => tables.Sheet((_, result) => FacilityAnalysisSheets.Weaving((WeavingResult)result));
@@ -26,8 +26,8 @@ internal sealed partial class WeavingWindow
     private void InitTable()
     {
         tables.Attach(tabs);
-        tables.Edited += () => { dirty = true; SetStatus("분석표 변경"); };
-        tables.Status += message => status.Text = message;
+        tables.Edited += () => { dirty = true; SetStatus(); };
+        tables.Status += message => AnalysisToast.Notify(this, message);
         tabs.SelectedIndexChanged += (_, _) => export.Available = tables.Active is null;
         export.Available = false;
         tables[0].AddDrawing(new WeavingDrawing(tables[0]));
@@ -40,7 +40,7 @@ internal sealed partial class WeavingWindow
         tables.Clear();
         tables.ImportedTitle = null;
         LoadInput(new(), null, showTable: true);
-        SetStatus("분석표에 값을 입력하세요.");
+        SetStatus();
     }
 
     // A handbook example that the table answers by comparing rows, or with the answer already in it.
@@ -51,7 +51,8 @@ internal sealed partial class WeavingWindow
         tables.Load(example.Tables);
         tables.ImportedTitle = null;
         LoadInput(input, null, true);
-        SetStatus(example.Notice);
+        tables.Example.Set(example.Notice);
+        SetStatus();
     }
 
     // An input that one point can hold opens in the table.
@@ -61,7 +62,6 @@ internal sealed partial class WeavingWindow
         tables.Load(rows is null ? [] : [rows]);
         tables.ImportedTitle = null;
         LoadInput(input, file, rows is not null);
-        if (rows is not null) SetStatus("분석표의 한 지점으로 열었습니다.");
     }
 
     // A section over 750 m is a merge and a diverge. The rest of their conditions is typed in the connector tool.

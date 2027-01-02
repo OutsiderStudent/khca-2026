@@ -17,7 +17,7 @@ internal sealed partial class TwoLaneWindow
         path = null;
         tables.ImportedTitle = title;
         dirty = true;
-        SetStatus("엑셀 분석시트 불러오기 완료 · .khca26으로 저장하세요.");
+        SetStatus();
     }
 
     AnalysisSheet? ITableDocument.SectionSheet() => tables.Sheet((input, result) =>
@@ -26,8 +26,8 @@ internal sealed partial class TwoLaneWindow
     private void InitTable()
     {
         tables.Attach(pages);
-        tables.Edited += () => { dirty = true; SetStatus("분석표 변경"); };
-        tables.Status += message => status.Text = message;
+        tables.Edited += () => { dirty = true; SetStatus(); };
+        tables.Status += message => AnalysisToast.Notify(this, message);
         pages.SelectedIndexChanged += (_, _) => export.Available = tables.Active is null;
         export.Available = false;
     }
@@ -46,7 +46,8 @@ internal sealed partial class TwoLaneWindow
         tables.Load(example.Tables);
         tables.ImportedTitle = null;
         LoadInput(input, null, true);
-        SetStatus(example.Notice);
+        tables.Example.Set(example.Notice);
+        SetStatus();
     }
 
     // An input that one section can hold opens in the table.
@@ -57,7 +58,6 @@ internal sealed partial class TwoLaneWindow
         tables.Load(rows is null ? [] : [rows]);
         LoadInput(input, imported ? null : file, rows is not null);
         var notice = imported ? $"{Path.GetFileName(file)} 입력값 가져오기 완료 · .khca26으로 저장할 수 있습니다." : "";
-        if (rows is not null) notice = (notice + " 분석표 한 구간으로 열었습니다.").Trim();
         if (notice.Length > 0) SetStatus(notice);
     }
 }

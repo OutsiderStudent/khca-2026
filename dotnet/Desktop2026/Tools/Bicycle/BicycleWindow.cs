@@ -35,7 +35,6 @@ internal sealed partial class BicycleWindow : Form, IFacilityTableDocument, IAna
     AnalysisSheet IAnalysisSheetSource.BuildAnalysisSheet() => report?.Sheet() ??
         throw new InvalidDataException("자전거도로 분석을 먼저 실행하세요.");
     private readonly Dictionary<string, (Label Label, TextBox Box)> fields = new();
-    private readonly ToolStripStatusLabel status = new();
     private static readonly string[] SignalKinds = ["차량 직진신호", "횡단보도 보행신호"];
     private readonly FacilityPreview facilityPreview;
     private string? path;
@@ -112,9 +111,9 @@ internal sealed partial class BicycleWindow : Form, IFacilityTableDocument, IAna
         {
             var input = tables.Active is null ? ReadInput() : tables.Exchange<BicycleInput>();
             if (Program.ExportKhcs(this, path, file => BicycleFiles.WriteOfficial(file, input)))
-                status.Text = input.Mode == BicycleMode.Urban && input.Signals.Count == 0
+                AnalysisToast.Notify(this, input.Mode == BicycleMode.Urban && input.Signals.Count == 0
                     ? "KHCS 저장 완료 · 베타 분석에는 신호교차로 1개 이상이 필요합니다."
-                    : "KHCS 파일 변환 완료";
+                    : "KHCS 파일 변환 완료");
         });
         toolbar.Items.Add(calculate);
         var examples = AnalysisToolbarRenderer.HandbookExamples();
@@ -133,8 +132,6 @@ internal sealed partial class BicycleWindow : Form, IFacilityTableDocument, IAna
             examples.DropDownItems.Add($"예제 {index} · {exampleLabels[index - 1]}", null, (_, _) => Guard(() => OpenDetail(BicycleExamples.Load(index), null)));
         }
         toolbar.Items.Add(examples);
-        var strip = new StatusStrip();
-        strip.Items.Add(status);
         facilityPreview = new FacilityPreview(DrawFacility);
         foreach (var field in fields.Values)
             field.Box.TextChanged += (_, _) => UpdateFacilityPreview();
@@ -153,7 +150,6 @@ internal sealed partial class BicycleWindow : Form, IFacilityTableDocument, IAna
         mainTabs = FacilityInputLayout.Pages(tables, tabs, resultPage, facilityPreview);
         Controls.Add(FacilityInputLayout.View("자전거도로", 14, resultView.WithTabCommand(mainTabs)));
         Controls.Add(toolbar);
-        Controls.Add(strip);
         InitTable();
         edits.Attach(this, () => Guard(Save), [mode, direction, name, segmentName, manager, surveyDate, timePeriod, bikeType, installType, traffic, signals, segments, .. fields.Values.Select(field => field.Box)]);
         FacilityDetails.InCard("bicycle", "survey", segmentName, manager, surveyDate, timePeriod);
@@ -248,7 +244,6 @@ internal sealed partial class BicycleWindow : Form, IFacilityTableDocument, IAna
         report = null;
         mainTabs.Present(showTable);
         tabs.SelectedIndex = 0;
-        status.Text = source is null ? "분석 유형과 교통조건을 입력하세요." : $"{Path.GetFileName(source)} 열기 완료";
         FacilityDetails.AfterLoad(this, source is not null);
         edits.Reset(replaceInput: true);
     }
@@ -424,7 +419,7 @@ internal sealed partial class BicycleWindow : Form, IFacilityTableDocument, IAna
         if (result.Signals?.Any(signal => signal.Capacity <= 0 || signal.Demand > signal.Capacity) == true)
             notices.Add("용량이 없거나 수요가 용량을 초과하는 교차로가 있습니다.");
         AnalysisPresentation.Publish(this, "2026 도로용량편람", resultGrid);
-        status.Text = notices.Count > 0 ? string.Join(" · ", notices) : "분석 완료";
+        AnalysisToast.Notify(this, string.Join(" · ", notices));
     }
 
     internal void Open(string? requested = null) => Guard(() =>
@@ -456,7 +451,7 @@ internal sealed partial class BicycleWindow : Form, IFacilityTableDocument, IAna
         path = destination;
         if (chooseFolder) SaveLocation.RememberFile(destination);
         RecentFiles.Add(destination);
-        status.Text = "자전거도로 프로젝트 저장 완료";
+        AnalysisToast.Notify(this, "자전거도로 프로젝트 저장 완료");
         edits.Reset();
     }
 

@@ -455,7 +455,7 @@ internal sealed partial class SignalWindow
             if (added.Length == 0) return;
             AddMovementRows(extended, added);
             Changed();
-            SetStatus($"기종점 {added.Length}개 추가");
+            SetStatus();
         });
         AddMovementRows(geometry, geometry.Movements);
         var odBar = Bar();
@@ -919,7 +919,7 @@ internal sealed partial class SignalWindow
         var status = $"차로 이동류 {updates}개 수정 · 확정 유도선 {paths.Count}개";
         if (removedLines > 0) status += $" · 기존 연결 {removedLines}개 정리";
         if (splitQueues > 0) status += $" · {splitQueues}개 차로의 합계 대기 유지, 방향별 초기대기 재확인";
-        SetStatus(status);
+        SetStatus(removedLines > 0 || splitQueues > 0 ? status : null);
     }
 
     private SignalFileMovement[] ReadFiveMovements()

@@ -48,8 +48,8 @@ internal sealed partial class WorkspaceWindow
         if (Theme.Current == name) return;
         // Analyses in other tabs are not in the window at the moment but keep their colours, so they change too.
         // Take the pages first: they lose their parent's colours when they are shown.
-        Theme.Select(name, [this, .. chrome.Keys, .. chrome.Values.SelectMany(entry => new Control?[] { entry.Toolbar, entry.Status }).OfType<Control>(),
-            emptyPage, toolEmpty, idleTools, idleStatus, .. Application.OpenForms.Cast<Form>()]);
+        Theme.Select(name, [this, .. chrome.Keys, .. chrome.Values.Select(entry => entry.Toolbar).OfType<ToolStrip>(),
+            emptyPage, toolEmpty, idleTools, creditStrip, .. Application.OpenForms.Cast<Form>()]);
         Refresh();
     }
 }

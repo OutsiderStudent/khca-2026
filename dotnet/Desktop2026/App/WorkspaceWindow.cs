@@ -83,9 +83,9 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
     private readonly Panel statusHost = new() { Dock = DockStyle.Fill };
     private readonly Panel summaryHost = new() { Dock = DockStyle.Right };
     private readonly ToolStrip idleTools = new() { GripStyle = ToolStripGripStyle.Hidden };
-    // The basis, the version and the maker, after the message of the status line.
+    // The basis, the version and the maker.
     private static readonly string StatusCredit = $"2026 도로용량편람 · {Program.ProductName} {UpdateService.Current.DisplayName()} · 제작 남유현";
-    private readonly StatusStrip idleStatus = new() { Dock = DockStyle.Fill };
+    private readonly StatusStrip creditStrip = new() { Dock = DockStyle.Fill };
     private readonly ToolStripMenuItem fileMenu = new("파일"), analysisMenu = new("분석"), resultMenu = new("결과"),
         helpMenu = new("도움말");
     private readonly SlidingTabPill navigationSelection;
@@ -201,14 +201,15 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         open.Click += (_, _) => OpenDocument();
         var start = new ToolStripButton("새 분석");
         start.Click += (_, _) => NewDocument();
-        idleTools.Font = idleStatus.Font = Font;
+        idleTools.Font = creditStrip.Font = Font;
         idleTools.Items.AddRange([start, open]);
         if (DesktopTheme.CustomColors) idleTools.Renderer = new AnalysisToolbarRenderer(start);
         AnalysisToolbarRenderer.Prepare(idleTools);
         AddShortcutHints(idleTools);
-        idleStatus.SizingGrip = false;
-        idleStatus.Items.AddRange([new ToolStripStatusLabel("준비됨"), new ToolStripStatusLabel(StatusCredit)]);
-        if (DesktopTheme.CustomColors) idleStatus.BackColor = DesktopTheme.Surface;
+        creditStrip.SizingGrip = false;
+        creditStrip.AutoSize = false;
+        creditStrip.Items.Add(new ToolStripStatusLabel(StatusCredit) { Alignment = ToolStripItemAlignment.Left });
+        if (DesktopTheme.CustomColors) creditStrip.BackColor = DesktopTheme.Surface;
 
         var menu = new MenuStrip { Dock = DockStyle.Fill, AutoSize = false, AccessibleName = "주 메뉴", Font = Font };
         if (DesktopTheme.CustomColors)
@@ -364,7 +365,7 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
         RefreshRecent();
         content.Controls.Add(emptyPage);
         toolsHost.Controls.Add(idleTools);
-        statusHost.Controls.Add(idleStatus);
+        statusHost.Controls.Add(creditStrip);
         var frame = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 4, Margin = Padding.Empty };
         frame.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         frame.RowStyles.Add(new RowStyle(SizeType.Absolute, DesktopTheme.Px(this, DesktopTheme.MenuHeight)));
@@ -860,17 +861,15 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
 
     private void Mount(Form? analysis)
     {
-        idleTools.Visible = idleStatus.Visible = analysis is null;
+        idleTools.Visible = analysis is null;
         if (analysis is null) return;
         var entry = chrome[analysis];
         if (entry.Toolbar is { } toolbar) toolsHost.Controls.Add(toolbar);
-        if (entry.Status is { } status) statusHost.Controls.Add(status);
     }
 
     private sealed class AnalysisChrome(Form form)
     {
         internal ToolStrip? Toolbar { get; } = DesktopTheme.Descendants(form).OfType<ToolStrip>().FirstOrDefault(strip => strip is not StatusStrip);
-        internal StatusStrip? Status { get; } = DesktopTheme.Descendants(form).OfType<StatusStrip>().FirstOrDefault();
         internal TabControl? Tabs { get; } = DesktopTheme.Descendants(form).OfType<TabControl>().FirstOrDefault();
     }
 
@@ -1289,23 +1288,12 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
             AddShortcutHints(toolbar);
             if (FindCsv(toolbar) is { } csv) csv.EnabledChanged += UpdateActiveSidebar;
         }
-        if (entry.Status is { } status)
-        {
-            Detach(status);
-            status.Font = Font;
-            status.Dock = DockStyle.Fill;
-            status.AutoSize = false;
-            status.SizingGrip = false;
-            status.AccessibleName = "분석 상태";
-            status.Items.Add(new ToolStripStatusLabel(StatusCredit) { Alignment = ToolStripItemAlignment.Right });
-        }
         if (entry.Tabs is { } tabs) tabs.SelectedIndexChanged += UpdateActiveSidebar;
         if (analysis is IFacilityTableDocument document) document.Tables.ActiveChanged += UpdateSidebar;
         AnalysisPresentation.Ensure(analysis);
         analysis.Disposed += (_, _) =>
         {
             entry.Toolbar?.Dispose();
-            entry.Status?.Dispose();
         };
         analysis.TextChanged += (_, _) =>
         {
@@ -1393,7 +1381,6 @@ internal sealed partial class WorkspaceWindow : Form, IMessageFilter
                 {
                     var entry = chrome[previous];
                     if (entry.Toolbar is { } toolbar) toolsHost.Controls.Remove(toolbar);
-                    if (entry.Status is { } status) statusHost.Controls.Remove(status);
                 }
 
                 ActiveAnalysis = analysis;

@@ -119,7 +119,7 @@ internal sealed partial class SignalWindow
                 dirty = false;
                 ClearResult();
                 tabs.SelectedTab = selectedPage;
-                SetStatus("접근로별 단독현시의 차로·교통량·신호시간을 입력하세요.");
+                SetStatus();
                 return;
             }
             SetTopologyViews(multiLeg: false);
@@ -191,10 +191,7 @@ internal sealed partial class SignalWindow
             dirty = false;
             ClearResult();
             tabs.SelectedTab = selectedPage;
-            var opened = file is null ? "편람 예제 발췌 또는 교차로 조건을 입력하세요." : $"{Path.GetFileName(file)} 열기 완료 · 입력값을 확인하세요.";
-            if (CalculationLimit(input) is { } limit)
-                opened += " · " + limit;
-            SetStatus(opened);
+            SetStatus(CalculationLimit(input));
         }
         finally { loading = false; loadingFile = false; }
     }
@@ -236,7 +233,7 @@ internal sealed partial class SignalWindow
         if (input.Approaches.Any(a => a.UnassignedInitialQueue.HasValue))
             SetStatus($"{Path.GetFileName(file)} 열기 완료 · 차로 구성에서 초기대기 합계를 배정하세요.");
         else if (imported)
-            SetStatus($"{Path.GetFileName(file)} 가져오기 완료 · {CalculationLimit(input) ?? ".khca26으로 저장할 수 있습니다."}");
+            SetStatus($"{Path.GetFileName(file)} 가져오기 완료 · .khca26으로 저장할 수 있습니다.");
         if (MissingVolumeMessage() is { } missing)
             AppMessage.Show(this, missing, "교통량 확인", MessageBoxButtons.OK, MessageBoxIcon.Warning);
     }
@@ -324,7 +321,7 @@ internal sealed partial class SignalWindow
     private Task RunBatch() => AnalysisBatchCommand.Run<SignalInput, SignalResult>(
         this, batch, "신호교차로", SignalBatch.Files,
         (folder, files, progress, cancellation) => SignalBatch.Run(folder,
-            files: files, progress: progress, cancellation: cancellation), SetStatus,
+            files: files, progress: progress, cancellation: cancellation),
         items => (Parent?.FindForm() as WorkspaceWindow)?.SetBatchResults(this, items
             .Where(item => item.Result is not null).Select(item => (item.File,
                 item.Input?.Name is { Length: > 0 } title ? title : Path.GetFileNameWithoutExtension(item.File), item.Result!.Los,
@@ -340,9 +337,7 @@ internal sealed partial class SignalWindow
         try
         {
             if (AnalyzeForExport() is not { } sheet) return;
-            if (await AnalysisSheetExport.SaveAsync(this, sheet, explainedInput!.Name.Length > 0 ? explainedInput.Name : "신호교차로", sheetExport) is { } written &&
-                !IsDisposed)
-                SetStatus($"분석지 저장 완료 · {Path.GetFileName(written)}");
+            await AnalysisSheetExport.SaveAsync(this, sheet, explainedInput!.Name.Length > 0 ? explainedInput.Name : "신호교차로", sheetExport);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)
         {
