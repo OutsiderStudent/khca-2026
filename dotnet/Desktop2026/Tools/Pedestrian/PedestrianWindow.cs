@@ -149,7 +149,7 @@ internal sealed partial class PedestrianWindow : Form, IFacilityTableDocument, I
         for (var i = 1; i <= 6; i++)
         {
             var number = i;
-            examples.DropDownItems.Add($"예제 {i} · {exampleLabels[i - 1]}", null, (_, _) => OpenDetail(PedestrianExamples.Load(number), null));
+            examples.DropDownItems.Add($"예제 {i} · {exampleLabels[i - 1]}", null, (_, _) => OpenExample(number));
         }
         toolbar.Items.Add(examples);
         var strip = new StatusStrip();

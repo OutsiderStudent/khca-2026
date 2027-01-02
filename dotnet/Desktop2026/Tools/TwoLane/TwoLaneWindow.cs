@@ -70,7 +70,7 @@ internal sealed partial class TwoLaneWindow : Form, IAnalysisDocument, IAnalysis
             var sample = TwoLaneExamples.Load(number);
             examples.DropDownItems.Add(sample.Name, null, (_, _) =>
             {
-                if (ConfirmLeave()) OpenDetail(sample, null);
+                if (ConfirmLeave()) OpenExample(number);
             });
         }
         var tools = new ToolStrip { Dock = DockStyle.Fill, GripStyle = ToolStripGripStyle.Hidden };

@@ -69,6 +69,17 @@ internal sealed partial class PedestrianWindow
         LoadInput(new(), file, showTable: true);
     }
 
+    // A handbook example that the table answers by comparing rows, or with the answer already in it.
+    private void OpenExample(int number)
+    {
+        var input = PedestrianExamples.Load(number);
+        if (TableExample.Pedestrian(number) is not { } example) { OpenDetail(input, null); return; }
+        tables.Load(example.Tables);
+        tables.ImportedTitle = null;
+        LoadInput(input, null, true);
+        status.Text = example.Notice;
+    }
+
     private void OpenDetail(PedestrianInput input, string? file)
     {
         var rows = PedestrianTable.FromDetail(input);

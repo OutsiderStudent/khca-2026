@@ -43,6 +43,17 @@ internal sealed partial class WeavingWindow
         SetStatus("분석표에 값을 입력하세요.");
     }
 
+    // A handbook example that the table answers by comparing rows, or with the answer already in it.
+    private void OpenExample(int number)
+    {
+        var input = WeavingExamples.Load(number);
+        if (TableExample.Weaving(number) is not { } example) { OpenDetail(input, null); return; }
+        tables.Load(example.Tables);
+        tables.ImportedTitle = null;
+        LoadInput(input, null, true);
+        SetStatus(example.Notice);
+    }
+
     // An input that one point can hold opens in the table.
     private void OpenDetail(WeavingInput input, string? file)
     {

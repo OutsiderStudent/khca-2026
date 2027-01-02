@@ -38,6 +38,17 @@ internal sealed partial class TwoLaneWindow
         LoadInput(new(), null, showTable: true);
     }
 
+    // A handbook example that the table answers by comparing rows, or with the answer already in it.
+    private void OpenExample(int number)
+    {
+        var input = TwoLaneExamples.Load(number);
+        if (TableExample.TwoLane(number) is not { } example) { OpenDetail(input, null); return; }
+        tables.Load(example.Tables);
+        tables.ImportedTitle = null;
+        LoadInput(input, null, true);
+        SetStatus(example.Notice);
+    }
+
     // An input that one section can hold opens in the table.
     private void OpenDetail(TwoLaneInput input, string? file)
     {
