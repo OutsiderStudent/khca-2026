@@ -149,9 +149,7 @@ internal sealed partial class WorkspaceWindow
             try
             {
                 if (AnalyzeForExport(analysis) is not { } built) return;
-                var written = await AnalysisSheetExport.SaveAsync(this, built, TabTitle(analysis), sheet);
-                if (written is not null && chrome.TryGetValue(analysis, out var entry) && entry.Status is { } status && status.Items.Count > 0)
-                    status.Items[0].Text = $"분석지 저장 완료 · {Path.GetFileName(written)}";
+                await AnalysisSheetExport.SaveAsync(this, built, TabTitle(analysis), sheet);
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)
             {

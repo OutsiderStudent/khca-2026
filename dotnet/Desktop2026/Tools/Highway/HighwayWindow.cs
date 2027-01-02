@@ -41,7 +41,6 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
     private readonly SectionTableView sections = new(SectionLayout.Freeway);
     private readonly TabPage tablePage = new("← 분석표"), inputPage = new("상세 입력"), resultPage = new("분석 결과");
     public SectionTableView? ActiveTable => tabs.SelectedTab == tablePage ? sections : null;
-    private readonly ToolStripStatusLabel status = new();
     private readonly ToolStripButton export = new("결과 CSV") { Enabled = false, Name = WorkspaceWindow.KeepResultCsv };
     private readonly DataGridView detail = AnalysisResultTable.StackedGrid(hoverOnly: true), forecast = AnalysisResultTable.StackedGrid(hoverOnly: true);
 
@@ -57,7 +56,7 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         path = null;
         importedTitle = title;
         dirty = true;
-        UpdateTitle("엑셀 분석시트 불러오기 완료 · .khca26으로 저장하세요.");
+        UpdateTitle();
     }
 
     private FacilityResultView resultView = null!;
@@ -115,7 +114,7 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
             {
                 if (!ConfirmLeave()) return;
                 OpenSections(example,FreewaySectionProject.ExampleRows(n),null);
-                UpdateTitle(n switch
+                sections.Example.Set(n switch
                 {
                     3 => "연도별 교통량을 구간으로 넣었습니다. 서비스수준 D를 넘는 해에 확장합니다.",
                     4 => "차로수별로 비교합니다. 서비스수준 C 이상인 차로수를 고르세요.",
@@ -141,8 +140,8 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         sections.Mount(tablePage);
         inputPage.Controls.Add(BuildInput());
         SectionTableView.PrepareDetailPage(inputPage);
-        sections.Edited += () => { dirty = true; UpdateTitle("분석표 변경"); };
-        sections.Status += message => status.Text = message;
+        sections.Edited += () => { dirty = true; UpdateTitle(); };
+        sections.Status += message => AnalysisToast.Notify(this, message);
         resultView = new FacilityResultView(() =>
         {
             var output = new Panel { Dock = DockStyle.Fill, Padding = new Padding(12), AutoScroll = true };
@@ -176,22 +175,18 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
             export.Enabled=result!=null;
         };
         export.Available=false;
-        var statusBar = new StatusStrip { Dock = DockStyle.Fill };
-        statusBar.Items.Add(status);
         var layout = Stack();
         layout.Dock = DockStyle.Fill;
-        layout.RowCount = 4;
+        layout.RowCount = 3;
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.Controls.Add(FacilityInputLayout.Heading("고속도로 기본구간", 2), 0, 0);
         layout.Controls.Add(toolbar, 0, 1);
         var tabHost = resultView.WithTabCommand(tabs);
         // The stack already includes this host's margin in the outer 16px inset.
         tablePage.Padding = new Padding(16) - tabHost.Margin;
         layout.Controls.Add(tabHost, 0, 2);
-        layout.Controls.Add(statusBar, 0, 3);
         Controls.Add(layout);
 
         foreach (var value in new[] { lanes, width, median, shoulder, slope, slopeLength, openLanes,
@@ -345,7 +340,7 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         tabs.Present(showTable ? tablePage : inputPage);
         RefreshFields();
         FacilityDetails.AfterLoad(this, destination is not null);
-        UpdateTitle(destination is null ? "분석 조건을 입력하세요." : "파일 열기 완료 · 입력값을 확인하세요.");
+        UpdateTitle();
     }
 
     private void Changed()
@@ -361,7 +356,7 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         dirty = true;
         ClearResults();
         RefreshFields();
-        UpdateTitle("입력 변경 · F5로 분석");
+        UpdateTitle();
     }
 
     private void RefreshFields()
@@ -439,9 +434,8 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         designPlan!.Visible = calculated.Design?.RequiredLanes is <= 8;
         designPlan.Invalidate();
         export.Enabled = true;
-        var basis = ModeLabels[(int)Mode];
         UpdateTitle(calculated.CapacityExceeded || calculated.Planning?.Future.CapacityExceeded == true
-            ? $"{basis} 완료 · 용량을 초과한 시점의 밀도는 등급 경계인 28.0 초과로 표시합니다." : $"{basis} 완료");
+            ? "용량을 초과한 시점의 밀도는 등급 경계인 28.0 초과로 표시합니다." : null);
     }
 
     private static void FitTable(DataGridView grid)
@@ -616,13 +610,13 @@ internal sealed class HighwayWindow : Form, IAnalysisDocument, IAnalysisSheetSou
         });
     }
 
-    private bool Guard(Action action) => AppMessage.TryInputAction(this, action, message => status.Text = message);
+    private bool Guard(Action action) => AppMessage.TryInputAction(this, action);
 
-    private void UpdateTitle(string message)
+    private void UpdateTitle(string? message = null)
     {
         var current = path is null ? importedTitle ?? name.Text : Path.GetFileName(path);
         Text = $"고속도로 기본구간 · {Program.ProductName}{(current.Length == 0 ? "" : $" · {current}")}{(dirty ? " *" : "")}";
-        status.Text = message;
+        AnalysisToast.Notify(this, message);
     }
 
     private static string Density(double? density) => density is { } estimated ? ResultNumber.Format(estimated, 1, ResultMeasure.LowerInclusive) : "28.0 초과";

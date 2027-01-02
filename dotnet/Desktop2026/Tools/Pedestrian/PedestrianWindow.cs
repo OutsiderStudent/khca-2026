@@ -35,7 +35,6 @@ internal sealed partial class PedestrianWindow : Form, IFacilityTableDocument, I
     private static readonly string[] ObstaclePositions = ["왼쪽", "중앙", "오른쪽", "미지정"];
     private readonly DataGridView results = AnalysisResultTable.Grid(["산정 항목", "값", "단위·근거"], [], hoverOnly: true);
     private readonly FacilityResultView resultView;
-    private readonly ToolStripStatusLabel status = new();
     private readonly TableLayoutPanel table = FacilityInputLayout.FormRows();
     private readonly TableLayoutPanel geometry = FacilityInputLayout.FormRows();
     private readonly TableLayoutPanel demand = FacilityInputLayout.FormRows();
@@ -132,7 +131,7 @@ internal sealed partial class PedestrianWindow : Form, IFacilityTableDocument, I
                 var notices = new List<string> { "KHCS 내보내기 완료" };
                 if (input.PeakMinutes != 15) notices.Add("관측 인원을 15분 기준으로 환산했습니다.");
                 if (PedestrianFiles.KhcsObstaclePrecisionNotice(input) is { } notice) notices.Add(notice);
-                status.Text = string.Join(" · ", notices);
+                AnalysisToast.Notify(this, string.Join(" · ", notices));
             }
         });
         toolbar.Items.Add(run);
@@ -152,8 +151,6 @@ internal sealed partial class PedestrianWindow : Form, IFacilityTableDocument, I
             examples.DropDownItems.Add($"예제 {i} · {exampleLabels[i - 1]}", null, (_, _) => OpenExample(number));
         }
         toolbar.Items.Add(examples);
-        var strip = new StatusStrip();
-        strip.Items.Add(status);
         facilityPreview = new FacilityPreview(DrawFacility);
         peak.SelectedIndexChanged += (_, _) => UpdateFacilityPreview();
         foreach (var box in new[] { width.Box, length.Box, obstruction.Box, people.Box })
@@ -167,7 +164,6 @@ internal sealed partial class PedestrianWindow : Form, IFacilityTableDocument, I
         mainTabs = FacilityInputLayout.Pages(tables, tabs, resultTab, facilityPreview);
         Controls.Add(FacilityInputLayout.View("보행자시설", 13, resultView.WithTabCommand(mainTabs)));
         Controls.Add(toolbar);
-        Controls.Add(strip);
         edits.Changed += () => analyzed = null;
         InitTable();
         edits.Attach(this, () => Guard(Save), name, facility, mode, peak, target, direct, width.Box, obstruction.Box, people.Box, speed.Box, length.Box, obstacles);
@@ -262,7 +258,6 @@ internal sealed partial class PedestrianWindow : Form, IFacilityTableDocument, I
         AnalysisPresentation.Clear(this);
         resultView.Clear();
         FacilityDetails.AfterLoad(this, source is not null);
-        status.Text = source is null ? "분석 조건을 입력하세요." : $"{Path.GetFileName(source)} 열기 완료";
         edits.Reset(replaceInput: true);
     }
 
@@ -363,7 +358,6 @@ internal sealed partial class PedestrianWindow : Form, IFacilityTableDocument, I
         results.Rows.Clear();
         AnalysisPresentation.Clear(this);
         resultView.Clear();
-        status.Text = "분석 결과 없음 · 입력을 확인하세요.";
         var input = ReadInput(forAnalysis: true);
         if (input.Facility == PedestrianFacility.WaitingArea)
         {
@@ -424,9 +418,9 @@ internal sealed partial class PedestrianWindow : Form, IFacilityTableDocument, I
             (input.Mode == PedestrianMode.Design ? "목표 서비스수준" : "서비스수준", result.Los));
         mainTabs.SelectedTab = resultTab;
         AnalysisPresentation.Publish(this, "2026 도로용량편람", results);
-        status.Text = input.Facility == PedestrianFacility.Walkway && input.Mode == PedestrianMode.Operation && input.WalkingSpeed == 0
+        AnalysisToast.Notify(this, input.Facility == PedestrianFacility.Walkway && input.Mode == PedestrianMode.Operation && input.WalkingSpeed == 0
             ? "보행속도 미입력으로 표 13-1의 서비스수준별 기준값을 표시했습니다."
-            : "분석 완료";
+            : null);
     }
 
     internal void Open(string? requested = null) => Guard(() =>
@@ -458,7 +452,7 @@ internal sealed partial class PedestrianWindow : Form, IFacilityTableDocument, I
         path = destination;
         if (chooseFolder) SaveLocation.RememberFile(destination);
         RecentFiles.Add(destination);
-        status.Text = "보행자시설 프로젝트 저장 완료";
+        AnalysisToast.Notify(this, "보행자시설 프로젝트 저장 완료");
         edits.Reset();
     }
 

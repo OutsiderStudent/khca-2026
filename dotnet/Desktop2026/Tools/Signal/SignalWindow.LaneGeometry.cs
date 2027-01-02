@@ -120,7 +120,7 @@ internal sealed partial class SignalWindow
         finally { loading = false; }
         Changed();
         sketch.DisplayApproachChange(clock, added: false, departure);
-        SetStatus($"{name} 접근로 삭제 · {legs.Count - 1}지 교차로");
+        SetStatus();
     }
 
     private void AddDiagonalLeg(int clock)
@@ -206,7 +206,7 @@ internal sealed partial class SignalWindow
             if (lane >= rows.Length) return;
             rows[lane].Cells[2].Value = SignalAnalysis.TurnName(turns);
             FocusLane(rows[lane]);
-            SetStatus($"{SignalDrawingMap.DirectionLabel(direction)} {lane + 1}차로 노면표시: {(turns == SignalTurn.None ? "미지정" : SignalAnalysis.TurnName(turns))}");
+            SetStatus();
         }
         return new LaneMarkingDialog(SignalDrawingMap.DirectionLabel(direction), count, start, batch, AllowedMarkings(direction), Current, Apply,
             canApply: (lane, turns) => Rows().ElementAtOrDefault(lane) is { } row && ConfirmLastUTurnLaneChange(row, turns));

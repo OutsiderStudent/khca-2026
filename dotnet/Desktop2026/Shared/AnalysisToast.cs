@@ -8,6 +8,10 @@ internal sealed class AnalysisToast : Panel
     private readonly System.Windows.Forms.Timer lifetime = new() { Interval = 100 };
     private int remaining;
     private bool leaving;
+    private readonly FlowLayoutPanel row;
+    private readonly Label caption;
+    private readonly int actionCount;
+    private readonly List<(string Text, int Duration, (string Label, Action Run)[] Actions)> pending = [];
 
     private AnalysisToast(Form owner, string message, int duration, (string Label, Action Run)[] actions)
     {
@@ -20,7 +24,8 @@ internal sealed class AnalysisToast : Panel
         AccessibleName = message;
         SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
 
-        var row = new FlowLayoutPanel
+        actionCount = actions.Length;
+        row = new FlowLayoutPanel
         {
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
@@ -28,7 +33,7 @@ internal sealed class AnalysisToast : Panel
             Padding = new Padding(16, 8, 8, 8),
             WrapContents = false,
         };
-        row.Controls.Add(new Label
+        caption = new Label
         {
             Text = message,
             UseMnemonic = false,
@@ -36,13 +41,14 @@ internal sealed class AnalysisToast : Panel
             ForeColor = DesktopTheme.CustomColors ? DesktopTheme.Text : SystemColors.WindowText,
             BackColor = Color.Transparent,
             Margin = new Padding(0, 8, 8, 0),
-        });
+        };
+        row.Controls.Add(caption);
         foreach (var (label, run) in actions)
         {
             var button = new RoundedButton { Text = label, AutoSize = true, Margin = new Padding(4, 0, 0, 0) };
             button.Click += (_, _) =>
             {
-                Dismiss(owner);
+                CloseToast();
                 run();
             };
             row.Controls.Add(button);
@@ -56,6 +62,25 @@ internal sealed class AnalysisToast : Panel
         window.Deactivate += TrackActivity;
         window.SizeChanged += TrackActivity;
         lifetime.Tick += Tick;
+    }
+
+    internal static void Notify(Form owner, string? text)
+    {
+        if (owner.IsDisposed || owner.Disposing || string.IsNullOrWhiteSpace(text)) return;
+        // An imported document can be populated before the workspace mounts it.
+        if (!owner.Visible)
+        {
+            owner.VisibleChanged += OnShown;
+            return;
+        }
+        Show(owner, text, text.Length > 32 || text.Contains('\n') ? 8000 : 4000);
+
+        void OnShown(object? sender, EventArgs e)
+        {
+            if (!owner.Visible) return;
+            owner.VisibleChanged -= OnShown;
+            Notify(owner, text);
+        }
     }
 
     internal static void ShowUndo(Form owner, string text, Action undo) =>
@@ -88,25 +113,72 @@ internal sealed class AnalysisToast : Panel
     private static void Show(Form owner, string text, int duration, params (string Label, Action Run)[] actions)
     {
         if (owner.IsDisposed || !owner.Visible) return;
-        Dismiss(owner);
+        if (owner is WorkspaceWindow { ActiveAnalysis: { Visible: true } active }) owner = active;
+        var current = owner.Controls.OfType<AnalysisToast>().FirstOrDefault();
+        if (current is not null)
+        {
+            // Only the latest PHF operation can be undone. Keep other actions available.
+            if (actions.Length == 1) current.pending.RemoveAll(item => item.Actions.Length == 1);
+            var replaceUndo = current.actionCount == 1 && actions.Length == 1;
+            var prioritizeAction = current.actionCount == 0 && actions.Length > 0;
+            if (!replaceUndo && !prioritizeAction)
+            {
+                if (actions.Length > 0 || current.AccessibleName != text && !current.pending.Any(item => item.Text == text))
+                    current.pending.Add((text, duration, actions));
+                return;
+            }
+            if (prioritizeAction && !current.leaving && current.AccessibleName is { } interrupted)
+                current.pending.Insert(0, (interrupted, current.remaining, []));
+            current.Dispose();
+        }
         var toast = new AnalysisToast(owner, text, duration, actions);
         owner.Controls.Add(toast);
+        if (current is not null) toast.pending.AddRange(current.pending);
+        toast.Fit();
         toast.BringToFront();
         toast.motion.Start(MotionClock.Normal);
         toast.Position();
         toast.TrackActivity(null, EventArgs.Empty);
     }
 
-    internal static void Dismiss(Form owner) => owner.Controls.OfType<AnalysisToast>().FirstOrDefault()?.Dispose();
+    internal static void Dismiss(Form owner)
+    {
+        if (owner.Controls.OfType<AnalysisToast>().FirstOrDefault() is not { } current) return;
+        current.pending.RemoveAll(item => item.Actions.Length == 1);
+        if (current.actionCount == 1) current.CloseToast();
+    }
 
-    private void Reposition(object? sender, EventArgs e) => Position();
+    private void CloseToast()
+    {
+        Dispose();
+        if (pending.Count == 0 || owner.IsDisposed || !owner.Visible) return;
+        var next = pending[0];
+        Show(owner, next.Text, next.Duration, next.Actions);
+        if (owner.Controls.OfType<AnalysisToast>().FirstOrDefault() is { } toast)
+            toast.pending.AddRange(pending.Skip(1));
+    }
+
+    private void Fit()
+    {
+        var buttons = row.Controls.OfType<Button>().Sum(button => button.Width + button.Margin.Horizontal);
+        var available = owner.ClientSize.Width - DesktopTheme.Px(owner, 32) - row.Padding.Horizontal
+            - caption.Margin.Horizontal - buttons;
+        caption.MaximumSize = new Size(Math.Max(1, Math.Min(DesktopTheme.Px(owner, 560), available)), 0);
+        Size = row.GetPreferredSize(Size.Empty);
+    }
+
+    private void Reposition(object? sender, EventArgs e)
+    {
+        Fit();
+        Position();
+    }
 
     private void Position()
     {
         var progress = motion.At(leaving ? MotionClock.Short : MotionClock.Normal, 0, MotionClock.Out);
         if (leaving && progress >= 1)
         {
-            Dispose();
+            CloseToast();
             return;
         }
         var edge = DesktopTheme.Px(owner, 16);

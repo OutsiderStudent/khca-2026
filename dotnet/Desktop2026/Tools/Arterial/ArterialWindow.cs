@@ -26,7 +26,6 @@ internal sealed partial class ArterialWindow : Form, IFacilityTableDocument, IAn
     private readonly SectionTabs mainTabs;
     private readonly AnalysisWindows windows;
     private readonly TabControl tabs = new() { Dock = DockStyle.Fill };
-    private readonly ToolStripStatusLabel status = new();
     private FacilityResultView resultView = null!;
     private FacilityReport? report;
 
@@ -136,7 +135,7 @@ internal sealed partial class ArterialWindow : Form, IFacilityTableDocument, IAn
                     notices.Add("음수 통행시간 또는 접근지체를 원래 값으로 저장했습니다.");
                 if (input.Segments.Any(segment => segment.CombineWithNextCrosswalk))
                     notices.Add("묶은 횡단보도를 하류 종점 한 곳으로 기록했습니다. 개별 자료는 자체 프로젝트에서 확인할 수 있습니다.");
-                status.Text = string.Join(" · ", notices);
+                AnalysisToast.Notify(this, string.Join(" · ", notices));
             });
         });
         toolbar.Items.Add(run);
@@ -145,12 +144,9 @@ internal sealed partial class ArterialWindow : Form, IFacilityTableDocument, IAn
         examples.DropDownItems.Add("예제 2 · 교통신호 지체산정 결과", null, (_, _) => Guard(() => OpenDetail(ArterialExamples.Load(2), null)));
         examples.DropDownItems.Add("예제 3 · 신호교차로 입체화 후", null, (_, _) => Guard(() => OpenDetail(ArterialExamples.Load(3), null)));
         toolbar.Items.Add(examples);
-        var strip = new StatusStrip();
-        strip.Items.Add(status);
         mainTabs = FacilityInputLayout.Pages(tables, tabs, resultPage);
         Controls.Add(FacilityInputLayout.View("도시부 간선도로", 12, resultView.WithTabCommand(mainTabs)));
         Controls.Add(toolbar);
-        Controls.Add(strip);
         InitTable();
         edits.Attach(this, () => Guard(Save), name, startPoint, endPoint, direction, lanes, method, segments, samples, unmatchedDelays);
         FacilityDetails.InCard("arterial", "location", startPoint, endPoint);
@@ -217,7 +213,6 @@ internal sealed partial class ArterialWindow : Form, IFacilityTableDocument, IAn
         mainTabs.Present(showTable);
         tabs.SelectedIndex = 0;
         FacilityDetails.AfterLoad(this, source is not null);
-        status.Text = source is null ? "소구간과 통행 조사자료를 입력하세요." : $"{Path.GetFileName(source)} 열기 완료";
         edits.Reset(replaceInput: true);
     }
 
@@ -283,7 +278,7 @@ internal sealed partial class ArterialWindow : Form, IFacilityTableDocument, IAn
             ("평균 통행속도 (km/h)", speedText), ("서비스수준", result.Los ?? "—"));
         mainTabs.SelectedTab = resultPage;
         if (criteria is PresentationGrid thresholdGrid) thresholdGrid.HighlightLinkedRow(matchingCriterion);
-        status.Text = result.Notices.Count == 0 ? "분석 완료" : string.Join(" ", result.Notices);
+        AnalysisToast.Notify(this, string.Join(" ", result.Notices));
     }
 
     internal void Open(string? requested = null) => Guard(() =>
@@ -315,7 +310,7 @@ internal sealed partial class ArterialWindow : Form, IFacilityTableDocument, IAn
         path = destination;
         if (chooseFolder) SaveLocation.RememberFile(destination);
         RecentFiles.Add(destination);
-        status.Text = "간선도로 프로젝트 저장 완료";
+        AnalysisToast.Notify(this, "간선도로 프로젝트 저장 완료");
         edits.Reset();
     }
 

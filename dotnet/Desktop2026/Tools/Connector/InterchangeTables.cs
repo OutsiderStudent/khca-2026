@@ -142,6 +142,7 @@ internal sealed class InterchangeTables : FacilityTableHost
 
     internal override void Load(TableRow[][] rows)
     {
+        Example.Set(null);
         interchanges.Clear();
         foreach (var source in rows.Length > 0 ? rows[0] : [])
         {

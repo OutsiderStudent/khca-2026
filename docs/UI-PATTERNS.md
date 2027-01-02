@@ -191,6 +191,8 @@ beta.57 main `dd453eea`를 기준으로 작성했습니다. 교차로 3종의 �
 | 교차로 입력의 기존 기본값 힌트 | 표시·숨김 시 글자색 전환 | 120ms | 즉시 표시·숨김 | `App/DefaultHints.cs` |
 | 입력 콤보·달력 팝업 | Windows 팝업의 페이드 인과 4px 슬라이드 다운 | 120ms | 즉시 표시 | `Shared/NativeChrome.PopupMotion.cs` |
 
+좌측 하단은 편람·프로그램 이름과 버전·제작자 표기로 고정합니다. 다른 곳에서 확인할 수 없는 안내는 오른쪽 아래에 4초간, 긴 문구는 8초간 표시합니다. 편람 예제의 답과 확인 기준은 분석표 위에서 값을 고쳐도 유지합니다.
+
 공용 시간은 `Shared/MotionClock.cs`의 120·200·320ms입니다. Windows 애니메이션 효과 또는 보기 메뉴의 모션 줄이기가 전환을 제어합니다. 숫자와 계산 결과는 즉시 최종 상태를 표시합니다. 교통량 표의 셀 편집과 이동에는 효과를 넣지 않습니다.
 
 아래 표에서 별도 구현 위치를 적지 않은 모션은 적용 예정입니다. 현재 구현은 입력 토글의 `Shared/ToggleSwitch.cs`, 탭 헤더의 `Shared/TabHeader.cs`, 툴바 색의 `Shared/AnalysisToolbarRenderer.cs`를 확인합니다. 미확인 배지 바운스와 모션 줄이기의 강조색은 통합 브랜치의 `App/WorkspaceWindow.NavigationBadges.cs`에 있습니다.
@@ -216,7 +218,6 @@ beta.57 main `dd453eea`를 기준으로 작성했습니다. 교차로 3종의 �
 | 저장 안 됨 '*' 표시 (`Shared/DocumentTabStrip.cs`) | 탭 이름은 바로 표시하고 별표만 페이드 인 | 짧게 | 즉시 |
 | 분석 탭 전환(내용) (`App/WorkspaceWindow.cs`, `Shared/ContentAppearance.cs`) | 표시 문구 페이드 | 짧게 | 즉시 |
 | 하위 탭 전환 (`Shared/DesktopTheme.cs`, `Shared/ContentAppearance.cs`) | 활성 알약 슬라이드 + 표시 문구 페이드 | 짧게 | 즉시 |
-| 상태 표시줄 문구 (`Shared/StatusMotionRenderer.cs`) | 크로스페이드 | 짧게 | 즉시 |
 | 분석 도구 선택창 | 열기: 페이드 + 스케일(0.96→1) / 그룹: 아코디언 + 화살표 회전 · `App/AnalysisToolDialog.cs` | 보통 | 즉시 |
 | 확인창·오류창·업데이트 안내창 | 열기: 페이드 + 스케일(0.96→1) / 닫기: 페이드 | 보통 / 짧게 | 즉시 |
 
@@ -252,7 +253,7 @@ beta.57 main `dd453eea`를 기준으로 작성했습니다. 교차로 3종의 �
 | 도면 접근로 라벨 클릭 (`Tools/Roundabout/RoundaboutWindow.ResultPlan.cs`, `Shared/PresentationGrid.cs`) | 해당 행으로 부드러운 스크롤 + 하이라이트 펄스 1회 | 보통 | 즉시 이동 + 하이라이트 1초 |
 | 도면 표시 항목 변경 (`Tools/Roundabout/RoundaboutPlan.cs`) | 이전 라벨과 새 라벨 크로스페이드 | 짧게 | 즉시 |
 | 도면 접기·펼치기 (`Tools/Roundabout/RoundaboutWindow.ResultPlan.cs`) | 도면 높이 아코디언 | 보통 | 즉시 |
-| 분석지 내보내기·일괄 분석 (`Shared/ToolbarActivity.cs`) | 300ms 뒤 명령 아이콘 자리에 진행 표시, 완료 후 120ms 동안 페이드 아웃. 일괄 분석은 파일 순서를 상태 표시줄에 표시. 분석지 저장 완료 알림에 '열기'·'폴더 열기' 제공 | 진행 중 | 점을 고정해 표시하고 명령 이름과 상태 문구 유지. 완료 즉시 닫힘 |
+| 분석지 내보내기·일괄 분석 (`Shared/ToolbarActivity.cs`) | 300ms 뒤 명령 아이콘 자리에 진행 표시, 완료 후 120ms 동안 페이드 아웃. 일괄 분석은 도구 모음 단추의 도움말에 파일 순서를 표시. 분석지 저장 완료 알림에 '열기'·'폴더 열기' 제공 | 진행 중 | 점을 고정해 표시하고 명령 이름 유지. 완료 즉시 닫힘 |
 | 큰 파일 열기 | 300ms 뒤 상태줄에 처리한 파일 수를 진행 막대로 표시합니다. `App/WorkspaceWindow.ProjectOpen.cs` | 작업 시간 | 동일한 진행 막대 |
 | 토스트 | 오른쪽 아래에서 슬라이드 인 → 4초 후 페이드 아웃(취소 버튼이 있으면 8초). 마우스를 올리면 유지 | 보통 | 즉시 |
 
@@ -273,7 +274,7 @@ beta.57 main `dd453eea`를 기준으로 작성했습니다. 교차로 3종의 �
   - 공용 안내창과 같은 열기 투명도 전환
   - 선택 카드의 테두리와 바탕 색 전환 (짧게)
   - 이전·다음 차로로 넘어갈 때 제목 슬라이드 (짧게). 모션 줄이기에서는 즉시 표시합니다.
-- PHF 일괄 적용: 현재 접근로의 PHF 입력칸 테두리를 한 번 강조합니다. 모션 줄이기에서는 값과 상태 문구, 기존 취소 버튼을 즉시 표시합니다. 테두리는 `Shared/ReferenceField.cs`, 적용과 취소는 `Tools/Signal/SignalWindow.BulkPhf.cs`에 있습니다. `Shared/AnalysisToast.cs`의 취소 알림은 8초간 표시합니다. 마우스나 키보드 포커스가 알림에 있으면 시간을 멈춥니다.
+- PHF 일괄 적용: 현재 접근로의 PHF 입력칸 테두리를 한 번 강조합니다. 모션 줄이기에서는 값과 취소 알림, 기존 취소 버튼을 즉시 표시합니다. 테두리는 `Shared/ReferenceField.cs`, 적용과 취소는 `Tools/Signal/SignalWindow.BulkPhf.cs`에 있습니다. `Shared/AnalysisToast.cs`의 취소 알림은 8초간 표시합니다. 마우스나 키보드 포커스가 알림에 있으면 시간을 멈춥니다.
 - 신호 최적화의 주기 범위 검색: 300ms 이상이면 진행 인디케이터를 표시합니다. 모션 줄이기와 비활성 창에는 정지 문구를 사용합니다. `Tools/Signal/SignalWindow.Optimization.cs`. 최적화 적용 직후 결과 탭에서 계산 결과를 확인할 수 있습니다. 현시 탭으로 돌아오면 바뀐 녹색시간과 주기가 1.5초 동안 강조됩니다. 모션 줄이기에서는 강조를 고정했다가 끕니다. 새 입력이나 파일로 바꾸면 강조를 지웁니다. `Tools/Signal/PhaseCardStrip.cs`.
 
 **비신호교차로**

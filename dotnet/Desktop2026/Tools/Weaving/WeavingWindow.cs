@@ -41,7 +41,6 @@ internal sealed partial class WeavingWindow : Form, IFacilityTableDocument, IAna
         AutoSize = true, Dock = DockStyle.Top, Padding = new Padding(7), Visible = false,
         AccessibleName = "KHCS 베타 비교",
     };
-    private readonly ToolStripStatusLabel status = new();
     private readonly ToolStripButton export = new("결과 CSV") { Enabled = false };
     private readonly WeavingSketch sketch;
     private Panel inputCards = null!;
@@ -102,11 +101,8 @@ internal sealed partial class WeavingWindow : Form, IFacilityTableDocument, IAna
         SectionTableView.PrepareDetailPage(input);
         tabs.AddPages(tables.Page, input, output);
         InitTable();
-        var bar = new StatusStrip();
-        bar.Items.Add(status);
         Controls.Add(FacilityInputLayout.View("고속도로 엇갈림구간", 4, resultView.WithTabCommand(tabs)));
         Controls.Add(toolbar);
-        Controls.Add(bar);
 
         foreach (var value in new[] { length, minimum, maximum, step, grade, gradeLength, phf, width, shoulder, passenger, light, middle, heavy,
             through, entry, exit, rampThrough, rampOne, rampTwo, weavingSpeed, nonweavingSpeed })
@@ -255,7 +251,7 @@ internal sealed partial class WeavingWindow : Form, IFacilityTableDocument, IAna
         tabs.Present(showTable);
         RefreshInputs();
         FacilityDetails.AfterLoad(this, destination is not null);
-        SetStatus(destination is null ? "분석 조건을 입력하세요." : "파일 열기 완료 · 입력값을 확인하세요.");
+        SetStatus();
     }
 
     private void Changed()
@@ -264,7 +260,7 @@ internal sealed partial class WeavingWindow : Form, IFacilityTableDocument, IAna
         dirty = true;
         ClearResults();
         RefreshInputs();
-        SetStatus("입력 변경 · F5로 분석");
+        SetStatus();
     }
 
     private void RefreshInputs()
@@ -389,7 +385,7 @@ internal sealed partial class WeavingWindow : Form, IFacilityTableDocument, IAna
         else trials.Visible = false;
         Fit(detail);
         export.Enabled = true;
-        SetStatus(calculated.IsBetaOnly ? "KHCS 베타 비교 완료" : calculated.Input.IsDesign ? "길이 설계 완료" : "운영분석 완료");
+        SetStatus();
     }
 
     private static IEnumerable<(string Label, string Value, string Unit)> Summary(WeavingResult value)
@@ -572,13 +568,13 @@ internal sealed partial class WeavingWindow : Form, IFacilityTableDocument, IAna
         });
     }
 
-    private bool Guard(Action action) => AppMessage.TryInputAction(this, action, message => status.Text = message);
+    private bool Guard(Action action) => AppMessage.TryInputAction(this, action);
 
-    private void SetStatus(string message)
+    private void SetStatus(string? message = null)
     {
         var title = path is null ? TableTitle ?? name.Text : Path.GetFileName(path);
         Text = $"엇갈림구간 · {Program.ProductName}{(title.Length == 0 ? "" : $" · {title}")}{(dirty ? " *" : "")}";
-        status.Text = message;
+        AnalysisToast.Notify(this, message);
     }
 
     private static Control Scrolling(Control content) => new Panel

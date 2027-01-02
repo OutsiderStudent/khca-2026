@@ -17,7 +17,6 @@ internal sealed partial class DiamondWindow : Form, IAnalysisDocument, IAnalysis
     private readonly DiamondLinkMotion linkLaneMotion;
     private readonly TextBox name = new() { Width = 260 };
     private readonly Dictionary<string, TextBox> fields = new();
-    private readonly ToolStripStatusLabel status = new();
     private readonly DataGridView geometry = Grid("접근로", "사용", "좌회전 차로", "직진 차로", "우회전 차로", "차로폭 (m)", "경사 (%)",
         "상류링크 길이 (m)", "순행속도 (km/h)");
     private readonly DataGridView traffic = Grid("접근로", "좌회전", "직진", "우회전", "유턴", "좌 FU", "직 FU", "우 FU", "유 FU",
@@ -274,12 +273,9 @@ internal sealed partial class DiamondWindow : Form, IAnalysisDocument, IAnalysis
             if (e.TabPage != signalTab) return;
             Guard(RefreshTimings);
         };
-        var strip = new StatusStrip();
-        strip.Items.Add(status);
         mainTabs = FacilityInputLayout.Pages(PairPage(), tabs, resultPage);
         Controls.Add(FacilityInputLayout.View("연결로–일반도로 결합부", 9, resultView.WithTabCommand(mainTabs)));
         Controls.Add(toolbar);
-        Controls.Add(strip);
         edits.Attach(this, () => Guard(Save), [name, geometry, traffic, originDestination, details, timings, useOriginDestination, .. fields.Values]);
         FillDetail(DiamondExamples.Blank(), null, true);
         var phf = fields["phf"];
@@ -385,7 +381,6 @@ internal sealed partial class DiamondWindow : Form, IAnalysisDocument, IAnalysis
         // The page of the two junctions stays in place while its own input loads.
         if (!pairs) mainTabs.Present(false);
         tabs.SelectedIndex = 0;
-        status.Text = source is null ? "기본 조건과 접근로 교통량을 입력하세요." : $"{Path.GetFileName(source)} 열기 완료";
         FacilityDetails.AfterLoad(this, source is not null);
         edits.Reset(replaceInput: true);
     }
@@ -541,7 +536,6 @@ internal sealed partial class DiamondWindow : Form, IAnalysisDocument, IAnalysis
             mainTabs.SelectedTab = resultPage;
             resultView.EnsureBody();
             resultTabs.SelectedTab = independentResultPage;
-            status.Text = independent.All(row => row.Result is not null) ? "두 교차로 독립 분석 완료" : "개별 교차로의 분석 상태를 확인하세요.";
             return;
         }
         var input = calculation.Input;
@@ -568,7 +562,7 @@ internal sealed partial class DiamondWindow : Form, IAnalysisDocument, IAnalysis
                 string.Join(" → ", route.Path.Select(group => $"{DiamondAnalysis.LegName(group.Leg)}-{group.Code}")));
         mainTabs.SelectedTab = resultPage;
         resultTabs.SelectedIndex = 0;
-        status.Text = result.Notices.Count == 0 ? "분석 완료" : string.Join(" ", result.Notices);
+        AnalysisToast.Notify(this, string.Join(" ", result.Notices));
     }
 
     private void ConnectSignal(int number, string? requested = null)
@@ -585,7 +579,6 @@ internal sealed partial class DiamondWindow : Form, IAnalysisDocument, IAnalysis
         else eastSignal = signal;
         edits.MarkChanged();
         UpdateSignalSources();
-        status.Text = signal is null ? $"교차로{number} 연결 해제" : $"교차로{number} 입력 연결 완료";
     }
 
     private void UpdateSignalSources()
@@ -639,7 +632,7 @@ internal sealed partial class DiamondWindow : Form, IAnalysisDocument, IAnalysis
         path = destination;
         if (chooseFolder) SaveLocation.RememberFile(destination);
         RecentFiles.Add(destination);
-        status.Text = "결합부 프로젝트 저장 완료";
+        AnalysisToast.Notify(this, "결합부 프로젝트 저장 완료");
         edits.Reset();
     }
 
@@ -657,8 +650,8 @@ internal sealed partial class DiamondWindow : Form, IAnalysisDocument, IAnalysis
             var message = useBetaPrecision ? "베타 입력 정밀도로 KHCS 파일 변환 완료" : "KHCS 파일 변환 완료";
             if (input.OriginDestinationDemand is not null)
                 message += " · 기종점 교통량을 회전교통량으로 변환했습니다.";
-            status.Text = DiamondFiles.KhcsTrimsMetadata(input)
-                ? message + " · 베타에서 재저장하면 결합부 명칭·조사 정보의 앞뒤 공백이 제거됩니다." : message;
+            AnalysisToast.Notify(this, DiamondFiles.KhcsTrimsMetadata(input)
+                ? message + " · 베타에서 재저장하면 결합부 명칭·조사 정보의 앞뒤 공백이 제거됩니다." : message);
         }
     }
 

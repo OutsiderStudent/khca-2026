@@ -17,7 +17,6 @@ internal sealed partial class BicycleWindow
         path = null;
         tables.ImportedTitle = title;
         edits.MarkChanged();
-        status.Text = "엑셀 분석시트 불러오기 완료 · .khca26으로 저장하세요.";
     }
 
     AnalysisSheet? ITableDocument.SectionSheet() => tables.Sheet((input, result) =>
@@ -27,7 +26,7 @@ internal sealed partial class BicycleWindow
     {
         edits.Pending = () => tables.Pending;
         tables.Edited += edits.MarkChanged;
-        tables.Status += message => status.Text = message;
+        tables.Status += message => AnalysisToast.Notify(this, message);
     }
 
     private void NewTable()
@@ -35,7 +34,6 @@ internal sealed partial class BicycleWindow
         tables.Clear();
         tables.ImportedTitle = null;
         LoadInput(new(), showTable: true);
-        status.Text = "분석표에 값을 입력하세요.";
     }
 
     private void OpenTable(string file)
@@ -51,6 +49,5 @@ internal sealed partial class BicycleWindow
         tables.Load(rows is null ? [] : input.Mode == BicycleMode.Basic ? [rows, []] : [[], rows]);
         tables.ImportedTitle = null;
         LoadInput(input, file, rows is not null);
-        if (rows is not null) status.Text = (file is null ? "" : $"{Path.GetFileName(file)} 열기 완료 · ") + "분석표로 열었습니다.";
     }
 }

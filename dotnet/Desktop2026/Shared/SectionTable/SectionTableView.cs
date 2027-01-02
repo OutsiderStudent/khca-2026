@@ -219,6 +219,7 @@ internal sealed partial class SectionTableView : UserControl, IResultTable
 
     internal void LoadRows(IEnumerable<SectionRow> source)
     {
+        Example.Set(null);
         ClearRefusals();
         syncing=true;
         grid.CancelEdit();
@@ -293,8 +294,7 @@ internal sealed partial class SectionTableView : UserControl, IResultTable
         // A row without a volume is left alone, so it is named here.
         var waiting=Enumerable.Range(0,analyses.Count).Where(n=>rows[n].Count>0 && !analyses[n].Applied.HasTraffic).ToArray();
         if (first<0 && waiting.Length>0) Go(waiting[0]);
-        Status?.Invoke($"{analyses.Count(a=>a.Result!=null)}개 구간을 분석했습니다."+(waiting.Length==0 ? "" :
-            $" {waiting[0]+1}행{(waiting.Length>1 ? $" 외 {waiting.Length-1}개 행" : "")}은 교통량이 비어 있어 분석하지 않았습니다."));
+        if (waiting.Length > 0) Status?.Invoke($"{waiting[0]+1}행{(waiting.Length>1 ? $" 외 {waiting.Length-1}개 행" : "")}은 교통량이 비어 있어 분석하지 않았습니다.");
     }
 
     private void Go(int row)
@@ -318,7 +318,8 @@ internal sealed partial class SectionTableView : UserControl, IResultTable
         RefreshDetails();
     }
 
-    internal void Mount(TabPage page) => page.Controls.AddRange([this,notices]);
+    internal ExampleNotice Example { get; } = new();
+    internal void Mount(TabPage page) => page.Controls.AddRange([this, notices, Example]);
 
     internal void ActivateNotice(int index)
     {
@@ -476,7 +477,7 @@ internal sealed partial class SectionTableView : UserControl, IResultTable
                 grid.InvalidateCell(start);
             }));
         }
-        if(rejected>0) message+=" "+RefusedPaste(rejected,refusedCells);
+        if(rejected>0) RefusedPaste(rejected,refusedCells);
         if(message.Length>0) Status?.Invoke(message.Trim());
     }
 }

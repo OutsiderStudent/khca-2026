@@ -14,7 +14,6 @@ internal sealed partial class TwoLaneWindow : Form, IAnalysisDocument, IAnalysis
     private readonly AnalysisWindows windows;
     private readonly SectionTabs pages = new() { Dock = DockStyle.Fill };
     private readonly TabPage inputPage = new("상세 입력"), outputPage = new("분석 결과");
-    private readonly ToolStripStatusLabel status = new();
     private readonly ToolStripButton export = new("결과 CSV") { Enabled = false, Name = WorkspaceWindow.KeepResultCsv };
     private readonly TextBox name = new(), route = new(), direction = new();
     private readonly ComboBox mode = Choice("운영분석", "계획·설계", "오르막차로 검토"), terrain = Choice("평지", "경사지");
@@ -147,11 +146,8 @@ internal sealed partial class TwoLaneWindow : Form, IAnalysisDocument, IAnalysis
         outputPage.Controls.Add(resultView);
         InitTable();
         pages.AddPages(tables.Page, inputPage, outputPage);
-        var bar = new StatusStrip();
-        bar.Items.Add(status);
         Controls.Add(FacilityInputLayout.View("2차로도로", 7, resultView.WithTabCommand(pages)));
         Controls.Add(tools);
-        Controls.Add(bar);
 
         foreach (var item in new[] { mode, terrain, width, clearance, passing, target, expansion })
             item.SelectedIndexChanged += (_, _) => Changed();
@@ -219,7 +215,7 @@ internal sealed partial class TwoLaneWindow : Form, IAnalysisDocument, IAnalysis
         UpdateMode();
         dirty = true;
         ClearResults();
-        SetStatus("입력 변경 · 분석 실행(F5)");
+        SetStatus();
     }
 
     private double? Optional(TextBox box)
@@ -294,7 +290,7 @@ internal sealed partial class TwoLaneWindow : Form, IAnalysisDocument, IAnalysis
             ClearResults();
             pages.Present(showTable);
             FacilityDetails.AfterLoad(this, file is not null);
-            SetStatus(file is null ? "입력 또는 편람 예제를 선택하세요." : $"{Path.GetFileName(file)} 열기 완료 · 입력값을 확인하세요.");
+            SetStatus();
         }
         finally { loading = false; }
     }
@@ -492,7 +488,7 @@ internal sealed partial class TwoLaneWindow : Form, IAnalysisDocument, IAnalysis
         }
         export.Enabled = true;
         pages.SelectedTab = outputPage;
-        SetStatus("분석 완료");
+        SetStatus();
     }
 
     internal void Open(string? requested = null)
@@ -557,11 +553,11 @@ internal sealed partial class TwoLaneWindow : Form, IAnalysisDocument, IAnalysis
 
     private bool Guard(Action action) => AppMessage.TryInputAction(this, action);
 
-    private void SetStatus(string message)
+    private void SetStatus(string? message = null)
     {
         var label = path is null ? tables.ImportedTitle ?? name.Text : Path.GetFileName(path);
         Text = $"2차로도로 · {Program.ProductName}{(label.Length > 0 ? $" · {label}" : "")}{(dirty ? " *" : "")}";
-        status.Text = message;
+        AnalysisToast.Notify(this, message);
     }
 
     private static string Display(double? value) => value is double n ? (Math.Floor(Math.Round(n * 10, 9)) / 10).ToString("N1") : "—";

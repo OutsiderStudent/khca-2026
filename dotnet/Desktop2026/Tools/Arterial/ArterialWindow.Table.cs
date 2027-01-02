@@ -17,7 +17,6 @@ internal sealed partial class ArterialWindow
         path = null;
         tables.ImportedTitle = title;
         edits.MarkChanged();
-        status.Text = "엑셀 분석시트 불러오기 완료 · .khca26으로 저장하세요.";
     }
 
     AnalysisSheet? ITableDocument.SectionSheet() => tables.Sheet((input, result) =>
@@ -31,7 +30,7 @@ internal sealed partial class ArterialWindow
         commands.Add("조사 통행시간 넣기", "조", false, EnterSurvey);
         edits.Pending = () => tables.Pending;
         tables.Edited += edits.MarkChanged;
-        tables.Status += message => status.Text = message;
+        tables.Status += message => AnalysisToast.Notify(this, message);
     }
 
     // The through delay of an analysed approach goes to the line that is selected.
@@ -50,13 +49,13 @@ internal sealed partial class ArterialWindow
                 menu.Items.Add(new ToolStripMenuItem($"{approach} 직진 {delay:0.0}초/대", null, (_, _) =>
                 {
                     if (!tables[0].Type(row, "delay", delay.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture))) return;
-                    status.Text = $"{tables[0].CurrentPlace} 직진 지체에 {approach} 직진 {delay:0.0}초/대를 넣었습니다.";
+                    AnalysisToast.Notify(this, $"{tables[0].CurrentPlace} 직진 지체에 {approach} 직진 {delay:0.0}초/대를 넣었습니다.");
                 }));
         }
         if (menu.Items.Count == 0 || line.Unused.Contains("delay"))
         {
             menu.Dispose();
-            status.Text = line.Unused.Contains("delay") ? "이 줄은 직진 지체를 쓰지 않습니다." : "분석을 마친 신호교차로 탭이 없습니다. 신호교차로를 먼저 분석하세요.";
+            AnalysisToast.Notify(this, line.Unused.Contains("delay") ? "이 줄은 직진 지체를 쓰지 않습니다." : "분석을 마친 신호교차로 탭이 없습니다. 신호교차로를 먼저 분석하세요.");
             return;
         }
         menu.Closed += (_, _) => BeginInvoke(menu.Dispose);
@@ -70,7 +69,7 @@ internal sealed partial class ArterialWindow
         var group = table.CurrentLine.Group;
         var first = group.Length == 0 ? table.CurrentRow : Array.FindIndex(table.Lines, line => line.Group == group);
         table.EditDetail(first, "survey");
-        status.Text = "노선 전체를 지나는 데 걸린 평균 통행시간을 첫 구간의 조사 통행시간에 넣으세요.";
+        AnalysisToast.Notify(this, "노선 전체를 지나는 데 걸린 평균 통행시간을 첫 구간의 조사 통행시간에 넣으세요.");
     }
 
     private void NewTable()
@@ -78,7 +77,6 @@ internal sealed partial class ArterialWindow
         tables.Clear();
         tables.ImportedTitle = null;
         LoadInput(new(), showTable: true);
-        status.Text = "분석표에 값을 입력하세요.";
     }
 
     private void OpenTable(string file)
@@ -94,6 +92,5 @@ internal sealed partial class ArterialWindow
         tables.Load(rows is null ? [] : [rows]);
         tables.ImportedTitle = null;
         LoadInput(input, file, rows is not null);
-        if (rows is not null) status.Text = (file is null ? "" : $"{Path.GetFileName(file)} 열기 완료 · ") + "분석표의 한 노선으로 열었습니다.";
     }
 }

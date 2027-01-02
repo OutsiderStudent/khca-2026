@@ -384,8 +384,6 @@ internal sealed partial class FacilityTableView : UserControl, IResultTable, ITh
         Refresh(Current);
         var first = Array.FindIndex(lines, line => line.Error.Length > 0);
         if (first >= 0) Go(first);
-        var results = lines.Where(line => line.Calculated).Select((line, i) => line.Group.Length > 0 ? line.Group : $"\n{i}").Distinct().Count();
-        Status?.Invoke($"{table.Graded} {KoreanParticle.Object($"{results}{table.Counter}")} 분석했습니다.");
     }
 
     // A button beside a notice, such as sending a line to another tool.
@@ -630,6 +628,6 @@ internal sealed partial class FacilityTableView : UserControl, IResultTable, ITh
                 InvalidateCell(start.ColumnIndex, start.RowIndex);
             });
         }
-        if (rejected > 0) Status?.Invoke(RefusedPaste(rejected, refusedCells));
+        if (rejected > 0) RefusedPaste(rejected, refusedCells);
     }
 }

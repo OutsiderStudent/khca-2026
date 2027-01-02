@@ -19,7 +19,7 @@ internal sealed partial class CorridorWindow
         path = null;
         tables.ImportedTitle = title;
         dirty = true;
-        SetStatus("불러오기 완료 · .khca26으로 저장하세요.");
+        SetStatus();
     }
 
     AnalysisSheet? ITableDocument.SectionSheet() => tables.Sheet();
@@ -28,8 +28,8 @@ internal sealed partial class CorridorWindow
     {
         tables[0].CommandBar.Add("분석한 구간으로 노선 만들기", "노", true, BuildRoute);
         tables.Attach(tabs);
-        tables.Edited += () => { dirty = true; SetStatus("분석표 변경"); };
-        tables.Status += message => status.Text = message;
+        tables.Edited += () => { dirty = true; SetStatus(); };
+        tables.Status += message => AnalysisToast.Notify(this, message);
         tabs.SelectedIndexChanged += (_, _) => export.Available = tables.Active is null;
         export.Available = false;
         tables[0].AddDrawing(new CorridorDrawing(tables[0]));
@@ -41,7 +41,7 @@ internal sealed partial class CorridorWindow
         tables.ImportedTitle = null;
         LoadInput(new(), null);
         tabs.Present(true);
-        SetStatus("분석표에 값을 입력하세요.");
+        SetStatus();
     }
 
     private void OpenTable(string file)
@@ -59,7 +59,8 @@ internal sealed partial class CorridorWindow
         tables.ImportedTitle = null;
         LoadInput(CorridorExamples.Load(number), null);
         tabs.Present(true);
-        SetStatus(example.Notice);
+        tables.Example.Set(example.Notice);
+        SetStatus();
     }
 
     // A route that the table can hold opens there.
@@ -71,7 +72,7 @@ internal sealed partial class CorridorWindow
         LoadInput(input, file);
         if (rows is null) return;
         tabs.Present(true);
-        SetStatus("분석표의 한 노선으로 열었습니다.");
+        SetStatus();
     }
 
     // The sections that the other open freeway tools have analysed.
@@ -103,6 +104,6 @@ internal sealed partial class CorridorWindow
             return;
         }
         table.Append(rows.Select(row => row.Select(cell => (cell.Key, cell.Value)).ToArray()).ToArray());
-        status.Text = $"{dialog.RouteName} · 소구간 {rows.Length}개로 노선을 만들었습니다.";
+        AnalysisToast.Notify(this, $"{dialog.RouteName} · 소구간 {rows.Length}개로 노선을 만들었습니다.");
     }
 }

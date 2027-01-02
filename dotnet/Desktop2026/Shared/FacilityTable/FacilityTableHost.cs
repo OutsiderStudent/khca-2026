@@ -9,6 +9,7 @@ internal class FacilityTableHost
     private readonly TabControl? inner;
     private SectionTabs? pages;
 
+    internal ExampleNotice Example { get; } = new();
     internal TabPage Page { get; } = new("← 분석표") { Padding = new Padding(16) };
     // The name of the workbook the rows came from, until the document is saved.
     internal string? ImportedTitle { get; set; }
@@ -31,7 +32,7 @@ internal class FacilityTableHost
             view.Edited += () => Edited?.Invoke();
             view.Status += message => Status?.Invoke(message);
         }
-        if (views.Length == 1) { views[0].Mount(Page); return; }
+        if (views.Length == 1) { views[0].Mount(Page); Page.Controls.Add(Example); return; }
         inner = new TabControl { Dock = DockStyle.Fill };
         for (var i = 0; i < views.Length; i++)
         {
@@ -47,7 +48,7 @@ internal class FacilityTableHost
             if (inner.IsHandleCreated && inner.Visible && (Control.MouseButtons != MouseButtons.None || !inner.Focused))
                 inner.BeginInvoke(() => { if (!inner.IsDisposed && inner.Visible) views[Math.Max(0, inner.SelectedIndex)].FocusTable(); });
         };
-        Page.Controls.Add(inner);
+        Page.Controls.AddRange([inner, Example]);
     }
 
     protected void RaiseEdited() => Edited?.Invoke();
@@ -59,6 +60,7 @@ internal class FacilityTableHost
 
     internal virtual void Load(TableRow[][] rows)
     {
+        Example.Set(null);
         for (var i = 0; i < views.Length; i++) views[i].LoadRows(i < rows.Length ? rows[i] : []);
         if (inner is not null) inner.SelectedIndex = Math.Max(0, Array.FindIndex(rows, part => part.Length > 0));
     }

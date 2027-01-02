@@ -45,24 +45,27 @@ internal sealed partial class SectionTableView
         text=text.Trim();
         if(text.Length>12) text=text[..12]+"…";
         string message=$"{Place(row,field)}에 '{text}'은(는) 넣을 수 없어 이전 값을 유지했습니다.\n입력 범위 {SectionRow.Accepted(field)}";
-        Status?.Invoke(message.Replace('\n',' '));
         int column=Array.IndexOf(schema.Fields.ToArray(),field);
         refusalOwner=editor ?? grid;
         var box=editor?.ClientRectangle ?? grid.GetCellDisplayRectangle(column,row,true);
         if(!box.IsEmpty) refusalTip.Show(message,refusalOwner,box.Left,editor==null ? box.Top+Px(42) : box.Bottom+Px(8),6000);
+        else Status?.Invoke(message);
     }
 
-    private string RefusedPaste(int count,List<(int Row,SectionField Field)> cells)
+    private void RefusedPaste(int count,List<(int Row,SectionField Field)> cells)
     {
         foreach(var (row,field) in cells)
             if(row<rows.Count) refused.Add((rows[row],field));
         grid.Invalidate();
-        if(cells.Count==0) return $"{count}개 칸을 넣지 못했습니다. 입력 범위와 형식을 확인하세요.";
+        if (cells.Count == 0)
+        {
+            Status?.Invoke($"{count}개 칸을 넣지 못했습니다. 입력 범위와 형식을 확인하세요.");
+            return;
+        }
         var places=string.Join(", ",cells.Take(3).Select(cell=>Place(cell.Row,cell.Field)))+(count>3 ? " 등" : "");
         string message=$"{places} {count}개 칸을 넣지 못했습니다. 빨간 테두리로 표시했습니다.";
         refusalOwner=grid;
         if(grid.IsHandleCreated) refusalTip.Show(message,grid,Px(16),grid.ColumnHeadersHeight+Px(8),6000);
-        return message;
     }
 
     private void ClearRefusals()

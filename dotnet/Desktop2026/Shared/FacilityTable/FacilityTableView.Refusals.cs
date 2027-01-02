@@ -34,23 +34,26 @@ internal sealed partial class FacilityTableView
         text = text.Trim();
         if (text.Length > 12) text = text[..12] + "…";
         var message = $"{Place(row)} {column.Caption}에 '{text}'은(는) 넣을 수 없어 이전 값을 유지했습니다.\n입력 범위 {column.Accepted}";
-        Status?.Invoke(message.Replace('\n', ' '));
         refusalOwner = editor ?? grid;
         var box = editor?.ClientRectangle ?? (columns.Contains(column) ? grid.GetCellDisplayRectangle(Array.IndexOf(columns, column) + 1, row, true) : Rectangle.Empty);
         if (!box.IsEmpty) refusalTip.Show(message, refusalOwner, box.Left, editor == null ? box.Top + LineHeight + Px(2) : box.Bottom + Px(8), 6000);
+        else Status?.Invoke(message);
     }
 
-    private string RefusedPaste(int count, List<(int Row, string Key)> cells)
+    private void RefusedPaste(int count, List<(int Row, string Key)> cells)
     {
         foreach (var (row, key) in cells)
             if (row < rows.Count) refused.Add((rows[row], key));
         grid.Invalidate();
-        if (cells.Count == 0) return $"{count}개 칸을 넣지 못했습니다. 입력 범위와 형식을 확인하세요.";
+        if (cells.Count == 0)
+        {
+            Status?.Invoke($"{count}개 칸을 넣지 못했습니다. 입력 범위와 형식을 확인하세요.");
+            return;
+        }
         var places = string.Join(", ", cells.Take(3).Select(cell => $"{Place(cell.Row)} {table.Column(cell.Key).Caption}")) + (count > 3 ? " 등" : "");
         var message = $"{places} {count}개 칸을 넣지 못했습니다. 빨간 테두리로 표시했습니다.";
         refusalOwner = grid;
         if (grid.IsHandleCreated) refusalTip.Show(message, grid, Px(16), grid.ColumnHeadersHeight + Px(8), 6000);
-        return message;
     }
 
     private void ClearRefusals()

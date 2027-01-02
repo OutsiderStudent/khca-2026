@@ -89,7 +89,6 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter, Padding = new Padding(16),
         Text = "차로·교통량·현시를 확인하고 분석 실행(F5)을 누르세요.",
     };
-    private readonly ToolStripStatusLabel status = new();
     private readonly ToolStripButton export = new("결과 CSV") { Enabled = false };
     // 분석지 (xlsx·pdf) in the order of the handbook's 분석 과정 (user request #33, 2026-12-01).
     private readonly ToolStripButton sheetExport = new("분석지 내보내기") { ToolTipText = "현재 입력을 분석하고 분석지를 저장합니다 (Excel·PDF)." };
@@ -242,7 +241,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
             if (fiveLegTemplate is not null || !lanes.EndEdit()) return;
             addDirection.SelectedIndex = (int)direction;
             AddLane();
-            SetStatus($"{SignalDrawingMap.DirectionLabel(direction)} 차로 추가 · 차로 표에서 노면표시를 고르세요.");
+            SetStatus();
         };
         sketch.DiagonalAddRequested += clock => Guard(() => AddDiagonalLeg(clock));
         sketch.ApproachRemoveRequested += direction => Guard(() => RemoveApproach(direction));
@@ -251,7 +250,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
             if (fiveLegTemplate is not null || FindLane(direction, index) is not { } row || !lanes.EndEdit()) return;
             FocusLane(row);
             if (!RemoveLane()) return;
-            SetStatus($"{SignalDrawingMap.DirectionLabel(direction)} {index + 1}차로 삭제");
+            SetStatus();
         };
         lanes.CurrentCellChanged += (_, _) =>
         {
@@ -290,13 +289,10 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         resultPage.Controls.Add(resultView);
         resultPage.Controls.Add(resultPrompt);
         tabs.TabPages.AddRange([inputPage, lanePage, phasePage, trafficPage, resultPage]);
-        var bar = new StatusStrip { Dock = DockStyle.Fill };
-        bar.Items.Add(status);
         var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1 };
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         var title = Note("신호교차로 · 2026 도로용량편람 제8장 · 운영분석");
         var titleFont = new Font(Font, FontStyle.Bold);
         title.Font = titleFont;
@@ -304,7 +300,6 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         layout.Controls.Add(title);
         layout.Controls.Add(tools);
         layout.Controls.Add(tabs);
-        layout.Controls.Add(bar);
         Controls.Add(layout);
 
         foreach (var control in new[] { name, surveyor, analyst, loss, extension, period })
@@ -479,7 +474,7 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         finally { loading = false; }
         dirty = true;
         ClearResult();
-        SetStatus(pendingStatus ?? "입력 변경 · 분석 실행(F5)");
+        SetStatus(pendingStatus);
         pendingStatus = null;
     }
 
@@ -564,11 +559,11 @@ internal sealed partial class SignalWindow : Form, IAnalysisDocument
         target?.Focus();
     }
 
-    private void SetStatus(string message)
+    private void SetStatus(string? message = null)
     {
         var label = path is null ? name.Text : Path.GetFileName(path);
         Text = $"신호교차로 · {Program.ProductName}{(label.Length > 0 ? $" · {label}" : "")}{(dirty ? " *" : "")}";
-        status.Text = message;
+        AnalysisToast.Notify(this, message);
     }
 
     private static string? CalculationLimit(SignalInput input)

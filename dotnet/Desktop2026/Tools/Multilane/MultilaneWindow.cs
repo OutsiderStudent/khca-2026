@@ -33,7 +33,6 @@ internal sealed class MultilaneWindow : Form, IAnalysisDocument, IAnalysisSheetS
     public SectionTableView? ActiveTable => tabs.SelectedTab == tablePage ? sections : null;
     private const string DetailRequired = SectionTableView.DetailRequired;
     private readonly TabPage inputPage = new("상세 입력"), outputPage = new("분석 결과");
-    private readonly ToolStripStatusLabel status = new();
     private readonly ToolStripButton export = new("결과 CSV") { Enabled = false, Name = WorkspaceWindow.KeepResultCsv };
     private readonly Label classification = new() { AutoSize = true, Padding = new Padding(6) };
     private readonly Label notes = new() { AutoSize = true, Padding = new Padding(6) };
@@ -57,7 +56,7 @@ internal sealed class MultilaneWindow : Form, IAnalysisDocument, IAnalysisSheetS
         path = null;
         importedTitle = title;
         dirty = true;
-        SetStatus("엑셀 분석시트 불러오기 완료 · .khca26으로 저장하세요.");
+        SetStatus();
     }
 
     private bool loading, dirty;
@@ -107,7 +106,7 @@ internal sealed class MultilaneWindow : Form, IAnalysisDocument, IAnalysisSheetS
                 if (!ConfirmLeave()) return;
                 var (rows, notice) = SectionProject.ExampleRows(n);
                 OpenSections(sample, rows, null);
-                if (notice.Length > 0) SetStatus(notice);
+                sections.Example.Set(notice);
             });
         }
         var toolbar = new ToolStrip { Dock = DockStyle.Fill, GripStyle = ToolStripGripStyle.Hidden };
@@ -132,8 +131,8 @@ internal sealed class MultilaneWindow : Form, IAnalysisDocument, IAnalysisSheetS
         outputPage.Controls.Add(resultView);
         tablePage.Padding = new Padding(16);
         sections.Mount(tablePage);
-        sections.Edited += () => { dirty = true; SetStatus("분석표 변경"); };
-        sections.Status += SetStatus;
+        sections.Edited += () => { dirty = true; SetStatus(); };
+        sections.Status += message => AnalysisToast.Notify(this, message);
         tabs.AddPages(tablePage, inputPage, outputPage);
         tabs.SelectedIndexChanged += (_,_) =>
         {
@@ -141,11 +140,8 @@ internal sealed class MultilaneWindow : Form, IAnalysisDocument, IAnalysisSheetS
             export.Enabled=result!=null;
         };
         export.Available=false;
-        var bar = new StatusStrip();
-        bar.Items.Add(status);
         Controls.Add(FacilityInputLayout.View("다차로도로", 6, resultView.WithTabCommand(tabs)));
         Controls.Add(toolbar);
-        Controls.Add(bar);
 
         foreach (var item in new ComboBox[] { mode, speed, limit, width, shoulder, demand, target, lanes, khcsLanes })
             item.SelectedIndexChanged += (_, _) => Changed();
@@ -339,10 +335,10 @@ internal sealed class MultilaneWindow : Form, IAnalysisDocument, IAnalysisSheetS
         RefreshInputs();
         tabs.Present(showTable ? tablePage : inputPage);
         FacilityDetails.AfterLoad(this, file is not null);
-        SetStatus(file is null ? "분석 조건을 입력하세요."
+        SetStatus(file is null ? null
             : model is { Mode: MultilaneMode.Operation, DesignSpeed: 70, SignalDensity: 0, KhcsRepresentative: not null } &&
               model.Segments.All(part => part.Signals == 0) ? "파일 열기 완료 · KHCS 대표값은 베타의 밀도 평가에 사용됩니다."
-            : "파일 열기 완료 · 입력 조건을 확인하세요.");
+            : null);
     }
 
     private void Edit(int index)
@@ -376,7 +372,7 @@ internal sealed class MultilaneWindow : Form, IAnalysisDocument, IAnalysisSheetS
         dirty = true;
         ClearResults();
         RefreshInputs();
-        SetStatus("입력 변경 · F5로 분석");
+        SetStatus();
     }
 
     private void RefreshInputs()
@@ -430,7 +426,7 @@ internal sealed class MultilaneWindow : Form, IAnalysisDocument, IAnalysisSheetS
         notes.Text = string.Join(Environment.NewLine, evaluated.Warnings);
         tabs.SelectedTab = outputPage;
         export.Enabled = true;
-        SetStatus(evaluated.Warnings.Count == 0 ? "분석 완료" : "분석 완료 · 검토 사항을 확인하세요.");
+        SetStatus();
     }
 
     private static IEnumerable<(string Label, string Value)> Summary(MultilaneResult value)
@@ -577,11 +573,11 @@ internal sealed class MultilaneWindow : Form, IAnalysisDocument, IAnalysisSheetS
 
     private bool Guard(Action action) => AppMessage.TryInputAction(this, action);
 
-    private void SetStatus(string text)
+    private void SetStatus(string? text = null)
     {
         var current = path is null ? importedTitle ?? name.Text : Path.GetFileName(path);
         Text = $"다차로도로 · {Program.ProductName}{(current.Length > 0 ? $" · {current}" : "")}{(dirty ? " *" : "")}";
-        status.Text = text;
+        AnalysisToast.Notify(this, text);
     }
 
     private static string Display(double? n) => n is { } v

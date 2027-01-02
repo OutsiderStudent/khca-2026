@@ -27,7 +27,6 @@ internal sealed partial class CorridorWindow : Form, IFacilityTableDocument, IAn
     private readonly SectionTabs tabs = new() { Dock = DockStyle.Fill };
     private readonly TabPage inputPage = new("상세 입력"), resultPage = new("분석 결과");
     private readonly Label notices = new() { AutoSize = true, Padding = new Padding(6) };
-    private readonly ToolStripStatusLabel status = new();
     private readonly ToolStripButton export = new("결과 CSV") { Enabled = false };
     private readonly CorridorSketch sketch;
     private CorridorResult? result;
@@ -83,11 +82,8 @@ internal sealed partial class CorridorWindow : Form, IFacilityTableDocument, IAn
         SectionTableView.PrepareDetailPage(inputPage);
         tabs.AddPages(tables.Page, inputPage, resultPage);
         InitTable();
-        var statusBar = new StatusStrip();
-        statusBar.Items.Add(status);
         Controls.Add(FacilityInputLayout.View("고속도로 종합분석", 5, resultView.WithTabCommand(tabs)));
         Controls.Add(toolbar);
-        Controls.Add(statusBar);
         name.TextChanged += (_, _) => Changed();
         mode.SelectedIndexChanged += (_, _) => { UpdateMode(); Changed(); };
         target.SelectedIndexChanged += (_, _) => Changed();
@@ -298,7 +294,7 @@ internal sealed partial class CorridorWindow : Form, IFacilityTableDocument, IAn
         UpdateMode();
         tabs.Present(false);
         FacilityDetails.AfterLoad(this, destination is not null);
-        SetStatus(destination is null ? "상류에서 하류 순서로 소구간을 추가하세요." : "파일 열기 완료 · 소구간을 확인하세요.");
+        SetStatus();
     }
 
     private void UpdateMode()
@@ -312,7 +308,7 @@ internal sealed partial class CorridorWindow : Form, IFacilityTableDocument, IAn
         if (loading) return;
         dirty = true;
         ClearResults();
-        SetStatus("입력 변경 · F5로 분석");
+        SetStatus();
     }
 
     private void ClearResults()
@@ -406,7 +402,7 @@ internal sealed partial class CorridorWindow : Form, IFacilityTableDocument, IAn
         tabs.SelectedTab = resultPage;
         sketch.ShowGrades(evaluated.Rows);
         export.Enabled = true;
-        SetStatus(evaluated.Warnings.Count > 0 ? "분석 완료 · 검토 사항을 확인하세요." : "분석 완료");
+        SetStatus();
     }
 
     private static string[] ResultColumns(CorridorRow row) =>
@@ -518,11 +514,11 @@ internal sealed partial class CorridorWindow : Form, IFacilityTableDocument, IAn
 
     private bool Guard(Action action) => AppMessage.TryInputAction(this, action);
 
-    private void SetStatus(string text)
+    private void SetStatus(string? text = null)
     {
         var current = path is null ? TableTitle ?? name.Text : Path.GetFileName(path);
         Text = $"고속도로 종합분석 · {Program.ProductName}{(current.Length > 0 ? $" · {current}" : "")}{(dirty ? " *" : "")}";
-        status.Text = text;
+        AnalysisToast.Notify(this, text);
     }
 
     private static string DisplayLos(string value) => value.Length > 0 ? value : "—";

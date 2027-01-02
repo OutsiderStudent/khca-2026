@@ -17,7 +17,6 @@ internal sealed partial class PedestrianWindow
         path = null;
         tables.ImportedTitle = title;
         edits.MarkChanged();
-        status.Text = "엑셀 분석시트 불러오기 완료 · .khca26으로 저장하세요.";
     }
 
     AnalysisSheet? ITableDocument.SectionSheet() => tables.Sheet((input, result) =>
@@ -28,7 +27,7 @@ internal sealed partial class PedestrianWindow
         tables[0].DetailAction = ("방해시설 더하기", AddObstacleWidth);
         edits.Pending = () => tables.Pending;
         tables.Edited += edits.MarkChanged;
-        tables.Status += message => status.Text = message;
+        tables.Status += message => AnalysisToast.Notify(this, message);
     }
 
     // Each choice adds the width of the handbook to the obstruction of the row.
@@ -36,7 +35,7 @@ internal sealed partial class PedestrianWindow
     {
         var table = tables[0];
         if (row < 0) return;
-        if (table.Lines[row].Unused.Contains("obstruction")) { status.Text = "대기공간은 방해폭원을 쓰지 않습니다."; return; }
+        if (table.Lines[row].Unused.Contains("obstruction")) { AnalysisToast.Notify(this, "대기공간은 방해폭원을 쓰지 않습니다."); return; }
         var menu = MenuRenderer.Context();
         var sum = new ToolStripMenuItem($"시설 방해폭원 {table.RowAt(row).Value("obstruction"):0.##} m") { Enabled = false };
         menu.Items.AddRange([sum, new ToolStripSeparator()]);
@@ -46,7 +45,7 @@ internal sealed partial class PedestrianWindow
                 var width = Math.Round(table.RowAt(row).Value("obstruction") + (double)item.Width, 4);
                 if (!table.Type(row, "obstruction", width.ToString(System.Globalization.CultureInfo.InvariantCulture))) return;
                 sum.Text = $"시설 방해폭원 {width:0.##} m";
-                status.Text = $"{item.Name} {item.Width:0.##} m를 더해 시설 방해폭원이 {width:0.##} m가 되었습니다.";
+                AnalysisToast.Notify(this, $"{item.Name} {item.Width:0.##} m를 더해 시설 방해폭원이 {width:0.##} m가 되었습니다.");
             }));
         // The menu stays open so that several facilities can be added.
         menu.Closing += (_, e) => e.Cancel = e.CloseReason == ToolStripDropDownCloseReason.ItemClicked;
@@ -59,7 +58,6 @@ internal sealed partial class PedestrianWindow
         tables.Clear();
         tables.ImportedTitle = null;
         LoadInput(new(), showTable: true);
-        status.Text = "분석표에 값을 입력하세요.";
     }
 
     private void OpenTable(string file)
@@ -77,7 +75,7 @@ internal sealed partial class PedestrianWindow
         tables.Load(example.Tables);
         tables.ImportedTitle = null;
         LoadInput(input, null, true);
-        status.Text = example.Notice;
+        tables.Example.Set(example.Notice);
     }
 
     private void OpenDetail(PedestrianInput input, string? file)
@@ -86,6 +84,5 @@ internal sealed partial class PedestrianWindow
         tables.Load(rows is null ? [] : [rows]);
         tables.ImportedTitle = null;
         LoadInput(input, file, rows is not null);
-        if (rows is not null) status.Text = (file is null ? "" : $"{Path.GetFileName(file)} 열기 완료 · ") + "분석표의 한 시설로 열었습니다.";
     }
 }

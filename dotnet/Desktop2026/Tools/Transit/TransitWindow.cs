@@ -31,7 +31,6 @@ internal sealed partial class TransitWindow : Form, IFacilityTableDocument, IAna
     AnalysisSheet IAnalysisSheetSource.BuildAnalysisSheet() => report?.Sheet() ??
         throw new InvalidDataException("대중교통 분석을 먼저 실행하세요.");
 
-    private readonly ToolStripStatusLabel status = new();
     private bool loading;
     private string? path;
     private TransitBus lastBus;
@@ -100,8 +99,6 @@ internal sealed partial class TransitWindow : Form, IFacilityTableDocument, IAna
         var examples = AnalysisToolbarRenderer.HandbookExamples();
         examples.DropDownItems.Add("편람 예제 1~6", null, (_, _) => Guard(() => OpenExample()));
         toolbar.Items.Add(examples);
-        var strip = new StatusStrip();
-        strip.Items.Add(status);
         int StopCount() => stops.Rows.Cast<DataGridViewRow>().Count(row => !row.IsNewRow);
         var routeDiagram = new FacilityPreview(diagram => diagram.Transit(StopCount()));
         void RefreshDiagram() => routeDiagram.UpdatePreview("노선과 정류장 순서",
@@ -112,7 +109,6 @@ internal sealed partial class TransitWindow : Form, IFacilityTableDocument, IAna
         mainTabs = FacilityInputLayout.Pages(tables, tabs, resultPage, routeDiagram);
         Controls.Add(FacilityInputLayout.View("대중교통", 15, resultView.WithTabCommand(mainTabs)));
         Controls.Add(toolbar);
-        Controls.Add(strip);
         NewTable();
         FacilityDetails.InCard("transit", "door", values["door"]).SetTitle("세부 조건 · 개폐시간");
         FacilityDetails.InCard("transit", "queue", values["queue"]).SetTitle("세부 조건 · 대기 비율");
@@ -149,7 +145,6 @@ internal sealed partial class TransitWindow : Form, IFacilityTableDocument, IAna
         mainTabs.Present(showTable);
         tabs.SelectedIndex = 0;
         FacilityDetails.AfterLoad(this, source is not null);
-        status.Text = source is null ? "노선 및 정류장 조건을 입력하세요." : $"{Path.GetFileName(source)} 열기 완료";
         edits.Reset(replaceInput: true);
     }
 
@@ -361,7 +356,7 @@ internal sealed partial class TransitWindow : Form, IFacilityTableDocument, IAna
             (TransitFieldSheet.PassengerCapacityLabel + " (인/시)", ResultNumber.Format(result.PersonCapacity, 0, ResultMeasure.Supply)));
         mainTabs.SelectedTab = resultPage;
         resultTabs.SelectedIndex = 0;
-        status.Text = result.Notices.Count == 0 ? "분석 완료" : string.Join(" ", result.Notices);
+        AnalysisToast.Notify(this, string.Join(" ", result.Notices));
     }
 
     internal void Open(string? requested = null) => Guard(() =>
@@ -393,7 +388,7 @@ internal sealed partial class TransitWindow : Form, IFacilityTableDocument, IAna
         path = file;
         if (chooseFolder) SaveLocation.RememberFile(file);
         RecentFiles.Add(file);
-        status.Text = "대중교통 프로젝트 저장 완료";
+        AnalysisToast.Notify(this, "대중교통 프로젝트 저장 완료");
         edits.Reset();
     }
 
@@ -401,7 +396,7 @@ internal sealed partial class TransitWindow : Form, IFacilityTableDocument, IAna
     {
         var input = tables.Active is null ? ReadInput() : tables.Exchange<TransitInput>();
         if (Program.ExportKhcs(this, path, destination => TransitFiles.WriteOfficial(destination, input)))
-            status.Text = "KHCS 파일 변환 완료";
+            AnalysisToast.Notify(this, "KHCS 파일 변환 완료");
     }
 
     private bool Guard(Action action) => AppMessage.TryInputAction(this, action);
