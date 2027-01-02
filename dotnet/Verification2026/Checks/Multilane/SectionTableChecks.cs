@@ -132,6 +132,17 @@ internal static class SectionTableChecks
         zero[Green]="70";
         var estimate=new SectionAnalysis(zero);
         Assert(estimate.Result?.Reference!=null && estimate.Missing.SequenceEqual([Length,Signals]),"누락 표시와 참고 계산");
+        foreach(var (number,levels,notice) in new[] { (2,"D D","74.6km/h"),(3,"E D D","신호교차로 4차로"),(4,"D","70.6km/h") })
+        {
+            var example=SectionProject.ExampleRows(number);
+            var found=new List<SectionAnalysis>();
+            foreach(var part in example.Rows) found.Add(new(part,found.LastOrDefault()?.Applied));
+            Assert(found.All(a=>a.Result is { Reference: null }) && string.Join(" ",found.Select(a=>a.Result?.Los))==levels && example.Notice.Contains(notice),
+                $"편람 예제 {number} 분석표 · {string.Join(" ",found.Select(a=>a.Result?.Los ?? a.Message))} · {example.Notice}");
+            // Example 2 gives the speed of each section. Its overall speed joins them by travel time.
+            if(number==2)
+                Assert(found.Zip(MultilaneAnalysis.Calculate(MultilaneExamples.Load(2)).Rows).All(pair=>Math.Abs(pair.First.Result!.TravelSpeed!.Value-pair.Second.Speed!.Value)<1e-9),"편람 예제 2 구간별 통행속도");
+        }
         var detail=MultilaneExamples.Load(1);
         string file=Path.Combine(folder,"sections.khca26"), baseline=Path.Combine(folder,"single.khca26");
         MultilaneFiles.Write(baseline,detail);
