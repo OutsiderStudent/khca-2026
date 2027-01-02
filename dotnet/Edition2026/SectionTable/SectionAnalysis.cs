@@ -66,6 +66,7 @@ public sealed class SectionAnalysis
         var noSignal = row.ContainsKey(Signals) && N(Signals) == 0;
         if (row.Interrupted && !noSignal) { Need(Cycle); Need(Green); }
         if (!row.Interrupted && N(Slope) >= 2) Need(SlopeLength);
+        if (row.WorkZone) { Need(OpenLanes); Need(WorkLength); }
         bool blocked = Missing.Count != 0;
         if (row.Interrupted) { Need(Length); Need(Signals); }
         if (blocked)
@@ -79,6 +80,8 @@ public sealed class SectionAnalysis
         var design = N(Design);
         var lanes = (int)N(Lanes)/2;
         var volume = Volume!.Value;
+        if (row.WorkZone && (lanes > 4 || N(OpenLanes) >= lanes))
+        { Message = "공사구간은 왕복 4~8차로이며 개방차로는 편도 차로수보다 적어야 합니다(표 2-14)."; return; }
         var peak = (double)volume/(double)N(Phf);
         var fhv = HighwayAnalysis.HeavyVehicles(row.Interrupted ? 0 : N(Slope), N(SlopeLength), N(Light), N(Middle), N(Heavy)).Factor;
         var tunnel = N(Tunnel)>0 ? HighwayAnalysis.TunnelLengthFactor(N(Tunnel)) : 1;
@@ -88,7 +91,10 @@ public sealed class SectionAnalysis
             int speed = design >= 120 ? 120 : design >= 100 ? 100 : 80;
             var width = HighwayAnalysis.WidthFactor(new HighwayInput { LaneWidth=N(Width), MedianClearance=N(Clearance),
                 ShoulderClearance=N(Clearance), Obstacle=row.Text(Obstacle)=="양쪽" ? HighwayObstacle.Both : HighwayObstacle.Shoulder }, lanes);
-            var capacity = HighwayAnalysis.BasicLaneCapacity(speed)*lanes*width*fhv*tunnel*(double)N(Other);
+            var capacity = row.WorkZone
+                ? HighwayAnalysis.WorkLaneCapacity(speed)*(double)N(OpenLanes)*width*fhv*tunnel*(double)N(Other)*
+                    HighwayAnalysis.WorkClosureFactor(lanes,(int)N(OpenLanes))*HighwayAnalysis.WorkLengthFactor(speed,N(WorkLength))
+                : HighwayAnalysis.BasicLaneCapacity(speed)*lanes*width*fhv*tunnel*(double)N(Other);
             var traffic = HighwayAnalysis.EvaluateTraffic((double)volume,peak,capacity,(speed-80)/20);
             if (speed != design) Message = $"설계속도 {design}→{speed} 적용";
             if (traffic.VolumeCapacityRatio>1) Message += " 용량 초과. 차로 추가나 교통량 분산을 검토하세요.";

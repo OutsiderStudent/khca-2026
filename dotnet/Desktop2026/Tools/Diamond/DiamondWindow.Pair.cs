@@ -23,6 +23,14 @@ internal sealed partial class DiamondWindow
 
     private void NewPair() => ShowPair(new(), null);
 
+    // Checks of the detail page open the same example with its lane groups.
+    internal void OpenExample(int number, bool detail)
+    {
+        if (detail) { LoadInput(DiamondExamples.Load(number)); return; }
+        ShowPair(DiamondPairExamples.Load(number), null);
+        if (pair.Result.Result is null) status.Text = $"편람 예제를 열었습니다. {pair.Result.Message}";
+    }
+
     internal void ShowPair(DiamondPairInput input, string? file)
     {
         FillDetail(DiamondExamples.Blank(), file, true);

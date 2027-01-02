@@ -52,6 +52,16 @@ internal sealed partial class CorridorWindow
         tabs.Present(true);
     }
 
+    private void OpenExample(int number)
+    {
+        var example = TableExample.Corridor(number);
+        tables.Load(example.Tables);
+        tables.ImportedTitle = null;
+        LoadInput(CorridorExamples.Load(number), null);
+        tabs.Present(true);
+        SetStatus(example.Notice);
+    }
+
     // A route that the table can hold opens there.
     private void OpenDetail(CorridorInput input, string? file)
     {

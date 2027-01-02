@@ -102,7 +102,13 @@ internal sealed class MultilaneWindow : Form, IAnalysisDocument, IAnalysisSheetS
         foreach (var n in Enumerable.Range(1, 4))
         {
             var sample = MultilaneExamples.Load(n);
-            examples.DropDownItems.Add(sample.Name, null, (_, _) => { if (ConfirmLeave()) OpenSections(sample,[],null); });
+            examples.DropDownItems.Add(sample.Name, null, (_, _) =>
+            {
+                if (!ConfirmLeave()) return;
+                var (rows, notice) = SectionProject.ExampleRows(n);
+                OpenSections(sample, rows, null);
+                if (notice.Length > 0) SetStatus(notice);
+            });
         }
         var toolbar = new ToolStrip { Dock = DockStyle.Fill, GripStyle = ToolStripGripStyle.Hidden };
         if (!SystemInformation.HighContrast) toolbar.Renderer = new AnalysisToolbarRenderer(run);

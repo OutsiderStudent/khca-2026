@@ -35,6 +35,8 @@ internal static partial class SectionWorkbook
     {
         int count=Array.FindLastIndex(rows,r=>r.Count!=0)+1;
         if(count>Last-First+1) throw new InvalidDataException("구간은 150개까지 저장할 수 있습니다.");
+        int work=Array.FindIndex(rows,r=>r.WorkZone);
+        if(work>=0) throw new InvalidDataException($"{work+1}행에 공사 조건이 있습니다. 엑셀 분석시트에는 공사 칸이 없어 내려받을 수 없습니다.");
         SaveForm(path,Template,file=> { if(count>0) Fill(file,rows,count,layout); });
     }
 

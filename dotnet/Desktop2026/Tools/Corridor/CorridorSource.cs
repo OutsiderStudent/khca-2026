@@ -78,7 +78,7 @@ internal sealed record CorridorSource(string Kind, string Name, string Los, Corr
             if (HighwayFiles.IsHighway(file))
             {
                 var project = FreewaySectionProject.Open(file);
-                var rows = project.Rows.Length > 0 ? project.Rows : LegacySection.Project(project.Detail) is { } single ? [single] : [];
+                var rows = project.Rows.Length > 0 ? project.Rows : FreewaySectionProject.FromDetail(project.Detail) is { } single ? [single] : [];
                 if (rows.Length == 0) return ([], "상세 입력에만 있는 조건이라 이을 수 없습니다");
                 var analyses = new List<SectionAnalysis>();
                 foreach (var row in rows) analyses.Add(new SectionAnalysis(row, analyses.LastOrDefault()?.Applied, SectionLayout.Freeway));

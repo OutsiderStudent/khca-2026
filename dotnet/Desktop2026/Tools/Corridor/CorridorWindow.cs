@@ -67,7 +67,7 @@ internal sealed partial class CorridorWindow : Form, IFacilityTableDocument, IAn
         foreach (var index in new[] { 1, 3, 2 })
         {
             var sample = CorridorExamples.Load(index);
-            examples.DropDownItems.Add(sample.Name, null, (_, _) => { if (ConfirmLeave()) OpenDetail(sample, null); });
+            examples.DropDownItems.Add(sample.Name, null, (_, _) => { if (ConfirmLeave()) OpenExample(index); });
         }
         var toolbar = new ToolStrip { Dock = DockStyle.Fill, GripStyle = ToolStripGripStyle.Hidden };
         if (!SystemInformation.HighContrast) toolbar.Renderer = new AnalysisToolbarRenderer(run);

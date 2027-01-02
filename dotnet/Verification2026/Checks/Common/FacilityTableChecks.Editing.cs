@@ -102,8 +102,90 @@ internal static partial class FacilityTableChecks
         var table = new TwoLaneTable();
         var held = Enumerable.Range(1, 7).Where(n => TwoLaneTable.FromDetail(TwoLaneExamples.Load(n)) is { } rows &&
             table.Analyze(rows)[0].Grade == TwoLaneAnalysis.Calculate(TwoLaneExamples.Load(n)).Los).ToArray();
-        Require(held.SequenceEqual([2, 4]), table, "편람 예제를 한 구간으로 열기");
+        Require(held.SequenceEqual([2, 4, 5]), table, "편람 예제를 한 구간으로 열기");
+        CheckClimbingLane(table);
         Require(TwoLaneTable.FromDetail(TwoLaneExamples.Load(4) with { Slope = 1 }) is null, table, "표의 경사 기준 2%보다 낮은 경사지는 상세 입력에 둠");
+    }
+
+    // Example 5: the truck speed and the two places give the length of the climbing lane. A section without them is as before.
+    private static void CheckClimbingLane(TwoLaneTable table)
+    {
+        var example = TwoLaneTable.FromDetail(TwoLaneExamples.Load(5))!;
+        var line = table.Analyze(example)[0];
+        Require(line.Source is (TwoLaneInput { Mode: TwoLaneMode.ClimbingLane }, TwoLaneResult { Climbing: { Needed: true, InstallationLength: 925 } }) &&
+            line.Message.Contains("925 m"), table, $"오르막차로 설치 길이 · {line.Message}");
+        TableLine With(params (string Key, string? Value)[] cells)
+        {
+            var row = new TableRow(example[0]);
+            foreach (var (key, value) in cells) { if (value is null) row.Remove(key); else row[key] = value; }
+            return table.Analyze([row, new()])[0];
+        }
+        Require(!With(("truckEnd", null)).Calculated && !With(("climbStart", "1300")).Calculated && !With(("climbEnd", "1100")).Calculated, table, "오르막차로 입력 안내");
+        Require(With(("climbEnd", null)) is { Calculated: true } open && open.Message.Contains("트럭 저속 시작과 끝"), table, "오르막차로 길이 자료 부족");
+        Require(With(("truckEnd", "50"), ("hour", "500")) is { Calculated: true } enough && enough.Message.Contains("기준에 들지 않습니다"), table, "오르막차로 불필요");
+        Require(With(("truckEnd", null), ("designSpeed", null), ("climbStart", null), ("climbEnd", null)).Source is (TwoLaneInput { Mode: TwoLaneMode.Operation }, _), table, "오르막차로 값이 없는 구간");
+        var path = Path.Combine(Path.GetTempPath(), $"khca-climb-{Guid.NewGuid():N}");
+        try
+        {
+            FacilityTableProject.Save(path + ".khca26", [(table, example)]);
+            var opened = FacilityTableProject.Open(path + ".khca26", [table])[0];
+            Require(opened[0].OrderBy(cell => cell.Key).SequenceEqual(example[0].OrderBy(cell => cell.Key)), table, "오르막차로 저장 왕복");
+            var message = "";
+            try { FacilityWorkbook.Save(path + ".xlsx", (table, example)); }
+            catch (InvalidDataException error) { message = error.Message; }
+            Require(message.Contains("엑셀 분석시트에는 이 칸이 없어") && !File.Exists(path + ".xlsx"), table, $"엑셀에 없는 칸 안내 · {message}");
+        }
+        finally { File.Delete(path + ".khca26"); File.Delete(path + ".xlsx"); }
+    }
+
+    // The examples that ask for a length, a year or a number of lanes open as rows that show the answer of the handbook.
+    private static void CheckAnswers(FacilityTable table)
+    {
+        void Case(int number, TableExample? example, string grades, params string[] notice)
+        {
+            Require(example is not null, table, $"편람 예제 {number} 분석표");
+            var part = table is TransitStopTable ? 1 : 0;
+            table.Validate(example!.Tables[part]);
+            var lines = table.Analyze(example.Tables[part]).Where(line => line.Applied.Count > 0 && line.Calculated).ToArray();
+            var found = string.Join(" ", lines.Select(line => line.Grade ?? "-"));
+            Require(found == grades && example.Tables[part].Count(row => row.Count > 0) == lines.Length && notice.All(example.Notice.Contains), table, $"편람 예제 {number} · {found} · {example.Notice}");
+        }
+        string Result(TableExample? example, int part, int row, string key) => table.Analyze(example!.Tables[part])[row].Results.GetValueOrDefault(key) ?? "";
+        switch (table)
+        {
+            case TwoLaneTable:
+                Case(1, TableExample.TwoLane(1), "A B C D E", "1,138대/시");
+                Case(3, TableExample.TwoLane(3), "A B C D E", "1,086대/시");
+                Case(6, TableExample.TwoLane(6), "D", "편도 1차로");
+                Case(7, TableExample.TwoLane(7), "D D D D D D D D D E", "8.8년", "4.8년");
+                Require(new[] { 2, 4, 5 }.All(n => TableExample.TwoLane(n) is null), table, "한 구간으로 여는 예제");
+                break;
+            case PedestrianTable:
+                Case(4, TableExample.Pedestrian(4), "C", "5.8m");
+                Case(5, TableExample.Pedestrian(5), "D", "4.5m");
+                Case(6, TableExample.Pedestrian(6), "D", "28.8㎡");
+                // The table asks for the size of the target by itself.
+                foreach (var (n, size) in new[] { (4, "5.8"), (5, "4.5"), (6, "28.8") })
+                    Require(Result(TableExample.Pedestrian(n), 0, 0, "required") == size, table, $"편람 예제 {n} 필요한 크기");
+                break;
+            case ConnectorTable:
+                Case(5, TableExample.Connector(5), "C", "284m", "300m");
+                break;
+            case WeavingTable:
+                Case(1, TableExample.Weaving(1), "D D D", "300m");
+                Require(Enumerable.Range(0, 3).Select(row => double.Parse(Result(TableExample.Weaving(1), 0, row, "ratio"), System.Globalization.CultureInfo.InvariantCulture) > 1)
+                    .SequenceEqual([true, false, false]), table, "편람 예제 1 용량을 만족하는 길이");
+                break;
+            case TransitTable:
+                Case(1, TableExample.Transit(), "A A B B B B C D E F D C B A A", "20분");
+                Require(Result(TableExample.Transit(), 0, 0, "headwayLos") == "B" && Result(TableExample.Transit(), 0, 0, "hoursLos") == "C", table, "편람 예제 3 운행간격과 운행시간");
+                break;
+            case TransitStopTable:
+                Case(4, TableExample.Transit(), "-", "정류장 용량");
+                var stop = TableExample.Transit();
+                Require(Result(stop, 1, 0, "dwell") == "46.4" && Result(stop, 1, 0, "applied") == "4" && Result(stop, 1, 0, "capacity") == "110", table, "편람 예제 4~6 정차면과 용량");
+                break;
+        }
     }
 
     // The handbook examples that a table can hold open in it with the same result.
@@ -120,6 +202,7 @@ internal static partial class FacilityTableChecks
             _ => ([], 0, _ => null),
         };
         var held = Enumerable.Range(1, check.Count).Where(n => check.Open(n) is not null).ToArray();
+        CheckAnswers(table);
         Require(held.SequenceEqual(check.Held), table, $"표로 여는 편람 예제 {string.Join(",", held)}");
     }
 

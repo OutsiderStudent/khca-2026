@@ -85,6 +85,11 @@ internal static partial class FacilityTableChecks
         var example = CorridorExamples.Load(2);
         var input = example with { Segments = example.Segments.Select(segment => segment with { IndependentDensity = null, IndependentLos = null, WaveDensity = null, DischargeDensity = null }).ToArray() };
         var lines = Corridor.Analyze(CorridorTable.FromDetail(input) ?? throw new InvalidDataException("고속도로 종합분석 분석표 · 편람 예제 2 도로 조건"));
+        foreach (var (n, levels, notice) in new[] { (1, "C C C B C C C", "서비스수준 C"), (2, "E E E F F F E", "6번이 병목"), (3, "C C C B B C C C C", "서비스수준 C") })
+        {
+            var opened = TableExample.Corridor(n);
+            Require(Levels(Corridor.Analyze(opened.Tables[0])) == levels && opened.Notice.Contains(notice), Corridor, $"편람 예제 {n} 메뉴 · {opened.Notice}");
+        }
         Require(Levels(lines) == "E E E F F F E" && lines[0].Grade == "F" && lines[0].Metrics.Contains(("병목", "6번")), Corridor, "편람 예제 2 " + Levels(lines));
     }
 

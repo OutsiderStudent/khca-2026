@@ -32,6 +32,7 @@ internal static class SectionReportChecks
             else
             {
                 Maybe(Other,"0.93","0.5");
+                if(layout.IsFreeway && i%3==0 && row.Value(Lanes)<=8) { row.Put(OpenLanes,"1"); row.Put(WorkLength,Pick("2","6")); }
                 if(random.Next(2)==0) { row.Put(Slope,Pick("1.5","3","5")); row.Put(SlopeLength,Pick("400","1200")); }
             }
             var analysis=new SectionAnalysis(row,null,layout);

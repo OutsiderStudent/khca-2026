@@ -44,7 +44,14 @@ public sealed class TwoLaneTable : FacilityTable
         Number("width", "차로폭 (m)", 0, "AG", 2, 10) with { Detail = true },
         Number("clearance", "측방여유 (m)", 0, "AH", 0, 20) with { Detail = true },
         Number("uphillBase", "환산 기준 오르막속도 (km/h)", 0, "AI", 40, 120) with { Detail = true },
+        // The Excel form has no cells for a climbing lane.
+        Number("designSpeed", "오르막차로 설계속도 (km/h)", 0, "", 20, 150) with { Detail = true },
+        Number("truckEnd", "경사 끝 트럭속도 (km/h)", 0, "", 0, 150) with { Detail = true },
+        Number("climbStart", "트럭 저속 시작 (m)", 0, "", 0, 20000) with { Detail = true },
+        Number("climbEnd", "트럭 저속 끝 (m)", 0, "", 0, 50000) with { Detail = true },
     ];
+
+    private static readonly string[] Climb = ["designSpeed", "truckEnd", "climbStart", "climbEnd"];
 
     protected override void Resolve(TableLine[] lines)
     {
@@ -65,7 +72,7 @@ public sealed class TwoLaneTable : FacilityTable
             if (i % 2 == 1 && traffic) line.Inherit("middle", first.T("middle"));
             var grade = line.N("slope") >= 2;
             line.Unused.Add(grade ? "passing" : "slopeLength");
-            if (!grade) line.Unused.Add("uphillBase");
+            if (!grade) line.Unused.UnionWith(["uphillBase", .. Climb]);
             if (line.Has("hour")) line.Unused.UnionWith(["k", "d"]);
             if (traffic) Analyze(line, grade);
             else if (first == line && line.Has("to")) line.Needed.UnionWith(grade ? ["hour", "middle"] : ["hour", "middle", "passing"]);
@@ -91,6 +98,10 @@ public sealed class TwoLaneTable : FacilityTable
         }
         if (volume <= 0) { line.Fail("교통량이 0입니다.", "hour"); return; }
         if (line.N("light") + line.N("middle") + line.N("heavy") > 100) { line.Fail("소형·중형·대형 합은 100% 이하여야 합니다."); return; }
+        var climb = grade && Climb.Any(line.Has);
+        if (climb && !line.Has("truckEnd")) { line.Fail("오르막차로를 검토하려면 경사 끝 트럭속도를 넣으세요.", "truckEnd"); return; }
+        if (climb && line.Has("climbStart") && line.N("climbStart") > line.N("slopeLength")) { line.Fail("트럭 저속 시작은 경사 길이 안이어야 합니다.", "climbStart"); return; }
+        if (climb && line.Has("climbEnd") && line.N("climbEnd") < line.N("slopeLength")) { line.Fail("트럭 저속 끝은 경사 끝과 같거나 뒤여야 합니다.", "climbEnd"); return; }
         double width = line.Default("width", 3.5), clearance = line.Default("clearance", 1.5);
         var input = new TwoLaneInput
         {
@@ -100,6 +111,11 @@ public sealed class TwoLaneTable : FacilityTable
             Clearance = clearance >= 1.5 ? 0 : clearance >= 1 ? 1 : clearance >= .5 ? 2 : 3,
             Passing = (int)Math.Ceiling(line.N("passing") / 20), ReferenceSpeed = line.Default("uphillBase", 45),
             Volume = volume, Phf = line.N("phf"), Small = line.N("light"), Medium = line.N("middle"), Large = line.N("heavy"),
+        };
+        if (climb) input = input with
+        {
+            Mode = TwoLaneMode.ClimbingLane, DesignSpeed = line.Default("designSpeed", 60), TruckEndSpeed = line.N("truckEnd"),
+            StartOffset = line.Has("climbStart") ? line.N("climbStart") : null, EndOffset = line.Has("climbEnd") ? line.N("climbEnd") : null,
         };
         var result = TwoLaneAnalysis.Calculate(input);
         line.Source = (input, result);
@@ -122,7 +138,15 @@ public sealed class TwoLaneTable : FacilityTable
             ("중차량 보정계수", Down(result.HeavyFactor, 2)), ("폭 보정계수", result.WidthFactor.ToString("0.00")),
         ];
         line.AddNote(over, "용량을 넘습니다. 차로 추가나 교통량 분산을 검토하세요.");
-        line.AddNote(grade && Round9(peak) > Round9(result.Rows[3].Flow), "오르막차로 설치를 검토하세요.");
+        line.AddNote(result.Climbing is null && grade && Round9(peak) > Round9(result.Rows[3].Flow), "오르막차로 설치를 검토하세요.");
+        if (result.Climbing is { } lane)
+        {
+            var length = lane.InstallationLength is { } metres ? Up(metres, 0) + " m" : None;
+            line.Metrics = [.. line.Metrics, ("트럭 속도 감소", Up(lane.SpeedLoss!.Value, 1) + " km/h"), ("오르막차로 길이", length)];
+            line.AddNote(lane.Needed == true, "오르막차로가 필요합니다. " + (lane.InstallationLength is null
+                ? "상세값에 트럭 저속 시작과 끝을 넣으면 설치 길이를 계산합니다." : $"설치 길이는 {length}입니다."));
+            line.AddNote(lane.Needed == false, "오르막차로 설치 기준에 들지 않습니다.");
+        }
         line.AddNote(result.BeyondGradeCapacityTable, "경사 길이가 표 7-6 범위 밖이라 마지막 값을 썼습니다.");
         line.AddNote(width < 2.75, "차로폭이 2.75m보다 좁습니다.");
     }
@@ -134,7 +158,9 @@ public sealed class TwoLaneTable : FacilityTable
     // One section for an input of the detail page. Null when the table cannot hold every condition of it.
     public static TableRow[]? FromDetail(TwoLaneInput input)
     {
-        if (input.Mode != TwoLaneMode.Operation || input.GradeSegments is { Count: > 0 } || input.HasImprovementInputs() || input.Volume <= 0 ||
+        var climb = input.Mode == TwoLaneMode.ClimbingLane;
+        if (input.Mode == TwoLaneMode.Planning || climb && (input.UseAppendixTruckCurves || input.TruckSpeedProfile is { Count: > 0 } || input.TruckEndSpeed is null ||
+                input.TruckDownstreamGrade != 0) || input.GradeSegments is { Count: > 0 } || input.HasImprovementInputs() || input.Volume <= 0 ||
             input.Grade && (input.Slope < 2 || input.Length <= 0)) return null;
         var table = new TwoLaneTable();
         TableRow row = new(), other = new();
@@ -147,8 +173,10 @@ public sealed class TwoLaneTable : FacilityTable
         if (input.Clearance > 0 && !Put("clearance", 1.5 - .5 * input.Clearance)) return null;
         if (input.Grade ? !Put("slope", input.Slope) || !Put("slopeLength", input.Length) || input.ReferenceSpeed != 45 && !Put("uphillBase", input.ReferenceSpeed)
             : !Put("passing", 20 * input.Passing)) return null;
+        if (climb && (!Put("designSpeed", input.DesignSpeed) || !Put("truckEnd", input.TruckEndSpeed!.Value) ||
+            input.StartOffset is { } start && !Put("climbStart", start) || input.EndOffset is { } end && !Put("climbEnd", end))) return null;
         var expected = TwoLaneAnalysis.Calculate(input);
         return table.Analyze([row, other])[0].Source is (TwoLaneInput, TwoLaneResult result) && result.Los == expected.Los &&
-            result.PeakFlow == expected.PeakFlow && result.Capacity == expected.Capacity ? [row, other] : null;
+            result.PeakFlow == expected.PeakFlow && result.Capacity == expected.Capacity && result.Climbing == expected.Climbing ? [row, other] : null;
     }
 }

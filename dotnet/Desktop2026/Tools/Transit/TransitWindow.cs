@@ -98,7 +98,7 @@ internal sealed partial class TransitWindow : Form, IFacilityTableDocument, IAna
         Add(Program.ConvertKhcsCommand, ExportKhcs);
         toolbar.Items.Add(calculate);
         var examples = AnalysisToolbarRenderer.HandbookExamples();
-        examples.DropDownItems.Add("편람 예제 1~6", null, (_, _) => Guard(() => OpenDetail(TransitExamples.Load(), null)));
+        examples.DropDownItems.Add("편람 예제 1~6", null, (_, _) => Guard(() => OpenExample()));
         toolbar.Items.Add(examples);
         var strip = new StatusStrip();
         strip.Items.Add(status);

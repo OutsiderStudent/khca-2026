@@ -59,6 +59,9 @@ internal static class FacilityWorkbook
     {
         table.Validate(rows);
         var lines = table.Analyze(rows);
+        for (var i = 0; i < rows.Length; i++)
+            if (table.Columns.FirstOrDefault(column => column.Detail && column.Cell.Length == 0 && rows[i].Has(column.Key)) is { } missing)
+                throw new InvalidDataException($"{i / table.Lines + 1}번째 {table.Unit}에 '{missing.Title}' 값이 있습니다. 엑셀 분석시트에는 이 칸이 없어 내려받을 수 없습니다.");
         var part = SheetPart(zip, ReadXml(zip, "xl/workbook.xml"), table.Sheet);
         var sheet = ReadXml(zip, part);
         var cells = Cells(sheet);

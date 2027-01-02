@@ -55,6 +55,15 @@ internal sealed partial class TransitWindow
         LoadInput(new(), file, showTable: true);
     }
 
+    private void OpenExample()
+    {
+        var example = TableExample.Transit();
+        tables.Load(example.Tables);
+        tables.ImportedTitle = null;
+        LoadInput(TransitExamples.Load(), showTable: true);
+        status.Text = example.Notice;
+    }
+
     private void OpenDetail(TransitInput input, string? file)
     {
         tables.Clear();
