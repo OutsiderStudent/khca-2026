@@ -53,7 +53,8 @@ internal static partial class UiSnapshot
         using var closer = new System.Windows.Forms.Timer { Interval = 250 };
         closer.Tick += (_, _) => CloseDialogs(log);
         var review = tool == "facility-review";
-        SectionTabs.DetailForCheck = tool is "motion-review" or "numeric-inputs" or "repeat-analysis" or "dpi-layout" or "dpi-probe";
+        // The report files are compared with sheets of the original examples, which the detail page holds.
+        SectionTabs.DetailForCheck = review && args.Contains("--reports-only") || tool is "motion-review" or "numeric-inputs" or "repeat-analysis" or "dpi-layout" or "dpi-probe";
         if (!review && tool != "repeat-analysis") closer.Start();
         var workspace = (WorkspaceWindow)windows.MainForm!;
         workspace.Shown += async (_, _) =>
@@ -348,6 +349,7 @@ internal static partial class UiSnapshot
                     }
                     log.AppendLine($"{title}: {first?.Text} 불러오기");
                     first?.PerformClick();
+                    OpenDiamondDetail(workspace, 1);
                     await Task.Delay(900);
                 }
                 if (workspace.SnapshotCommand("분석 실행") is { Enabled: true } run)
@@ -464,6 +466,12 @@ internal static partial class UiSnapshot
         }
     }
 
+    // An example of the tool opens as two intersections. The result cards and the report of the detail page need its lane groups.
+    private static void OpenDiamondDetail(WorkspaceWindow workspace, int number)
+    {
+        if (workspace.ActiveAnalysis is DiamondWindow diamond) diamond.OpenExample(number, detail: true);
+    }
+
     private static async Task CaptureFacilityResults(WorkspaceWindow workspace, string folder, StringBuilder log)
     {
         var targets = workspace.SnapshotTargets().Where(tool =>
@@ -492,6 +500,7 @@ internal static partial class UiSnapshot
                         is not { } examples || examples.DropDownItems.Count == 0)
                         throw new InvalidOperationException($"{title}: 예제 명령이 없습니다.");
                     examples.DropDownItems[0].PerformClick();
+                    OpenDiamondDetail(workspace, 1);
                     if (workspace.SnapshotCommand("분석 실행") is { } run) await ClickAnalysisCommand(run);
                     await Task.Delay(300);
                     var active = workspace.ActiveAnalysis ?? throw new InvalidOperationException(title);

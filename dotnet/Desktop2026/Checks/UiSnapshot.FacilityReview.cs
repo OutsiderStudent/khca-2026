@@ -144,6 +144,7 @@ internal static partial class UiSnapshot
                         .Single(item => item.Text?.Contains("예제", StringComparison.Ordinal) == true && item.HasDropDownItems);
                     selectedExample = examples.DropDownItems[exampleIndex].Text!;
                     examples.DropDownItems[exampleIndex].PerformClick();
+                    OpenDiamondDetail(workspace, exampleIndex + 1);
                     active = workspace.ActiveAnalysis ?? throw new FacilityReviewFailure("예제 탭이 열리지 않았습니다.");
                     tabs = DesktopTheme.Descendants(active).OfType<TabControl>().First(control => control.Visible);
                     if (active is TwoLaneWindow)
